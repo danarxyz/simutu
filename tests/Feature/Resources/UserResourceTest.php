@@ -34,6 +34,7 @@ class UserResourceTest extends TestCase
             ->set('data.username', 'suster_ana')
             ->set('data.email', 'ana@rs.id')
             ->set('data.password', 'rahasia123')
+            ->set('data.phone_number', '081234567890')
             ->set('data.roles', ['unit_operator'])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -53,6 +54,7 @@ class UserResourceTest extends TestCase
             ->set('data.username', 'budi123')
             ->set('data.email', 'budi@rs.id')
             ->set('data.password', 'pass1234')
+            ->set('data.phone_number', '082345678901')
             ->set('data.roles', ['unit_operator'])
             ->set('data.units', [$unit1->id, $unit2->id])
             ->call('create')

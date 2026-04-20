@@ -1,7 +1,7 @@
 <?php
 namespace Tests\Feature\Resources;
 
-use App\Livewire\MappingMatrix;
+use App\Livewire\PemetaanMatrix as MappingMatrix;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\DailyInput;
@@ -45,8 +45,7 @@ class MappingMatrixTest extends TestCase
 
     public function test_matrix_renders_after_filter_selected(): void
     {
-        Livewire::test(MappingMatrix::class)
-            ->set('selectedBookId', $this->book->id)
+        Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
             ->set('selectedLayer', 'nasional')
             ->assertSee($this->indicator->judul_indikator)
             ->assertSee($this->unit->name);
@@ -54,8 +53,7 @@ class MappingMatrixTest extends TestCase
 
     public function test_admin_can_create_mapping(): void
     {
-        Livewire::test(MappingMatrix::class)
-            ->set('selectedBookId', $this->book->id)
+        Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
             ->set('selectedLayer', 'nasional')
             ->call('toggleMapping', $this->bi->id, $this->unit->id);
 
@@ -72,8 +70,7 @@ class MappingMatrixTest extends TestCase
             'unit_id'           => $this->unit->id,
         ]);
 
-        Livewire::test(MappingMatrix::class)
-            ->set('selectedBookId', $this->book->id)
+        Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
             ->set('selectedLayer', 'nasional')
             ->call('toggleMapping', $this->bi->id, $this->unit->id);
 
@@ -97,8 +94,7 @@ class MappingMatrixTest extends TestCase
             'entered_by'        => $this->admin->id,
         ]);
 
-        Livewire::test(MappingMatrix::class)
-            ->set('selectedBookId', $this->book->id)
+        Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
             ->set('selectedLayer', 'nasional')
             ->call('toggleMapping', $this->bi->id, $this->unit->id)
             ->assertNotified();
@@ -111,8 +107,7 @@ class MappingMatrixTest extends TestCase
 
     public function test_matrix_not_visible_without_layer_filter(): void
     {
-        Livewire::test(MappingMatrix::class)
-            ->set('selectedBookId', $this->book->id)
+        Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
             ->assertDontSee($this->indicator->judul_indikator);
     }
 }

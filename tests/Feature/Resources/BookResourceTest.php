@@ -50,7 +50,7 @@ class BookResourceTest extends TestCase
 
     public function test_admin_can_activate_draft_book(): void
     {
-        $book = Book::factory()->create(['year' => 2025, 'status' => 'draft']);
+        $book = Book::factory()->create(['year' => now()->year, 'status' => 'draft']);
 
         Livewire::test(ListBooks::class)
             ->callTableAction('activate', $book);

@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Calculations;
 
-use App\Calculations\RateCalculation;
+use App\Services\Calculations\RateCalculation;
 use Illuminate\Support\Collection;
 use Tests\TestCase;
 

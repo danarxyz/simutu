@@ -2,7 +2,6 @@
 
 namespace Tests\Unit\Services;
 
-use App\Exceptions\DenominatorZeroException;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\DailyInput;
@@ -19,6 +18,9 @@ use Tests\TestCase;
 class LaporanServiceTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected bool $seed = true;
+    protected string $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
 
     private LaporanService $service;
     private IndicatorUnitMapping $mapping;
@@ -73,16 +75,14 @@ class LaporanServiceTest extends TestCase
         $this->assertEquals(37.5, $calc->calculate($inputs));
     }
 
-    public function test_rate_calculation_throw_jika_total_d_nol(): void
+    public function test_rate_calculation_return_zero_jika_semua_d_nol(): void
     {
-        $this->expectException(DenominatorZeroException::class);
-
         $calc   = new RateCalculation();
         $inputs = collect([
             (object) ['numerator_value' => 0, 'denominator_value' => 0],
         ]);
 
-        $calc->calculate($inputs);
+        $this->assertEquals(0.0, $calc->calculate($inputs));
     }
 
     public function test_is_achieved_maximize(): void

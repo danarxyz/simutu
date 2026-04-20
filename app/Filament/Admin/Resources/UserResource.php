@@ -56,7 +56,7 @@ class UserResource extends Resource
             Select::make('units')->label('Unit')
                 ->relationship('units', 'name')->multiple()->preload()->searchable(),
             FileUpload::make('signature_path')->label('Tanda Tangan')
-                ->image()->required()->disk('public')->directory('signatures'),
+                ->image()->nullable()->disk('public')->directory('signatures'),
             Toggle::make('is_active')->label('Aktif')->default(true),
         ]);
     }
