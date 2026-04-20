@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\DenominatorZeroException;
+use App\Models\DailyInput;
+use App\Models\IndicatorUnitMapping;
+use App\Models\Scopes\UnitScope;
+use App\Services\Contracts\CalculationStrategy;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+
+class LaporanService
+{
+    public function __construct(private readonly CalculationStrategy $strategy) {}
+
+    /**
+     * Hitung capaian satu mapping untuk satu bulan.
+     * Ini adalah SSOT kalkulasi — ADR-008 Prinsip 1.
+     *
+     * @return array{total_n: float, total_d: float, capaian_persen: float|null, status: string|null}
+     */
+    public function getCapaianBulanan(int $mappingId, int $tahun, int $bulan): array
+    {
+        $key = "capaian:{$mappingId}:{$tahun}:{$bulan}";
+
+        return Cache::remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $bulan) {
+            $mapping = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                ->with('bookIndicator')
+                ->findOrFail($mappingId);
+
+            // ADR-011: N=0 D=0 dikecualikan dari kalkulasi — filter denominator > 0
+            $inputs = DailyInput::withoutGlobalScope(UnitScope::class)
+                ->where('mapping_id', $mappingId)
+                ->whereMonth('input_date', $bulan)
+                ->whereYear('input_date', $tahun)
+                ->where('denominator_value', '>', 0)
+                ->get();
+
+            if ($inputs->isEmpty()) {
+                return $this->emptyResult();
+            }
+
+            try {
+                $capaian = round($this->strategy->calculate($inputs), 2);
+            } catch (DenominatorZeroException) {
+                return $this->emptyResult();
+            }
+
+            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
+            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = $snapshot['target_type'] ?? 'maximize';
+
+            return [
+                'total_n'        => (float) $inputs->sum('numerator_value'),
+                'total_d'        => (float) $inputs->sum('denominator_value'),
+                'capaian_persen' => $capaian,
+                'status'         => $target !== null
+                    ? ($this->strategy->isAchieved($capaian, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
+                    : null,
+            ];
+        });
+    }
+
+    /**
+     * Capaian semua mapping milik sebuah unit dalam satu bulan.
+     *
+     * @return Collection<int, array>  keyed by mapping_id
+     */
+    public function getCapaianBulananUnit(int $unitId, int $tahun, int $bulan): Collection
+    {
+        $key = "capaian:unit:{$unitId}:{$tahun}:{$bulan}";
+
+        return Cache::remember($key, now()->addMinutes(15), function () use ($unitId, $tahun, $bulan) {
+            $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                ->where('unit_id', $unitId)
+                ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $tahun))
+                ->pluck('id');
+
+            return $mappingIds->mapWithKeys(
+                fn ($id) => [$id => $this->getCapaianBulanan($id, $tahun, $bulan)]
+            );
+        });
+    }
+
+    /**
+     * Rata-rata capaian semua mapping dalam sebuah buku untuk satu bulan.
+     * Hanya mapping yang punya data (capaian_persen != null) yang dihitung.
+     *
+     * @return array{total_mappings: int, mappings_with_data: int, capaian_persen: float|null}
+     */
+    public function getCapaianBulananRS(int $bookId, int $tahun, int $bulan): array
+    {
+        $key = "capaian:rs:{$bookId}:{$tahun}:{$bulan}";
+
+        return Cache::remember($key, now()->addMinutes(15), function () use ($bookId, $tahun, $bulan) {
+            $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                ->whereHas('bookIndicator', fn ($q) => $q->where('book_id', $bookId))
+                ->pluck('id');
+
+            $capaians = $mappingIds
+                ->map(fn ($id) => $this->getCapaianBulanan($id, $tahun, $bulan))
+                ->filter(fn ($c) => $c['capaian_persen'] !== null)
+                ->pluck('capaian_persen');
+
+            return [
+                'total_mappings'     => $mappingIds->count(),
+                'mappings_with_data' => $capaians->count(),
+                'capaian_persen'     => $capaians->isNotEmpty()
+                    ? round($capaians->avg(), 2)
+                    : null,
+            ];
+        });
+    }
+
+    /**
+     * Rata-rata capaian per triwulan (AVG 3 bulan yang punya data).
+     * Dipakai untuk PDSA trigger dan Laporan RS — ADR-012.
+     * Triwulan: 1=Jan-Mar, 2=Apr-Jun, 3=Jul-Sep, 4=Okt-Des.
+     *
+     * @return array{capaian_persen: float|null, status: string|null, bulan_dengan_data: int}
+     */
+    public function getAgregatTriwulan(int $mappingId, int $tahun, int $triwulan): array
+    {
+        $key = "capaian:triwulan:{$mappingId}:{$tahun}:{$triwulan}";
+
+        return Cache::remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $triwulan) {
+            $bulanAwal = ($triwulan - 1) * 3 + 1;
+
+            $capaians = collect(range($bulanAwal, $bulanAwal + 2))
+                ->map(fn ($bulan) => $this->getCapaianBulanan($mappingId, $tahun, $bulan))
+                ->filter(fn ($c) => $c['capaian_persen'] !== null)
+                ->pluck('capaian_persen');
+
+            if ($capaians->isEmpty()) {
+                return ['capaian_persen' => null, 'status' => null, 'bulan_dengan_data' => 0];
+            }
+
+            $avg = round($capaians->avg(), 2);
+
+            $mapping    = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                ->with('bookIndicator')
+                ->findOrFail($mappingId);
+            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
+            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = $snapshot['target_type'] ?? 'maximize';
+
+            return [
+                'capaian_persen'    => $avg,
+                'status'            => $target !== null
+                    ? ($this->strategy->isAchieved($avg, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
+                    : null,
+                'bulan_dengan_data' => $capaians->count(),
+            ];
+        });
+    }
+
+    private function emptyResult(): array
+    {
+        return ['total_n' => 0.0, 'total_d' => 0.0, 'capaian_persen' => null, 'status' => null];
+    }
+}

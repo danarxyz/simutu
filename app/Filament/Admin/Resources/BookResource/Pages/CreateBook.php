@@ -1,0 +1,21 @@
+<?php
+namespace App\Filament\Admin\Resources\BookResource\Pages;
+
+use App\Filament\Admin\Resources\BookResource;
+use Filament\Resources\Pages\CreateRecord;
+use Filament\Support\Enums\Width;
+
+class CreateBook extends CreateRecord
+{
+    protected static string $resource = BookResource::class;
+
+    public function getMaxContentWidth(): Width|string|null
+    {
+        return Width::Full;
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('edit', ['record' => $this->record]);
+    }
+}

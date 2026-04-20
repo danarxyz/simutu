@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Scopes\UnitScope;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[ScopedBy([UnitScope::class])]
+#[Fillable(['mapping_id', 'trigger_quarter', 'trigger_year_start', 'plan', 'do_description', 'study', 'action_taken', 'status', 'submitted_by', 'submitted_at'])]
+class PdsaRecord extends Model
+{
+
+    protected function casts(): array
+    {
+        return ['submitted_at' => 'datetime'];
+    }
+
+    public function mapping(): BelongsTo
+    {
+        return $this->belongsTo(IndicatorUnitMapping::class);
+    }
+
+    public function submittedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by')->withTrashed();
+    }
+}

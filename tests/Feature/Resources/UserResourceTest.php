@@ -1,0 +1,100 @@
+<?php
+namespace Tests\Feature\Resources;
+
+use App\Filament\Admin\Resources\UserResource\Pages\CreateUser;
+use App\Filament\Admin\Resources\UserResource\Pages\EditUser;
+use App\Filament\Admin\Resources\UserResource\Pages\ListUsers;
+use App\Models\Unit;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class UserResourceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected bool $seed = true;
+    protected string $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->admin = User::factory()->create(['is_active' => true]);
+        $this->admin->assignRole('admin');
+        $this->actingAs($this->admin);
+    }
+
+    public function test_admin_can_create_user_with_role(): void
+    {
+        Livewire::test(CreateUser::class)
+            ->set('data.name', 'Suster Ana')
+            ->set('data.username', 'suster_ana')
+            ->set('data.email', 'ana@rs.id')
+            ->set('data.password', 'rahasia123')
+            ->set('data.roles', ['unit_operator'])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $user = User::where('username', 'suster_ana')->first();
+        $this->assertNotNull($user);
+        $this->assertTrue($user->hasRole('unit_operator'));
+    }
+
+    public function test_admin_can_assign_units_to_user(): void
+    {
+        $unit1 = Unit::factory()->create();
+        $unit2 = Unit::factory()->create();
+
+        Livewire::test(CreateUser::class)
+            ->set('data.name', 'Perawat Budi')
+            ->set('data.username', 'budi123')
+            ->set('data.email', 'budi@rs.id')
+            ->set('data.password', 'pass1234')
+            ->set('data.roles', ['unit_operator'])
+            ->set('data.units', [$unit1->id, $unit2->id])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $user = User::where('username', 'budi123')->first();
+        $this->assertCount(2, $user->units);
+    }
+
+    public function test_admin_can_soft_delete_user(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+
+        Livewire::test(ListUsers::class)
+            ->callTableAction('delete', $user);
+
+        $this->assertSoftDeleted('users', ['id' => $user->id]);
+    }
+
+    public function test_username_must_be_unique(): void
+    {
+        User::factory()->create(['username' => 'duplikat']);
+
+        Livewire::test(CreateUser::class)
+            ->set('data.name', 'Orang Lain')
+            ->set('data.username', 'duplikat')
+            ->set('data.email', 'lain@rs.id')
+            ->set('data.password', 'pass1234')
+            ->call('create')
+            ->assertHasFormErrors(['username']);
+    }
+
+    public function test_password_is_nullable_for_existing_user(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->set('data.name', 'Nama Baru')
+            ->set('data.password', null)
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'name' => 'Nama Baru']);
+    }
+}

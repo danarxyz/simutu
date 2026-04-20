@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/danar/Documents/danar-project/**)",
+      "Bash(composer create-project *)",
+      "Bash(php --ini)",
+      "Bash(php -m)",
+      "Bash(robocopy \"C:\\\\Users\\\\danar\\\\Documents\\\\danar-project\\\\simutu-temp\" \"C:\\\\Users\\\\danar\\\\Documents\\\\danar-project\\\\simutu\" /E /XO)",
+      "Bash(php artisan *)",
+      "Bash(wsl:*)",
+      "mcp__plugin_context7_context7__query-docs",
+      "Bash(docker exec *)",
+      "Bash(docker exec simutu_app php artisan tinker '--execute= *)",
+      "Bash(xargs ls *)",
+      "Read(//home/danar/simutu/app/Listeners/**)",
+      "Read(//home/danar/simutu/tests/Unit/**)",
+      "Read(//home/danar/simutu/tests/Feature/**)",
+      "Bash(docker compose *)",
+      "Bash(php -l /mnt/c/Users/danar/Documents/danar-project/simutu/database/factories/IndicatorFactory.php)",
+      "Bash(php -l /mnt/c/Users/danar/Documents/danar-project/simutu/database/factories/BookFactory.php)",
+      "Bash(php -l /mnt/c/Users/danar/Documents/danar-project/simutu/database/factories/IndicatorUnitMappingFactory.php)",
+      "Bash(python3 -m json.tool)",
+      "Read(//home/danar/simutu/app/Filament/Admin/Resources/**)",
+      "Read(//home/danar/simutu/app/Filament/**)",
+      "Bash(docker cp *)",
+      "Bash(rsync -a --exclude=.git --exclude=node_modules /mnt/c/Users/danar/Documents/danar-project/simutu/app/ /home/danar/simutu/app/)",
+      "Bash(rsync -a --no-group --no-owner --exclude=.git --exclude=node_modules /mnt/c/Users/danar/Documents/danar-project/simutu/app/ /home/danar/simutu/app/)",
+      "Bash(sudo chown *)",
+      "Bash(rsync -a --no-group --no-owner --exclude=.git --exclude=node_modules --exclude=vendor --exclude=storage/app --exclude=storage/framework/cache --exclude=storage/logs /mnt/c/Users/danar/Documents/danar-project/simutu/ /home/danar/simutu/)"
+    ]
+  },
+  "enabledMcpjsonServers": [
+    "laravel-boost"
+  ],
+  "enableAllProjectMcpServers": true
+}

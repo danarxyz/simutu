@@ -1,0 +1,122 @@
+@startuml SIMUTU-UseCase
+title Use Case Diagram — SIMUTU (Sistem Indikator Mutu)\nRumah Sakit Prima Medika
+
+left to right direction
+
+skinparam actorStyle awesome
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #FAFAFA
+  BorderColor #9CA3AF
+  ArrowColor #374151
+}
+skinparam actor {
+  BackgroundColor #EFF6FF
+  BorderColor #F3900F
+}
+
+actor "Admin /\nKomite Mutu" as Admin
+actor "Petugas Operasional\n(Unit RS - Mobile)" as OperatorUnit
+actor "Manajer / Ka. Ruang\n(Unit RS - Desktop)" as ManagerUnit
+actor "Direktur /\nManajemen" as Direktur
+
+' ========== AUTHENTICATION ==========
+rectangle "Autentikasi" {
+  usecase "Login" as UC_Login
+  usecase "Reset Password" as UC_ResetPwd
+}
+
+' ========== MASTER DATA ==========
+rectangle "Master Data" {
+  usecase "Kelola Unit RS" as UC_Unit
+  usecase "Kelola Pengguna" as UC_User
+  usecase "Kelola Kamus Indikator" as UC_Kamus
+}
+
+' ========== PERENCANAAN ==========
+rectangle "Perencanaan Tahunan" {
+  usecase "Buat Buku Indikator Tahunan" as UC_Buku
+  usecase "Pilih Indikator ke Buku" as UC_PilihInd
+  usecase "Pemetaan Indikator ke Unit" as UC_Pemetaan
+}
+
+' ========== INPUT DATA ==========
+rectangle "Input Data (Responsive)" {
+  usecase "Input Data Harian\n(Pembilang & Penyebut)" as UC_Input
+  usecase "Backfill Hari Terlewat" as UC_Backfill
+  usecase "Lihat Kalender Pengisian" as UC_RiwayatInput
+}
+
+' ========== MONITORING & DASHBOARD ==========
+rectangle "Monitoring & Dashboard" {
+  usecase "Kelola Data Unit" as UC_Monitor
+  usecase "Dashboard Rumah Sakit" as UC_DashRS
+  usecase "Dashboard Unit" as UC_DashUnit
+  usecase "Kirim Reminder WhatsApp" as UC_WA
+}
+
+' ========== LAPORAN & PDSA ==========
+rectangle "Analisis & Perbaikan" {
+  usecase "Lihat Trend Capaian" as UC_Trend
+  usecase "Figura Mutu" as UC_Figura
+  usecase "Laporan Unit\n(Export PDF/Excel)" as UC_LapUnit
+  usecase "Laporan Rumah Sakit\n(Export PDF/Excel)" as UC_LapRS
+  usecase "Isi Form PDSA\n(Tindak Lanjut)" as UC_PDSA
+}
+
+' ========== AUDIT ==========
+rectangle "Audit" {
+  usecase "Lihat Audit Log" as UC_Audit
+}
+
+' ========== RELASI ADMIN ==========
+Admin --> UC_Login
+Admin --> UC_ResetPwd
+Admin --> UC_Unit
+Admin --> UC_User
+Admin --> UC_Kamus
+Admin --> UC_Buku
+Admin --> UC_PilihInd
+Admin --> UC_Pemetaan
+Admin --> UC_Monitor
+Admin --> UC_WA
+Admin --> UC_DashRS
+Admin --> UC_LapUnit
+Admin --> UC_LapRS
+Admin --> UC_Figura
+Admin --> UC_Audit
+Admin --> UC_PDSA
+
+' ========== RELASI PETUGAS OPERASIONAL ==========
+OperatorUnit --> UC_Login
+OperatorUnit --> UC_ResetPwd
+OperatorUnit --> UC_Input
+OperatorUnit --> UC_Backfill
+OperatorUnit --> UC_RiwayatInput
+OperatorUnit --> UC_DashUnit
+
+' ========== RELASI MANAJER UNIT ==========
+ManagerUnit --> UC_Login
+ManagerUnit --> UC_DashUnit
+ManagerUnit --> UC_Trend
+ManagerUnit --> UC_LapUnit
+ManagerUnit --> UC_Figura
+ManagerUnit --> UC_PDSA
+
+' ========== RELASI DIREKTUR ==========
+Direktur --> UC_Login
+Direktur --> UC_DashRS
+Direktur --> UC_LapRS
+Direktur --> UC_Figura
+Direktur --> UC_Trend
+
+' ========== INCLUDE ==========
+UC_PilihInd .> UC_Buku : <<include>>
+UC_Pemetaan .> UC_Buku : <<include>>
+UC_Input .> UC_Pemetaan : <<include>>
+UC_Backfill .> UC_Input : <<extend>>
+UC_LapUnit .> UC_Input : <<include>>
+UC_Monitor .> UC_Pemetaan : <<include>>
+UC_PDSA .> UC_LapUnit : <<extend>>
+
+@enduml

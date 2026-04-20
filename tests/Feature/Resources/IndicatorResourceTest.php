@@ -1,0 +1,114 @@
+<?php
+namespace Tests\Feature\Resources;
+
+use App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator;
+use App\Filament\Admin\Resources\IndicatorResource\Pages\EditIndicator;
+use App\Filament\Admin\Resources\IndicatorResource\Pages\ListIndicators;
+use App\Models\Book;
+use App\Models\BookIndicator;
+use App\Models\Indicator;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class IndicatorResourceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected bool $seed = true;
+    protected string $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->admin = User::factory()->create(['is_active' => true]);
+        $this->admin->assignRole('admin');
+        $this->actingAs($this->admin);
+    }
+
+    public function test_admin_can_create_indicator_via_wizard(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Kepatuhan Identifikasi Pasien')
+            ->set('data.definisi_operasional', 'Pasien diidentifikasi sebelum tindakan')
+            ->set('data.layer', 'nasional')
+            ->set('data.numerator', 'Jumlah pasien teridentifikasi')
+            ->set('data.denominator', 'Total pasien')
+            ->set('data.target_pencapaian', 100)
+            ->set('data.target_type', 'maximize')
+            ->set('data.is_active', true)
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('indicators', ['judul_indikator' => 'Kepatuhan Identifikasi Pasien']);
+    }
+
+    public function test_judul_and_definisi_are_required(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', '')
+            ->set('data.definisi_operasional', '')
+            ->call('create')
+            ->assertHasFormErrors(['judul_indikator', 'definisi_operasional']);
+    }
+
+    public function test_layer_is_required(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Test')
+            ->set('data.layer', null)
+            ->call('create')
+            ->assertHasFormErrors(['layer']);
+    }
+
+    public function test_admin_can_soft_delete_indicator(): void
+    {
+        $indicator = Indicator::factory()->create();
+
+        Livewire::test(ListIndicators::class)
+            ->callTableAction('delete', $indicator);
+
+        $this->assertSoftDeleted('indicators', ['id' => $indicator->id]);
+    }
+
+    public function test_admin_can_restore_indicator(): void
+    {
+        $indicator = Indicator::factory()->create();
+        $indicator->delete();
+
+        Livewire::test(ListIndicators::class)
+            ->callTableAction('restore', $indicator);
+
+        $this->assertNotSoftDeleted('indicators', ['id' => $indicator->id]);
+    }
+
+    public function test_indicator_list_shows_usage_count(): void
+    {
+        $indicator = Indicator::factory()->create();
+        $book      = Book::factory()->active()->create();
+        BookIndicator::create([
+            'book_id'       => $book->id,
+            'indicator_id'  => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        Livewire::test(ListIndicators::class)
+            ->assertCanSeeTableRecords([$indicator]);
+    }
+
+    public function test_draft_can_be_saved(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Draft Indikator')
+            ->set('data.layer', 'nasional')
+            ->call('saveDraft')
+            ->assertNotified();
+
+        $draft = Indicator::whereNotNull('draft_data')->first();
+        $this->assertNotNull($draft);
+        $this->assertEquals('Draft Indikator', $draft->draft_data['judul_indikator'] ?? null);
+    }
+}

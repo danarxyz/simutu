@@ -1,0 +1,22 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Setting;
+use Illuminate\Database\Seeder;
+
+class SettingsSeeder extends Seeder
+{
+    public function run(): void
+    {
+        Setting::firstOrCreate(
+            ['key' => 'grace_period_days'],
+            ['value' => '5', 'description' => 'Jumlah hari grace period setelah akhir bulan sebelum periode terkunci otomatis']
+        );
+
+        Setting::firstOrCreate(
+            ['key' => 'admin_wa_number'],
+            ['value' => '', 'description' => 'Nomor WhatsApp Admin untuk deep link wa.me (format: 628xxxxxxxxx)']
+        );
+    }
+}

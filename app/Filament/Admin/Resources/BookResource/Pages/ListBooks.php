@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Filament\Admin\Resources\BookResource\Pages;
+
+use App\Filament\Admin\Resources\BookResource;
+use Filament\Actions\CreateAction;
+use Filament\Resources\Pages\ListRecords;
+
+class ListBooks extends ListRecords
+{
+    protected static string $resource = BookResource::class;
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            CreateAction::make()
+                ->successRedirectUrl(fn ($record) => BookResource::getUrl('edit', ['record' => $record])),
+        ];
+    }
+}
+

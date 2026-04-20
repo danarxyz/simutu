@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Scopes\UnitScope;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[ScopedBy([UnitScope::class])]
+#[Fillable(['book_id', 'unit_id', 'period_month', 'period_year', 'is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason'])]
+class SubmissionPeriod extends Model
+{
+
+    protected function casts(): array
+    {
+        return [
+            'is_open' => 'boolean',
+            'opened_at' => 'datetime',
+            'locked_at' => 'datetime',
+        ];
+    }
+
+    public function book(): BelongsTo
+    {
+        return $this->belongsTo(Book::class);
+    }
+
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class);
+    }
+
+    public function openedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'opened_by')->withTrashed();
+    }
+}

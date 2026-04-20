@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Scopes\UnitScope;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[ScopedBy([UnitScope::class])]
+#[Fillable(['mapping_id', 'entered_by', 'input_date', 'numerator_value', 'denominator_value', 'notes'])]
+class DailyInput extends Model
+{
+
+    protected function casts(): array
+    {
+        return [
+            'input_date' => 'date',
+            'numerator_value' => 'decimal:2',
+            'denominator_value' => 'decimal:2',
+        ];
+    }
+
+    protected function result(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => ($this->denominator_value > 0)
+                ? round($this->numerator_value / $this->denominator_value * 100, 2)
+                : null
+        );
+    }
+
+    public function mapping(): BelongsTo
+    {
+        return $this->belongsTo(IndicatorUnitMapping::class);
+    }
+
+    public function enteredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'entered_by')->withTrashed();
+    }
+}

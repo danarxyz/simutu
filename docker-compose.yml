@@ -1,0 +1,153 @@
+services:
+
+  # ─── PHP Application ───────────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: simutu_app
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ./:/var/www
+      - ./storage:/var/www/storage
+    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && php-fpm"
+    environment:
+      - APP_ENV=local
+    networks:
+      - simutu_network
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─── Nginx Web Server ──────────────────────────────────────────
+  webserver:
+    image: nginx:alpine
+    container_name: simutu_nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./:/var/www
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      - simutu_network
+    depends_on:
+      - app
+
+  # ─── PostgreSQL Database ───────────────────────────────────────
+  db:
+    image: postgres:18
+    container_name: simutu_db
+    restart: unless-stopped
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_DB: simutu
+      POSTGRES_USER: simutu
+      POSTGRES_PASSWORD: rsprimamedika
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d
+    ports:
+      - "5433:5432"
+    networks:
+      - simutu_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U simutu"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Redis Cache & Queue ───────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: simutu_redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - simutu_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ─── Laravel Horizon (Queue Worker) ───────────────────────────
+  horizon:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: simutu_horizon
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ./:/var/www
+    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && php artisan horizon"
+    networks:
+      - simutu_network
+    depends_on:
+      - app
+      - redis
+
+  # ─── Laravel Scheduler ────────────────────────────────────────
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: simutu_scheduler
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ./:/var/www
+    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && while true; do php artisan schedule:run --verbose --no-interaction; sleep 60; done"
+    networks:
+      - simutu_network
+    depends_on:
+      - app
+      - db
+
+  # ─── Gotenberg (PDF Rendering) ─────────────────────────────────
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: simutu_gotenberg
+    restart: unless-stopped
+    networks:
+      - simutu_network
+
+  # ─── Node / Vite (Asset Compilation) ─────────────────────────
+  node:
+    image: node:22-alpine
+    container_name: simutu_node
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ./:/var/www
+    ports:
+      - "5173:5173"
+    command: sh -c "npm install && npm run dev -- --host"
+    networks:
+      - simutu_network
+
+  # ─── Mailpit (Email Testing) ───────────────────────────────────
+  mailpit:
+    image: axllent/mailpit
+    container_name: simutu_mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    networks:
+      - simutu_network
+
+# ─── Networks ──────────────────────────────────────────────────
+networks:
+  simutu_network:
+    driver: bridge
+
+# ─── Volumes ───────────────────────────────────────────────────
+volumes:
+  postgres_data:
+  redis_data:
