@@ -11,11 +11,11 @@ class InvalidateLaporanCacheListener
 {
     public function handle(DailyInputChanged $event): void
     {
-        $input     = $event->dailyInput;
+        $input = $event->dailyInput;
         $mappingId = $input->mapping_id;
-        $tahun     = $input->input_date->year;
-        $bulan     = $input->input_date->month;
-        $triwulan  = (int) ceil($bulan / 3);
+        $tahun = $input->input_date->year;
+        $bulan = $input->input_date->month;
+        $triwulan = (int) ceil($bulan / 3);
 
         // Bypass UnitScope — listener berjalan di luar request user context
         $mapping = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)

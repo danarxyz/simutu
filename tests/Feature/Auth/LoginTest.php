@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Filament\Pages\Auth\Login;
 use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
@@ -14,13 +15,14 @@ class LoginTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
-    protected string $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
+
+    protected string $seeder = RolesAndPermissionsSeeder::class;
 
     protected function setUp(): void
     {
         parent::setUp();
         // Rate limiter pakai array cache — clear antar test agar tidak accumulate
-        RateLimiter::clear('livewire-rate-limiter:' . sha1(Login::class . '|authenticate|127.0.0.1'));
+        RateLimiter::clear('livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1'));
     }
 
     // ── 3.1  Login via username, bukan email ─────────────────────────────────
@@ -85,7 +87,7 @@ class LoginTest extends TestCase
     {
         // Pre-seed rate limiter ke 5 hit (exhausted).
         // Key format: sha1(ClassName|methodName|ip) — dikonfirmasi oleh test decay di bawah.
-        $key = 'livewire-rate-limiter:' . sha1(Login::class . '|authenticate|127.0.0.1');
+        $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1');
         for ($i = 0; $i < 5; $i++) {
             RateLimiter::hit($key, 600);
         }
@@ -112,7 +114,7 @@ class LoginTest extends TestCase
         }
 
         // Key yang dipakai adalah sha1 dari component|method|ip
-        $key = 'livewire-rate-limiter:' . sha1(Login::class . '|authenticate|127.0.0.1');
+        $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1');
 
         // Decay harus mendekati 600 detik (10 menit), bukan 60 detik (default)
         $this->assertGreaterThan(540, RateLimiter::availableIn($key));

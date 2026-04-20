@@ -1,12 +1,13 @@
 <?php
+
 namespace Tests\Feature\Resources;
 
 use App\Filament\Admin\Resources\BookResource\Pages\CreateBook;
-use App\Filament\Admin\Resources\BookResource\Pages\EditBook;
 use App\Filament\Admin\Resources\BookResource\Pages\ListBooks;
 use App\Models\Book;
 use App\Models\Indicator;
 use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -16,7 +17,8 @@ class BookResourceTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
-    protected string $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
+
+    protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $admin;
 
@@ -82,7 +84,7 @@ class BookResourceTest extends TestCase
 
     public function test_adding_indicator_creates_snapshot(): void
     {
-        $book      = Book::factory()->create();
+        $book = Book::factory()->create();
         $indicator = Indicator::factory()->create(['judul_indikator' => 'Indikator Test', 'target_pencapaian' => 85]);
 
         $book->indicators()->attach($indicator->id, [
@@ -96,7 +98,7 @@ class BookResourceTest extends TestCase
 
     public function test_snapshot_immutable_after_indicator_edit(): void
     {
-        $book      = Book::factory()->create();
+        $book = Book::factory()->create();
         $indicator = Indicator::factory()->create(['judul_indikator' => 'Sebelum Edit']);
 
         $book->indicators()->attach($indicator->id, [

@@ -18,4 +18,3 @@ class ListBooks extends ListRecords
         ];
     }
 }
-

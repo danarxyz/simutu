@@ -13,7 +13,6 @@ class Book extends Model
 {
     use HasFactory;
 
-
     public function indicators(): BelongsToMany
     {
         return $this->belongsToMany(Indicator::class, 'book_indicators')

@@ -9,6 +9,8 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Schema;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 
@@ -21,7 +23,7 @@ class Login extends BaseLogin
     /**
      * Override form: ganti field email dengan username.
      */
-    public function form(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
+    public function form(Schema $schema): Schema
     {
         return $schema
             ->components([
@@ -83,7 +85,7 @@ class Login extends BaseLogin
 
         $data = $this->form->getState();
 
-        /** @var \Illuminate\Auth\SessionGuard $authGuard */
+        /** @var SessionGuard $authGuard */
         $authGuard = Filament::auth();
         $authProvider = $authGuard->getProvider(); /** @phpstan-ignore-line */
         $credentials = $this->getCredentialsFromFormData($data);

@@ -1,9 +1,11 @@
 <?php
+
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\UnitResource\Pages;
 use App\Filament\Admin\Resources\UnitResource\RelationManagers\IndicatorMappingsRelationManager;
 use App\Models\Unit;
+use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -13,12 +15,11 @@ use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
-use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
-use Illuminate\Database\Eloquent\Collection;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Grid;
@@ -29,17 +30,23 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class UnitResource extends Resource
 {
     protected static ?string $model = Unit::class;
+
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-building-office-2';
+
     protected static ?string $modelLabel = 'Unit';
+
     protected static ?string $pluralModelLabel = 'Unit';
+
     protected static ?string $navigationLabel = 'Unit';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
+
     protected static ?int $navigationSort = 1;
 
     public static function form(Schema $schema): Schema
@@ -156,7 +163,9 @@ class UnitResource extends Resource
                             $changed = $records->filter(fn ($r) => ! $r->is_active)->each->update(['is_active' => true])->count();
                             $skipped = $records->count() - $changed;
                             $body = $changed > 0 ? "{$changed} unit diaktifkan." : null;
-                            if ($skipped > 0) $body .= ($body ? " " : "") . "{$skipped} unit sudah aktif, dilewati.";
+                            if ($skipped > 0) {
+                                $body .= ($body ? ' ' : '')."{$skipped} unit sudah aktif, dilewati.";
+                            }
                             Notification::make()->title($body)->success()->send();
                         })
                         ->deselectRecordsAfterCompletion(),
@@ -168,7 +177,9 @@ class UnitResource extends Resource
                             $changed = $records->filter(fn ($r) => $r->is_active)->each->update(['is_active' => false])->count();
                             $skipped = $records->count() - $changed;
                             $body = $changed > 0 ? "{$changed} unit dinonaktifkan." : null;
-                            if ($skipped > 0) $body .= ($body ? " " : "") . "{$skipped} unit sudah nonaktif, dilewati.";
+                            if ($skipped > 0) {
+                                $body .= ($body ? ' ' : '')."{$skipped} unit sudah nonaktif, dilewati.";
+                            }
                             Notification::make()->title($body)->warning()->send();
                         })
                         ->deselectRecordsAfterCompletion(),
@@ -181,10 +192,13 @@ class UnitResource extends Resource
 
     protected static function waUrl(?string $phone): ?string
     {
-        if (blank($phone)) return null;
+        if (blank($phone)) {
+            return null;
+        }
         $digits = preg_replace('/[^0-9]/', '', $phone);
         $normalized = preg_replace('/^0/', '62', $digits);
-        return 'https://wa.me/' . $normalized;
+
+        return 'https://wa.me/'.$normalized;
     }
 
     public static function getEloquentQuery(): Builder
@@ -205,9 +219,9 @@ class UnitResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => Pages\ListUnits::route('/'),
+            'index' => Pages\ListUnits::route('/'),
             'create' => Pages\CreateUnit::route('/create'),
-            'edit'   => Pages\EditUnit::route('/{record}/edit'),
+            'edit' => Pages\EditUnit::route('/{record}/edit'),
         ];
     }
 }

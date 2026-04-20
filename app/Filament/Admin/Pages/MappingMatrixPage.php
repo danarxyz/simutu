@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Filament\Admin\Pages;
 
 use App\Models\Book;
@@ -10,13 +11,13 @@ use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
-use Filament\Support\Enums\Width;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -28,14 +29,21 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
     use InteractsWithForms, InteractsWithTable;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-table-cells';
+
     protected static ?string $navigationLabel = 'Pemetaan Indikator';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
+
     protected static ?int $navigationSort = 5;
+
     protected static bool $shouldRegisterNavigation = false;
+
     protected static ?string $title = 'Pemetaan Indikator ke Unit';
+
     protected string $view = 'filament.admin.pages.mapping-matrix-page';
 
     public ?array $data = [];
+
     public ?int $selectedBookId = null;
 
     public function mount(): void
@@ -62,11 +70,9 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                             ->options(function () {
                                 return Unit::where('is_active', true)
                                     ->withCount(['mappings as indicator_count' => fn ($q) => $q
-                                        ->when($this->selectedBookId, fn ($q) =>
-                                            $q->whereHas('bookIndicator', fn ($q2) =>
-                                                $q2->where('book_id', $this->selectedBookId)
-                                            )
+                                        ->when($this->selectedBookId, fn ($q) => $q->whereHas('bookIndicator', fn ($q2) => $q2->where('book_id', $this->selectedBookId)
                                         )
+                                        ),
                                     ])
                                     ->orderBy('name')
                                     ->get()
@@ -97,24 +103,27 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                     ->label('Kategori')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'nasional'       => 'INM',
-                        'prioritas_rs'   => 'IMP-RS',
+                        'nasional' => 'INM',
+                        'prioritas_rs' => 'IMP-RS',
                         'prioritas_unit' => 'IMP-Unit',
-                        default          => 'IM-Unit',
+                        default => 'IM-Unit',
                     })
                     ->color(fn (string $state): string => match ($state) {
-                        'nasional'       => 'danger',
-                        'prioritas_rs'   => 'warning',
+                        'nasional' => 'danger',
+                        'prioritas_rs' => 'warning',
                         'prioritas_unit' => 'info',
-                        default          => 'gray',
+                        default => 'gray',
                     }),
                 TextColumn::make('bookIndicator.indicator.target_pencapaian')
                     ->label('Target')
                     ->formatStateUsing(function ($state, $record) {
-                        if ($state === null) return '—';
+                        if ($state === null) {
+                            return '—';
+                        }
                         $type = $record->bookIndicator->indicator->target_type;
                         $prefix = $type === 'minimize' ? '≤' : '≥';
                         $val = rtrim(rtrim(number_format((float) $state, 2, '.', ''), '0'), '.');
+
                         return "{$prefix} {$val}%";
                     })
                     ->placeholder('—'),
@@ -160,7 +169,9 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                     ])
                     ->action(function (array $data): void {
                         $unitId = $this->data['unit_id'] ?? null;
-                        if (! $unitId || ! $this->selectedBookId) return;
+                        if (! $unitId || ! $this->selectedBookId) {
+                            return;
+                        }
 
                         foreach ($data['indicator_ids'] as $indicatorId) {
                             $indicator = Indicator::findOrFail($indicatorId);
@@ -173,12 +184,12 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
 
                             IndicatorUnitMapping::firstOrCreate([
                                 'book_indicator_id' => $bookIndicator->id,
-                                'unit_id'           => $unitId,
+                                'unit_id' => $unitId,
                             ]);
                         }
 
                         Notification::make()
-                            ->title(count($data['indicator_ids']) . ' indikator berhasil dipetakan.')
+                            ->title(count($data['indicator_ids']).' indikator berhasil dipetakan.')
                             ->success()->send();
 
                         $this->resetTable();
@@ -215,7 +226,9 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
     {
         $unitId = $this->data['unit_id'] ?? null;
 
-        if (! $unitId || ! $this->selectedBookId) return [];
+        if (! $unitId || ! $this->selectedBookId) {
+            return [];
+        }
 
         // Indicator IDs already mapped to this unit in this book
         $mappedIndicatorIds = IndicatorUnitMapping::withoutGlobalScopes()
@@ -232,11 +245,12 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
             ->get()
             ->mapWithKeys(function (Indicator $ind) {
                 $layer = match ($ind->layer) {
-                    'nasional'       => 'INM',
-                    'prioritas_rs'   => 'IMP-RS',
+                    'nasional' => 'INM',
+                    'prioritas_rs' => 'IMP-RS',
                     'prioritas_unit' => 'IMP-Unit',
-                    default          => 'IM-Unit',
+                    default => 'IM-Unit',
                 };
+
                 return [$ind->id => "[{$layer}] {$ind->judul_indikator}"];
             })
             ->toArray();
@@ -246,7 +260,9 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
     {
         $unitId = $this->data['unit_id'] ?? null;
 
-        if (! $unitId || ! $this->selectedBookId) return [];
+        if (! $unitId || ! $this->selectedBookId) {
+            return [];
+        }
 
         $mappedIndicatorIds = IndicatorUnitMapping::withoutGlobalScopes()
             ->where('unit_id', $unitId)
@@ -263,10 +279,11 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
             ->mapWithKeys(function (Indicator $ind) {
                 $target = $ind->target_pencapaian !== null
                     ? ($ind->target_type === 'minimize' ? '≤' : '≥')
-                      . ' ' . rtrim(rtrim(number_format((float) $ind->target_pencapaian, 2, '.', ''), '0'), '.')
-                      . '%'
+                      .' '.rtrim(rtrim(number_format((float) $ind->target_pencapaian, 2, '.', ''), '0'), '.')
+                      .'%'
                     : 'Target: —';
                 $satuan = $ind->satuan_pengukur ? " · {$ind->satuan_pengukur}" : '';
+
                 return [$ind->id => "{$target}{$satuan}"];
             })
             ->toArray();
@@ -282,8 +299,8 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                 ->icon('heroicon-o-book-open')
                 ->color($book ? match ($book->status) {
                     'active' => 'success',
-                    'draft'  => 'gray',
-                    default  => 'warning',
+                    'draft' => 'gray',
+                    default => 'warning',
                 } : 'danger')
                 ->disabled(),
         ];

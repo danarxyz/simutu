@@ -11,6 +11,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\Calculations\RateCalculation;
 use App\Services\LaporanService;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
@@ -20,43 +21,46 @@ class LaporanServiceTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
-    protected string $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
+
+    protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private LaporanService $service;
+
     private IndicatorUnitMapping $mapping;
+
     private User $user;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->service = new LaporanService(new RateCalculation());
+        $this->service = new LaporanService(new RateCalculation);
 
         $this->user = User::factory()->create();
 
-        $unit      = Unit::create(['name' => 'IGD', 'code' => 'IGD01']);
+        $unit = Unit::create(['name' => 'IGD', 'code' => 'IGD01']);
         $indicator = Indicator::create([
-            'judul_indikator'   => 'Kelengkapan Rekam Medis',
-            'layer'             => 'unit',
+            'judul_indikator' => 'Kelengkapan Rekam Medis',
+            'layer' => 'unit',
             'target_pencapaian' => 80.00,
-            'target_type'       => 'maximize',
-            'is_active'         => true,
+            'target_type' => 'maximize',
+            'is_active' => true,
         ]);
         $book = Book::create(['year' => 2026, 'title' => 'Buku 2026', 'status' => 'active']);
 
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => [
-                'judul_indikator'   => $indicator->judul_indikator,
+                'judul_indikator' => $indicator->judul_indikator,
                 'target_pencapaian' => 80.00,
-                'target_type'       => 'maximize',
+                'target_type' => 'maximize',
             ],
         ]);
 
         $this->mapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
         Cache::flush();
@@ -66,7 +70,7 @@ class LaporanServiceTest extends TestCase
 
     public function test_rate_calculation_hitung_capaian_dengan_benar(): void
     {
-        $calc   = new RateCalculation();
+        $calc = new RateCalculation;
         $inputs = collect([
             (object) ['numerator_value' => 10, 'denominator_value' => 20],
             (object) ['numerator_value' => 5, 'denominator_value' => 20],
@@ -77,7 +81,7 @@ class LaporanServiceTest extends TestCase
 
     public function test_rate_calculation_return_zero_jika_semua_d_nol(): void
     {
-        $calc   = new RateCalculation();
+        $calc = new RateCalculation;
         $inputs = collect([
             (object) ['numerator_value' => 0, 'denominator_value' => 0],
         ]);
@@ -87,7 +91,7 @@ class LaporanServiceTest extends TestCase
 
     public function test_is_achieved_maximize(): void
     {
-        $calc = new RateCalculation();
+        $calc = new RateCalculation;
 
         $this->assertTrue($calc->isAchieved(80.0, 80.0, 'maximize'));
         $this->assertTrue($calc->isAchieved(90.0, 80.0, 'maximize'));
@@ -96,7 +100,7 @@ class LaporanServiceTest extends TestCase
 
     public function test_is_achieved_minimize(): void
     {
-        $calc = new RateCalculation();
+        $calc = new RateCalculation;
 
         $this->assertTrue($calc->isAchieved(5.0, 5.0, 'minimize'));
         $this->assertTrue($calc->isAchieved(4.9, 5.0, 'minimize'));
@@ -109,17 +113,17 @@ class LaporanServiceTest extends TestCase
     {
         // N=10+5=15, D=20+20=40 → 37.5%
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-05',
-            'numerator_value'   => 10,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-05',
+            'numerator_value' => 10,
             'denominator_value' => 20,
         ]);
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-06',
-            'numerator_value'   => 5,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-06',
+            'numerator_value' => 5,
             'denominator_value' => 20,
         ]);
 
@@ -135,17 +139,17 @@ class LaporanServiceTest extends TestCase
     {
         // ADR-011: N=0, D=0 tidak ikut kalkulasi
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-05',
-            'numerator_value'   => 10,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-05',
+            'numerator_value' => 10,
             'denominator_value' => 20,
         ]);
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-06',
-            'numerator_value'   => 0,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-06',
+            'numerator_value' => 0,
             'denominator_value' => 0,  // hari tanpa pasien — dikecualikan
         ]);
 
@@ -173,10 +177,10 @@ class LaporanServiceTest extends TestCase
     {
         // 84/100 = 84% >= 80% target → Tercapai
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-05',
-            'numerator_value'   => 84,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-05',
+            'numerator_value' => 84,
             'denominator_value' => 100,
         ]);
 
@@ -189,31 +193,31 @@ class LaporanServiceTest extends TestCase
     public function test_get_capaian_bulanan_tercapai_minimize(): void
     {
         // Buat indicator dengan target minimize
-        $unit      = Unit::create(['name' => 'Lab', 'code' => 'LAB01']);
+        $unit = Unit::create(['name' => 'Lab', 'code' => 'LAB01']);
         $indicator = Indicator::create([
-            'judul_indikator'   => 'Angka Infeksi',
-            'layer'             => 'unit',
+            'judul_indikator' => 'Angka Infeksi',
+            'layer' => 'unit',
             'target_pencapaian' => 5.00,
-            'target_type'       => 'minimize',
-            'is_active'         => true,
+            'target_type' => 'minimize',
+            'is_active' => true,
         ]);
-        $book          = Book::create(['year' => 2025, 'title' => 'Buku 2025', 'status' => 'active']);
+        $book = Book::create(['year' => 2025, 'title' => 'Buku 2025', 'status' => 'active']);
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => ['target_pencapaian' => 5.00, 'target_type' => 'minimize'],
         ]);
         $mapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
         // 3/100 = 3% <= 5% target minimize → Tercapai
         DailyInput::create([
-            'mapping_id'        => $mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2025-03-05',
-            'numerator_value'   => 3,
+            'mapping_id' => $mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2025-03-05',
+            'numerator_value' => 3,
             'denominator_value' => 100,
         ]);
 
@@ -227,10 +231,10 @@ class LaporanServiceTest extends TestCase
     {
         // 1/3 = 33.3333... → rounded to 33.33
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-05',
-            'numerator_value'   => 1,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-05',
+            'numerator_value' => 1,
             'denominator_value' => 3,
         ]);
 
@@ -242,10 +246,10 @@ class LaporanServiceTest extends TestCase
     public function test_get_capaian_bulanan_cached_setelah_panggilan_pertama(): void
     {
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-05',
-            'numerator_value'   => 80,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-05',
+            'numerator_value' => 80,
             'denominator_value' => 100,
         ]);
 
@@ -270,10 +274,10 @@ class LaporanServiceTest extends TestCase
             ['2026-03-05', 70, 100],
         ] as [$tanggal, $n, $d]) {
             DailyInput::create([
-                'mapping_id'        => $this->mapping->id,
-                'entered_by'        => $this->user->id,
-                'input_date'        => $tanggal,
-                'numerator_value'   => $n,
+                'mapping_id' => $this->mapping->id,
+                'entered_by' => $this->user->id,
+                'input_date' => $tanggal,
+                'numerator_value' => $n,
                 'denominator_value' => $d,
             ]);
         }
@@ -289,10 +293,10 @@ class LaporanServiceTest extends TestCase
     {
         // Hanya Januari ada data (Q1), Februari dan Maret kosong
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-05',
-            'numerator_value'   => 90,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-05',
+            'numerator_value' => 90,
             'denominator_value' => 100,
         ]);
 
@@ -321,10 +325,10 @@ class LaporanServiceTest extends TestCase
             ['2026-12-05', 80, 100],
         ] as [$tanggal, $n, $d]) {
             DailyInput::create([
-                'mapping_id'        => $this->mapping->id,
-                'entered_by'        => $this->user->id,
-                'input_date'        => $tanggal,
-                'numerator_value'   => $n,
+                'mapping_id' => $this->mapping->id,
+                'entered_by' => $this->user->id,
+                'input_date' => $tanggal,
+                'numerator_value' => $n,
                 'denominator_value' => $d,
             ]);
         }

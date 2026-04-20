@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Filament\Admin\Resources\IndicatorResource\Pages;
 
 use App\Filament\Admin\Resources\IndicatorResource;
@@ -115,19 +116,19 @@ class CreateIndicator extends CreateRecord
     {
         $data = $this->form->getRawState();
 
-        $sessionKey = 'indicator_draft_id_' . auth()->id();
-        $draftId    = session($sessionKey);
-        $draft      = $draftId ? Indicator::find($draftId) : null;
+        $sessionKey = 'indicator_draft_id_'.auth()->id();
+        $draftId = session($sessionKey);
+        $draft = $draftId ? Indicator::find($draftId) : null;
 
         if ($draft) {
             $draft->update(['draft_data' => $data]);
         } else {
             $draft = Indicator::create([
-                'judul_indikator'      => $data['judul_indikator'] ?? '[Draft]',
-                'layer'                => $data['layer'] ?? 'unit',
+                'judul_indikator' => $data['judul_indikator'] ?? '[Draft]',
+                'layer' => $data['layer'] ?? 'unit',
                 'definisi_operasional' => $data['definisi_operasional'] ?? null,
-                'is_active'            => false,
-                'draft_data'           => $data,
+                'is_active' => false,
+                'draft_data' => $data,
             ]);
             session([$sessionKey => $draft->id]);
         }
@@ -139,8 +140,8 @@ class CreateIndicator extends CreateRecord
     {
         parent::mount();
 
-        $sessionKey = 'indicator_draft_id_' . auth()->id();
-        $draftId    = session($sessionKey);
+        $sessionKey = 'indicator_draft_id_'.auth()->id();
+        $draftId = session($sessionKey);
 
         if ($draftId && $draft = Indicator::find($draftId)) {
             $this->form->fill($draft->draft_data ?? []);
@@ -149,7 +150,7 @@ class CreateIndicator extends CreateRecord
 
     protected function afterCreate(): void
     {
-        $sessionKey = 'indicator_draft_id_' . auth()->id();
+        $sessionKey = 'indicator_draft_id_'.auth()->id();
         if ($draftId = session($sessionKey)) {
             Indicator::find($draftId)?->forceDelete();
             session()->forget($sessionKey);

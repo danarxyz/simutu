@@ -6,9 +6,13 @@ use App\Filament\Admin\Resources\BookResource\Pages;
 use App\Filament\Admin\Resources\BookResource\RelationManagers\BookIndicatorsRelationManager;
 use App\Livewire\PemetaanMatrix;
 use App\Models\Book;
+use App\Models\BookIndicator;
+use App\Models\IndicatorUnitMapping;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Livewire;
@@ -22,11 +26,17 @@ use Illuminate\Database\Eloquent\Model;
 class BookResource extends Resource
 {
     protected static ?string $model = Book::class;
+
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-book-open';
+
     protected static ?string $modelLabel = 'Buku Tahunan';
+
     protected static ?string $pluralModelLabel = 'Buku Tahunan';
+
     protected static ?string $navigationLabel = 'Buku Tahunan';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
+
     protected static ?int $navigationSort = 4;
 
     public static function form(Schema $schema): Schema
@@ -57,7 +67,7 @@ class BookResource extends Resource
                 ->hidden(fn (?Model $record) => $record === null)
                 ->schema([
                     Livewire::make(PemetaanMatrix::class, fn (?Model $record) => ['bookId' => $record?->id ?? 0])
-                        ->key(fn (?Model $record) => 'pemetaan-matrix-' . ($record?->id ?? 'new'))
+                        ->key(fn (?Model $record) => 'pemetaan-matrix-'.($record?->id ?? 'new'))
                         ->columnSpanFull(),
                 ]),
         ]);
@@ -90,14 +100,14 @@ class BookResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
-                \Filament\Actions\Action::make('salinDariBukuSebelumnya')
+                Action::make('salinDariBukuSebelumnya')
                     ->label('Salin dari Buku Lain')
                     ->icon('heroicon-o-document-duplicate')
                     ->color('gray')
                     ->visible(fn (Book $record) => $record->status === 'draft')
                     ->modalHeading('Salin Indikator & Pemetaan dari Buku Lain')
                     ->form([
-                        \Filament\Forms\Components\Select::make('source_book_id')
+                        Select::make('source_book_id')
                             ->label('Salin dari Buku')
                             ->options(fn (Book $record) => Book::where('id', '!=', $record->id)
                                 ->orderByDesc('year')
@@ -107,7 +117,7 @@ class BookResource extends Resource
                             )
                             ->required()
                             ->searchable(),
-                        \Filament\Forms\Components\Toggle::make('include_mappings')
+                        Toggle::make('include_mappings')
                             ->label('Salin pemetaan unit juga')
                             ->default(true)
                             ->helperText('Jika aktif, unit mapping dari buku sumber juga akan disalin.'),
@@ -118,9 +128,11 @@ class BookResource extends Resource
 
                         foreach ($sourceBook->bookIndicators()->with('indicator', 'mappings')->get() as $sourceBookIndicator) {
                             $indicator = $sourceBookIndicator->indicator;
-                            if (! $indicator || ! $indicator->is_active) continue;
+                            if (! $indicator || ! $indicator->is_active) {
+                                continue;
+                            }
 
-                            $targetBookIndicator = \App\Models\BookIndicator::firstOrCreate(
+                            $targetBookIndicator = BookIndicator::firstOrCreate(
                                 ['book_id' => $record->id, 'indicator_id' => $indicator->id],
                                 ['snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR)],
                             );
@@ -128,11 +140,13 @@ class BookResource extends Resource
                             if ($data['include_mappings']) {
                                 foreach ($sourceBookIndicator->mappings as $sourceMapping) {
                                     $unit = $sourceMapping->unit;
-                                    if (! $unit?->is_active) continue;
+                                    if (! $unit?->is_active) {
+                                        continue;
+                                    }
 
-                                    \App\Models\IndicatorUnitMapping::firstOrCreate([
+                                    IndicatorUnitMapping::firstOrCreate([
                                         'book_indicator_id' => $targetBookIndicator->id,
-                                        'unit_id'           => $sourceMapping->unit_id,
+                                        'unit_id' => $sourceMapping->unit_id,
                                     ]);
                                 }
                             }
@@ -145,7 +159,7 @@ class BookResource extends Resource
                             ->success()
                             ->send();
                     }),
-                \Filament\Actions\Action::make('activate')
+                Action::make('activate')
                     ->label('Aktifkan')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
@@ -153,13 +167,14 @@ class BookResource extends Resource
                     ->requiresConfirmation()
                     ->action(function (Book $record) {
                         $currentYear = (int) date('Y');
-                        
+
                         if ($record->year !== $currentYear) {
                             Notification::make()
-                                ->title("Gagal mengaktifkan buku.")
+                                ->title('Gagal mengaktifkan buku.')
                                 ->body("Hanya buku tahun berjalan ({$currentYear}) yang dapat diaktifkan.")
                                 ->danger()
                                 ->send();
+
                             return;
                         }
 
@@ -171,7 +186,7 @@ class BookResource extends Resource
                         $record->update(['status' => 'active']);
                         Notification::make()->title("Buku tahun {$record->year} diaktifkan dan buku lainnya telah diarsipkan.")->success()->send();
                     }),
-                \Filament\Actions\Action::make('archive')
+                Action::make('archive')
                     ->label('Arsipkan')
                     ->icon('heroicon-o-archive-box')
                     ->color('warning')
@@ -192,9 +207,9 @@ class BookResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => Pages\ListBooks::route('/'),
+            'index' => Pages\ListBooks::route('/'),
             'create' => Pages\CreateBook::route('/create'),
-            'edit'   => Pages\EditBook::route('/{record}/edit'),
+            'edit' => Pages\EditBook::route('/{record}/edit'),
         ];
     }
 }

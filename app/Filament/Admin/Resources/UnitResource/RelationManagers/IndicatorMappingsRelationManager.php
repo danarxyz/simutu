@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Filament\Admin\Resources\UnitResource\RelationManagers;
 
 use App\Models\Book;
@@ -10,20 +11,22 @@ use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
-use Filament\Schemas\Components\Utilities\Set;
 use Filament\Notifications\Notification;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class IndicatorMappingsRelationManager extends RelationManager
 {
     protected static string $relationship = 'mappings';
+
     protected static ?string $title = 'Pemetaan Indikator';
 
     public function form(Schema $schema): Schema
@@ -45,24 +48,27 @@ class IndicatorMappingsRelationManager extends RelationManager
                     ->label('Kategori')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'nasional'       => 'INM',
-                        'prioritas_rs'   => 'IMP-RS',
+                        'nasional' => 'INM',
+                        'prioritas_rs' => 'IMP-RS',
                         'prioritas_unit' => 'IMP-Unit',
-                        default          => 'IM-Unit',
+                        default => 'IM-Unit',
                     })
                     ->color(fn (string $state): string => match ($state) {
-                        'nasional'       => 'danger',
-                        'prioritas_rs'   => 'warning',
+                        'nasional' => 'danger',
+                        'prioritas_rs' => 'warning',
                         'prioritas_unit' => 'info',
-                        default          => 'gray',
+                        default => 'gray',
                     }),
                 TextColumn::make('bookIndicator.indicator.target_pencapaian')
                     ->label('Target')
                     ->formatStateUsing(function ($state, IndicatorUnitMapping $record): string {
-                        if ($state === null) return '—';
-                        $type   = $record->bookIndicator->indicator->target_type;
+                        if ($state === null) {
+                            return '—';
+                        }
+                        $type = $record->bookIndicator->indicator->target_type;
                         $prefix = $type === 'minimize' ? '≤' : '≥';
-                        $val    = rtrim(rtrim(number_format((float) $state, 2, '.', ''), '0'), '.');
+                        $val = rtrim(rtrim(number_format((float) $state, 2, '.', ''), '0'), '.');
+
                         return "{$prefix} {$val}%";
                     })
                     ->placeholder('—'),
@@ -80,10 +86,10 @@ class IndicatorMappingsRelationManager extends RelationManager
                 SelectFilter::make('layer')
                     ->label('Kategori')
                     ->options([
-                        'nasional'       => 'INM',
-                        'prioritas_rs'   => 'IMP-RS',
+                        'nasional' => 'INM',
+                        'prioritas_rs' => 'IMP-RS',
                         'prioritas_unit' => 'IMP-Unit',
-                        'unit'           => 'IM-Unit',
+                        'unit' => 'IM-Unit',
                     ])
                     ->query(fn (Builder $query, array $data) => $data['value']
                         ? $query->whereHas('bookIndicator.indicator', fn ($q) => $q->where('layer', $data['value']))
@@ -111,16 +117,16 @@ class IndicatorMappingsRelationManager extends RelationManager
                         ToggleButtons::make('layer_filter')
                             ->label('Filter Kategori')
                             ->options([
-                                'nasional'       => 'INM',
-                                'prioritas_rs'   => 'IMP-RS',
+                                'nasional' => 'INM',
+                                'prioritas_rs' => 'IMP-RS',
                                 'prioritas_unit' => 'IMP-Unit',
-                                'unit'           => 'IM-Unit',
+                                'unit' => 'IM-Unit',
                             ])
                             ->colors([
-                                'nasional'       => 'danger',
-                                'prioritas_rs'   => 'warning',
+                                'nasional' => 'danger',
+                                'prioritas_rs' => 'warning',
                                 'prioritas_unit' => 'info',
-                                'unit'           => 'gray',
+                                'unit' => 'gray',
                             ])
                             ->inline()
                             ->live()
@@ -134,7 +140,9 @@ class IndicatorMappingsRelationManager extends RelationManager
                     ])
                     ->action(function (array $data): void {
                         $activeBook = $this->getActiveBook();
-                        if (! $activeBook) return;
+                        if (! $activeBook) {
+                            return;
+                        }
 
                         $unit = $this->getOwnerRecord();
 
@@ -148,12 +156,12 @@ class IndicatorMappingsRelationManager extends RelationManager
 
                             IndicatorUnitMapping::firstOrCreate([
                                 'book_indicator_id' => $bookIndicator->id,
-                                'unit_id'           => $unit->id,
+                                'unit_id' => $unit->id,
                             ]);
                         }
 
                         Notification::make()
-                            ->title(count($data['indicator_ids']) . ' indikator berhasil dipetakan.')
+                            ->title(count($data['indicator_ids']).' indikator berhasil dipetakan.')
                             ->success()->send();
                     }),
             ])
@@ -190,10 +198,12 @@ class IndicatorMappingsRelationManager extends RelationManager
             ->when($book, fn ($q) => $q->whereHas('bookIndicator', fn ($q2) => $q2->where('book_id', $book->id)));
     }
 
-    private function getAvailableIndicators(?string $layerFilter, ?string $search = null): \Illuminate\Database\Eloquent\Collection
+    private function getAvailableIndicators(?string $layerFilter, ?string $search = null): Collection
     {
         $book = $this->getActiveBook();
-        if (! $book) return collect();
+        if (! $book) {
+            return collect();
+        }
 
         $mappedIds = $this->getMappedIndicatorIds($book->id);
 
@@ -210,11 +220,12 @@ class IndicatorMappingsRelationManager extends RelationManager
         return $this->getAvailableIndicators($layerFilter, $search)
             ->mapWithKeys(function (Indicator $ind): array {
                 $layer = match ($ind->layer) {
-                    'nasional'       => 'INM',
-                    'prioritas_rs'   => 'IMP-RS',
+                    'nasional' => 'INM',
+                    'prioritas_rs' => 'IMP-RS',
                     'prioritas_unit' => 'IMP-Unit',
-                    default          => 'IM-Unit',
+                    default => 'IM-Unit',
                 };
+
                 return [$ind->id => "[{$layer}] {$ind->judul_indikator}"];
             })
             ->toArray();
@@ -226,9 +237,10 @@ class IndicatorMappingsRelationManager extends RelationManager
             ->mapWithKeys(function (Indicator $ind): array {
                 $target = $ind->target_pencapaian !== null
                     ? ($ind->target_type === 'minimize' ? '≤' : '≥')
-                      . ' ' . rtrim(rtrim(number_format((float) $ind->target_pencapaian, 2, '.', ''), '0'), '.') . '%'
+                      .' '.rtrim(rtrim(number_format((float) $ind->target_pencapaian, 2, '.', ''), '0'), '.').'%'
                     : '—';
                 $satuan = $ind->satuan_pengukur ? " · {$ind->satuan_pengukur}" : '';
+
                 return [$ind->id => "{$target}{$satuan}"];
             })
             ->toArray();

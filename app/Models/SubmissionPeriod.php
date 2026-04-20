@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['book_id', 'unit_id', 'period_month', 'period_year', 'is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason'])]
 class SubmissionPeriod extends Model
 {
-
     protected function casts(): array
     {
         return [

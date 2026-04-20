@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['mapping_id', 'trigger_quarter', 'trigger_year_start', 'plan', 'do_description', 'study', 'action_taken', 'status', 'submitted_by', 'submitted_at'])]
 class PdsaRecord extends Model
 {
-
     protected function casts(): array
     {
         return ['submitted_at' => 'datetime'];

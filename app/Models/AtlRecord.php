@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['mapping_id', 'period_month', 'period_year', 'root_cause', 'action_plan', 'status', 'submitted_by', 'submitted_at'])]
 class AtlRecord extends Model
 {
-
     protected function casts(): array
     {
         return ['submitted_at' => 'datetime'];

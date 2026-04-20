@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['mapping_id', 'entered_by', 'input_date', 'numerator_value', 'denominator_value', 'notes'])]
 class DailyInput extends Model
 {
-
     protected function casts(): array
     {
         return [

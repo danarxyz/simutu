@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['book_indicator_id', 'unit_id'])]
 class IndicatorUnitMapping extends Model
 {
-
     public function bookIndicator(): BelongsTo
     {
         return $this->belongsTo(BookIndicator::class);

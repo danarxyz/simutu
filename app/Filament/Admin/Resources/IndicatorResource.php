@@ -1,8 +1,10 @@
 <?php
+
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\IndicatorResource\Pages;
 use App\Models\Indicator;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -16,9 +18,11 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -30,11 +34,17 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 class IndicatorResource extends Resource
 {
     protected static ?string $model = Indicator::class;
+
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-document-chart-bar';
+
     protected static ?string $modelLabel = 'Indikator';
+
     protected static ?string $pluralModelLabel = 'Kamus Indikator';
+
     protected static ?string $navigationLabel = 'Kamus Indikator';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
+
     protected static ?int $navigationSort = 3;
 
     public static function infolist(Schema $schema): Schema
@@ -155,7 +165,7 @@ class IndicatorResource extends Resource
                     TextEntry::make('penanggung_jawab')->label('Penanggung Jawab')
                         ->columnSpan(2)->placeholder('-'),
                     TextEntry::make('bookIndicators_count')->label('Digunakan di')
-                        ->state(fn ($record) => $record->bookIndicators()->count() . ' buku'),
+                        ->state(fn ($record) => $record->bookIndicators()->count().' buku'),
                 ])->columns(3),
 
         ]);
@@ -166,10 +176,10 @@ class IndicatorResource extends Resource
         return $schema->components([
             TextInput::make('judul_indikator')->label('Judul Indikator')->required()->maxLength(255)->columnSpanFull(),
             Select::make('layer')->label('Kategori')->options([
-                'nasional'       => 'Nasional (INM)',
-                'prioritas_rs'   => 'Prioritas RS (IMP-RS)',
+                'nasional' => 'Nasional (INM)',
+                'prioritas_rs' => 'Prioritas RS (IMP-RS)',
                 'prioritas_unit' => 'Prioritas Unit (IMP-Unit)',
-                'unit'           => 'Unit (IM-Unit)',
+                'unit' => 'Unit (IM-Unit)',
             ])->required(),
             Select::make('dimensi_mutu')->label('Dimensi Mutu')->options([
                 'keselamatan' => 'Keselamatan', 'efektivitas' => 'Efektivitas',
@@ -256,16 +266,16 @@ class IndicatorResource extends Resource
             ])
             ->recordUrl(fn (Indicator $record) => Pages\ViewIndicator::getUrl(['record' => $record]))
             ->recordActions([
-                \Filament\Actions\Action::make('quickEdit')
+                Action::make('quickEdit')
                     ->label('Edit Cepat')
                     ->icon('heroicon-o-pencil-square')
                     ->color('gray')
                     ->modalHeading('Edit Cepat Indikator')
-                    ->modalWidth(\Filament\Support\Enums\Width::Medium)
+                    ->modalWidth(Width::Medium)
                     ->fillForm(fn (Indicator $record) => [
                         'target_pencapaian' => $record->target_pencapaian,
-                        'target_type'       => $record->target_type,
-                        'is_active'         => $record->is_active,
+                        'target_type' => $record->target_type,
+                        'is_active' => $record->is_active,
                     ])
                     ->form([
                         TextInput::make('target_pencapaian')
@@ -285,7 +295,7 @@ class IndicatorResource extends Resource
                     ])
                     ->action(function (Indicator $record, array $data) {
                         $record->update($data);
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('Indikator diperbarui.')
                             ->success()
                             ->send();
@@ -318,10 +328,10 @@ class IndicatorResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => Pages\ListIndicators::route('/'),
+            'index' => Pages\ListIndicators::route('/'),
             'create' => Pages\CreateIndicator::route('/create'),
-            'view'   => Pages\ViewIndicator::route('/{record}'),
-            'edit'   => Pages\EditIndicator::route('/{record}/edit'),
+            'view' => Pages\ViewIndicator::route('/{record}'),
+            'edit' => Pages\EditIndicator::route('/{record}/edit'),
         ];
     }
 }

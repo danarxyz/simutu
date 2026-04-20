@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\UserResource\Pages;
@@ -29,11 +30,17 @@ use Spatie\Permission\Models\Role;
 class UserResource extends Resource
 {
     protected static ?string $model = User::class;
+
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-users';
+
     protected static ?string $modelLabel = 'Pengguna';
+
     protected static ?string $pluralModelLabel = 'Pengguna';
+
     protected static ?string $navigationLabel = 'Pengguna';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
+
     protected static ?int $navigationSort = 2;
 
     public static function form(Schema $schema): Schema
@@ -50,8 +57,7 @@ class UserResource extends Resource
             TextInput::make('phone_number')->label('Nomor WhatsApp')->tel()->required()->maxLength(20),
             Select::make('roles')->label('Role')
                 ->options(Role::pluck('name', 'name'))->multiple()->preload()->dehydrated(false)
-                ->afterStateHydrated(fn (Select $component, $record) =>
-                    $component->state($record?->roles->pluck('name')->toArray() ?? [])
+                ->afterStateHydrated(fn (Select $component, $record) => $component->state($record?->roles->pluck('name')->toArray() ?? [])
                 ),
             Select::make('units')->label('Unit')
                 ->relationship('units', 'name')->multiple()->preload()->searchable(),
@@ -103,9 +109,9 @@ class UserResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => Pages\ListUsers::route('/'),
+            'index' => Pages\ListUsers::route('/'),
             'create' => Pages\CreateUser::route('/create'),
-            'edit'   => Pages\EditUser::route('/{record}/edit'),
+            'edit' => Pages\EditUser::route('/{record}/edit'),
         ];
     }
 }

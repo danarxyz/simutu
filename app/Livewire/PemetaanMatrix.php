@@ -8,6 +8,7 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\Unit;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
+use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
@@ -81,6 +82,7 @@ class PemetaanMatrix extends Component
                     ->danger()
                     ->send();
                 unset($this->loadingCells[$cellKey]);
+
                 return;
             }
 
@@ -89,7 +91,7 @@ class PemetaanMatrix extends Component
         } else {
             IndicatorUnitMapping::firstOrCreate([
                 'book_indicator_id' => $bookIndicatorId,
-                'unit_id'           => $unitId,
+                'unit_id' => $unitId,
             ]);
             $this->mappedSet[] = $cellKey;
         }
@@ -107,6 +109,7 @@ class PemetaanMatrix extends Component
     {
         if (! $this->selectedLayer) {
             $this->mappedSet = [];
+
             return;
         }
 
@@ -123,7 +126,7 @@ class PemetaanMatrix extends Component
             ->toArray();
     }
 
-    public function render(): \Illuminate\View\View
+    public function render(): View
     {
         return view('livewire.pemetaan-matrix');
     }

@@ -47,15 +47,15 @@ class LaporanService
                 return $this->emptyResult();
             }
 
-            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
-            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = $snapshot['target_type'] ?? 'maximize';
 
             return [
-                'total_n'        => (float) $inputs->sum('numerator_value'),
-                'total_d'        => (float) $inputs->sum('denominator_value'),
+                'total_n' => (float) $inputs->sum('numerator_value'),
+                'total_d' => (float) $inputs->sum('denominator_value'),
                 'capaian_persen' => $capaian,
-                'status'         => $target !== null
+                'status' => $target !== null
                     ? ($this->strategy->isAchieved($capaian, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
             ];
@@ -65,7 +65,7 @@ class LaporanService
     /**
      * Capaian semua mapping milik sebuah unit dalam satu bulan.
      *
-     * @return Collection<int, array>  keyed by mapping_id
+     * @return Collection<int, array> keyed by mapping_id
      */
     public function getCapaianBulananUnit(int $unitId, int $tahun, int $bulan): Collection
     {
@@ -104,9 +104,9 @@ class LaporanService
                 ->pluck('capaian_persen');
 
             return [
-                'total_mappings'     => $mappingIds->count(),
+                'total_mappings' => $mappingIds->count(),
                 'mappings_with_data' => $capaians->count(),
-                'capaian_persen'     => $capaians->isNotEmpty()
+                'capaian_persen' => $capaians->isNotEmpty()
                     ? round($capaians->avg(), 2)
                     : null,
             ];
@@ -138,16 +138,16 @@ class LaporanService
 
             $avg = round($capaians->avg(), 2);
 
-            $mapping    = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            $mapping = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
                 ->with('bookIndicator')
                 ->findOrFail($mappingId);
-            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
-            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = $snapshot['target_type'] ?? 'maximize';
 
             return [
-                'capaian_persen'    => $avg,
-                'status'            => $target !== null
+                'capaian_persen' => $avg,
+                'status' => $target !== null
                     ? ($this->strategy->isAchieved($avg, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
                 'bulan_dengan_data' => $capaians->count(),

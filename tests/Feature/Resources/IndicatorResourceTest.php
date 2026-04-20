@@ -1,13 +1,14 @@
 <?php
+
 namespace Tests\Feature\Resources;
 
 use App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator;
-use App\Filament\Admin\Resources\IndicatorResource\Pages\EditIndicator;
 use App\Filament\Admin\Resources\IndicatorResource\Pages\ListIndicators;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
 use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -17,7 +18,8 @@ class IndicatorResourceTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
-    protected string $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
+
+    protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $admin;
 
@@ -88,10 +90,10 @@ class IndicatorResourceTest extends TestCase
     public function test_indicator_list_shows_usage_count(): void
     {
         $indicator = Indicator::factory()->create();
-        $book      = Book::factory()->active()->create();
+        $book = Book::factory()->active()->create();
         BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
 
