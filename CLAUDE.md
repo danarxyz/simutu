@@ -109,6 +109,69 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 
 ---
 
+## 🔐 FILAMENT MULTI-PANEL ARCHITECTURE (Fase 3 — RBAC)
+
+**Keputusan:** Multi-panel dengan shared auth (bukan single-panel).
+**Alasan:** Role personas memiliki kebutuhan UI/UX berbeda (admin desktop, operator mobile, manager desktop).
+
+### Panel Structure
+
+#### `/admin` Panel
+**Roles:** `admin`, `direktur`
+
+| Role | Akses | Fitur |
+|------|-------|-------|
+| `admin` | Full CRUD | Kelola Unit, User, Indikator, Buku Tahunan, Pemetaan, Monitoring, Audit Log, Settings |
+| `direktur` | View-only | Baca laporan RS, dashboard RS, export PDF/Excel RS — **TIDAK bisa** create/update/delete apapun |
+
+**Resources:** Unit, User, Indicator, Book, Mapping, Monitoring, Laporan RS, Audit Log, Settings
+
+**Authorization:**
+- `canAccessPanel()` → `hasAnyRole(['admin', 'direktur'])`
+- `canAccess()` per Resource → admin allow all, direktur deny create/update/delete/custom actions
+
+#### `/unit` Panel
+**Roles:** `unit_operator`, `unit_manager`
+
+| Role | Akses | Fitur |
+|------|-------|-------|
+| `unit_operator` | Input harian | Dashboard Unit, Input Data, Kalender, Backfill, Laporan Unit (read-only), Kamus Indikator (read) |
+| `unit_manager` | Unit + planning | Dashboard Unit, Laporan Unit, Kamus Indikator (read), PDSA (create/edit), Figura Mutu, Tren Unit |
+
+**Resources Shared:** Dashboard Unit, Laporan Unit, Kamus Indikator (read)  
+**Resources Operator Only:** Input Data Harian, Kalender Pengisian  
+**Resources Manager Only:** PDSA, Figura Mutu, Tren Unit
+
+**Authorization:**
+- `canAccessPanel()` → `hasAnyRole(['unit_operator', 'unit_manager'])`
+- `canAccess()` per Resource → conditional on role
+- **Global Scope:** Semua query otomatis filtered `WHERE unit_id IN (auth()->user()->units())` via `UnitScope`
+
+### Login Flow
+
+**Single Login Page** (`/login`) → post-auth redirect berdasarkan role:
+- `admin` / `direktur` → `/admin`
+- `unit_operator` / `unit_manager` → `/unit`
+
+**Implementation:** Custom `LoginResponse` class yang cek role dan redirect ke panel yang tepat.
+
+### Implementasi Checklist
+
+- [ ] Create `app/Providers/Filament/UnitPanelProvider.php`
+- [ ] Organize Resources: `Admin/Resources/*` untuk admin panel, `Unit/Resources/*` untuk unit panel
+- [ ] Override `User::canAccessPanel(Panel $panel)` — cek role vs panel ID
+- [ ] Add readonly enforcement untuk `direktur` di AdminPanelProvider (middleware atau policy)
+- [ ] Custom login with redirect logic
+- [ ] Test isolation: admin → `/admin`, direktur → `/admin` (readonly), operator → `/unit`, manager → `/unit`
+
+### Catatan
+
+- **ADR-015 Single Portal:** Masih terpenuhi — shared login, satu auth session, bukan multi-login
+- **ADR-013 Responsive:** Tidak berubah — tiap panel still responsive, organized by role/persona
+- **Shared Auth Guard:** Kedua panel gunakan `web` guard yang sama
+
+---
+
 ## 🆕 FITUR TERBARU TECH STACK — GUNAKAN INI
 
 ### PHP 8.5
