@@ -31,6 +31,11 @@ class User extends Authenticatable implements FilamentUser
         ];
     }
 
+    public function getFilamentName(): string
+    {
+        return $this->name;
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
         if (!$this->is_active) {

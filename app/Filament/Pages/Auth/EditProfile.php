@@ -27,11 +27,12 @@ class EditProfile extends BaseEditProfile
                 ->maxLength(20),
             FileUpload::make('signature_path')
                 ->label('Tanda Tangan Digital')
-                ->helperText('Upload gambar tanda tangan (PNG transparan direkomendasikan).')
+                ->helperText('Upload gambar tanda tangan (PNG transparan direkomendasikan). Hanya dapat diakses secara internal. Maksimal ukuran 2MB.')
                 ->image()
                 ->nullable()
-                ->disk('public')
+                ->disk('local')
                 ->directory('signatures')
+                ->visibility('private')
                 ->imageEditor()
                 ->maxSize(2048),
         ]);

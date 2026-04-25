@@ -1,0 +1,7 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+
+@source '../../../views/**/*.blade.php';
+@source '../../../../app/Livewire/*.php';
+@source '../../../../app/Filament/**/*.php';
+
+@source inline("grid grid-cols-7 gap-1 gap-2 gap-3 gap-4 p-2 p-3 p-4 px-3 px-4 py-1.5 py-2 py-3 pt-2 mb-2 bg-white bg-gray-50 bg-gray-100 bg-primary-50 bg-primary-600 bg-primary-700 bg-emerald-500 bg-amber-400 bg-gray-300 border border-gray-100 border-gray-200 border-b border-t rounded-lg rounded-xl rounded-full text-xs text-sm text-gray-400 text-gray-500 text-gray-600 text-gray-700 text-gray-800 text-white text-primary-600 text-danger-600 font-medium font-semibold font-bold w-full w-1.5 w-2 w-4 w-5 h-1.5 h-2 h-4 h-5 flex items-center justify-between space-y-3 space-y-4 space-y-6 mt-1 mb-3 leading-snug hover:bg-gray-50 hover:bg-gray-100 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 ring-2 ring-primary-500 ring-offset-1 transition cursor-pointer cursor-default disabled:opacity-60 opacity-60 capitalize uppercase tracking-wide overflow-hidden");

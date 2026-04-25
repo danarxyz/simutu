@@ -549,7 +549,7 @@ Menu ini berfungsi sebagai "WhatsApp Command Center" yang mengintegrasikan 3 tab
 | CSRF | Ditangani Laravel default (semua form pakai CSRF token) |
 | XSS | Ditangani Filament/Blade — semua output di-escape otomatis |
 | SQL Injection | Ditangani Laravel Eloquent — semua query menggunakan prepared statement |
-| Pendekatan Antarmuka | Single System Responsive (Adaptive). Menggunakan satu kesatuan antarmuka berbasis RBAC. Pada layar Desktop, Unit RS mendapatkan pengalaman penuh (tabel matriks lengkap, grafik bar/line) layaknya Admin namun sebatas data unitnya. Pada layar Mobile, UI beradaptasi menyembunyikan elemen kompleks dan fokus pada operasional (input data). |
+| Pendekatan Antarmuka | Multi-Panel Architecture (Adaptive). Menggunakan dua panel terpisah (Panel Admin & Panel Unit) dengan satu login terpusat (Shared Auth). Pada layar Desktop (Panel Admin), Admin & Direktur mendapatkan kontrol penuh dan laporan eksekutif. Pada layar Mobile & Desktop Unit (Panel Unit), UI dioptimalkan khusus untuk operasional harian (input data) dan evaluasi unit (PDSA) guna meningkatkan fokus dan performa. |
 | Bahasa | Indonesia |
 
 ---

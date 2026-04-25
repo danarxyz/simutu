@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\DirekturReadonly;
 use App\Filament\Admin\Resources\BookResource\Pages;
 use App\Filament\Admin\Resources\BookResource\RelationManagers\BookIndicatorsRelationManager;
 use App\Livewire\PemetaanMatrix;
@@ -25,6 +26,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class BookResource extends Resource
 {
+    use DirekturReadonly;
+
     protected static ?string $model = Book::class;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-book-open';

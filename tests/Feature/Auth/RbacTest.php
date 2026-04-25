@@ -41,7 +41,7 @@ class RbacTest extends TestCase
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole('unit_operator');
 
-        $this->actingAs($user)->get('/admin')->assertOk();
+        $this->actingAs($user)->get('/unit')->assertOk();
     }
 
     public function test_unit_manager_can_access_panel(): void
@@ -49,7 +49,7 @@ class RbacTest extends TestCase
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole('unit_manager');
 
-        $this->actingAs($user)->get('/admin')->assertOk();
+        $this->actingAs($user)->get('/unit')->assertOk();
     }
 
     public function test_direktur_can_access_panel(): void

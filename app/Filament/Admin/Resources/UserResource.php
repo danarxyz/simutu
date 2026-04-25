@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\DirekturReadonly;
 use App\Filament\Admin\Resources\UserResource\Pages;
 use App\Models\User;
 use Filament\Actions\BulkActionGroup;
@@ -29,6 +30,8 @@ use Spatie\Permission\Models\Role;
 
 class UserResource extends Resource
 {
+    use DirekturReadonly;
+
     protected static ?string $model = User::class;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-users';
@@ -62,7 +65,10 @@ class UserResource extends Resource
             Select::make('units')->label('Unit')
                 ->relationship('units', 'name')->multiple()->preload()->searchable(),
             FileUpload::make('signature_path')->label('Tanda Tangan')
-                ->image()->nullable()->disk('public')->directory('signatures'),
+                ->helperText('PNG transparan direkomendasikan. Maksimal ukuran 2MB.')
+                ->image()->nullable()->disk('local')->directory('signatures')
+                ->visibility('private')
+                ->maxSize(2048),
             Toggle::make('is_active')->label('Aktif')->default(true),
         ]);
     }
@@ -74,7 +80,9 @@ class UserResource extends Resource
                 TextColumn::make('username')->searchable()->sortable(),
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('phone_number')->label('Nomor WA')->searchable(),
-                ImageColumn::make('signature_path')->label('Tanda Tangan')->circular()->toggleable(isToggledHiddenByDefault: true),
+                ImageColumn::make('signature_path')->label('Tanda Tangan')
+                    ->state(fn ($record) => $record->signature_path ? route('private.signature', ['filename' => basename($record->signature_path)]) : null)
+                    ->circular()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('roles.name')->label('Role')->badge(),
                 TextColumn::make('units.name')->label('Unit')->badge()->wrap()->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
@@ -82,6 +90,7 @@ class UserResource extends Resource
             ])
             ->filters([TrashedFilter::make()])
             ->recordActions([
+                \Filament\Actions\ViewAction::make(),
                 EditAction::make(),
                 DeleteAction::make(),
                 RestoreAction::make(),

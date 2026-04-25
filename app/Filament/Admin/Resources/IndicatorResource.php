@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\DirekturReadonly;
 use App\Filament\Admin\Resources\IndicatorResource\Pages;
 use App\Models\Indicator;
 use Filament\Actions\Action;
@@ -33,6 +34,8 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class IndicatorResource extends Resource
 {
+    use DirekturReadonly;
+
     protected static ?string $model = Indicator::class;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-document-chart-bar';

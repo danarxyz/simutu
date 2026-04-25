@@ -2,14 +2,11 @@
 
 namespace App\Models;
 
-use App\Models\Scopes\UnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[ScopedBy([UnitScope::class])]
 #[Fillable(['mapping_id', 'entered_by', 'input_date', 'numerator_value', 'denominator_value', 'notes'])]
 class DailyInput extends Model
 {

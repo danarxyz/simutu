@@ -13,6 +13,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Custom Login page — login via username, bukan email.
@@ -20,6 +21,73 @@ use Illuminate\Validation\ValidationException;
  */
 class Login extends BaseLogin
 {
+    public bool $wrongPanel = false;
+    public string $correctPanelUrl = '';
+    public string $correctPanelLabel = '';
+    public string $currentPanelLabel = '';
+
+    public function getHeading(): string
+    {
+        return match (Filament::getCurrentPanel()?->getId()) {
+            'unit'  => 'SIMUTU Unit',
+            default => 'SIMUTU Admin',
+        };
+    }
+
+    public function getSubHeading(): string
+    {
+        return match (Filament::getCurrentPanel()?->getId()) {
+            'unit'  => 'Portal operator & manajer unit',
+            default => 'Portal admin & direktur',
+        };
+    }
+
+    public function mount(): void
+    {
+        if (Auth::check()) {
+            $user    = Auth::user();
+            $panel   = Filament::getCurrentPanel();
+            $panelId = $panel->getId();
+
+            if ($user->canAccessPanel($panel)) {
+                $this->redirect(Filament::getHomeUrl());
+                return;
+            }
+
+            $otherPanelId = $panelId === 'admin' ? 'unit' : 'admin';
+
+            $this->wrongPanel        = true;
+            $this->correctPanelUrl   = url($otherPanelId);
+            $this->correctPanelLabel = $otherPanelId === 'admin' ? 'Panel Admin' : 'Panel Unit';
+            $this->currentPanelLabel = $panelId === 'admin' ? 'Panel Admin' : 'Panel Unit';
+            return;
+        }
+
+        parent::mount();
+    }
+
+    public function logout(): void
+    {
+        Auth::logout();
+        session()->invalidate();
+        session()->regenerateToken();
+        $this->redirect(Filament::getLoginUrl());
+    }
+
+    public function render(): \Illuminate\Contracts\View\View
+    {
+        if ($this->wrongPanel) {
+            return view('filament.pages.auth.wrong-panel', [
+                'user'               => Auth::user(),
+                'correctPanelUrl'    => $this->correctPanelUrl,
+                'correctPanelLabel'  => $this->correctPanelLabel,
+                'currentPanelLabel'  => $this->currentPanelLabel,
+            ])->layout('filament-panels::components.layout.simple');
+        }
+
+        return view('filament.pages.auth.login')
+            ->layout('filament-panels::components.layout.base');
+    }
     /**
      * Override form: ganti field email dengan username.
      */
@@ -102,7 +170,9 @@ class Login extends BaseLogin
                 return true;
             }
 
-            return $user->canAccessPanel(Filament::getCurrentOrDefaultPanel());
+            // Single login gateway — only check is_active here.
+            // Panel routing handled by LoginResponse.
+            return $user->is_active;
         }, $data['remember'] ?? false)) {
             $this->fireFailedEvent($authGuard, $user, $credentials);
             $this->throwFailureValidationException();

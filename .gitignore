@@ -1,6 +1,20 @@
 *.log
 .DS_Store
 .env
+
+# Binary/reference docs (tidak masuk version control)
+docs/*.xlsx
+docs/*.xls
+docs/*.pdf
+
+# Temp/scratch files
+laporan-unit.html
+seed_12_months.php
+
+# Claude/agent cache
+.agents/
+.claude/skills/
+skills-lock.json
 .env.backup
 .env.production
 .phpactor.json
