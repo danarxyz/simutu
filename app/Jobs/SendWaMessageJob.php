@@ -6,6 +6,7 @@ use App\Models\WaSendLog;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Http;
@@ -24,18 +25,23 @@ class SendWaMessageJob implements ShouldQueue
 
     public function handle(): void
     {
-        $response = Http::withHeaders([
-            'Authorization' => config('services.fonnte.token'),
-        ])->post(config('services.fonnte.url'), [
-            'target'      => $this->phone,
-            'message'     => $this->message,
-            'countryCode' => '62',
-        ]);
-
         $log = WaSendLog::find($this->logId);
 
         if (! $log) {
             return;
+        }
+
+        try {
+            $response = Http::timeout(15)->withHeaders([
+                'Authorization' => config('services.fonnte.token'),
+            ])->post(config('services.fonnte.url'), [
+                'target'      => $this->phone,
+                'message'     => $this->message,
+                'countryCode' => '62', // Indonesia country code
+            ]);
+        } catch (ConnectionException $e) {
+            $log->update(['status' => 'failed', 'error_message' => 'connection_error: ' . $e->getMessage()]);
+            throw $e;
         }
 
         if ($response->successful() && ($response->json('status') === true)) {
@@ -45,5 +51,10 @@ class SendWaMessageJob implements ShouldQueue
             $log->update(['status' => 'failed', 'error_message' => $errorMsg]);
             throw new \RuntimeException("Fonnte API error: {$errorMsg}");
         }
+    }
+
+    public function backoff(): array
+    {
+        return [10, 60, 300]; // seconds: 10s, 1min, 5min
     }
 }
