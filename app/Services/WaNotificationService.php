@@ -25,6 +25,7 @@ class WaNotificationService
             ->get();
 
         foreach ($rules as $rule) {
+            // conditions['only_incomplete'] enforcement is not yet implemented
             $recipients = $this->resolveRecipients($rule, $unit);
 
             foreach ($recipients as $recipient) {
@@ -51,6 +52,7 @@ class WaNotificationService
             return [['user' => null, 'error' => 'no_pic']];
         }
 
+        $unit->loadMissing('picUser');
         $pic = $unit->picUser;
 
         return [['user' => $pic, 'error' => null]];
@@ -58,11 +60,13 @@ class WaNotificationService
 
     private function resolveAllUnitUsers(Unit $unit): array
     {
+        $unit->loadMissing('users');
         return $unit->users->map(fn ($u) => ['user' => $u, 'error' => null])->toArray();
     }
 
     private function resolveByRole(Unit $unit, array $roles): array
     {
+        $unit->loadMissing('users');
         return $unit->users
             ->filter(fn ($u) => $u->hasAnyRole($roles))
             ->map(fn ($u) => ['user' => $u, 'error' => null])
@@ -76,9 +80,9 @@ class WaNotificationService
             WaSendLog::create([
                 'wa_notification_rule_id' => $rule->id,
                 'unit_id'                 => $unit->id,
-                'recipient_phone'         => '',
-                'recipient_name'          => '',
-                'message_sent'            => '',
+                'recipient_phone'         => null,
+                'recipient_name'          => null,
+                'message_sent'            => null,
                 'status'                  => 'failed',
                 'error_message'           => $recipient['error'],
             ]);
@@ -91,18 +95,22 @@ class WaNotificationService
             WaSendLog::create([
                 'wa_notification_rule_id' => $rule->id,
                 'unit_id'                 => $unit->id,
-                'recipient_phone'         => '',
+                'recipient_phone'         => null,
                 'recipient_name'          => $user->name,
-                'message_sent'            => '',
+                'message_sent'            => null,
                 'status'                  => 'failed',
                 'error_message'           => 'no_phone_number',
             ]);
             return;
         }
 
-        // Idempotency: skip if already sent today for same rule + unit
+        // Normalize phone early so we can use it in idempotency check
+        $phone = $this->normalizePhone($user->phone_number);
+
+        // Idempotency: skip if already sent today for same rule + unit + recipient
         $alreadySent = WaSendLog::where('wa_notification_rule_id', $rule->id)
             ->where('unit_id', $unit->id)
+            ->where('recipient_phone', $phone)
             ->where('status', 'sent')
             ->whereDate('sent_at', today())
             ->exists();
@@ -112,7 +120,6 @@ class WaNotificationService
         }
 
         $message = $this->renderTemplate($rule->template->body, $context);
-        $phone   = $this->normalizePhone($user->phone_number);
 
         $log = WaSendLog::create([
             'wa_notification_rule_id' => $rule->id,

@@ -12,15 +12,13 @@ class SendWaMessageJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public string $message = '';
+    public int $tries = 3;
 
     public function __construct(
         public readonly int $logId,
         public readonly string $phone,
-        string $message,
-    ) {
-        $this->message = $message;
-    }
+        public readonly string $message,
+    ) {}
 
     public function handle(): void
     {

@@ -91,10 +91,12 @@ class WaNotificationServiceTest extends TestCase
         $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create();
         $rule = WaNotificationRule::factory()->create(['wa_template_id' => $template->id, 'recipients' => ['type' => 'pic']]);
 
-        // Already has a sent log for rule + unit + today
+        // Already has a sent log for rule + unit + recipient + today
+        // recipient_phone must match normalized pic phone (081234567890 → 6281234567890)
         WaSendLog::factory()->create([
             'wa_notification_rule_id' => $rule->id,
             'unit_id'                 => $unit->id,
+            'recipient_phone'         => '6281234567890',
             'status'                  => 'sent',
             'sent_at'                 => now(),
         ]);
