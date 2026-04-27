@@ -3,10 +3,7 @@
 namespace Tests\Feature\Jobs;
 
 use App\Jobs\SendWaMessageJob;
-use App\Models\Unit;
-use App\Models\WaNotificationRule;
 use App\Models\WaSendLog;
-use App\Models\WaTemplate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
