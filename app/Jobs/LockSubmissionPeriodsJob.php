@@ -2,8 +2,10 @@
 
 namespace App\Jobs;
 
+use App\Enums\WaEventType;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
+use App\Services\WaNotificationService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -45,6 +47,20 @@ class LockSubmissionPeriodsJob implements ShouldQueue
                         'is_open' => false,
                         'locked_at' => $now,
                     ]);
+
+                    $period->loadMissing('unit.picUser');
+                    if ($period->unit) {
+                        $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+                        app(WaNotificationService::class)->dispatchForUnit(
+                            WaEventType::SubmissionLocked,
+                            $period->unit,
+                            [
+                                'unit_name'  => $period->unit->name,
+                                'pic_name'   => $period->unit->picUser?->name ?? '-',
+                                'month_year' => $monthYear,
+                            ]
+                        );
+                    }
                 }
             }
         });

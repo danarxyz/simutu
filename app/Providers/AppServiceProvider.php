@@ -5,9 +5,11 @@ namespace App\Providers;
 use App\Events\DailyInputChanged;
 use App\Listeners\InvalidateLaporanCacheListener;
 use App\Models\DailyInput;
+use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
 use App\Observers\DailyInputObserver;
+use App\Observers\SubmissionPeriodObserver;
 use App\Observers\UnitObserver;
 use App\Observers\UserObserver;
 use App\Services\Calculations\RateCalculation;
@@ -32,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
         DailyInput::observe(DailyInputObserver::class);
         User::observe(UserObserver::class);
         Unit::observe(UnitObserver::class);
+        SubmissionPeriod::observe(SubmissionPeriodObserver::class);
 
         Event::listen(DailyInputChanged::class, InvalidateLaporanCacheListener::class);
     }
