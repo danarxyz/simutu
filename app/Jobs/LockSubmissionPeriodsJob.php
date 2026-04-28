@@ -39,7 +39,7 @@ class LockSubmissionPeriodsJob implements ShouldQueue
                 // The cutoff date is the start of the next month + grace days
                 $cutoffDate = \Carbon\Carbon::create($period->period_year, $period->period_month, 1)
                                 ->addMonth()
-                                ->addDays($graceDays - 1)
+                                ->addDays($graceDays)
                                 ->startOfDay();
 
                 if ($now->greaterThanOrEqualTo($cutoffDate)) {
