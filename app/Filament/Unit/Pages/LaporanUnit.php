@@ -365,8 +365,8 @@ class LaporanUnit extends Page implements HasForms
                     $arguments['period_year'] ?? date('Y'),
                     $arguments['period_month'] ?? date('n'),
                     1
-                )->isoFormat('MMMM YYYY');
-                return "ATL — {$bulan}";
+                )->locale('id')->isoFormat('MMMM YYYY');
+                return "Analisa {$bulan}";
             })
             ->modalDescription(function (array $arguments): string {
                 $mapping = \App\Models\IndicatorUnitMapping::with('bookIndicator.indicator')
