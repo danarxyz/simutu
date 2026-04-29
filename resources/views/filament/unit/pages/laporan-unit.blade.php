@@ -113,18 +113,20 @@
                                                                 type="button"
                                                                 title="Lihat/Edit ATL"
                                                                 wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })"
-                                                                class="text-primary-500 hover:text-primary-700 transition-colors"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-100 text-primary-700 hover:bg-primary-200 dark:bg-primary-900/40 dark:text-primary-300 dark:hover:bg-primary-900/70 transition-colors"
                                                             >
-                                                                <x-heroicon-m-pencil-square class="w-4 h-4" />
+                                                                <x-heroicon-m-pencil-square class="w-3 h-3 shrink-0" />
+                                                                ATL
                                                             </button>
                                                         @else
                                                             <button
                                                                 type="button"
                                                                 title="Isi ATL"
                                                                 wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })"
-                                                                class="text-danger-500 hover:text-danger-700 transition-colors"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-danger-100 text-danger-700 hover:bg-danger-200 dark:bg-danger-900/40 dark:text-danger-300 dark:hover:bg-danger-900/70 transition-colors"
                                                             >
-                                                                <x-heroicon-m-exclamation-triangle class="w-4 h-4" />
+                                                                <x-heroicon-m-exclamation-triangle class="w-3 h-3 shrink-0" />
+                                                                ATL
                                                             </button>
                                                         @endif
                                                     </div>
