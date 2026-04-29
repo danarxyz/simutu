@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources;
 use App\Filament\Admin\Resources\PdsaRecordResource\Pages;
 use App\Models\PdsaRecord;
 use App\Models\Scopes\UnitScope;
+use App\Models\Unit;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
@@ -26,7 +27,7 @@ class PdsaRecordResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Bank PDSA';
 
-    protected static \UnitEnum|string|null $navigationGroup = 'Mutu';
+    protected static \UnitEnum|string|null $navigationGroup = 'Tindak Lanjut Unit';
 
     protected static ?int $navigationSort = 11;
 
@@ -38,6 +39,21 @@ class PdsaRecordResource extends Resource
     public static function canEdit(Model $record): bool
     {
         return false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return false;
+    }
+
+    public static function canViewAny(): bool
+    {
+        return true; // admin + direktur both may view
     }
 
     public static function getEloquentQuery(): Builder
@@ -93,7 +109,16 @@ class PdsaRecordResource extends Resource
                     ),
                 SelectFilter::make('unit')
                     ->label('Unit')
-                    ->relationship('mapping.unit', 'name'),
+                    ->options(fn () => Unit::orderBy('name')->pluck('name', 'id')->toArray())
+                    ->query(fn (Builder $query, array $data) =>
+                        $query->when(
+                            $data['value'] ?? null,
+                            fn (Builder $q, $unitId) => $q->whereHas(
+                                'mapping',
+                                fn (Builder $q2) => $q2->where('unit_id', $unitId)
+                            )
+                        )
+                    ),
             ])
             ->recordActions([ViewAction::make()])
             ->toolbarActions([])
@@ -128,19 +153,19 @@ class PdsaRecordResource extends Resource
                 ])->columns(2),
             Section::make('Plan — Perencanaan')
                 ->schema([
-                    TextEntry::make('plan')->label('')->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('plan')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ]),
             Section::make('Do — Pelaksanaan')
                 ->schema([
-                    TextEntry::make('do_description')->label('')->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('do_description')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ]),
             Section::make('Study — Evaluasi')
                 ->schema([
-                    TextEntry::make('study')->label('')->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('study')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ]),
             Section::make('Act — Tindakan Lanjutan')
                 ->schema([
-                    TextEntry::make('action_taken')->label('')->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('action_taken')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ]),
         ]);
     }
