@@ -80,15 +80,15 @@ class PdsaRecordResource extends Resource
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $s) => match ($s) {
+                    ->color(fn (string $state) => match ($state) {
                         'pending'   => 'warning',
                         'submitted' => 'success',
                         default     => 'gray',
                     })
-                    ->formatStateUsing(fn (string $s) => match ($s) {
+                    ->formatStateUsing(fn (string $state) => match ($state) {
                         'pending'   => 'Menunggu pengisian',
                         'submitted' => 'Sudah diisi',
-                        default     => $s,
+                        default     => $state,
                     }),
                 TextColumn::make('submitted_at')
                     ->label('Disubmit')
@@ -138,15 +138,15 @@ class PdsaRecordResource extends Resource
                     TextEntry::make('status')
                         ->label('Status')
                         ->badge()
-                        ->color(fn (string $s) => match ($s) {
+                        ->color(fn (string $state) => match ($state) {
                             'pending'   => 'warning',
                             'submitted' => 'success',
                             default     => 'gray',
                         })
-                        ->formatStateUsing(fn (string $s) => match ($s) {
-                            'pending'   => 'Belum Diisi',
-                            'submitted' => 'Tersubmit',
-                            default     => $s,
+                        ->formatStateUsing(fn (string $state) => match ($state) {
+                            'pending'   => 'Menunggu pengisian',
+                            'submitted' => 'Sudah diisi',
+                            default     => $state,
                         }),
                     TextEntry::make('submittedBy.name')->label('Disubmit Oleh')->placeholder('—'),
                     TextEntry::make('submitted_at')->label('Waktu Submit')->dateTime('d/m/Y H:i')->placeholder('—'),

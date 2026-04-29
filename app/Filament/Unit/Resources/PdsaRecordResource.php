@@ -90,15 +90,15 @@ class PdsaRecordResource extends Resource
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $s) => match ($s) {
+                    ->color(fn (string $state) => match ($state) {
                         'pending'   => 'warning',
                         'submitted' => 'success',
                         default     => 'gray',
                     })
-                    ->formatStateUsing(fn (string $s) => match ($s) {
+                    ->formatStateUsing(fn (string $state) => match ($state) {
                         'pending'   => 'Menunggu pengisian',
                         'submitted' => 'Sudah diisi',
-                        default     => $s,
+                        default     => $state,
                     }),
                 TextColumn::make('submitted_at')
                     ->label('Disubmit')

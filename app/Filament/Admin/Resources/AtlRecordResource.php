@@ -82,19 +82,19 @@ class AtlRecordResource extends Resource
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $s) => match ($s) {
+                    ->color(fn (string $state) => match ($state) {
                         'pending'   => 'warning',
                         'submitted' => 'success',
                         'reviewed'  => 'info',
                         'returned'  => 'danger',
                         default     => 'gray',
                     })
-                    ->formatStateUsing(fn (string $s) => match ($s) {
+                    ->formatStateUsing(fn (string $state) => match ($state) {
                         'pending'   => 'Menunggu analisa',
                         'submitted' => 'Sudah diisi',
                         'reviewed'  => 'Diverifikasi ✓',
                         'returned'  => 'Ada masukan',
-                        default     => $s,
+                        default     => $state,
                     }),
                 TextColumn::make('submitted_at')
                     ->label('Disubmit')
@@ -172,19 +172,19 @@ class AtlRecordResource extends Resource
                     TextEntry::make('status')
                         ->label('Status')
                         ->badge()
-                        ->color(fn (string $s) => match ($s) {
+                        ->color(fn (string $state) => match ($state) {
                             'pending'   => 'warning',
                             'submitted' => 'success',
                             'reviewed'  => 'info',
                             'returned'  => 'danger',
                             default     => 'gray',
                         })
-                        ->formatStateUsing(fn (string $s) => match ($s) {
-                            'pending'   => 'Belum Diisi',
-                            'submitted' => 'Tersubmit',
-                            'reviewed'  => 'Disetujui',
-                            'returned'  => 'Perlu Revisi',
-                            default     => $s,
+                        ->formatStateUsing(fn (string $state) => match ($state) {
+                            'pending'   => 'Menunggu analisa',
+                            'submitted' => 'Sudah diisi',
+                            'reviewed'  => 'Diverifikasi ✓',
+                            'returned'  => 'Ada masukan',
+                            default     => $state,
                         }),
                     TextEntry::make('submittedBy.name')->label('Disubmit Oleh')->placeholder('—'),
                     TextEntry::make('submitted_at')->label('Waktu Submit')->dateTime('d/m/Y H:i')->placeholder('—'),
