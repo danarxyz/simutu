@@ -360,7 +360,19 @@ class LaporanUnit extends Page implements HasForms
     public function fillAtlAction(): \Filament\Actions\Action
     {
         return \Filament\Actions\Action::make('fillAtl')
-            ->modalHeading('Isi Analisa & Tindak Lanjut (ATL)')
+            ->modalHeading(function (array $arguments): string {
+                $bulan = \Carbon\Carbon::createFromDate(
+                    $arguments['period_year'] ?? date('Y'),
+                    $arguments['period_month'] ?? date('n'),
+                    1
+                )->isoFormat('MMMM YYYY');
+                return "ATL — {$bulan}";
+            })
+            ->modalDescription(function (array $arguments): string {
+                $mapping = \App\Models\IndicatorUnitMapping::with('bookIndicator.indicator')
+                    ->find($arguments['mapping_id'] ?? null);
+                return $mapping?->bookIndicator?->indicator?->judul_indikator ?? '';
+            })
             ->form([
                 Hidden::make('mapping_id'),
                 Hidden::make('period_month'),
