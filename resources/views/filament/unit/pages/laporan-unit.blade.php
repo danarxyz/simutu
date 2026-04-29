@@ -86,11 +86,17 @@
                                             else $m = $i + 1;
                                             
                                             $capaian = $row['data_bulanan'][$m] ?? null;
+                                            $status = $capaian['status'] ?? null;
+                                            $atlExists = \App\Models\AtlRecord::where([
+                                                'mapping_id' => $row['mapping_id'],
+                                                'period_month' => $m,
+                                                'period_year' => $this->data['tahun'] ?? date('Y')
+                                            ])->exists();
 
                                             $textColor = 'text-gray-950 dark:text-white';
                                             if ($capaian && $capaian['capaian_persen'] !== null) {
-                                                if ($capaian['status'] === 'Tercapai') $textColor = 'text-success-600 dark:text-success-400';
-                                                elseif ($capaian['status'] === 'Tidak Tercapai') $textColor = 'text-danger-600 dark:text-danger-400';
+                                                if ($status === 'Tercapai') $textColor = 'text-success-600 dark:text-success-400';
+                                                elseif ($status === 'Tidak Tercapai') $textColor = 'text-danger-600 dark:text-danger-400';
                                             }
                                         @endphp
                                         <td class="px-3 py-4 text-center align-middle border-r border-gray-200 dark:border-white/10">
@@ -99,6 +105,20 @@
                                                     <span class="text-sm font-medium {{ $textColor }}">{{ $capaian['capaian_persen'] }}%</span>
                                                     <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">{{ number_format($capaian['total_n']) }}/{{ number_format($capaian['total_d']) }}</span>
                                                 </div>
+                                                
+                                                @if($status === 'Tidak Tercapai')
+                                                    <div class="mt-2 text-center">
+                                                        @if($atlExists)
+                                                            <button type="button" wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })" class="text-xs text-primary-600 hover:underline">
+                                                                Lihat/Edit ATL
+                                                            </button>
+                                                        @else
+                                                            <button type="button" wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })" class="text-xs text-danger-600 font-bold bg-danger-50 px-2 py-1 rounded hover:bg-danger-100">
+                                                                ⚠️ Isi ATL
+                                                            </button>
+                                                        @endif
+                                                    </div>
+                                                @endif
                                             @else
                                                 <span class="text-gray-300 dark:text-gray-700">—</span>
                                             @endif

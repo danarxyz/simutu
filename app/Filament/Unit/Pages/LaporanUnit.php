@@ -16,6 +16,11 @@ use Filament\Forms\Components\Placeholder;
 use App\Services\LaporanService;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
+use App\Jobs\ExportLaporanExcelJob;
+use App\Jobs\ExportLaporanPdfJob;
+use App\Models\AtlRecord;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\Hidden;
 
 class LaporanUnit extends Page implements HasForms
 {
@@ -56,12 +61,56 @@ class LaporanUnit extends Page implements HasForms
                     ->label('Export PDF')
                     ->icon('heroicon-m-document-arrow-down')
                     ->color('danger')
-                    ->action(fn() => null),
+                    ->action(function () {
+                        $unitId = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
+                        if (!$unitId || !($this->data['tampilan_periode'] ?? null)) {
+                            \Filament\Notifications\Notification::make()
+                                ->title('Filter Belum Lengkap')
+                                ->body('Tampilkan laporan terlebih dahulu.')
+                                ->warning()
+                                ->send();
+                            return;
+                        }
+
+                        ExportLaporanPdfJob::dispatch(
+                            auth()->id(),
+                            'unit',
+                            array_merge($this->data, ['unit_id' => $unitId]),
+                        );
+
+                        \Filament\Notifications\Notification::make()
+                            ->title('Export PDF Dimulai')
+                            ->body('File akan muncul di notifikasi bell saat selesai.')
+                            ->success()
+                            ->send();
+                    }),
                 Action::make('export_excel')
                     ->label('Export Excel')
                     ->icon('heroicon-m-table-cells')
                     ->color('success')
-                    ->action(fn() => null),
+                    ->action(function () {
+                        $unitId = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
+                        if (!$unitId || !($this->data['tampilan_periode'] ?? null)) {
+                            \Filament\Notifications\Notification::make()
+                                ->title('Filter Belum Lengkap')
+                                ->body('Tampilkan laporan terlebih dahulu.')
+                                ->warning()
+                                ->send();
+                            return;
+                        }
+
+                        ExportLaporanExcelJob::dispatch(
+                            auth()->id(),
+                            'unit',
+                            array_merge($this->data, ['unit_id' => $unitId]),
+                        );
+
+                        \Filament\Notifications\Notification::make()
+                            ->title('Export Excel Dimulai')
+                            ->body('File akan muncul di notifikasi bell saat selesai.')
+                            ->success()
+                            ->send();
+                    }),
             ])
             ->label('Export')
             ->icon('heroicon-m-chevron-down')
@@ -306,5 +355,56 @@ class LaporanUnit extends Page implements HasForms
 
             $this->tableData[] = $row;
         }
+    }
+
+    public function fillAtlAction(): \Filament\Actions\Action
+    {
+        return \Filament\Actions\Action::make('fillAtl')
+            ->modalHeading('Isi Analisa & Tindak Lanjut (ATL)')
+            ->form([
+                Hidden::make('mapping_id'),
+                Hidden::make('period_month'),
+                Hidden::make('period_year'),
+                Textarea::make('root_cause')
+                    ->label('Akar Masalah')
+                    ->required()
+                    ->rows(3),
+                Textarea::make('action_plan')
+                    ->label('Rencana Tindak Lanjut')
+                    ->required()
+                    ->rows(3),
+            ])
+            ->fillForm(function (array $arguments) {
+                $record = AtlRecord::where([
+                    'mapping_id' => $arguments['mapping_id'],
+                    'period_month' => $arguments['period_month'],
+                    'period_year' => $arguments['period_year'],
+                ])->first();
+
+                return [
+                    'mapping_id' => $arguments['mapping_id'],
+                    'period_month' => $arguments['period_month'],
+                    'period_year' => $arguments['period_year'],
+                    'root_cause' => $record?->root_cause,
+                    'action_plan' => $record?->action_plan,
+                ];
+            })
+            ->action(function (array $data) {
+                AtlRecord::updateOrCreate(
+                    [
+                        'mapping_id' => $data['mapping_id'],
+                        'period_month' => $data['period_month'],
+                        'period_year' => $data['period_year'],
+                    ],
+                    [
+                        'root_cause' => $data['root_cause'],
+                        'action_plan' => $data['action_plan'],
+                        'status' => 'pending',
+                        'submitted_by' => auth()->id(),
+                        'submitted_at' => now(),
+                    ]
+                );
+                \Filament\Notifications\Notification::make()->success()->title('ATL Berhasil Disimpan')->send();
+            });
     }
 }
