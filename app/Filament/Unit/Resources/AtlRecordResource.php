@@ -126,9 +126,9 @@ class AtlRecordResource extends Resource
                     TextEntry::make('mapping.bookIndicator.indicator.judul_indikator')->label('Judul Indikator'),
                     TextEntry::make('period_label')
                         ->label('Periode')
-                        ->state(fn (AtlRecord $r) => sprintf('%02d/%04d', $r->period_month, $r->period_year)),
+                        ->state(fn (AtlRecord $r) => \Carbon\Carbon::createFromDate($r->period_year, $r->period_month, 1)->locale('id')->isoFormat('MMMM YYYY')),
                     TextEntry::make('status')
-                        ->label('Status')
+                        ->label('Status ATL')
                         ->badge()
                         ->color(fn (string $state) => match ($state) {
                             'pending'   => 'warning',
@@ -145,13 +145,40 @@ class AtlRecordResource extends Resource
                             default     => $state,
                         }),
                 ])->columns(3),
+            Section::make('Kenapa ATL ini dibuat?')
+                ->description('Capaian indikator pada bulan tersebut')
+                ->schema([
+                    TextEntry::make('target')
+                        ->label('Target')
+                        ->state(function (AtlRecord $r): string {
+                            $snapshot = $r->mapping?->bookIndicator?->snapshot_data ?? [];
+                            $target = $snapshot['target_pencapaian'] ?? null;
+                            $type   = $snapshot['target_type'] ?? 'maximize';
+                            if ($target === null) return '—';
+                            $symbol = $type === 'maximize' ? '≥' : '≤';
+                            return "{$symbol} {$target}%";
+                        }),
+                    TextEntry::make('capaian')
+                        ->label('Capaian bulan itu')
+                        ->state(function (AtlRecord $r): string {
+                            $capaian = app(\App\Services\LaporanService::class)
+                                ->getCapaianBulanan($r->mapping_id, $r->period_year, $r->period_month);
+                            $persen = $capaian['capaian_persen'];
+                            return $persen !== null ? "{$persen}%" : '—';
+                        }),
+                    TextEntry::make('capaian_status')
+                        ->label('Hasil')
+                        ->state(fn (AtlRecord $r): string => 'Tidak Tercapai')
+                        ->badge()
+                        ->color('danger'),
+                ])->columns(3),
             Section::make('Apa yang terjadi?')
                 ->schema([
-                    TextEntry::make('root_cause')->hiddenLabel()->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('root_cause')->hiddenLabel()->columnSpanFull()->placeholder('Belum diisi.'),
                 ]),
             Section::make('Rencana ke depan')
                 ->schema([
-                    TextEntry::make('action_plan')->hiddenLabel()->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('action_plan')->hiddenLabel()->columnSpanFull()->placeholder('Belum diisi.'),
                 ]),
         ]);
     }
