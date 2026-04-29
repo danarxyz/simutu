@@ -107,14 +107,24 @@
                                                 </div>
                                                 
                                                 @if($status === 'Tidak Tercapai')
-                                                    <div class="mt-2 text-center">
+                                                    <div class="mt-1.5 flex justify-center">
                                                         @if($atlExists)
-                                                            <button type="button" wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })" class="text-xs text-primary-600 hover:underline">
-                                                                Lihat/Edit ATL
+                                                            <button
+                                                                type="button"
+                                                                title="Lihat/Edit ATL"
+                                                                wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })"
+                                                                class="text-primary-500 hover:text-primary-700 transition-colors"
+                                                            >
+                                                                <x-heroicon-m-pencil-square class="w-4 h-4" />
                                                             </button>
                                                         @else
-                                                            <button type="button" wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })" class="text-xs text-danger-600 font-bold bg-danger-50 px-2 py-1 rounded hover:bg-danger-100">
-                                                                ⚠️ Isi ATL
+                                                            <button
+                                                                type="button"
+                                                                title="Isi ATL"
+                                                                wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })"
+                                                                class="text-danger-500 hover:text-danger-700 transition-colors"
+                                                            >
+                                                                <x-heroicon-m-exclamation-triangle class="w-4 h-4" />
                                                             </button>
                                                         @endif
                                                     </div>
