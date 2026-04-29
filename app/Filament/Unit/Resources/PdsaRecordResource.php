@@ -96,8 +96,8 @@ class PdsaRecordResource extends Resource
                         default     => 'gray',
                     })
                     ->formatStateUsing(fn (string $s) => match ($s) {
-                        'pending'   => 'Belum Diisi',
-                        'submitted' => 'Tersubmit',
+                        'pending'   => 'Menunggu pengisian',
+                        'submitted' => 'Sudah diisi',
                         default     => $s,
                     }),
                 TextColumn::make('submitted_at')

@@ -23,11 +23,11 @@ class AtlRecordResource extends Resource
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-exclamation-triangle';
 
-    protected static ?string $modelLabel = 'Analisa & Tindak Lanjut';
+    protected static ?string $modelLabel = 'Catatan Analisa';
 
-    protected static ?string $pluralModelLabel = 'Riwayat ATL';
+    protected static ?string $pluralModelLabel = 'Catatan Analisa Saya';
 
-    protected static ?string $navigationLabel = 'Riwayat ATL';
+    protected static ?string $navigationLabel = 'Catatan Analisa';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Evaluasi';
 
@@ -67,11 +67,11 @@ class AtlRecordResource extends Resource
     {
         return $schema->components([
             Textarea::make('root_cause')
-                ->label('Akar Masalah')
+                ->label('Menurut kamu, apa yang menyebabkan ini?')
                 ->required()
                 ->rows(4),
             Textarea::make('action_plan')
-                ->label('Rencana Tindak Lanjut')
+                ->label('Langkah perbaikannya?')
                 ->required()
                 ->rows(4),
         ]);
@@ -99,19 +99,19 @@ class AtlRecordResource extends Resource
                         default     => 'gray',
                     })
                     ->formatStateUsing(fn (string $s) => match ($s) {
-                        'pending'   => 'Belum Diisi',
-                        'submitted' => 'Tersubmit',
-                        'reviewed'  => 'Disetujui',
-                        'returned'  => 'Perlu Revisi',
+                        'pending'   => 'Menunggu analisa',
+                        'submitted' => 'Sudah diisi',
+                        'reviewed'  => 'Diverifikasi ✓',
+                        'returned'  => 'Ada masukan',
                         default     => $s,
                     }),
                 TextColumn::make('submitted_at')
-                    ->label('Disubmit')
+                    ->label('Diisi pada')
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('—'),
             ])
             ->recordActions([
-                EditAction::make()->modalHeading('Edit Analisa & Tindak Lanjut'),
+                EditAction::make()->modalHeading('Perbarui analisamu'),
                 ViewAction::make(),
             ])
             ->toolbarActions([])
@@ -145,11 +145,11 @@ class AtlRecordResource extends Resource
                             default     => $s,
                         }),
                 ])->columns(3),
-            Section::make('Analisa Akar Masalah')
+            Section::make('Apa yang terjadi?')
                 ->schema([
                     TextEntry::make('root_cause')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ]),
-            Section::make('Rencana Tindak Lanjut')
+            Section::make('Rencana ke depan')
                 ->schema([
                     TextEntry::make('action_plan')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ]),

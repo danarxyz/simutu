@@ -65,8 +65,8 @@ class LaporanUnit extends Page implements HasForms
                         $unitId = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
                         if (!$unitId || !($this->data['tampilan_periode'] ?? null)) {
                             \Filament\Notifications\Notification::make()
-                                ->title('Filter Belum Lengkap')
-                                ->body('Tampilkan laporan terlebih dahulu.')
+                                ->title('Pilih periode dulu ya')
+                                ->body('Tentukan periode laporan yang ingin diekspor.')
                                 ->warning()
                                 ->send();
                             return;
@@ -79,8 +79,8 @@ class LaporanUnit extends Page implements HasForms
                         );
 
                         \Filament\Notifications\Notification::make()
-                            ->title('Export PDF Dimulai')
-                            ->body('File akan muncul di notifikasi bell saat selesai.')
+                            ->title('Sedang menyiapkan PDF...')
+                            ->body('File akan muncul di notifikasi saat sudah siap.')
                             ->success()
                             ->send();
                     }),
@@ -92,8 +92,8 @@ class LaporanUnit extends Page implements HasForms
                         $unitId = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
                         if (!$unitId || !($this->data['tampilan_periode'] ?? null)) {
                             \Filament\Notifications\Notification::make()
-                                ->title('Filter Belum Lengkap')
-                                ->body('Tampilkan laporan terlebih dahulu.')
+                                ->title('Pilih periode dulu ya')
+                                ->body('Tentukan periode laporan yang ingin diekspor.')
                                 ->warning()
                                 ->send();
                             return;
@@ -106,8 +106,8 @@ class LaporanUnit extends Page implements HasForms
                         );
 
                         \Filament\Notifications\Notification::make()
-                            ->title('Export Excel Dimulai')
-                            ->body('File akan muncul di notifikasi bell saat selesai.')
+                            ->title('Sedang menyiapkan Excel...')
+                            ->body('File akan muncul di notifikasi saat sudah siap.')
                             ->success()
                             ->send();
                     }),
@@ -122,14 +122,14 @@ class LaporanUnit extends Page implements HasForms
                 ->icon('heroicon-m-pencil-square')
                 ->color('primary')
                 ->requiresConfirmation()
-                ->modalHeading('Digital Sign-off')
-                ->modalDescription('Dengan menandatangani ini, Anda memverifikasi bahwa data laporan unit tersebut sudah benar.')
+                ->modalHeading('Konfirmasi Tanda Tangan')
+                ->modalDescription('Dengan menandatangani ini, kamu memverifikasi bahwa data laporan unit sudah benar dan siap dikunci.')
                 ->action(function () {
                     $user = auth()->user();
                     if (!$user->signature_path) {
                         \Filament\Notifications\Notification::make()
-                            ->title('Tanda Tangan Belum Diatur')
-                            ->body('Silakan upload tanda tangan Anda di menu Profil Saya (pojok kanan atas) terlebih dahulu.')
+                            ->title('Tanda tangan belum diatur')
+                            ->body('Yuk upload tanda tangan kamu dulu di menu Profil (pojok kanan atas).')
                             ->danger()
                             ->send();
                         return;
@@ -142,8 +142,8 @@ class LaporanUnit extends Page implements HasForms
 
                     if (!$unitId || !$periodeType) {
                         \Filament\Notifications\Notification::make()
-                            ->title('Filter Belum Lengkap')
-                            ->body('Silakan pilih filter periode dan tampilkan laporan terlebih dahulu.')
+                            ->title('Pilih periode dulu ya')
+                            ->body('Tentukan periode laporan sebelum menandatangani.')
                             ->warning()
                             ->send();
                         return;
@@ -172,14 +172,14 @@ class LaporanUnit extends Page implements HasForms
 
                     if ($updated > 0) {
                         \Filament\Notifications\Notification::make()
-                            ->title('Laporan Berhasil Ditandatangani')
-                            ->body("Data pada periode tersebut telah dikunci dan diverifikasi.")
+                            ->title('Laporan berhasil dikunci!')
+                            ->body('Periode ini sudah diverifikasi dan tidak bisa diubah lagi.')
                             ->success()
                             ->send();
                     } else {
                         \Filament\Notifications\Notification::make()
-                            ->title('Info')
-                            ->body("Tidak ada periode terbuka yang bisa dikunci, atau data periode ini sudah pernah ditandatangani sebelumnya.")
+                            ->title('Sudah ditandatangani sebelumnya')
+                            ->body('Periode ini sudah pernah dikunci. Tidak ada perubahan baru.')
                             ->info()
                             ->send();
                     }
@@ -378,11 +378,11 @@ class LaporanUnit extends Page implements HasForms
                 Hidden::make('period_month'),
                 Hidden::make('period_year'),
                 Textarea::make('root_cause')
-                    ->label('Akar Masalah')
+                    ->label('Menurut kamu, apa yang menyebabkan ini?')
                     ->required()
                     ->rows(3),
                 Textarea::make('action_plan')
-                    ->label('Rencana Tindak Lanjut')
+                    ->label('Langkah perbaikannya?')
                     ->required()
                     ->rows(3),
             ])
@@ -416,7 +416,7 @@ class LaporanUnit extends Page implements HasForms
                         'submitted_at' => now(),
                     ]
                 );
-                \Filament\Notifications\Notification::make()->success()->title('ATL Berhasil Disimpan')->send();
+                \Filament\Notifications\Notification::make()->success()->title('Analisa tersimpan, terima kasih!')->send();
             });
     }
 }

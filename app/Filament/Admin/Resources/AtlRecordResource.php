@@ -27,7 +27,7 @@ class AtlRecordResource extends Resource
 
     protected static ?string $modelLabel = 'Analisa & Tindak Lanjut';
 
-    protected static ?string $pluralModelLabel = 'Pantau Analisa (A&TL)';
+    protected static ?string $pluralModelLabel = 'Pantau Analisa Unit';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Tindak Lanjut Unit';
 
@@ -90,10 +90,10 @@ class AtlRecordResource extends Resource
                         default     => 'gray',
                     })
                     ->formatStateUsing(fn (string $s) => match ($s) {
-                        'pending'   => 'Belum Diisi',
-                        'submitted' => 'Tersubmit',
-                        'reviewed'  => 'Disetujui',
-                        'returned'  => 'Perlu Revisi',
+                        'pending'   => 'Menunggu analisa',
+                        'submitted' => 'Sudah diisi',
+                        'reviewed'  => 'Diverifikasi ✓',
+                        'returned'  => 'Ada masukan',
                         default     => $s,
                     }),
                 TextColumn::make('submitted_at')
@@ -105,10 +105,10 @@ class AtlRecordResource extends Resource
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options([
-                        'pending'   => 'Belum Diisi',
-                        'submitted' => 'Tersubmit',
-                        'reviewed'  => 'Disetujui',
-                        'returned'  => 'Perlu Revisi',
+                        'pending'   => 'Menunggu analisa',
+                        'submitted' => 'Sudah diisi',
+                        'reviewed'  => 'Diverifikasi ✓',
+                        'returned'  => 'Ada masukan',
                     ]),
                 SelectFilter::make('period_year')
                     ->label('Tahun')
@@ -133,23 +133,23 @@ class AtlRecordResource extends Resource
             ])
             ->recordActions([
                 Action::make('review')
-                    ->label('Review')
+                    ->label('Tinjau')
                     ->icon('heroicon-m-check-badge')
                     ->color('primary')
                     ->visible(fn (AtlRecord $r) => $r->status === 'submitted')
                     ->form([
                         Select::make('status')
-                            ->label('Ubah Status')
+                            ->label('Keputusanmu?')
                             ->options([
-                                'reviewed' => 'Disetujui',
-                                'returned' => 'Perlu Revisi',
+                                'reviewed' => 'Analisa sudah baik ✓',
+                                'returned' => 'Ada yang perlu diperbaiki',
                             ])
                             ->required(),
                     ])
                     ->action(function (AtlRecord $record, array $data) {
                         $record->update(['status' => $data['status']]);
                         \Filament\Notifications\Notification::make()
-                            ->title('Status ATL diperbarui')
+                            ->title('Catatan berhasil diberikan!')
                             ->success()
                             ->send();
                     }),
@@ -189,11 +189,11 @@ class AtlRecordResource extends Resource
                     TextEntry::make('submittedBy.name')->label('Disubmit Oleh')->placeholder('—'),
                     TextEntry::make('submitted_at')->label('Waktu Submit')->dateTime('d/m/Y H:i')->placeholder('—'),
                 ])->columns(2),
-            Section::make('Analisa Akar Masalah')
+            Section::make('Apa yang terjadi?')
                 ->schema([
                     TextEntry::make('root_cause')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ]),
-            Section::make('Rencana Tindak Lanjut')
+            Section::make('Rencana ke depan')
                 ->schema([
                     TextEntry::make('action_plan')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ]),

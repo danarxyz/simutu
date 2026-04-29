@@ -6,7 +6,7 @@ use App\Filament\Admin\Resources\PdsaRecordResource\Pages;
 use App\Models\PdsaRecord;
 use App\Models\Scopes\UnitScope;
 use App\Models\Unit;
-use Filament\Actions\ViewAction;
+use Filament\Tables\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -86,8 +86,8 @@ class PdsaRecordResource extends Resource
                         default     => 'gray',
                     })
                     ->formatStateUsing(fn (string $s) => match ($s) {
-                        'pending'   => 'Belum Diisi',
-                        'submitted' => 'Tersubmit',
+                        'pending'   => 'Menunggu pengisian',
+                        'submitted' => 'Sudah diisi',
                         default     => $s,
                     }),
                 TextColumn::make('submitted_at')
@@ -98,7 +98,7 @@ class PdsaRecordResource extends Resource
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')
-                    ->options(['pending' => 'Belum Diisi', 'submitted' => 'Tersubmit']),
+                    ->options(['pending' => 'Menunggu pengisian', 'submitted' => 'Sudah diisi']),
                 SelectFilter::make('trigger_year_start')
                     ->label('Tahun')
                     ->options(fn () => PdsaRecord::withoutGlobalScopes([UnitScope::class])
