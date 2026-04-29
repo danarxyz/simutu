@@ -4,6 +4,7 @@ namespace App\Filament\Unit\Resources\PdsaRecordResource\Pages;
 
 use App\Filament\Unit\Resources\PdsaRecordResource;
 use Filament\Actions\Action;
+use Illuminate\Support\Facades\Auth;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -85,7 +86,7 @@ class EditPdsaRecord extends EditRecord
                         'study'          => $data['study'],
                         'action_taken'   => $data['action_taken'],
                         'status'         => 'submitted',
-                        'submitted_by'   => auth()->id(),
+                        'submitted_by'   => Auth::id(),
                         'submitted_at'   => now(),
                     ]);
                     Notification::make()->title('PDSA berhasil disubmit.')->success()->send();

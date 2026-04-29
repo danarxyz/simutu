@@ -35,7 +35,7 @@ class PdsaRecordResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasRole('unit_manager');
+        return Auth::user()?->hasRole('unit_manager') ?? false;
     }
 
     public static function getEloquentQuery(): Builder
