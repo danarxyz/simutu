@@ -172,16 +172,26 @@
                                     {{-- Aksi --}}
                                     <td class="px-4 py-4 text-center align-middle">
                                         <div class="flex items-center justify-center">
-                                            @if($row['akumulasi_status'] === 'Tidak Tercapai')
+                                            @if($periodeType === 'triwulan' && $row['akumulasi_status'] === 'Tidak Tercapai')
+                                                @php
+                                                    $pdsaRecord = \App\Models\PdsaRecord::withoutGlobalScopes()
+                                                        ->where('mapping_id', $row['mapping_id'])
+                                                        ->where('trigger_quarter', $val)
+                                                        ->where('trigger_year_start', (int)($this->data['tahun'] ?? date('Y')))
+                                                        ->first();
+                                                    $pdsaUrl = $pdsaRecord
+                                                        ? \App\Filament\Unit\Resources\PdsaRecordResource::getUrl('edit', ['record' => $pdsaRecord])
+                                                        : \App\Filament\Unit\Resources\PdsaRecordResource::getUrl('index');
+                                                @endphp
                                                 <x-filament::link
                                                     color="warning"
                                                     tag="a"
-                                                    href="#"
+                                                    :href="$pdsaUrl"
                                                     size="sm"
                                                     icon="heroicon-m-document-text"
                                                     class="font-semibold"
                                                 >
-                                                    PDSA
+                                                    {{ $pdsaRecord ? 'Lihat PDSA' : 'PDSA' }}
                                                 </x-filament::link>
                                             @else
                                                 <x-heroicon-m-check-circle class="w-5 h-5 text-gray-200 dark:text-gray-700" />
