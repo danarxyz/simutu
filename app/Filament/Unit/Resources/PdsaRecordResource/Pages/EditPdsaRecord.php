@@ -67,6 +67,14 @@ class EditPdsaRecord extends EditRecord
         ];
     }
 
+    protected function beforeSave(): void
+    {
+        if ($this->record->status === 'submitted') {
+            Notification::make()->title('Dokumen sudah disubmit dan tidak dapat diubah.')->danger()->send();
+            $this->halt();
+        }
+    }
+
     protected function getHeaderActions(): array
     {
         return [

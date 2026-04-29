@@ -12,6 +12,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class PdsaRecordResource extends Resource
@@ -38,12 +39,18 @@ class PdsaRecordResource extends Resource
         return Auth::user()?->hasRole('unit_manager') ?? false;
     }
 
+    public static function canEdit(Model $record): bool
+    {
+        return (Auth::user()?->hasRole('unit_manager') ?? false) && $record->status === 'pending';
+    }
+
     public static function getEloquentQuery(): Builder
     {
         $unitIds = Auth::user()->units->pluck('id');
 
         return parent::getEloquentQuery()
             ->withoutGlobalScopes([UnitScope::class])
+            ->with(['mapping.bookIndicator.indicator'])
             ->whereHas('mapping', fn (Builder $q) => $q->whereIn('unit_id', $unitIds));
     }
 
@@ -81,6 +88,7 @@ class PdsaRecordResource extends Resource
                     ->label('Periode')
                     ->state(fn (PdsaRecord $r): string => "TW {$r->trigger_quarter} / {$r->trigger_year_start}"),
                 TextColumn::make('status')
+                    ->label('Status')
                     ->badge()
                     ->color(fn (string $s) => match ($s) {
                         'pending'   => 'warning',
