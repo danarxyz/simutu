@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\IndicatorUnitMapping;
+use App\Models\AtlRecord;
+use App\Models\Scopes\UnitScope;
+use App\Services\LaporanService;
+use App\Models\Setting;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Carbon\Carbon;
+
+class GenerateAtlRecordsJob implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    /**
+     * Create a new job instance.
+     */
+    public function __construct()
+    {
+        //
+    }
+
+    /**
+     * Execute the job.
+     *
+     * Runs daily at 00:10, but only processes on the exact day after grace period ends.
+     * Evaluates the just-completed month and auto-generates AtlRecord entries
+     * for every active IndicatorUnitMapping whose monthly aggregate is 'Tidak Tercapai'.
+     */
+    public function handle(LaporanService $laporanService): void
+    {
+        $now = now();
+        $evalMonth = $now->month === 1 ? 12 : $now->month - 1;
+        $evalYear = $now->month === 1 ? $now->year - 1 : $now->year;
+
+        $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        $cutoffDate = Carbon::create($evalYear, $evalMonth, 1)
+            ->addMonth()
+            ->addDays($graceDays)
+            ->startOfDay();
+
+        // Only run on the exact cutoff date (e.g. 6th of the month)
+        if (!$now->isSameDay($cutoffDate)) {
+            return;
+        }
+
+        IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('status', 'active'))
+            ->chunk(100, function ($mappings) use ($laporanService, $evalMonth, $evalYear) {
+                foreach ($mappings as $mapping) {
+                    $capaian = $laporanService->getCapaianBulanan($mapping->id, $evalYear, $evalMonth);
+
+                    if (($capaian['status'] ?? null) !== 'Tidak Tercapai') {
+                        continue;
+                    }
+
+                    try {
+                        AtlRecord::withoutGlobalScope(UnitScope::class)
+                            ->firstOrCreate(
+                                [
+                                    'mapping_id'   => $mapping->id,
+                                    'period_month' => $evalMonth,
+                                    'period_year'  => $evalYear,
+                                ],
+                                ['status' => 'pending']
+                            );
+                    } catch (UniqueConstraintViolationException) {
+                        // Idempotent — a concurrent run already created it, skip silently.
+                    }
+                }
+            });
+    }
+}

@@ -399,7 +399,7 @@ class LaporanUnit extends Page implements HasForms
                     [
                         'root_cause' => $data['root_cause'],
                         'action_plan' => $data['action_plan'],
-                        'status' => 'pending',
+                        'status' => 'submitted',
                         'submitted_by' => auth()->id(),
                         'submitted_at' => now(),
                     ]

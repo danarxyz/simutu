@@ -3,6 +3,7 @@
 use App\Console\Commands\SyncSubmissionPeriods;
 use App\Jobs\CheckWaScheduleJob;
 use App\Jobs\GeneratePdsaRecordsJob;
+use App\Jobs\GenerateAtlRecordsJob;
 use App\Jobs\LockSubmissionPeriodsJob;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -14,5 +15,6 @@ Artisan::command('inspire', function () {
 
 Schedule::command(SyncSubmissionPeriods::class)->monthlyOn(1, '00:01');
 Schedule::job(new LockSubmissionPeriodsJob())->dailyAt('00:05');
+Schedule::job(new GenerateAtlRecordsJob())->dailyAt('00:10');
+Schedule::job(new GeneratePdsaRecordsJob())->dailyAt('00:15');
 Schedule::job(new CheckWaScheduleJob())->dailyAt('08:00');
-Schedule::job(new GeneratePdsaRecordsJob())->cron('5 0 1 1,4,7,10 *');
