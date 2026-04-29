@@ -111,7 +111,9 @@ class AtlRecordResource extends Resource
                     ->placeholder('—'),
             ])
             ->recordActions([
-                EditAction::make()->modalHeading('Perbarui analisamu'),
+                EditAction::make()
+                    ->modalHeading('Perbarui analisamu')
+                    ->visible(fn (AtlRecord $r) => in_array($r->status, ['pending', 'returned'])),
                 ViewAction::make(),
             ])
             ->toolbarActions([])
