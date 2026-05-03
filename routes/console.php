@@ -2,6 +2,7 @@
 
 use App\Console\Commands\SyncSubmissionPeriods;
 use App\Jobs\CheckWaScheduleJob;
+use App\Jobs\CleanupExpiredExportsJob;
 use App\Jobs\GeneratePdsaRecordsJob;
 use App\Jobs\GenerateAtlRecordsJob;
 use App\Jobs\LockSubmissionPeriodsJob;
@@ -22,3 +23,4 @@ Schedule::job(new CheckWaScheduleJob())->dailyAt('08:00');
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 Schedule::command('activitylog:clean --days=365')->monthly();
 Schedule::command('model:prune', ['--model' => [DatabaseNotification::class]])->weekly();
+Schedule::job(new CleanupExpiredExportsJob())->dailyAt('02:00');
