@@ -147,6 +147,18 @@ class AtlRecordResource extends Resource
                         $data['submitted_by'] = \Illuminate\Support\Facades\Auth::id();
                         $data['submitted_at'] = now();
                         $record->update($data);
+
+                        $admins = \App\Models\User::role('admin')->get();
+                        \Filament\Notifications\Notification::make()
+                            ->title('ATL Baru Menunggu Review')
+                            ->body("Unit {$record->mapping->unit?->name} — {$record->period_month}/{$record->period_year}.")
+                            ->actions([
+                                \Filament\Actions\Action::make('lihat')
+                                    ->label('Buka ATL')
+                                    ->url(url('/admin/resources/atl-records/' . $record->id)),
+                            ])
+                            ->sendToDatabase($admins);
+
                         return $record;
                     }),
                 ViewAction::make(),

@@ -6,10 +6,12 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\AtlRecord;
 use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
+use App\Models\Unit;
 use App\Models\User;
 use App\Services\LaporanService;
 use App\Models\Setting;
 use Carbon\Carbon;
+use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -58,9 +60,11 @@ class GenerateAtlRecordsJob implements ShouldQueue
             return;
         }
 
+        $affectedUnitIds = collect();
+
         IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->whereHas('bookIndicator.book', fn ($q) => $q->where('status', 'active'))
-            ->chunk(100, function ($mappings) use ($laporanService, $evalMonth, $evalYear) {
+            ->chunk(100, function ($mappings) use ($laporanService, $evalMonth, $evalYear, &$affectedUnitIds) {
                 foreach ($mappings as $mapping) {
                     $capaian = $laporanService->getCapaianBulanan($mapping->id, $evalYear, $evalMonth);
 
@@ -78,11 +82,32 @@ class GenerateAtlRecordsJob implements ShouldQueue
                                 ],
                                 ['status' => 'pending']
                             );
+                        $affectedUnitIds->push($mapping->unit_id);
                     } catch (UniqueConstraintViolationException) {
                         // Idempotent — a concurrent run already created it, skip silently.
                     }
                 }
             });
+
+        $periode = Carbon::create($evalYear, $evalMonth, 1)->translatedFormat('F Y');
+
+        $affectedUnitIds->unique()->each(function (int $unitId) use ($periode) {
+            $managers = User::whereHas('roles', fn ($q) => $q->where('name', 'unit_manager'))
+                ->whereHas('units', fn ($q) => $q->where('units.id', $unitId))
+                ->get();
+
+            $unit = Unit::find($unitId);
+
+            Notification::make()
+                ->title('ATL Baru Perlu Diisi')
+                ->body("Unit {$unit?->name} — {$periode} — ada indikator tidak tercapai yang perlu tindak lanjut.")
+                ->actions([
+                    NotificationAction::make('lihat')
+                        ->label('Buka ATL')
+                        ->url(url('/unit/resources/atl-records')),
+                ])
+                ->sendToDatabase($managers);
+        });
     }
 
     public function failed(?\Throwable $exception): void

@@ -160,6 +160,22 @@ class IndicatorMappingsRelationManager extends RelationManager
                             ]);
                         }
 
+                        $managers = \App\Models\User::role('unit_manager')
+                            ->whereHas('units', fn ($q) => $q->where('units.id', $unit->id))
+                            ->get();
+
+                        if ($managers->isNotEmpty()) {
+                            Notification::make()
+                                ->title('Indikator Baru Dipetakan')
+                                ->body(count($data['indicator_ids']) . ' indikator baru dipetakan ke unit ' . $unit->name . '.')
+                                ->actions([
+                                    Action::make('lihat')
+                                        ->label('Lihat ATL')
+                                        ->url(url('/unit/resources/atl-records')),
+                                ])
+                                ->sendToDatabase($managers);
+                        }
+
                         Notification::make()
                             ->title(count($data['indicator_ids']).' indikator berhasil dipetakan.')
                             ->success()->send();

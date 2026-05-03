@@ -9,6 +9,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Resources\Pages\EditRecord\Concerns\HasWizard;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Wizard\Step;
 
 class EditPdsaRecord extends EditRecord
@@ -24,6 +25,11 @@ class EditPdsaRecord extends EditRecord
                 ->description('Perencanaan perbaikan')
                 ->icon('heroicon-o-light-bulb')
                 ->schema([
+                    Section::make('Ada masukan dari admin')
+                        ->description(fn () => $this->record->admin_note ?? '')
+                        ->icon('heroicon-m-exclamation-circle')
+                        ->visible(fn () => $this->record->status === 'returned' && $this->record->admin_note)
+                        ->schema([]),
                     Textarea::make('plan')
                         ->label('Plan (Rencana)')
                         ->required()
@@ -35,6 +41,11 @@ class EditPdsaRecord extends EditRecord
                 ->description('Pelaksanaan rencana')
                 ->icon('heroicon-o-play')
                 ->schema([
+                    Section::make('Ada masukan dari admin')
+                        ->description(fn () => $this->record->admin_note ?? '')
+                        ->icon('heroicon-m-exclamation-circle')
+                        ->visible(fn () => $this->record->status === 'returned' && $this->record->admin_note)
+                        ->schema([]),
                     Textarea::make('do_description')
                         ->label('Do (Pelaksanaan)')
                         ->required()
@@ -46,6 +57,11 @@ class EditPdsaRecord extends EditRecord
                 ->description('Evaluasi hasil')
                 ->icon('heroicon-o-magnifying-glass')
                 ->schema([
+                    Section::make('Ada masukan dari admin')
+                        ->description(fn () => $this->record->admin_note ?? '')
+                        ->icon('heroicon-m-exclamation-circle')
+                        ->visible(fn () => $this->record->status === 'returned' && $this->record->admin_note)
+                        ->schema([]),
                     Textarea::make('study')
                         ->label('Study (Evaluasi)')
                         ->required()
@@ -57,6 +73,11 @@ class EditPdsaRecord extends EditRecord
                 ->description('Tindakan lanjutan')
                 ->icon('heroicon-o-arrow-path')
                 ->schema([
+                    Section::make('Ada masukan dari admin')
+                        ->description(fn () => $this->record->admin_note ?? '')
+                        ->icon('heroicon-m-exclamation-circle')
+                        ->visible(fn () => $this->record->status === 'returned' && $this->record->admin_note)
+                        ->schema([]),
                     Textarea::make('action_taken')
                         ->label('Act (Tindakan Lanjutan)')
                         ->required()
@@ -88,6 +109,22 @@ class EditPdsaRecord extends EditRecord
                 ->disabled(fn () => $this->record->status === 'submitted')
                 ->action(function () {
                     $data = $this->form->getState();
+
+                    if (
+                        $this->record->status === 'returned' &&
+                        $data['plan']         === $this->record->plan &&
+                        $data['do_description'] === $this->record->do_description &&
+                        $data['study']        === $this->record->study &&
+                        $data['action_taken'] === $this->record->action_taken
+                    ) {
+                        Notification::make()
+                            ->title('Belum ada perubahan')
+                            ->body('Perbaiki dokumen sesuai catatan admin sebelum submit ulang.')
+                            ->warning()
+                            ->send();
+                        return;
+                    }
+
                     $this->record->update([
                         'plan'           => $data['plan'],
                         'do_description' => $data['do_description'],
@@ -97,6 +134,18 @@ class EditPdsaRecord extends EditRecord
                         'submitted_by'   => Auth::id(),
                         'submitted_at'   => now(),
                     ]);
+
+                    $admins = \App\Models\User::role('admin')->get();
+                    \Filament\Notifications\Notification::make()
+                        ->title('PDSA Baru Menunggu Review')
+                        ->body("Unit {$this->record->mapping->unit?->name} — Triwulan {$this->record->period_quarter} {$this->record->period_year}.")
+                        ->actions([
+                            \Filament\Actions\Action::make('lihat')
+                                ->label('Buka PDSA')
+                                ->url(\App\Filament\Admin\Resources\PdsaRecordResource::getUrl('view', ['record' => $this->record->id])),
+                        ])
+                        ->sendToDatabase($admins);
+
                     Notification::make()->title('PDSA berhasil disubmit.')->success()->send();
                     $this->redirect(PdsaRecordResource::getUrl('index'));
                 }),

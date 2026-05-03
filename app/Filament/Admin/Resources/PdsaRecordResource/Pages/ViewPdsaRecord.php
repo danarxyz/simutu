@@ -3,6 +3,13 @@
 namespace App\Filament\Admin\Resources\PdsaRecordResource\Pages;
 
 use App\Filament\Admin\Resources\PdsaRecordResource;
+use App\Jobs\ExportPdsaPdfJob;
+use App\Models\Export;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Resources\Pages\ViewRecord;
 
 class ViewPdsaRecord extends ViewRecord
@@ -11,6 +18,95 @@ class ViewPdsaRecord extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return []; // Read-only — no edit
+        return [
+            Action::make('export_pdf')
+                ->label('Cetak PDF')
+                ->icon('heroicon-m-printer')
+                ->color('gray')
+                ->visible(fn () => $this->record->status === 'reviewed')
+                ->action(function () {
+                    $export = Export::create([
+                        'user_id' => auth()->id(),
+                        'type'    => 'pdsa_pdf',
+                        'status'  => 'processing',
+                        'filters' => ['pdsa_record_id' => $this->record->id],
+                    ]);
+
+                    ExportPdsaPdfJob::dispatch(
+                        auth()->id(),
+                        $export->id,
+                        [$this->record->id],
+                    );
+                    Notification::make()
+                        ->title('Export Diproses')
+                        ->body('Dokumen PDSA sedang di-generate. Anda akan menerima notifikasi jika sudah selesai.')
+                        ->success()
+                        ->send();
+                }),
+            Action::make('review')
+                ->label('Beri Keputusan')
+                ->icon('heroicon-m-check-badge')
+                ->color('primary')
+                ->visible(fn () => $this->record->status === 'submitted')
+                ->modalHeading('Tinjau PDSA')
+                ->modalDescription(fn () => $this->record->mapping?->bookIndicator?->indicator?->judul_indikator)
+                ->schema([
+                    Select::make('status')
+                        ->label('Keputusan')
+                        ->options([
+                            'reviewed' => 'PDSA sudah baik — verifikasi',
+                            'returned' => 'Perlu diperbaiki — kembalikan ke unit',
+                        ])
+                        ->required()
+                        ->live(),
+                    Textarea::make('admin_note')
+                        ->label('Catatan untuk unit')
+                        ->placeholder('Contoh: "Di bagian Plan: tujuan perbaikan perlu lebih spesifik. Di bagian Study: cantumkan data sebelum dan sesudah."')
+                        ->hint('Sebutkan bagian mana (Plan/Do/Study/Act) yang perlu diperbaiki.')
+                        ->rows(4)
+                        ->required()
+                        ->visible(fn (Get $get) => $get('status') === 'returned'),
+                ])
+                ->action(function (array $data) {
+                    $this->record->update([
+                        'status'     => $data['status'],
+                        'admin_note' => $data['status'] === 'returned' ? ($data['admin_note'] ?? null) : null,
+                    ]);
+
+                    $unitManager = \App\Models\User::find($this->record->submitted_by);
+                    if ($unitManager) {
+                        $periode = "Triwulan {$this->record->period_quarter} {$this->record->period_year}";
+                        if ($data['status'] === 'reviewed') {
+                            \Filament\Notifications\Notification::make()
+                                ->title('PDSA Disetujui')
+                                ->body("PDSA Anda untuk {$periode} telah disetujui.")
+                                ->success()
+                                ->actions([
+                                    \Filament\Actions\Action::make('lihat')
+                                        ->label('Lihat PDSA')
+                                        ->url(\App\Filament\Unit\Resources\PdsaRecordResource::getUrl('edit', ['record' => $this->record->id])),
+                                ])
+                                ->sendToDatabase($unitManager);
+                        } else {
+                            \Filament\Notifications\Notification::make()
+                                ->title('PDSA Dikembalikan')
+                                ->body("PDSA Anda untuk {$periode} dikembalikan. Silakan periksa catatan admin.")
+                                ->warning()
+                                ->actions([
+                                    \Filament\Actions\Action::make('lihat')
+                                        ->label('Lihat PDSA')
+                                        ->url(\App\Filament\Unit\Resources\PdsaRecordResource::getUrl('edit', ['record' => $this->record->id])),
+                                ])
+                                ->sendToDatabase($unitManager);
+                        }
+                    }
+
+                    \Filament\Notifications\Notification::make()
+                        ->title('Tinjauan berhasil disimpan')
+                        ->success()
+                        ->send();
+                    $this->refreshFormData(['status']);
+                }),
+        ];
     }
 }

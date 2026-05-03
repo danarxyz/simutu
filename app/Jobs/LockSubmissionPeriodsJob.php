@@ -7,6 +7,7 @@ use App\Models\Setting;
 use App\Models\SubmissionPeriod;
 use App\Models\User;
 use App\Services\WaNotificationService;
+use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -54,8 +55,10 @@ class LockSubmissionPeriodsJob implements ShouldQueue
                     ]);
 
                     $period->loadMissing('unit.picUser');
+
+                    $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+
                     if ($period->unit) {
-                        $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
                         app(WaNotificationService::class)->dispatchForUnit(
                             WaEventType::SubmissionLocked,
                             $period->unit,
@@ -66,6 +69,21 @@ class LockSubmissionPeriodsJob implements ShouldQueue
                             ]
                         );
                     }
+
+                    $unitUsers = User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
+                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['unit_operator', 'unit_manager']))
+                        ->get();
+
+                    Notification::make()
+                        ->title('Periode Input Dikunci')
+                        ->body("Periode {$monthYear} sudah dikunci. Input data tidak lagi bisa dilakukan.")
+                        ->warning()
+                        ->actions([
+                            NotificationAction::make('lihat')
+                                ->label('Lihat Laporan')
+                                ->url(url('/unit/laporan-unit')),
+                        ])
+                        ->sendToDatabase($unitUsers);
                 }
             }
         });
