@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Exports\LaporanRsExport;
 use App\Exports\LaporanUnitExport;
+use App\Models\Export;
 use App\Models\User;
 use App\Services\LaporanService;
 use Filament\Actions\Action as NotificationAction;
@@ -11,20 +12,32 @@ use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
+#[Tries(3)]
+#[FailOnTimeout]
 class ExportLaporanExcelJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $timeout = 60;
+
     public function __construct(
         private int $userId,
-        private string $type,         // 'unit' | 'rs'
-        private array $filters,       // [unit_id?, tampilan_periode, dinamis, tahun]
+        private int $exportId,
+        private string $type,
+        private array $filters,
         private string $layerFilter = 'nasional',
     ) {
         $this->onQueue('exports');
+    }
+
+    public function backoff(): array
+    {
+        return [30, 60, 120];
     }
 
     public function handle(LaporanService $laporanService): void
@@ -34,7 +47,9 @@ class ExportLaporanExcelJob implements ShouldQueue
             return;
         }
 
-        [$columns, $tableData] = $this->buildData($laporanService);
+        [$columns, $tableData] = $this->type === 'unit'
+            ? $laporanService->buildUnitData($this->filters)
+            : $laporanService->buildRsData($this->filters, $this->layerFilter);
 
         $filename = sprintf(
             'laporan-%s-%s-%s.xlsx',
@@ -51,48 +66,46 @@ class ExportLaporanExcelJob implements ShouldQueue
 
         $export->store($path, 'local');
 
-        $url = route('export.download', ['path' => $path, 'expires' => now()->addMinutes(30)->timestamp]);
+        $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
+
+        Export::where('id', $this->exportId)->update([
+            'status'    => 'ready',
+            'file_path' => $path,
+            'expires_at' => now()->addDays(30),
+        ]);
 
         Notification::make()
             ->title('Export Excel Selesai')
-            ->body('File laporan siap diunduh. Link berlaku 30 menit.')
+            ->body('File laporan siap diunduh di Export History.')
             ->success()
             ->actions([
-                NotificationAction::make('download')
-                    ->label('Unduh File')
-                    ->url($url)
-                    ->openUrlInNewTab(),
+                NotificationAction::make('lihat')
+                    ->label('Buka Export History')
+                    ->url(url($panelPath)),
             ])
             ->sendToDatabase($user);
     }
 
-    private function buildData(LaporanService $laporanService): array
+    public function failed(?\Throwable $exception): void
     {
-        $periodeType = $this->filters['tampilan_periode'];
-        $val = (int) ($this->filters['dinamis'] ?? 1);
-        $tahun = (int) ($this->filters['tahun'] ?? date('Y'));
+        Export::where('id', $this->exportId)->update(['status' => 'failed']);
 
-        $allMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
-        $columns = match ($periodeType) {
-            'bulanan'  => [$allMonths[max(0, $val - 1)]],
-            'triwulan' => array_slice($allMonths, ($val - 1) * 3, 3),
-            'semester' => array_slice($allMonths, ($val - 1) * 6, 6),
-            'tahunan'  => $allMonths,
-            default    => [],
-        };
+        $user = User::find($this->userId);
+        if (! $user) {
+            return;
+        }
 
-        $monthsToFetch = match ($periodeType) {
-            'bulanan'  => [$val],
-            'triwulan' => [($val - 1) * 3 + 1, ($val - 1) * 3 + 2, ($val - 1) * 3 + 3],
-            'semester' => range(($val - 1) * 6 + 1, ($val - 1) * 6 + 6),
-            'tahunan'  => range(1, 12),
-            default    => [],
-        };
+        $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
 
-        $tableData = $this->type === 'unit'
-            ? $laporanService->buildUnitData((int) $this->filters['unit_id'], $tahun, $monthsToFetch)
-            : $laporanService->buildRsData($tahun, $monthsToFetch, $this->layerFilter);
-
-        return [$columns, $tableData];
+        Notification::make()
+            ->title('Export Excel Gagal')
+            ->body('File tidak berhasil diproses. Silakan coba export ulang.')
+            ->danger()
+            ->actions([
+                NotificationAction::make('lihat')
+                    ->label('Buka Export History')
+                    ->url(url($panelPath)),
+            ])
+            ->sendToDatabase($user);
     }
 }

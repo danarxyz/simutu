@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Export;
 use App\Models\User;
 use App\Services\LaporanService;
 use Filament\Actions\Action as NotificationAction;
@@ -9,23 +10,35 @@ use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
 use Spatie\LaravelPdf\Facades\Pdf;
 
+#[Tries(3)]
+#[FailOnTimeout]
 class ExportLaporanPdfJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $timeout = 120;
+
     public function __construct(
         private int $userId,
-        private string $type,         // 'unit' | 'rs'
-        private array $filters,       // [unit_id?, tampilan_periode, dinamis, tahun]
+        private int $exportId,
+        private string $type,
+        private array $filters,
         private string $layerFilter = 'nasional',
         private ?int $signerId = null,
     ) {
         $this->onQueue('exports');
+    }
+
+    public function backoff(): array
+    {
+        return [30, 60, 120];
     }
 
     public function handle(LaporanService $laporanService): void
@@ -37,7 +50,11 @@ class ExportLaporanPdfJob implements ShouldQueue
 
         $signer = $this->signerId ? User::find($this->signerId) : null;
 
-        [$columns, $tableData, $periodeLabel] = $this->buildData($laporanService);
+        [$columns, $tableData] = $this->type === 'unit'
+            ? $laporanService->buildUnitData($this->filters)
+            : $laporanService->buildRsData($this->filters, $this->layerFilter);
+
+        $periodeLabel = $this->buildPeriodeLabel();
 
         $view = $this->type === 'unit'
             ? 'exports.laporan-unit-pdf'
@@ -52,13 +69,13 @@ class ExportLaporanPdfJob implements ShouldQueue
         @mkdir(dirname($tmpPath), 0755, true);
 
         Pdf::view($view, [
-            'columns'     => $columns,
-            'tableData'   => $tableData,
+            'columns'      => $columns,
+            'tableData'    => $tableData,
             'periodeLabel' => $periodeLabel,
-            'tahun'       => $this->filters['tahun'] ?? date('Y'),
-            'unitName'    => $unitName,
-            'signer'      => $signer,
-            'generatedAt' => now()->format('d/m/Y H:i'),
+            'tahun'        => $this->filters['tahun'] ?? date('Y'),
+            'unitName'     => $unitName,
+            'signer'       => $signer,
+            'generatedAt'  => now()->format('d/m/Y H:i'),
         ])
             ->format('a4')
             ->landscape()
@@ -75,59 +92,64 @@ class ExportLaporanPdfJob implements ShouldQueue
         Storage::disk('local')->put($path, file_get_contents($tmpPath));
         @unlink($tmpPath);
 
-        $url = route('export.download', ['path' => $path, 'expires' => now()->addMinutes(30)->timestamp]);
+        $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
+
+        Export::where('id', $this->exportId)->update([
+            'status'    => 'ready',
+            'file_path' => $path,
+            'expires_at' => now()->addDays(30),
+        ]);
 
         Notification::make()
             ->title('Export PDF Selesai')
-            ->body('File laporan PDF siap diunduh. Link berlaku 30 menit.')
+            ->body('File laporan PDF siap diunduh di Export History.')
             ->success()
             ->actions([
-                NotificationAction::make('download')
-                    ->label('Unduh PDF')
-                    ->url($url)
-                    ->openUrlInNewTab(),
+                NotificationAction::make('lihat')
+                    ->label('Buka Export History')
+                    ->url(url($panelPath)),
             ])
             ->sendToDatabase($user);
     }
 
-    private function buildData(LaporanService $laporanService): array
+    public function failed(?\Throwable $exception): void
+    {
+        Export::where('id', $this->exportId)->update(['status' => 'failed']);
+
+        $user = User::find($this->userId);
+        if (! $user) {
+            return;
+        }
+
+        $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
+
+        Notification::make()
+            ->title('Export PDF Gagal')
+            ->body('File tidak berhasil diproses. Silakan coba export ulang.')
+            ->danger()
+            ->actions([
+                NotificationAction::make('lihat')
+                    ->label('Buka Export History')
+                    ->url(url($panelPath)),
+            ])
+            ->sendToDatabase($user);
+    }
+
+    private function buildPeriodeLabel(): string
     {
         $periodeType = $this->filters['tampilan_periode'];
         $val = (int) ($this->filters['dinamis'] ?? 1);
         $tahun = (int) ($this->filters['tahun'] ?? date('Y'));
 
-        $allMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
         $monthNames = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
             7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
 
-        $columns = match ($periodeType) {
-            'bulanan'  => [$allMonths[max(0, $val - 1)]],
-            'triwulan' => array_slice($allMonths, ($val - 1) * 3, 3),
-            'semester' => array_slice($allMonths, ($val - 1) * 6, 6),
-            'tahunan'  => $allMonths,
-            default    => [],
-        };
-
-        $periodeLabel = match ($periodeType) {
+        return match ($periodeType) {
             'bulanan'  => $monthNames[$val] . ' ' . $tahun,
             'triwulan' => 'Triwulan ' . $val . ' ' . $tahun,
             'semester' => 'Semester ' . $val . ' ' . $tahun,
             'tahunan'  => 'Tahun ' . $tahun,
             default    => '',
         };
-
-        $monthsToFetch = match ($periodeType) {
-            'bulanan'  => [$val],
-            'triwulan' => [($val - 1) * 3 + 1, ($val - 1) * 3 + 2, ($val - 1) * 3 + 3],
-            'semester' => range(($val - 1) * 6 + 1, ($val - 1) * 6 + 6),
-            'tahunan'  => range(1, 12),
-            default    => [],
-        };
-
-        $tableData = $this->type === 'unit'
-            ? $laporanService->buildUnitData((int) $this->filters['unit_id'], $tahun, $monthsToFetch)
-            : $laporanService->buildRsData($tahun, $monthsToFetch, $this->layerFilter);
-
-        return [$columns, $tableData, $periodeLabel];
     }
 }

@@ -154,8 +154,15 @@ class LaporanService
         });
     }
 
-    public function buildUnitData(int $unitId, int $tahun, array $monthsToFetch): array
+    /**
+     * @return array{0: array, 1: array} [$columns, $tableData]
+     */
+    public function buildUnitData(array $filters): array
     {
+        [$columns, $monthsToFetch, $tahun] = $this->parsePeriodFilters($filters);
+
+        $unitId = (int) $filters['unit_id'];
+
         $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->where('unit_id', $unitId)
             ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $tahun))
@@ -204,11 +211,16 @@ class LaporanService
             $tableData[] = $row;
         }
 
-        return $tableData;
+        return [$columns, $tableData];
     }
 
-    public function buildRsData(int $tahun, array $monthsToFetch, string $layerFilter = 'nasional'): array
+    /**
+     * @return array{0: array, 1: array} [$columns, $tableData]
+     */
+    public function buildRsData(array $filters, string $layerFilter = 'nasional'): array
     {
+        [$columns, $monthsToFetch, $tahun] = $this->parsePeriodFilters($filters);
+
         $bookIndicators = BookIndicator::whereHas('book', fn ($q) => $q->where('year', $tahun))
             ->whereHas('indicator', fn ($q) => $q->where('layer', $layerFilter))
             ->with(['indicator', 'mappings.unit'])
@@ -292,7 +304,33 @@ class LaporanService
             $tableData[] = $row;
         }
 
-        return $tableData;
+        return [$columns, $tableData];
+    }
+
+    private function parsePeriodFilters(array $filters): array
+    {
+        $periodeType = $filters['tampilan_periode'];
+        $val = (int) ($filters['dinamis'] ?? 1);
+        $tahun = (int) ($filters['tahun'] ?? date('Y'));
+
+        $allMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+        $columns = match ($periodeType) {
+            'bulanan'  => [$allMonths[max(0, $val - 1)]],
+            'triwulan' => array_slice($allMonths, ($val - 1) * 3, 3),
+            'semester' => array_slice($allMonths, ($val - 1) * 6, 6),
+            'tahunan'  => $allMonths,
+            default    => [],
+        };
+
+        $monthsToFetch = match ($periodeType) {
+            'bulanan'  => [$val],
+            'triwulan' => [($val - 1) * 3 + 1, ($val - 1) * 3 + 2, ($val - 1) * 3 + 3],
+            'semester' => range(($val - 1) * 6 + 1, ($val - 1) * 6 + 6),
+            'tahunan'  => range(1, 12),
+            default    => [],
+        };
+
+        return [$columns, $monthsToFetch, $tahun];
     }
 
     private function getMappingSnapshot(int $mappingId): array

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Export;
 use App\Models\PdsaRecord;
 use App\Models\User;
 use Filament\Actions\Action as NotificationAction;
@@ -9,45 +10,58 @@ use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Spatie\LaravelPdf\Facades\Pdf;
 
+#[Tries(3)]
+#[FailOnTimeout]
 class ExportPdsaPdfJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $timeout = 120;
+
     public function __construct(
         private int $userId,
+        private int $exportId,
         private array $pdsaRecordIds,
         private ?int $signerId = null,
     ) {
         $this->onQueue('exports');
     }
 
+    public function backoff(): array
+    {
+        return [30, 60, 120];
+    }
+
     public function handle(): void
     {
         $user = User::find($this->userId);
-        if (!$user) return;
+        if (! $user) {
+            return;
+        }
 
         $signer = $this->signerId ? User::find($this->signerId) : null;
 
-        $records = DB::transaction(function () {
-            // Need to disable UnitScope globally so Admin can fetch any unit's PDSA
-            return PdsaRecord::withoutGlobalScopes()
-                ->whereIn('id', $this->pdsaRecordIds)
-                ->with(['mapping.unit', 'mapping.bookIndicator.indicator', 'submittedBy'])
-                ->get();
-        });
+        $records = PdsaRecord::withoutGlobalScopes()
+            ->whereIn('id', $this->pdsaRecordIds)
+            ->with(['mapping.unit', 'mapping.bookIndicator.indicator', 'submittedBy'])
+            ->get();
 
         if ($records->isEmpty()) {
+            Export::where('id', $this->exportId)->update(['status' => 'failed']);
+
             Notification::make()
                 ->title('Export Gagal')
                 ->body('Tidak ada data PDSA yang dapat diekspor.')
                 ->danger()
                 ->sendToDatabase($user);
+
             return;
         }
 
@@ -55,8 +69,8 @@ class ExportPdsaPdfJob implements ShouldQueue
         @mkdir(dirname($tmpPath), 0755, true);
 
         Pdf::view('exports.pdsa-pdf', [
-            'records' => $records,
-            'signer' => $signer,
+            'records'     => $records,
+            'signer'      => $signer,
             'generatedAt' => now()->format('d/m/Y H:i'),
         ])
             ->format('a4')
@@ -73,17 +87,41 @@ class ExportPdsaPdfJob implements ShouldQueue
         Storage::disk('local')->put($path, file_get_contents($tmpPath));
         @unlink($tmpPath);
 
-        $url = route('export.download', ['path' => $path, 'expires' => now()->addMinutes(30)->timestamp]);
+        Export::where('id', $this->exportId)->update([
+            'status'    => 'ready',
+            'file_path' => $path,
+            'expires_at' => now()->addDays(30),
+        ]);
 
         Notification::make()
             ->title('Export PDF PDSA Selesai')
-            ->body('File dokumen PDSA siap diunduh. Link berlaku 30 menit.')
+            ->body('File dokumen PDSA siap diunduh di Export History.')
             ->success()
             ->actions([
-                NotificationAction::make('download')
-                    ->label('Unduh PDF')
-                    ->url($url)
-                    ->openUrlInNewTab(),
+                NotificationAction::make('lihat')
+                    ->label('Buka Export History')
+                    ->url(url('/unit/export-history')),
+            ])
+            ->sendToDatabase($user);
+    }
+
+    public function failed(?\Throwable $exception): void
+    {
+        Export::where('id', $this->exportId)->update(['status' => 'failed']);
+
+        $user = User::find($this->userId);
+        if (! $user) {
+            return;
+        }
+
+        Notification::make()
+            ->title('Export PDF PDSA Gagal')
+            ->body('File tidak berhasil diproses. Silakan coba export ulang.')
+            ->danger()
+            ->actions([
+                NotificationAction::make('lihat')
+                    ->label('Buka Export History')
+                    ->url(url('/unit/export-history')),
             ])
             ->sendToDatabase($user);
     }
