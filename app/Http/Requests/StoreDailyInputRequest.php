@@ -9,6 +9,13 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreDailyInputRequest extends FormRequest
 {
+    public function authorize(): bool
+    {
+        $mapping = IndicatorUnitMapping::find($this->mapping_id);
+
+        return $mapping && auth()->user()->units->pluck('id')->contains($mapping->unit_id);
+    }
+
     public function rules(): array
     {
         return [
