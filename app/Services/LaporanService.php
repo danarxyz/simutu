@@ -23,13 +23,10 @@ class LaporanService
      */
     public function getCapaianBulanan(int $mappingId, int $tahun, int $bulan): array
     {
-        $key = "capaian:{$mappingId}:{$tahun}:{$bulan}";
+        $appKey = config('app.name', 'simutu');
+        $key = "{$appKey}:capaian:{$mappingId}:{$tahun}:{$bulan}";
 
         return Cache::remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $bulan) {
-            $mapping = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-                ->with('bookIndicator')
-                ->findOrFail($mappingId);
-
             // ADR-011: N=0 D=0 dikecualikan dari kalkulasi — filter denominator > 0
             $inputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
                 ->where('mapping_id', $mappingId)
@@ -48,7 +45,7 @@ class LaporanService
                 return $this->emptyResult();
             }
 
-            $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
+            $snapshot = $this->getMappingSnapshot($mappingId);
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = $snapshot['target_type'] ?? 'maximize';
 
@@ -70,7 +67,8 @@ class LaporanService
      */
     public function getCapaianBulananUnit(int $unitId, int $tahun, int $bulan): Collection
     {
-        $key = "capaian:unit:{$unitId}:{$tahun}:{$bulan}";
+        $appKey = config('app.name', 'simutu');
+        $key = "{$appKey}:capaian:unit:{$unitId}:{$tahun}:{$bulan}";
 
         return Cache::remember($key, now()->addMinutes(15), function () use ($unitId, $tahun, $bulan) {
             $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
@@ -92,7 +90,8 @@ class LaporanService
      */
     public function getCapaianBulananRS(int $bookId, int $tahun, int $bulan): array
     {
-        $key = "capaian:rs:{$bookId}:{$tahun}:{$bulan}";
+        $appKey = config('app.name', 'simutu');
+        $key = "{$appKey}:capaian:rs:{$bookId}:{$tahun}:{$bulan}";
 
         return Cache::remember($key, now()->addMinutes(15), function () use ($bookId, $tahun, $bulan) {
             $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
@@ -123,7 +122,8 @@ class LaporanService
      */
     public function getAgregatTriwulan(int $mappingId, int $tahun, int $triwulan): array
     {
-        $key = "capaian:triwulan:{$mappingId}:{$tahun}:{$triwulan}";
+        $appKey = config('app.name', 'simutu');
+        $key = "{$appKey}:capaian:triwulan:{$mappingId}:{$tahun}:{$triwulan}";
 
         return Cache::remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $triwulan) {
             $bulanAwal = ($triwulan - 1) * 3 + 1;
@@ -139,10 +139,7 @@ class LaporanService
 
             $avg = round($capaians->avg(), 2);
 
-            $mapping = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-                ->with('bookIndicator')
-                ->findOrFail($mappingId);
-            $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
+            $snapshot = $this->getMappingSnapshot($mappingId);
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = $snapshot['target_type'] ?? 'maximize';
 
@@ -154,6 +151,21 @@ class LaporanService
                 'bulan_dengan_data' => $capaians->count(),
             ];
         });
+    }
+
+    private function getMappingSnapshot(int $mappingId): array
+    {
+        $appKey = config('app.name', 'simutu');
+
+        return Cache::remember(
+            "{$appKey}:mapping:snapshot:{$mappingId}",
+            now()->addHour(),
+            fn () => IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                ->with('bookIndicator')
+                ->findOrFail($mappingId)
+                ->bookIndicator
+                ->snapshot_data ?? []
+        );
     }
 
     private function emptyResult(): array
