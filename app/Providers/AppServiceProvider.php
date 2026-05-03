@@ -4,6 +4,10 @@ namespace App\Providers;
 
 use App\Events\DailyInputChanged;
 use App\Listeners\InvalidateLaporanCacheListener;
+use App\Listeners\LogAuthEvent;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
 use App\Models\DailyInput;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
@@ -37,5 +41,8 @@ class AppServiceProvider extends ServiceProvider
         SubmissionPeriod::observe(SubmissionPeriodObserver::class);
 
         Event::listen(DailyInputChanged::class, InvalidateLaporanCacheListener::class);
+        Event::listen(Login::class, [LogAuthEvent::class, 'handleLogin']);
+        Event::listen(Failed::class, [LogAuthEvent::class, 'handleFailed']);
+        Event::listen(Logout::class, [LogAuthEvent::class, 'handleLogout']);
     }
 }
