@@ -5,7 +5,9 @@ namespace App\Filament\Unit\Resources;
 use App\Filament\Unit\Resources\AtlRecordResource\Pages;
 use App\Models\AtlRecord;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -66,6 +68,13 @@ class AtlRecordResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
+            Hidden::make('status')->dehydrated(false),
+            Hidden::make('admin_note')->dehydrated(false),
+            Section::make('Ada masukan dari admin')
+                ->description(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('admin_note') ?: 'Admin mengembalikan analisa ini. Silakan perbaiki sebelum menyimpan kembali.')
+                ->icon('heroicon-m-exclamation-circle')
+                ->visible(fn (Get $get) => $get('status') === 'returned')
+                ->schema([]),
             Textarea::make('root_cause')
                 ->label('Menurut kamu, apa yang menyebabkan ini?')
                 ->required()
@@ -93,15 +102,15 @@ class AtlRecordResource extends Resource
                     ->badge()
                     ->color(fn (string $state) => match ($state) {
                         'pending'   => 'warning',
-                        'submitted' => 'success',
-                        'reviewed'  => 'info',
+                        'submitted' => 'info',
+                        'reviewed'  => 'success',
                         'returned'  => 'danger',
                         default     => 'gray',
                     })
                     ->formatStateUsing(fn (string $state) => match ($state) {
-                        'pending'   => 'Menunggu analisa',
-                        'submitted' => 'Sudah diisi',
-                        'reviewed'  => 'Diverifikasi ✓',
+                        'pending'   => 'Belum diisi',
+                        'submitted' => 'Menunggu tinjauan',
+                        'reviewed'  => 'Diverifikasi',
                         'returned'  => 'Ada masukan',
                         default     => $state,
                     }),
@@ -112,8 +121,34 @@ class AtlRecordResource extends Resource
             ])
             ->recordActions([
                 EditAction::make()
-                    ->modalHeading('Perbarui analisamu')
-                    ->visible(fn (AtlRecord $r) => in_array($r->status, ['pending', 'returned'])),
+                    ->label(fn (AtlRecord $r) => $r->status === 'returned' ? 'Perbaiki' : 'Isi')
+                    ->icon(fn (AtlRecord $r) => $r->status === 'returned' ? 'heroicon-m-exclamation-circle' : 'heroicon-m-pencil-square')
+                    ->color(fn (AtlRecord $r) => $r->status === 'returned' ? 'warning' : 'primary')
+                    ->modalHeading(fn (AtlRecord $r) => $r->status === 'returned'
+                        ? 'Perbaiki analisa — ada masukan dari admin'
+                        : 'Isi analisa bulan ini')
+                    ->visible(fn (AtlRecord $r) => in_array($r->status, ['pending', 'returned']))
+                    ->before(function (AtlRecord $record, array $data, \Filament\Actions\Action $action) {
+                        if (
+                            $record->status === 'returned' &&
+                            $data['root_cause'] === $record->root_cause &&
+                            $data['action_plan'] === $record->action_plan
+                        ) {
+                            \Filament\Notifications\Notification::make()
+                                ->title('Belum ada perubahan')
+                                ->body('Perbaiki analisa sesuai catatan admin sebelum menyimpan ulang.')
+                                ->warning()
+                                ->send();
+                            $action->halt();
+                        }
+                    })
+                    ->using(function (\Illuminate\Database\Eloquent\Model $record, array $data): \Illuminate\Database\Eloquent\Model {
+                        $data['status']       = 'submitted';
+                        $data['submitted_by'] = \Illuminate\Support\Facades\Auth::id();
+                        $data['submitted_at'] = now();
+                        $record->update($data);
+                        return $record;
+                    }),
                 ViewAction::make(),
             ])
             ->toolbarActions([])
@@ -123,32 +158,51 @@ class AtlRecordResource extends Resource
     public static function infolist(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Indikator')
+            Section::make('Informasi Analisa')
+                ->description(fn (AtlRecord $r) => match ($r->status) {
+                    'submitted' => 'Analisa sedang dalam proses tinjauan admin. Kamu akan diberitahu jika ada keputusan.',
+                    'reviewed'  => 'Admin telah memverifikasi analisa ini. Tidak diperlukan tindakan lebih lanjut.',
+                    'returned'  => 'Admin mengembalikan analisa ini karena ada yang perlu diperbaiki. Buka halaman Laporan Unit untuk memperbaikinya.',
+                    default     => 'Analisa untuk indikator ini belum diisi.',
+                })
                 ->schema([
-                    TextEntry::make('mapping.bookIndicator.indicator.judul_indikator')->label('Judul Indikator'),
+                    TextEntry::make('mapping.bookIndicator.indicator.judul_indikator')->label('Indikator'),
                     TextEntry::make('period_label')
                         ->label('Periode')
                         ->state(fn (AtlRecord $r) => \Carbon\Carbon::createFromDate($r->period_year, $r->period_month, 1)->locale('id')->isoFormat('MMMM YYYY')),
                     TextEntry::make('status')
-                        ->label('Status ATL')
-                        ->badge()
+                        ->label('Status')
+                        ->icon(fn (string $state) => match ($state) {
+                            'pending'   => 'heroicon-m-clock',
+                            'submitted' => 'heroicon-m-paper-airplane',
+                            'reviewed'  => 'heroicon-m-shield-check',
+                            'returned'  => 'heroicon-m-exclamation-circle',
+                            default     => null,
+                        })
+                        ->iconColor(fn (string $state) => match ($state) {
+                            'pending'   => 'warning',
+                            'submitted' => 'info',
+                            'reviewed'  => 'success',
+                            'returned'  => 'danger',
+                            default     => 'gray',
+                        })
                         ->color(fn (string $state) => match ($state) {
                             'pending'   => 'warning',
-                            'submitted' => 'success',
-                            'reviewed'  => 'info',
+                            'submitted' => 'info',
+                            'reviewed'  => 'success',
                             'returned'  => 'danger',
                             default     => 'gray',
                         })
                         ->formatStateUsing(fn (string $state) => match ($state) {
-                            'pending'   => 'Menunggu analisa',
-                            'submitted' => 'Sudah diisi',
-                            'reviewed'  => 'Diverifikasi ✓',
+                            'pending'   => 'Belum diisi',
+                            'submitted' => 'Menunggu tinjauan',
+                            'reviewed'  => 'Diverifikasi',
                             'returned'  => 'Ada masukan',
                             default     => $state,
                         }),
                 ])->columns(3),
-            Section::make('Kenapa ATL ini dibuat?')
-                ->description('Capaian indikator pada bulan tersebut')
+            Section::make('Konteks Capaian')
+                ->description('Capaian indikator pada bulan yang dianalisa')
                 ->schema([
                     TextEntry::make('target')
                         ->label('Target')
@@ -161,7 +215,7 @@ class AtlRecordResource extends Resource
                             return "{$symbol} {$target}%";
                         }),
                     TextEntry::make('capaian')
-                        ->label('Capaian bulan itu')
+                        ->label('Capaian')
                         ->state(function (AtlRecord $r): string {
                             $capaian = app(\App\Services\LaporanService::class)
                                 ->getCapaianBulanan($r->mapping_id, $r->period_year, $r->period_month);
@@ -170,15 +224,22 @@ class AtlRecordResource extends Resource
                         }),
                     TextEntry::make('capaian_status')
                         ->label('Hasil')
-                        ->state(fn (AtlRecord $r): string => 'Tidak Tercapai')
+                        ->state(fn (): string => 'Tidak Tercapai')
                         ->badge()
                         ->color('danger'),
                 ])->columns(3),
-            Section::make('Apa yang terjadi?')
+            Section::make('Catatan dari Admin')
+                ->icon('heroicon-m-exclamation-circle')
+                ->iconColor('warning')
+                ->visible(fn (AtlRecord $r) => $r->status === 'returned' && $r->admin_note)
+                ->schema([
+                    TextEntry::make('admin_note')->hiddenLabel()->columnSpanFull(),
+                ]),
+            Section::make('Analisa Penyebab')
                 ->schema([
                     TextEntry::make('root_cause')->hiddenLabel()->columnSpanFull()->placeholder('Belum diisi.'),
                 ]),
-            Section::make('Rencana ke depan')
+            Section::make('Rencana Tindak Lanjut')
                 ->schema([
                     TextEntry::make('action_plan')->hiddenLabel()->columnSpanFull()->placeholder('Belum diisi.'),
                 ]),
