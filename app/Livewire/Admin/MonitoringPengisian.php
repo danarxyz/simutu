@@ -41,7 +41,11 @@ class MonitoringPengisian extends Component
     #[Computed]
     public function graceDays(): int
     {
-        return (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        return (int) \Illuminate\Support\Facades\Cache::remember(
+            'setting:grace_period_days',
+            now()->addHour(),
+            fn () => \App\Models\Setting::where('key', 'grace_period_days')->value('value') ?: 5
+        );
     }
 
     #[Computed]
@@ -239,7 +243,8 @@ class MonitoringPengisian extends Component
     #[Computed]
     public function selectedUnitName(): string
     {
-        return Unit::find($this->selectedUnitId)?->name ?? '';
+        return $this->unitStats
+            ->firstWhere(fn ($s) => $s['unit']->id === $this->selectedUnitId)['unit']->name ?? '';
     }
 
     public function prevMonth(): void
