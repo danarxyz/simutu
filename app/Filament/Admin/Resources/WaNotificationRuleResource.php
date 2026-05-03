@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\DirekturReadonly;
 use App\Filament\Admin\Resources\WaNotificationRuleResource\Pages;
 use App\Models\WaNotificationRule;
 use App\Models\WaTemplate;
@@ -21,6 +22,8 @@ use Filament\Tables\Table;
 
 class WaNotificationRuleResource extends Resource
 {
+    use DirekturReadonly;
+
     protected static ?string $model = WaNotificationRule::class;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-cog-6-tooth';

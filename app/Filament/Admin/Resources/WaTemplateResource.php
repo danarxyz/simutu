@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Enums\WaEventType;
+use App\Filament\Admin\Concerns\DirekturReadonly;
 use App\Filament\Admin\Resources\WaTemplateResource\Pages;
 use App\Models\WaTemplate;
 use Filament\Actions\DeleteAction;
@@ -21,13 +22,15 @@ use Filament\Tables\Table;
 
 class WaTemplateResource extends Resource
 {
+    use DirekturReadonly;
+
     protected static ?string $model = WaTemplate::class;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-chat-bubble-left-ellipsis';
 
-    protected static ?string $modelLabel = 'Template WA';
+    protected static ?string $modelLabel = 'Template Pesan';
 
-    protected static ?string $pluralModelLabel = 'Template WA';
+    protected static ?string $pluralModelLabel = 'Template Pesan';
 
     protected static ?string $navigationLabel = 'Template Pesan';
 
