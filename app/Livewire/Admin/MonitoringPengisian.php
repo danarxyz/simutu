@@ -90,8 +90,8 @@ class MonitoringPengisian extends Component
 
             // Inputs grouped by date for this month
             $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
-                ->whereYear('input_date', $year)
-                ->whereMonth('input_date', $month)
+                ->where('input_date', '>=', Carbon::create($year, $month, 1)->startOfMonth())
+                ->where('input_date', '<', Carbon::create($year, $month, 1)->addMonth()->startOfMonth())
                 ->select('input_date', 'mapping_id')
                 ->get()
                 ->groupBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
@@ -156,8 +156,8 @@ class MonitoringPengisian extends Component
         $totalMappings = $mappingIds->count();
 
         $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
-            ->whereYear('input_date', $year)
-            ->whereMonth('input_date', $month)
+            ->where('input_date', '>=', Carbon::create($year, $month, 1)->startOfMonth())
+            ->where('input_date', '<', Carbon::create($year, $month, 1)->addMonth()->startOfMonth())
             ->get()
             ->groupBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
 
@@ -339,8 +339,8 @@ class MonitoringPengisian extends Component
         [$year, $month] = explode('-', $this->currentMonth);
 
         $inputs = DailyInput::where('mapping_id', $this->selectedMappingId)
-            ->whereYear('input_date', $year)
-            ->whereMonth('input_date', $month)
+            ->where('input_date', '>=', Carbon::create($year, $month, 1)->startOfMonth())
+            ->where('input_date', '<', Carbon::create($year, $month, 1)->addMonth()->startOfMonth())
             ->orderBy('input_date')
             ->get()
             ->keyBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));

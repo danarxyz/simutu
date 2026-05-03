@@ -33,8 +33,8 @@ class LaporanService
             // ADR-011: N=0 D=0 dikecualikan dari kalkulasi — filter denominator > 0
             $inputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
                 ->where('mapping_id', $mappingId)
-                ->whereMonth('input_date', $bulan)
-                ->whereYear('input_date', $tahun)
+                ->where('input_date', '>=', \Carbon\Carbon::create($tahun, $bulan, 1)->startOfMonth())
+                ->where('input_date', '<', \Carbon\Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
                 ->where('denominator_value', '>', 0)
                 ->get();
 
