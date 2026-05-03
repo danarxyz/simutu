@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <div class="space-y-4">
+    <div wire:poll.5s class="space-y-4">
         @forelse($this->exports as $export)
             <div class="bg-white dark:bg-gray-900 rounded-xl border dark:border-white/10 p-4 flex items-center justify-between gap-4">
                 <div class="min-w-0">

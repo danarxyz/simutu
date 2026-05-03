@@ -109,7 +109,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             'user_id' => auth()->id(),
                             'type'    => 'laporan_rs_pdf',
                             'status'  => 'processing',
-                            'filters' => $this->data,
+                            'filters' => array_merge($this->data, ['layer_filter' => $this->layerFilter]),
                         ]);
 
                         ExportLaporanPdfJob::dispatch(

@@ -2,6 +2,9 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Jobs\ExportLaporanExcelJob;
+use App\Jobs\ExportLaporanPdfJob;
+use App\Jobs\ExportPdsaPdfJob;
 use App\Jobs\SignExportJob;
 use App\Models\Export;
 use Filament\Actions\Action;
@@ -84,6 +87,48 @@ class ExportHistory extends Page
             ->icon('heroicon-o-arrow-path')
             ->requiresConfirmation()
             ->action(function (Export $record): void {
+                if (Export::where('user_id', $record->user_id)->where('status', 'processing')->exists()) {
+                    Notification::make()
+                        ->title('Export Sedang Diproses')
+                        ->body('Tunggu export sebelumnya selesai.')
+                        ->warning()
+                        ->send();
+                    return;
+                }
+
+                $newExport = Export::create([
+                    'user_id' => $record->user_id,
+                    'type'    => $record->type,
+                    'status'  => 'processing',
+                    'filters' => $record->filters,
+                ]);
+
+                $filters  = $record->filters ?? [];
+                $userId   = $record->user_id;
+                $exportId = $newExport->id;
+
+                match ($record->type) {
+                    'laporan_rs_pdf'    => ExportLaporanPdfJob::dispatch(
+                        $userId, $exportId, 'rs',
+                        $filters, $filters['layer_filter'] ?? 'nasional',
+                    ),
+                    'laporan_rs_excel'  => ExportLaporanExcelJob::dispatch(
+                        $userId, $exportId, 'rs',
+                        $filters, $filters['layer_filter'] ?? 'nasional',
+                    ),
+                    'laporan_unit_pdf'  => ExportLaporanPdfJob::dispatch(
+                        $userId, $exportId, 'unit', $filters,
+                    ),
+                    'laporan_unit_excel' => ExportLaporanExcelJob::dispatch(
+                        $userId, $exportId, 'unit', $filters,
+                    ),
+                    'pdsa_pdf'         => ExportPdsaPdfJob::dispatch(
+                        $userId, $exportId,
+                        array_filter([$filters['pdsa_record_id'] ?? null]),
+                    ),
+                    default            => null,
+                };
+
                 Notification::make()->title('Export ulang dimulai.')->success()->send();
             });
     }

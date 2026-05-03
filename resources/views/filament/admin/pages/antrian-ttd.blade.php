@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    <div wire:poll.10s>
     @if($this->pendingExports->isEmpty())
         <p class="text-gray-500 dark:text-gray-400 text-sm">Tidak ada dokumen yang menunggu TTD kedua.</p>
     @else
@@ -24,4 +25,5 @@
             @endforeach
         </div>
     @endif
+    </div>
 </x-filament-panels::page>

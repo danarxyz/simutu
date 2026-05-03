@@ -11,6 +11,7 @@
         "laravel/horizon": "^5.0",
         "laravel/tinker": "^3.0",
         "maatwebsite/excel": "^3.1",
+        "setasign/fpdi-fpdf": "^2.3",
         "spatie/laravel-activitylog": "^4.0",
         "spatie/laravel-pdf": "^2.0",
         "spatie/laravel-permission": "^6.0"
