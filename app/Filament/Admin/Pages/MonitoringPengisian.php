@@ -13,9 +13,14 @@ use Filament\Pages\Page;
 
 class MonitoringPengisian extends Page
 {
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-clipboard-document-check';
     protected static ?string $navigationLabel = 'Monitoring Pengisian';
-    protected static \UnitEnum|string|null $navigationGroup = 'Monitoring';
+    protected static \UnitEnum|string|null $navigationGroup = 'Pengisian Data';
     protected static ?int $navigationSort = 1;
     protected static ?string $title = 'Monitoring Pengisian Data';
     protected static ?string $slug = 'monitoring-pengisian';

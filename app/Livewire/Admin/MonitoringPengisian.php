@@ -1,0 +1,548 @@
+<?php
+
+namespace App\Livewire\Admin;
+
+use App\Models\DailyInput;
+use App\Models\IndicatorUnitMapping;
+use App\Models\Scopes\UnitScope;
+use App\Models\Setting;
+use App\Models\Unit;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+
+class MonitoringPengisian extends Component
+{
+    #[Url(as: 'level', except: 1)]
+    public int $level = 1;
+
+    #[Url(as: 'unit', except: '')]
+    public ?int $selectedUnitId = null;
+
+    #[Url(as: 'date', except: '')]
+    public ?string $selectedDate = null;
+
+    #[Url(as: 'mapping', except: '')]
+    public ?int $selectedMappingId = null;
+
+    #[Url(as: 'bulan', except: '')]
+    public string $currentMonth = '';
+
+    public function mount(): void
+    {
+        if (! $this->currentMonth) {
+            $this->currentMonth = now()->format('Y-m');
+        }
+    }
+
+    #[Computed]
+    public function graceDays(): int
+    {
+        return (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+    }
+
+    #[Computed]
+    public function isMonthLocked(): bool
+    {
+        $deadline = Carbon::parse($this->currentMonth . '-01')->endOfMonth()->addDays($this->graceDays);
+        return today()->gt($deadline);
+    }
+
+    // ─── Level 1 ──────────────────────────────────────────────────────────────
+
+    #[Computed]
+    public function unitStats(): \Illuminate\Support\Collection
+    {
+        [$year, $month] = explode('-', $this->currentMonth);
+        $today = today();
+
+        // Days elapsed in the selected month (up to today if current month)
+        $currentMonthDate = Carbon::createFromDate($year, $month, 1);
+        $isCurrentMonth   = $currentMonthDate->isSameMonth($today);
+        $daysElapsed = $isCurrentMonth
+            ? $today->day
+            : $currentMonthDate->daysInMonth;
+
+        $units = Unit::where('is_active', true)
+            ->with('picUser')
+            ->orderBy('name')
+            ->get();
+
+        return $units->map(function (Unit $unit) use ($year, $month, $daysElapsed, $today) {
+            $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                ->where('unit_id', $unit->id)
+                ->pluck('id');
+
+            $totalMappings = $mappingIds->count();
+
+            if ($totalMappings === 0) {
+                return [
+                    'unit'         => $unit,
+                    'status'       => 'no_indicator',
+                    'days_filled'  => 0,
+                    'days_elapsed' => $daysElapsed,
+                    'last_input'   => null,
+                    'pic'          => $unit->picUser,
+                ];
+            }
+
+            // Inputs grouped by date for this month
+            $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
+                ->whereYear('input_date', $year)
+                ->whereMonth('input_date', $month)
+                ->select('input_date', 'mapping_id')
+                ->get()
+                ->groupBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
+
+            $daysFilled   = 0;
+            $lastInputDate = null;
+
+            foreach ($inputsByDate as $date => $inputs) {
+                $d = Carbon::parse($date);
+                // Only count past/today days
+                if ($d->lte($today)) {
+                    $uniqueMappings = $inputs->pluck('mapping_id')->unique()->count();
+                    if ($uniqueMappings > 0) {
+                        $daysFilled++;
+                    }
+                    if ($lastInputDate === null || $d->gt(Carbon::parse($lastInputDate))) {
+                        $lastInputDate = $date;
+                    }
+                }
+            }
+
+            $status = match (true) {
+                $daysFilled === 0               => 'belum',
+                $daysFilled < $daysElapsed      => 'sebagian',
+                default                         => 'lengkap',
+            };
+
+            return [
+                'unit'         => $unit,
+                'status'       => $status,
+                'days_filled'  => $daysFilled,
+                'days_elapsed' => $daysElapsed,
+                'last_input'   => $lastInputDate,
+                'pic'          => $unit->picUser,
+            ];
+        });
+    }
+
+    public function selectUnit(int $unitId): void
+    {
+        $this->selectedUnitId   = $unitId;
+        $this->selectedDate     = null;
+        $this->selectedMappingId = null;
+        $this->level            = 2;
+        unset($this->unitStats);
+    }
+
+    // ─── Level 2 — Calendar ───────────────────────────────────────────────────
+
+    #[Computed]
+    public function calendarDays(): array
+    {
+        if (! $this->selectedUnitId) return [];
+
+        [$year, $month] = explode('-', $this->currentMonth);
+        $date  = Carbon::createFromDate($year, $month, 1);
+        $today = today();
+
+        $mappingIds    = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('unit_id', $this->selectedUnitId)
+            ->pluck('id');
+        $totalMappings = $mappingIds->count();
+
+        $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
+            ->whereYear('input_date', $year)
+            ->whereMonth('input_date', $month)
+            ->get()
+            ->groupBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
+
+        $days        = [];
+        $startOfWeek = $date->copy()->startOfWeek(Carbon::MONDAY);
+        $endOfWeek   = $date->copy()->endOfMonth()->endOfWeek(Carbon::SUNDAY);
+        $current     = $startOfWeek->copy();
+
+        while ($current <= $endOfWeek) {
+            $isCurrentMonth = $current->month == (int) $month;
+            $isToday        = $current->isToday();
+            $isFuture       = $current->gt($today);
+            $dateString     = $current->format('Y-m-d');
+
+            $status = 'empty';
+            if ($isCurrentMonth && ! $isFuture) {
+                $inputsOnDate = $inputsByDate->get($dateString, collect());
+                $countOnDate  = $inputsOnDate->pluck('mapping_id')->unique()->count();
+                $allNoPatient = $countOnDate > 0
+                    && $inputsOnDate->every(fn ($i) => $i->numerator_value == 0 && $i->denominator_value == 0);
+
+                $status = match (true) {
+                    $countOnDate === 0              => 'empty',
+                    $allNoPatient                   => 'no-patient',
+                    $countOnDate < $totalMappings   => 'partial',
+                    default                         => 'full',
+                };
+            }
+
+            $dotColor = match ($status) {
+                'full'       => $isToday ? 'bg-white' : 'bg-emerald-500',
+                'partial'    => $isToday ? 'bg-amber-200' : 'bg-amber-400',
+                'no-patient' => $isToday ? 'bg-sky-200' : 'bg-sky-400',
+                'empty'      => ($isCurrentMonth && ! $isFuture) ? ($isToday ? 'bg-gray-100' : 'bg-gray-300') : false,
+                default      => false,
+            };
+
+            $base      = 'flex flex-col items-center justify-center text-sm rounded-lg h-14 transition ';
+            $cellClass = match (true) {
+                ! $isCurrentMonth => $base . 'text-gray-200 cursor-default',
+                $isFuture         => $base . 'text-gray-300 cursor-default',
+                $isToday          => $base . 'bg-primary-500 text-white font-bold shadow hover:bg-primary-600',
+                default           => $base . 'hover:bg-gray-100 text-gray-700 font-medium cursor-pointer',
+            };
+
+            $days[] = [
+                'date'             => $dateString,
+                'day'              => $current->day,
+                'is_current_month' => $isCurrentMonth,
+                'is_today'         => $isToday,
+                'status'           => $status,
+                'disabled'         => ! $isCurrentMonth || $isFuture,
+                'cellClass'        => $cellClass,
+                'dotColor'         => $dotColor,
+            ];
+
+            $current->addDay();
+        }
+
+        return $days;
+    }
+
+    #[Computed]
+    public function calendarMonthLabel(): string
+    {
+        return Carbon::parse($this->currentMonth . '-01')->isoFormat('MMMM YYYY');
+    }
+
+    #[Computed]
+    public function selectedUnitName(): string
+    {
+        return Unit::find($this->selectedUnitId)?->name ?? '';
+    }
+
+    public function prevMonth(): void
+    {
+        $this->currentMonth     = Carbon::parse($this->currentMonth . '-01')->subMonth()->format('Y-m');
+        $this->selectedDate     = null;
+        $this->editModeUnlocked = false;
+        unset($this->calendarDays);
+    }
+
+    public function nextMonth(): void
+    {
+        $next = Carbon::parse($this->currentMonth . '-01')->addMonth();
+        if ($next->isFuture()) return;
+        $this->currentMonth     = $next->format('Y-m');
+        $this->selectedDate     = null;
+        $this->editModeUnlocked = false;
+        unset($this->calendarDays);
+    }
+
+    public function selectDate(string $date): void
+    {
+        $this->selectedDate      = $date;
+        $this->selectedMappingId = null;
+        $this->level             = 3;
+        unset($this->indicatorList);
+    }
+
+    // ─── Level 3 — Indicator List ─────────────────────────────────────────────
+
+    #[Computed]
+    public function indicatorList(): array
+    {
+        if (! $this->selectedUnitId || ! $this->selectedDate) return [];
+
+        $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('unit_id', $this->selectedUnitId)
+            ->with(['bookIndicator.indicator'])
+            ->get();
+
+        $existingInputs = DailyInput::whereIn('mapping_id', $mappings->pluck('id'))
+            ->where('input_date', $this->selectedDate)
+            ->get()
+            ->keyBy('mapping_id');
+
+        $list = [];
+        foreach ($mappings as $mapping) {
+            $indicator = $mapping->bookIndicator->indicator;
+            $existing  = $existingInputs->get($mapping->id);
+
+            $n = $existing?->numerator_value;
+            $d = $existing?->denominator_value;
+            $capaian = ($d !== null && $d > 0) ? round($n / $d * 100, 2) : null;
+
+            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
+            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = $snapshot['target_type'] ?? 'maximize';
+
+            $status = null;
+            if ($capaian !== null && $target !== null) {
+                $status = $targetType === 'minimize'
+                    ? ($capaian <= $target ? 'Tercapai' : 'Tidak Tercapai')
+                    : ($capaian >= $target ? 'Tercapai' : 'Tidak Tercapai');
+            }
+
+            $list[] = [
+                'mapping_id'  => $mapping->id,
+                'judul'       => $indicator->judul_indikator,
+                'n'           => $n,
+                'd'           => $d,
+                'capaian'     => $capaian,
+                'target'      => $target,
+                'target_type' => $targetType,
+                'status'      => $status,
+                'filled'      => $existing !== null,
+            ];
+        }
+
+        return $list;
+    }
+
+    public function selectMapping(int $mappingId): void
+    {
+        $this->selectedMappingId = $mappingId;
+        $this->level             = 4;
+        unset($this->indicatorDetail);
+    }
+
+    // ─── Level 4 — Indicator Detail ───────────────────────────────────────────
+
+    #[Computed]
+    public function indicatorDetail(): array
+    {
+        if (! $this->selectedMappingId) return [];
+
+        $mapping   = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->with(['bookIndicator.indicator', 'unit.picUser'])
+            ->find($this->selectedMappingId);
+
+        if (! $mapping) return [];
+
+        $indicator  = $mapping->bookIndicator->indicator;
+        $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
+        $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+        $targetType = $snapshot['target_type'] ?? 'maximize';
+
+        [$year, $month] = explode('-', $this->currentMonth);
+
+        $inputs = DailyInput::where('mapping_id', $this->selectedMappingId)
+            ->whereYear('input_date', $year)
+            ->whereMonth('input_date', $month)
+            ->orderBy('input_date')
+            ->get()
+            ->keyBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
+
+        $daysInMonth = Carbon::createFromDate($year, $month, 1)->daysInMonth;
+        $today       = today();
+        $dailyRows   = [];
+        $totalN = 0;
+        $totalD = 0;
+
+        for ($day = 1; $day <= $daysInMonth; $day++) {
+            $date   = sprintf('%04d-%02d-%02d', $year, $month, $day);
+            $carbon = Carbon::parse($date);
+            $input  = $inputs->get($date);
+            $isFuture = $carbon->gt($today);
+
+            $n = $input?->numerator_value;
+            $d = $input?->denominator_value;
+            $capaian = ($d !== null && $d > 0) ? round($n / $d * 100, 2) : null;
+
+            if ($d !== null && $d > 0) {
+                $totalN += $n;
+                $totalD += $d;
+            }
+
+            $dailyRows[] = [
+                'date'         => $date,
+                'day'          => $day,
+                'n'            => $n,
+                'd'            => $d,
+                'capaian'      => $capaian,
+                'filled'       => $input !== null,
+                'future'       => $isFuture,
+                'admin_edited' => $input && (
+                    $input->notes === '__admin_edit__' ||
+                    str_starts_with($input->notes ?? '', '__admin:')
+                ),
+            ];
+        }
+
+        $akumulasi = $totalD > 0 ? round($totalN / $totalD * 100, 2) : null;
+        $akumulasiStatus = null;
+        if ($akumulasi !== null && $target !== null) {
+            $akumulasiStatus = $targetType === 'minimize'
+                ? ($akumulasi <= $target ? 'Tercapai' : 'Tidak Tercapai')
+                : ($akumulasi >= $target ? 'Tercapai' : 'Tidak Tercapai');
+        }
+
+        return [
+            'indicator'        => $indicator,
+            'snapshot'         => $snapshot,
+            'target'           => $target,
+            'target_type'      => $targetType,
+            'daily_rows'       => $dailyRows,
+            'akumulasi'        => $akumulasi,
+            'akumulasi_status' => $akumulasiStatus,
+            'unit'             => $mapping->unit,
+            'pic'              => $mapping->unit->picUser,
+        ];
+    }
+
+    // ─── Admin Edit ──────────────────────────────────────────────────────────
+
+    public bool    $editModeUnlocked = false;
+    public string  $unlockPassword   = '';
+    public bool    $showUnlockModal  = false;
+
+    public ?string $editingDate     = null;
+    public ?float  $editN           = null;
+    public ?float  $editD           = null;
+    public ?float  $editOriginalN   = null;
+    public ?float  $editOriginalD   = null;
+    public string  $editReason      = '';
+    public bool    $showEditModal   = false;
+
+    public function openUnlock(): void
+    {
+        $this->unlockPassword = '';
+        $this->showUnlockModal = true;
+    }
+
+    public function submitUnlock(): void
+    {
+        $this->validate(['unlockPassword' => ['required']], [
+            'unlockPassword.required' => 'Password wajib diisi.',
+        ]);
+
+        if (! Auth::validate(['email' => Auth::user()->email, 'password' => $this->unlockPassword])) {
+            $this->addError('unlockPassword', 'Password salah.');
+            return;
+        }
+
+        $this->editModeUnlocked = true;
+        $this->showUnlockModal  = false;
+        $this->unlockPassword   = '';
+    }
+
+    public function lockEditMode(): void
+    {
+        $this->editModeUnlocked = false;
+    }
+
+    public function openEdit(string $date): void
+    {
+        $existing = DailyInput::where('mapping_id', $this->selectedMappingId)
+            ->where('input_date', $date)
+            ->first();
+
+        $this->editingDate   = $date;
+        $this->editN         = $existing?->numerator_value;
+        $this->editD         = $existing?->denominator_value;
+        $this->editOriginalN = $existing?->numerator_value;
+        $this->editOriginalD = $existing?->denominator_value;
+        $this->editReason    = '';
+        $this->showEditModal = true;
+    }
+
+    public function saveEdit(): void
+    {
+        if (! auth()->user()?->hasRole('admin')) {
+            $this->addError('editGeneral', 'Tidak diizinkan.');
+            return;
+        }
+
+        $rules = [
+            'editN' => ['required', 'numeric', 'min:0'],
+            'editD' => ['required', 'numeric', 'min:0'],
+        ];
+
+        if ($this->isMonthLocked) {
+            $rules['editReason'] = ['required', 'string', 'min:10'];
+        }
+
+        $this->validate($rules, [
+            'editReason.required' => 'Alasan wajib diisi untuk periode terkunci.',
+            'editReason.min'      => 'Alasan minimal 10 karakter.',
+        ]);
+
+        $nUnchanged = $this->editOriginalN === null
+            ? $this->editN === null
+            : (float) $this->editN === (float) $this->editOriginalN;
+        $dUnchanged = $this->editOriginalD === null
+            ? $this->editD === null
+            : (float) $this->editD === (float) $this->editOriginalD;
+
+        if ($nUnchanged && $dUnchanged) {
+            $this->addError('editGeneral', 'Tidak ada perubahan data.');
+            return;
+        }
+
+        if ($this->editN > $this->editD && $this->editD > 0) {
+            $this->addError('editN', 'Numerator tidak boleh lebih besar dari denominator.');
+            return;
+        }
+
+        $notes = $this->isMonthLocked ? '__admin:' . $this->editReason : '__admin_edit__';
+
+        DailyInput::updateOrCreate(
+            ['mapping_id' => $this->selectedMappingId, 'input_date' => $this->editingDate],
+            ['numerator_value' => $this->editN, 'denominator_value' => $this->editD, 'entered_by' => Auth::id(), 'notes' => $notes]
+        );
+
+        $this->showEditModal = false;
+        $this->editingDate   = null;
+        $this->editReason    = '';
+        unset($this->indicatorDetail);
+    }
+
+    public function closeEdit(): void
+    {
+        $this->showEditModal = false;
+        $this->editingDate   = null;
+        $this->editN         = null;
+        $this->editD         = null;
+        $this->editReason    = '';
+    }
+
+    // ─── Navigation helpers ───────────────────────────────────────────────────
+
+    public function backToLevel(int $level): void
+    {
+        $this->level            = $level;
+        $this->editModeUnlocked = false;
+        if ($level <= 1) {
+            $this->selectedUnitId    = null;
+            $this->selectedDate      = null;
+            $this->selectedMappingId = null;
+            unset($this->unitStats);
+        }
+        if ($level <= 2) {
+            $this->selectedDate      = null;
+            $this->selectedMappingId = null;
+            unset($this->calendarDays);
+        }
+        if ($level <= 3) {
+            $this->selectedMappingId = null;
+            unset($this->indicatorList);
+        }
+    }
+
+    public function render()
+    {
+        return view('livewire.admin.monitoring-pengisian');
+    }
+}
