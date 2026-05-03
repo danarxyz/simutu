@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\DenominatorZeroException;
+use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\MappingUnitScope;
@@ -151,6 +152,147 @@ class LaporanService
                 'bulan_dengan_data' => $capaians->count(),
             ];
         });
+    }
+
+    public function buildUnitData(int $unitId, int $tahun, array $monthsToFetch): array
+    {
+        $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('unit_id', $unitId)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $tahun))
+            ->with(['bookIndicator.indicator'])
+            ->get();
+
+        $tableData = [];
+
+        foreach ($mappings as $mapping) {
+            $indicator = $mapping->bookIndicator->indicator;
+            $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+            $symbol = $targetType === 'maximize' ? '≥' : '≤';
+
+            $row = [
+                'kode' => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
+                'judul' => $indicator->judul_indikator,
+                'target_label' => $target !== null ? $symbol . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_value' => $target,
+                'target_type' => $targetType,
+                'data_bulanan' => [],
+                'total_n' => 0,
+                'total_d' => 0,
+            ];
+
+            foreach ($monthsToFetch as $m) {
+                $capaian = $this->getCapaianBulanan($mapping->id, $tahun, $m);
+                $row['data_bulanan'][$m] = $capaian;
+                $row['total_n'] += $capaian['total_n'];
+                $row['total_d'] += $capaian['total_d'];
+            }
+
+            if ($row['total_d'] > 0) {
+                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
+                $isAchieved = $targetType === 'maximize'
+                    ? $row['akumulasi_capaian'] >= $target
+                    : $row['akumulasi_capaian'] <= $target;
+                $row['akumulasi_status'] = $isAchieved ? 'Tercapai' : 'Tidak Tercapai';
+            } else {
+                $row['akumulasi_capaian'] = null;
+                $row['akumulasi_status'] = null;
+            }
+
+            $tableData[] = $row;
+        }
+
+        return $tableData;
+    }
+
+    public function buildRsData(int $tahun, array $monthsToFetch, string $layerFilter = 'nasional'): array
+    {
+        $bookIndicators = BookIndicator::whereHas('book', fn ($q) => $q->where('year', $tahun))
+            ->whereHas('indicator', fn ($q) => $q->where('layer', $layerFilter))
+            ->with(['indicator', 'mappings.unit'])
+            ->get();
+
+        $tableData = [];
+
+        foreach ($bookIndicators as $bi) {
+            $indicator = $bi->indicator;
+            $snapshot = $bi->snapshot_data ?? [];
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+            $symbol = $targetType === 'maximize' ? '≥' : '≤';
+
+            $row = [
+                'kode' => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
+                'judul' => $indicator->judul_indikator,
+                'kategori' => $indicator->layer,
+                'target_label' => $target !== null ? $symbol . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_value' => $target,
+                'target_type' => $targetType,
+                'data_bulanan' => [],
+                'total_n' => 0,
+                'total_d' => 0,
+                'units' => [],
+            ];
+
+            foreach ($monthsToFetch as $m) {
+                $row['data_bulanan'][$m] = ['total_n' => 0, 'total_d' => 0, 'capaian_persen' => null, 'status' => null];
+            }
+
+            foreach ($bi->mappings as $mapping) {
+                $unitRow = ['unit_name' => $mapping->unit->name, 'data_bulanan' => [], 'total_n' => 0, 'total_d' => 0];
+
+                foreach ($monthsToFetch as $m) {
+                    $capaian = $this->getCapaianBulanan($mapping->id, $tahun, $m);
+                    $unitRow['data_bulanan'][$m] = $capaian;
+                    $unitRow['total_n'] += $capaian['total_n'];
+                    $unitRow['total_d'] += $capaian['total_d'];
+                    $row['data_bulanan'][$m]['total_n'] += $capaian['total_n'];
+                    $row['data_bulanan'][$m]['total_d'] += $capaian['total_d'];
+                }
+
+                if ($unitRow['total_d'] > 0) {
+                    $unitRow['akumulasi_capaian'] = round(($unitRow['total_n'] / $unitRow['total_d']) * 100, 2);
+                    $unitRow['akumulasi_status'] = ($targetType === 'maximize'
+                        ? $unitRow['akumulasi_capaian'] >= $target
+                        : $unitRow['akumulasi_capaian'] <= $target) ? 'Tercapai' : 'Tidak Tercapai';
+                } else {
+                    $unitRow['akumulasi_capaian'] = null;
+                    $unitRow['akumulasi_status'] = null;
+                }
+
+                $row['units'][] = $unitRow;
+            }
+
+            foreach ($monthsToFetch as $m) {
+                $n = $row['data_bulanan'][$m]['total_n'];
+                $d = $row['data_bulanan'][$m]['total_d'];
+                if ($d > 0) {
+                    $p = round(($n / $d) * 100, 2);
+                    $row['data_bulanan'][$m]['capaian_persen'] = $p;
+                    $row['data_bulanan'][$m]['status'] = ($targetType === 'maximize' ? $p >= $target : $p <= $target) ? 'Tercapai' : 'Tidak Tercapai';
+                }
+                $row['total_n'] += $n;
+                $row['total_d'] += $d;
+            }
+
+            if ($row['total_d'] > 0) {
+                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
+                $isAchieved = $targetType === 'maximize'
+                    ? $row['akumulasi_capaian'] >= $target
+                    : $row['akumulasi_capaian'] <= $target;
+                $row['akumulasi_status'] = $isAchieved ? 'Tercapai' : 'Tidak Tercapai';
+            } else {
+                $row['akumulasi_capaian'] = null;
+                $row['akumulasi_status'] = null;
+            }
+
+            $tableData[] = $row;
+        }
+
+        return $tableData;
     }
 
     private function getMappingSnapshot(int $mappingId): array
