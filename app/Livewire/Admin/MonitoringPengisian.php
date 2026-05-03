@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
+use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
 use App\Models\Setting;
 use App\Models\Unit;
@@ -58,26 +59,36 @@ class MonitoringPengisian extends Component
         [$year, $month] = explode('-', $this->currentMonth);
         $today = today();
 
-        // Days elapsed in the selected month (up to today if current month)
         $currentMonthDate = Carbon::createFromDate($year, $month, 1);
         $isCurrentMonth   = $currentMonthDate->isSameMonth($today);
-        $daysElapsed = $isCurrentMonth
-            ? $today->day
-            : $currentMonthDate->daysInMonth;
+        $daysElapsed = $isCurrentMonth ? $today->day : $currentMonthDate->daysInMonth;
 
-        $units = Unit::where('is_active', true)
-            ->with('picUser')
-            ->orderBy('name')
-            ->get();
+        $units   = Unit::where('is_active', true)->with('picUser')->orderBy('name')->get();
+        $unitIds = $units->pluck('id');
 
-        return $units->map(function (Unit $unit) use ($year, $month, $daysElapsed, $today) {
-            $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-                ->where('unit_id', $unit->id)
-                ->pluck('id');
+        $mappingsByUnit = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->whereIn('unit_id', $unitIds)
+            ->select(['id', 'unit_id'])
+            ->get()
+            ->groupBy('unit_id');
 
-            $totalMappings = $mappingIds->count();
+        $allMappingIds = $mappingsByUnit->flatten()->pluck('id');
 
-            if ($totalMappings === 0) {
+        $start = Carbon::create($year, $month, 1)->startOfMonth();
+        $end   = Carbon::create($year, $month, 1)->addMonth()->startOfMonth();
+
+        $inputsByMapping = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $allMappingIds)
+            ->where('input_date', '>=', $start)
+            ->where('input_date', '<', $end)
+            ->select(['mapping_id', 'input_date'])
+            ->get()
+            ->groupBy('mapping_id');
+
+        return $units->map(function (Unit $unit) use ($mappingsByUnit, $inputsByMapping, $daysElapsed, $today) {
+            $unitMappingIds = $mappingsByUnit->get($unit->id, collect())->pluck('id');
+
+            if ($unitMappingIds->isEmpty()) {
                 return [
                     'unit'         => $unit,
                     'status'       => 'no_indicator',
@@ -88,25 +99,24 @@ class MonitoringPengisian extends Component
                 ];
             }
 
-            // Inputs grouped by date for this month
-            $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
-                ->where('input_date', '>=', Carbon::create($year, $month, 1)->startOfMonth())
-                ->where('input_date', '<', Carbon::create($year, $month, 1)->addMonth()->startOfMonth())
-                ->select('input_date', 'mapping_id')
-                ->get()
-                ->groupBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
+            $dateToMappings = collect();
+            foreach ($unitMappingIds as $mappingId) {
+                foreach ($inputsByMapping->get($mappingId, collect()) as $input) {
+                    $dateStr = Carbon::parse($input->input_date)->format('Y-m-d');
+                    if (! $dateToMappings->has($dateStr)) {
+                        $dateToMappings->put($dateStr, collect());
+                    }
+                    $dateToMappings->get($dateStr)->push($mappingId);
+                }
+            }
 
-            $daysFilled   = 0;
+            $daysFilled    = 0;
             $lastInputDate = null;
 
-            foreach ($inputsByDate as $date => $inputs) {
+            foreach ($dateToMappings as $date => $mappings) {
                 $d = Carbon::parse($date);
-                // Only count past/today days
                 if ($d->lte($today)) {
-                    $uniqueMappings = $inputs->pluck('mapping_id')->unique()->count();
-                    if ($uniqueMappings > 0) {
-                        $daysFilled++;
-                    }
+                    $daysFilled++;
                     if ($lastInputDate === null || $d->gt(Carbon::parse($lastInputDate))) {
                         $lastInputDate = $date;
                     }
@@ -114,9 +124,9 @@ class MonitoringPengisian extends Component
             }
 
             $status = match (true) {
-                $daysFilled === 0               => 'belum',
-                $daysFilled < $daysElapsed      => 'sebagian',
-                default                         => 'lengkap',
+                $daysFilled === 0          => 'belum',
+                $daysFilled < $daysElapsed => 'sebagian',
+                default                    => 'lengkap',
             };
 
             return [
