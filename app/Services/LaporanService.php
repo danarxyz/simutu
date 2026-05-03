@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\DenominatorZeroException;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
+use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
 use App\Services\Contracts\CalculationStrategy;
 use Illuminate\Support\Collection;
@@ -30,7 +31,7 @@ class LaporanService
                 ->findOrFail($mappingId);
 
             // ADR-011: N=0 D=0 dikecualikan dari kalkulasi — filter denominator > 0
-            $inputs = DailyInput::withoutGlobalScope(UnitScope::class)
+            $inputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
                 ->where('mapping_id', $mappingId)
                 ->whereMonth('input_date', $bulan)
                 ->whereYear('input_date', $tahun)

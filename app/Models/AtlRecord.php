@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\MappingUnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
-#[Fillable(['mapping_id', 'period_month', 'period_year', 'root_cause', 'action_plan', 'status', 'submitted_by', 'submitted_at'])]
+#[ScopedBy([MappingUnitScope::class])]
+#[Fillable(['mapping_id', 'period_month', 'period_year', 'root_cause', 'action_plan', 'status', 'admin_note', 'submitted_by', 'submitted_at'])]
 class AtlRecord extends Model
 {
     use LogsActivity;

@@ -4,16 +4,15 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\AtlRecordResource\Pages;
 use App\Models\AtlRecord;
-use App\Models\Scopes\UnitScope;
+use App\Models\Scopes\MappingUnitScope;
 use App\Models\Unit;
-use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Actions\Action;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,9 +24,9 @@ class AtlRecordResource extends Resource
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-clipboard-document-check';
 
-    protected static ?string $modelLabel = 'Analisa & Tindak Lanjut';
+    protected static ?string $modelLabel = 'Analisa Bulanan';
 
-    protected static ?string $pluralModelLabel = 'Pantau Analisa Unit';
+    protected static ?string $pluralModelLabel = 'Pantau Analisa';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Tindak Lanjut Unit';
 
@@ -61,7 +60,7 @@ class AtlRecordResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->withoutGlobalScopes([UnitScope::class])
+            ->withoutGlobalScopes([MappingUnitScope::class])
             ->with(['mapping.bookIndicator.indicator', 'mapping.unit', 'submittedBy']);
     }
 
@@ -84,15 +83,15 @@ class AtlRecordResource extends Resource
                     ->badge()
                     ->color(fn (string $state) => match ($state) {
                         'pending'   => 'warning',
-                        'submitted' => 'success',
-                        'reviewed'  => 'info',
+                        'submitted' => 'info',
+                        'reviewed'  => 'success',
                         'returned'  => 'danger',
                         default     => 'gray',
                     })
                     ->formatStateUsing(fn (string $state) => match ($state) {
-                        'pending'   => 'Menunggu analisa',
-                        'submitted' => 'Sudah diisi',
-                        'reviewed'  => 'Diverifikasi ✓',
+                        'pending'   => 'Belum diisi',
+                        'submitted' => 'Menunggu tinjauan',
+                        'reviewed'  => 'Diverifikasi',
                         'returned'  => 'Ada masukan',
                         default     => $state,
                     }),
@@ -105,19 +104,29 @@ class AtlRecordResource extends Resource
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options([
-                        'pending'   => 'Menunggu analisa',
-                        'submitted' => 'Sudah diisi',
-                        'reviewed'  => 'Diverifikasi ✓',
+                        'pending'   => 'Belum diisi',
+                        'submitted' => 'Menunggu tinjauan',
+                        'reviewed'  => 'Diverifikasi',
                         'returned'  => 'Ada masukan',
                     ]),
                 SelectFilter::make('period_year')
                     ->label('Tahun')
-                    ->options(fn () => AtlRecord::withoutGlobalScopes([UnitScope::class])
+                    ->options(fn () => AtlRecord::withoutGlobalScopes([MappingUnitScope::class])
                         ->distinct()
                         ->orderByDesc('period_year')
                         ->pluck('period_year', 'period_year')
                         ->toArray()
-                    ),
+                    )
+                    ->default((string) now()->subMonth()->year),
+                SelectFilter::make('period_month')
+                    ->label('Bulan')
+                    ->options([
+                        1  => 'Januari',  2  => 'Februari', 3  => 'Maret',
+                        4  => 'April',    5  => 'Mei',       6  => 'Juni',
+                        7  => 'Juli',     8  => 'Agustus',   9  => 'September',
+                        10 => 'Oktober',  11 => 'November',  12 => 'Desember',
+                    ])
+                    ->default((string) now()->subMonth()->month),
                 SelectFilter::make('unit')
                     ->label('Unit')
                     ->options(fn () => Unit::orderBy('name')->pluck('name', 'id')->toArray())
@@ -131,32 +140,20 @@ class AtlRecordResource extends Resource
                         )
                     ),
             ])
+            ->filtersTriggerAction(
+                fn (Action $action) => $action
+                    ->button()
+                    ->label('Filter Periode & Unit')
+                    ->icon('heroicon-m-funnel')
+            )
             ->recordActions([
-                Action::make('review')
-                    ->label('Tinjau')
-                    ->icon('heroicon-m-check-badge')
-                    ->color('primary')
-                    ->visible(fn (AtlRecord $r) => $r->status === 'submitted')
-                    ->form([
-                        Select::make('status')
-                            ->label('Keputusanmu?')
-                            ->options([
-                                'reviewed' => 'Analisa sudah baik ✓',
-                                'returned' => 'Ada yang perlu diperbaiki',
-                            ])
-                            ->required(),
-                    ])
-                    ->action(function (AtlRecord $record, array $data) {
-                        $record->update(['status' => $data['status']]);
-                        \Filament\Notifications\Notification::make()
-                            ->title('Catatan berhasil diberikan!')
-                            ->success()
-                            ->send();
-                    }),
-                ViewAction::make(),
+                ViewAction::make()->label('Baca & Tinjau'),
             ])
             ->toolbarActions([])
-            ->defaultSort('created_at', 'desc');
+            ->modifyQueryUsing(fn (Builder $query) => $query
+                ->orderByRaw("CASE status WHEN 'submitted' THEN 1 WHEN 'returned' THEN 2 WHEN 'pending' THEN 3 WHEN 'reviewed' THEN 4 ELSE 5 END")
+                ->orderBy('created_at', 'desc')
+            );
     }
 
     public static function infolist(Schema $schema): Schema
@@ -180,9 +177,9 @@ class AtlRecordResource extends Resource
                             default     => 'gray',
                         })
                         ->formatStateUsing(fn (string $state) => match ($state) {
-                            'pending'   => 'Menunggu analisa',
-                            'submitted' => 'Sudah diisi',
-                            'reviewed'  => 'Diverifikasi ✓',
+                            'pending'   => 'Belum diisi',
+                            'submitted' => 'Menunggu tinjauan',
+                            'reviewed'  => 'Diverifikasi',
                             'returned'  => 'Ada masukan',
                             default     => $state,
                         }),
@@ -212,7 +209,7 @@ class AtlRecordResource extends Resource
                         }),
                     TextEntry::make('capaian_status')
                         ->label('Hasil')
-                        ->state(fn (AtlRecord $r): string => 'Tidak Tercapai')
+                        ->state(fn (): string => 'Tidak Tercapai')
                         ->badge()
                         ->color('danger'),
                 ])->columns(3),

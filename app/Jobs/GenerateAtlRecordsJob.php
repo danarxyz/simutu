@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\IndicatorUnitMapping;
 use App\Models\AtlRecord;
+use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
 use App\Services\LaporanService;
 use App\Models\Setting;
@@ -62,7 +63,7 @@ class GenerateAtlRecordsJob implements ShouldQueue
                     }
 
                     try {
-                        AtlRecord::withoutGlobalScope(UnitScope::class)
+                        AtlRecord::withoutGlobalScope(MappingUnitScope::class)
                             ->firstOrCreate(
                                 [
                                     'mapping_id'   => $mapping->id,

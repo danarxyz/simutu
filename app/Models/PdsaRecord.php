@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Models\Scopes\UnitScope;
+use App\Models\Scopes\MappingUnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Model;
@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
-#[ScopedBy([UnitScope::class])]
-#[Fillable(['mapping_id', 'trigger_quarter', 'trigger_year_start', 'plan', 'do_description', 'study', 'action_taken', 'status', 'submitted_by', 'submitted_at'])]
+#[ScopedBy([MappingUnitScope::class])]
+#[Fillable(['mapping_id', 'trigger_quarter', 'trigger_year_start', 'plan', 'do_description', 'study', 'action_taken', 'status', 'admin_note', 'submitted_by', 'submitted_at'])]
 class PdsaRecord extends Model
 {
     use LogsActivity;

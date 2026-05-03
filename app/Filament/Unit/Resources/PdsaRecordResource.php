@@ -4,10 +4,12 @@ namespace App\Filament\Unit\Resources;
 
 use App\Filament\Unit\Resources\PdsaRecordResource\Pages;
 use App\Models\PdsaRecord;
-use App\Models\Scopes\UnitScope;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Forms\Get;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -41,22 +43,26 @@ class PdsaRecordResource extends Resource
 
     public static function canEdit(Model $record): bool
     {
-        return (Auth::user()?->hasRole('unit_manager') ?? false) && $record->status === 'pending';
+        return (Auth::user()?->hasRole('unit_manager') ?? false)
+            && in_array($record->status, ['pending', 'returned']);
     }
 
     public static function getEloquentQuery(): Builder
     {
-        $unitIds = Auth::user()->units->pluck('id');
-
         return parent::getEloquentQuery()
-            ->withoutGlobalScopes([UnitScope::class])
-            ->with(['mapping.bookIndicator.indicator'])
-            ->whereHas('mapping', fn (Builder $q) => $q->whereIn('unit_id', $unitIds));
+            ->with(['mapping.bookIndicator.indicator']);
     }
 
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
+            Hidden::make('status')->dehydrated(false),
+            Hidden::make('admin_note')->dehydrated(false),
+            \Filament\Schemas\Components\Section::make('Ada masukan dari admin')
+                ->description(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('admin_note') ?: 'Admin mengembalikan PDSA ini. Silakan perbaiki sebelum menyimpan kembali.')
+                ->icon('heroicon-m-exclamation-circle')
+                ->visible(fn (Get $get) => $get('status') === 'returned')
+                ->schema([]),
             Textarea::make('plan')
                 ->label('Plan (Rencana)')
                 ->rows(6)
@@ -93,11 +99,15 @@ class PdsaRecordResource extends Resource
                     ->color(fn (string $state) => match ($state) {
                         'pending'   => 'warning',
                         'submitted' => 'success',
+                        'reviewed'  => 'info',
+                        'returned'  => 'danger',
                         default     => 'gray',
                     })
                     ->formatStateUsing(fn (string $state) => match ($state) {
-                        'pending'   => 'Menunggu pengisian',
-                        'submitted' => 'Sudah diisi',
+                        'pending'   => 'Belum diisi',
+                        'submitted' => 'Menunggu tinjauan',
+                        'reviewed'  => 'Diverifikasi',
+                        'returned'  => 'Ada masukan',
                         default     => $state,
                     }),
                 TextColumn::make('submitted_at')
@@ -106,7 +116,12 @@ class PdsaRecordResource extends Resource
                     ->placeholder('—'),
             ])
             ->recordActions([
-                EditAction::make()->visible(fn (PdsaRecord $r) => $r->status === 'pending'),
+                EditAction::make()
+                    ->label(fn (PdsaRecord $r) => $r->status === 'returned' ? 'Perbaiki' : 'Isi')
+                    ->icon(fn (PdsaRecord $r) => $r->status === 'returned' ? 'heroicon-m-exclamation-circle' : 'heroicon-m-pencil-square')
+                    ->color(fn (PdsaRecord $r) => $r->status === 'returned' ? 'warning' : 'primary')
+                    ->visible(fn (PdsaRecord $r) => in_array($r->status, ['pending', 'returned'])),
+                ViewAction::make(),
             ])
             ->toolbarActions([])
             ->defaultSort('created_at', 'desc');
