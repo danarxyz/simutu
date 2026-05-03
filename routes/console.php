@@ -6,6 +6,7 @@ use App\Jobs\GeneratePdsaRecordsJob;
 use App\Jobs\GenerateAtlRecordsJob;
 use App\Jobs\LockSubmissionPeriodsJob;
 use Illuminate\Foundation\Inspiring;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
@@ -18,3 +19,6 @@ Schedule::job(new LockSubmissionPeriodsJob())->dailyAt('00:05');
 Schedule::job(new GenerateAtlRecordsJob())->dailyAt('00:10');
 Schedule::job(new GeneratePdsaRecordsJob())->dailyAt('00:15');
 Schedule::job(new CheckWaScheduleJob())->dailyAt('08:00');
+Schedule::command('horizon:snapshot')->everyFiveMinutes();
+Schedule::command('activitylog:clean --days=365')->monthly();
+Schedule::command('model:prune', ['--model' => [DatabaseNotification::class]])->weekly();
