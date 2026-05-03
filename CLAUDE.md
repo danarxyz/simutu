@@ -311,8 +311,9 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 2. **Thin Controller:** Logic bisnis di Service, bukan di Filament Page/Controller
 3. **Cache invalidation:** HANYA via `DailyInputObserver` → Event → Listener — tidak ada `Cache::forget()` di tempat lain
 4. **Auth:** SELALU `Auth::attempt()`, `Auth::user()` — JANGAN `Hash::check()` langsung (ADR-017)
-5. **Export:** Selalu `DB::transaction()` di dalam Job
-6. **BookIndicator:** WAJIB `extends Pivot` — bukan `extends Model`
+5. **Export:** Job wajib catat record ke tabel `exports` (ADR-018). `buildUnitData()`/`buildRsData()` HANYA di `LaporanService`, bukan di Job. Download via `/exports/{id}/download` (auth + ownership), bukan route lama `/export/download`
+6. **TTD Dokumen:** Sign SETELAH export, di Export History — bukan di modal export. Sequential dua pihak untuk laporan unit (ADR-018)
+7. **BookIndicator:** WAJIB `extends Pivot` — bukan `extends Model`
 
 ---
 
@@ -346,6 +347,10 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 | ADR-015: RBAC & Single Portal | `docs/adr/015-enterprise-rbac-security-ui.md` |
 | ADR-016: PDF Export Gotenberg | `docs/adr/016-pdf-export-driver-gotenberg.md` |
 | ADR-017: Auth Extensibility ⚠️ BACA SEBELUM CODING AUTH | `docs/adr/017-auth-extensibility-baseline.md` |
+| ADR-018: Export History & Signing Flow ⚠️ BACA SEBELUM CODING EXPORT/TTD | `docs/adr/018-export-history-signing-flow.md` |
+| ADR-019: Notification Bell Strategy ⚠️ BACA SEBELUM CODING NOTIFIKASI | `docs/adr/019-notification-bell-strategy.md` |
+| ADR-020: Error Handling Strategy ⚠️ BACA SEBELUM CODING JOB/EXCEPTION | `docs/adr/020-error-handling-strategy.md` |
+| ADR-021: Performance Audit ⚠️ BACA SEBELUM OPTIMASI QUERY/CACHE | `docs/adr/021-performance-audit.md` |
 
 ---
 

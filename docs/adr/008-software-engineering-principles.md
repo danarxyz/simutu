@@ -352,6 +352,22 @@ class ExportLaporanExcelJob implements ShouldQueue
 
 ---
 
+## Audit Implementasi — 2026-05-01
+
+| # | Prinsip | Status | Gap |
+|---|---------|--------|-----|
+| 1 | SSOT | ⚠️ | `getCapaianBulananRS()` di `LaporanService` adalah dead code dengan formula salah (avg persentase, bukan agregasi N/D). `BaseLaporanRs::submit()` kalkulasi RS-level manual dan benar. Dua implementasi berbeda untuk data yang sama — melanggar SSOT. Harus: hapus `getCapaianBulananRS()` atau fix formulanya dan pakai sebagai SSOT. |
+| 2 | SoC | ⚠️ | `buildUnitData()`/`buildRsData()` duplikat di `ExportLaporanExcelJob` dan `ExportLaporanPdfJob` — harusnya di `LaporanService`. Fix via ADR-018. |
+| 3 | Service Layer | ✅ | `LaporanService` + `Cache::remember()` ada |
+| 4 | Event-Driven Cache | ✅ | Chain lengkap, tidak ada `Cache::forget()` tersebar |
+| 5 | Open/Closed | ✅ | Interface + `RateCalculation` + DI binding ada |
+| 6 | Fail Fast | ✅ | `DB::transaction()` di export jobs ada |
+| 7 | Defensive Programming | ❌ | (a) `StoreDailyInputRequest::authorize()` tidak ada — ownership `mapping_id` tidak dicek. Fix via ADR-010. (b) `DailyInputForm` panggil `method_exists(Auth::user(), 'currentUnitId')` untuk method yang tidak exist → selalu fallback ke `units()->first()`. User multi-unit hanya bisa input ke unit pertama. Harus: tambah `currentUnitId()` di `User` model, atau gunakan session/state untuk track unit aktif. |
+| 8 | Convention | ✅ | Semua naming sesuai konvensi |
+| 9 | No Export Locking | ✅ | MVCC PostgreSQL diandalkan, tidak ada locking |
+
+---
+
 ## Ringkasan Prinsip
 
 | # | Prinsip | Kata Kunci Implementasi |
