@@ -53,7 +53,8 @@ class GenerateAtlRecordsJob implements ShouldQueue
             ->startOfDay();
 
         // Only run on the exact cutoff date (e.g. 6th of the month)
-        if (!$now->isSameDay($cutoffDate)) {
+        $windowEnd = $cutoffDate->copy()->addDays(3);
+        if ($now->lt($cutoffDate) || $now->gt($windowEnd)) {
             return;
         }
 

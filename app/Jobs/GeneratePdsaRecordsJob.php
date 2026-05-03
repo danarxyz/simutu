@@ -70,7 +70,8 @@ class GeneratePdsaRecordsJob implements ShouldQueue
             ->startOfDay();
 
         // Only run on the exact cutoff date
-        if (!$now->isSameDay($cutoffDate)) {
+        $windowEnd = $cutoffDate->copy()->addDays(3);
+        if ($now->lt($cutoffDate) || $now->gt($windowEnd)) {
             return;
         }
 
