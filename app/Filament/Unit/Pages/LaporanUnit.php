@@ -19,6 +19,7 @@ use App\Models\Scopes\UnitScope;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\AtlRecord;
+use App\Models\Export;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Hidden;
 
@@ -62,6 +63,15 @@ class LaporanUnit extends Page implements HasForms
                     ->icon('heroicon-m-document-arrow-down')
                     ->color('danger')
                     ->action(function () {
+                        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
+                            \Filament\Notifications\Notification::make()
+                                ->title('Export Sedang Diproses')
+                                ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
+                                ->warning()
+                                ->send();
+                            return;
+                        }
+
                         $unitId = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
                         if (!$unitId || !($this->data['tampilan_periode'] ?? null)) {
                             \Filament\Notifications\Notification::make()
@@ -72,10 +82,19 @@ class LaporanUnit extends Page implements HasForms
                             return;
                         }
 
+                        $filters = array_merge($this->data, ['unit_id' => $unitId]);
+                        $export = Export::create([
+                            'user_id' => auth()->id(),
+                            'type'    => 'laporan_unit_pdf',
+                            'status'  => 'processing',
+                            'filters' => $filters,
+                        ]);
+
                         ExportLaporanPdfJob::dispatch(
                             auth()->id(),
+                            $export->id,
                             'unit',
-                            array_merge($this->data, ['unit_id' => $unitId]),
+                            $filters,
                         );
 
                         \Filament\Notifications\Notification::make()
@@ -89,6 +108,15 @@ class LaporanUnit extends Page implements HasForms
                     ->icon('heroicon-m-table-cells')
                     ->color('success')
                     ->action(function () {
+                        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
+                            \Filament\Notifications\Notification::make()
+                                ->title('Export Sedang Diproses')
+                                ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
+                                ->warning()
+                                ->send();
+                            return;
+                        }
+
                         $unitId = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
                         if (!$unitId || !($this->data['tampilan_periode'] ?? null)) {
                             \Filament\Notifications\Notification::make()
@@ -99,10 +127,19 @@ class LaporanUnit extends Page implements HasForms
                             return;
                         }
 
+                        $filters = array_merge($this->data, ['unit_id' => $unitId]);
+                        $export = Export::create([
+                            'user_id' => auth()->id(),
+                            'type'    => 'laporan_unit_excel',
+                            'status'  => 'processing',
+                            'filters' => $filters,
+                        ]);
+
                         ExportLaporanExcelJob::dispatch(
                             auth()->id(),
+                            $export->id,
                             'unit',
-                            array_merge($this->data, ['unit_id' => $unitId]),
+                            $filters,
                         );
 
                         \Filament\Notifications\Notification::make()
@@ -117,73 +154,6 @@ class LaporanUnit extends Page implements HasForms
             ->color('gray')
             ->button(),
 
-            Action::make('sign_off')
-                ->label('Tanda Tangani')
-                ->icon('heroicon-m-pencil-square')
-                ->color('primary')
-                ->requiresConfirmation()
-                ->modalHeading('Konfirmasi Tanda Tangan')
-                ->modalDescription('Dengan menandatangani ini, kamu memverifikasi bahwa data laporan unit sudah benar dan siap dikunci.')
-                ->action(function () {
-                    $user = auth()->user();
-                    if (!$user->signature_path) {
-                        \Filament\Notifications\Notification::make()
-                            ->title('Tanda tangan belum diatur')
-                            ->body('Yuk upload tanda tangan kamu dulu di menu Profil (pojok kanan atas).')
-                            ->danger()
-                            ->send();
-                        return;
-                    }
-
-                    $unitId = $this->data['unit_id'] ?? null;
-                    $periodeType = $this->data['tampilan_periode'] ?? null;
-                    $val = (int)($this->data['dinamis'] ?? 1);
-                    $tahun = (int)($this->data['tahun'] ?? date('Y'));
-
-                    if (!$unitId || !$periodeType) {
-                        \Filament\Notifications\Notification::make()
-                            ->title('Pilih periode dulu ya')
-                            ->body('Tentukan periode laporan sebelum menandatangani.')
-                            ->warning()
-                            ->send();
-                        return;
-                    }
-
-                    $monthsToLock = match ($periodeType) {
-                        'bulanan'  => [$val],
-                        'triwulan' => [($val - 1) * 3 + 1, ($val - 1) * 3 + 2, ($val - 1) * 3 + 3],
-                        'semester' => range(($val - 1) * 6 + 1, ($val - 1) * 6 + 6),
-                        'tahunan'  => range(1, 12),
-                        default    => [],
-                    };
-
-                    $book = \App\Models\Book::where('year', $tahun)->first();
-                    if (!$book) return;
-
-                    $updated = \App\Models\SubmissionPeriod::where('unit_id', $unitId)
-                        ->where('book_id', $book->id)
-                        ->whereIn('period_month', $monthsToLock)
-                        ->where('period_year', $tahun)
-                        ->where('is_open', true)
-                        ->update([
-                            'is_open' => false,
-                            'locked_at' => now(),
-                        ]);
-
-                    if ($updated > 0) {
-                        \Filament\Notifications\Notification::make()
-                            ->title('Laporan berhasil dikunci!')
-                            ->body('Periode ini sudah diverifikasi dan tidak bisa diubah lagi.')
-                            ->success()
-                            ->send();
-                    } else {
-                        \Filament\Notifications\Notification::make()
-                            ->title('Sudah ditandatangani sebelumnya')
-                            ->body('Periode ini sudah pernah dikunci. Tidak ada perubahan baru.')
-                            ->info()
-                            ->send();
-                    }
-                }),
         ];
     }
 
@@ -357,6 +327,15 @@ class LaporanUnit extends Page implements HasForms
         }
     }
 
+    private function resolveAtlRecord(array $arguments): ?AtlRecord
+    {
+        return AtlRecord::where([
+            'mapping_id'   => $arguments['mapping_id'],
+            'period_month' => $arguments['period_month'],
+            'period_year'  => $arguments['period_year'],
+        ])->first();
+    }
+
     public function fillAtlAction(): \Filament\Actions\Action
     {
         return \Filament\Actions\Action::make('fillAtl')
@@ -366,57 +345,104 @@ class LaporanUnit extends Page implements HasForms
                     $arguments['period_month'] ?? date('n'),
                     1
                 )->locale('id')->isoFormat('MMMM YYYY');
-                return "Analisa {$bulan}";
+
+                $status = $this->resolveAtlRecord($arguments)?->status ?? 'pending';
+
+                return match ($status) {
+                    'returned'  => "Perbaiki Analisa — {$bulan}",
+                    'submitted' => "Analisa Terkirim — {$bulan}",
+                    'reviewed'  => "Analisa Diverifikasi — {$bulan}",
+                    default     => "Isi Analisa — {$bulan}",
+                };
             })
             ->modalDescription(function (array $arguments): string {
                 $mapping = \App\Models\IndicatorUnitMapping::with('bookIndicator.indicator')
                     ->find($arguments['mapping_id'] ?? null);
                 return $mapping?->bookIndicator?->indicator?->judul_indikator ?? '';
             })
-            ->form([
-                Hidden::make('mapping_id'),
-                Hidden::make('period_month'),
-                Hidden::make('period_year'),
-                Textarea::make('root_cause')
-                    ->label('Menurut kamu, apa yang menyebabkan ini?')
-                    ->required()
-                    ->rows(3),
-                Textarea::make('action_plan')
-                    ->label('Langkah perbaikannya?')
-                    ->required()
-                    ->rows(3),
-            ])
-            ->fillForm(function (array $arguments) {
-                $record = AtlRecord::where([
-                    'mapping_id' => $arguments['mapping_id'],
-                    'period_month' => $arguments['period_month'],
-                    'period_year' => $arguments['period_year'],
-                ])->first();
+            ->form(function (array $arguments): array {
+                $record = $this->resolveAtlRecord($arguments);
+                $status = $record?->status ?? 'pending';
+                $readOnly = in_array($status, ['submitted', 'reviewed']);
+
+                $noticeHtml = match ($status) {
+                    'pending' => '<div class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                                    Indikator ini tidak mencapai target bulan ini. Tuliskan analisa penyebab dan rencana tindak lanjutnya.
+                                 </div>',
+                    'returned' => '<div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                                    Admin mengembalikan analisa ini karena ada yang perlu diperbaiki. Tinjau kembali isian di bawah, lalu kirim ulang.
+                                  </div>',
+                    'submitted' => '<div class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                                      Analisa sudah terkirim dan sedang dalam proses tinjauan admin. Tidak dapat diubah sampai ada keputusan.
+                                    </div>',
+                    'reviewed' => '<div class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-950/40 dark:text-green-300">
+                                     Analisa ini sudah ditinjau dan diverifikasi oleh admin. Tidak diperlukan tindakan lebih lanjut.
+                                   </div>',
+                    default => '',
+                };
 
                 return [
-                    'mapping_id' => $arguments['mapping_id'],
-                    'period_month' => $arguments['period_month'],
-                    'period_year' => $arguments['period_year'],
-                    'root_cause' => $record?->root_cause,
-                    'action_plan' => $record?->action_plan,
+                    Hidden::make('mapping_id'),
+                    Hidden::make('period_month'),
+                    Hidden::make('period_year'),
+                    Placeholder::make('status_notice')
+                        ->hiddenLabel()
+                        ->content(new \Illuminate\Support\HtmlString($noticeHtml)),
+                    Textarea::make('root_cause')
+                        ->label('Penyebab')
+                        ->required(!$readOnly)
+                        ->disabled($readOnly)
+                        ->rows(3),
+                    Textarea::make('action_plan')
+                        ->label('Rencana tindak lanjut')
+                        ->required(!$readOnly)
+                        ->disabled($readOnly)
+                        ->rows(3),
                 ];
             })
+            ->fillForm(function (array $arguments): array {
+                $record = $this->resolveAtlRecord($arguments);
+
+                return [
+                    'mapping_id'   => $arguments['mapping_id'],
+                    'period_month' => $arguments['period_month'],
+                    'period_year'  => $arguments['period_year'],
+                    'root_cause'   => $record?->root_cause,
+                    'action_plan'  => $record?->action_plan,
+                ];
+            })
+            ->modalSubmitAction(function (array $arguments) {
+                $status = $this->resolveAtlRecord($arguments)?->status ?? 'pending';
+
+                return in_array($status, ['submitted', 'reviewed']) ? false : null;
+            })
             ->action(function (array $data) {
+                $record = $this->resolveAtlRecord($data);
+
+                if ($record && in_array($record->status, ['submitted', 'reviewed'])) {
+                    return;
+                }
+
                 AtlRecord::updateOrCreate(
                     [
-                        'mapping_id' => $data['mapping_id'],
+                        'mapping_id'   => $data['mapping_id'],
                         'period_month' => $data['period_month'],
-                        'period_year' => $data['period_year'],
+                        'period_year'  => $data['period_year'],
                     ],
                     [
-                        'root_cause' => $data['root_cause'],
-                        'action_plan' => $data['action_plan'],
-                        'status' => 'submitted',
+                        'root_cause'   => $data['root_cause'],
+                        'action_plan'  => $data['action_plan'],
+                        'status'       => 'submitted',
                         'submitted_by' => auth()->id(),
                         'submitted_at' => now(),
                     ]
                 );
-                \Filament\Notifications\Notification::make()->success()->title('Analisa tersimpan, terima kasih!')->send();
+
+                \Filament\Notifications\Notification::make()
+                    ->success()
+                    ->title('Analisa tersimpan.')
+                    ->body('Analisa kamu sudah dikirim dan akan segera ditinjau oleh admin.')
+                    ->send();
             });
     }
 }
