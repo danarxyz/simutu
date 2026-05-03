@@ -6,26 +6,31 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\AtlRecord;
 use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
+use App\Models\User;
 use App\Services\LaporanService;
 use App\Models\Setting;
+use Carbon\Carbon;
+use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Carbon\Carbon;
 
+#[Tries(1)]
+#[FailOnTimeout]
 class GenerateAtlRecordsJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    /**
-     * Create a new job instance.
-     */
+    public int $timeout = 300;
+
     public function __construct()
     {
-        //
+        $this->onQueue('scheduled');
     }
 
     /**
@@ -77,5 +82,16 @@ class GenerateAtlRecordsJob implements ShouldQueue
                     }
                 }
             });
+    }
+
+    public function failed(?\Throwable $exception): void
+    {
+        $admins = User::role('admin')->get();
+
+        Notification::make()
+            ->title('Generate ATL Gagal')
+            ->body('Proses generate ATL bulanan gagal. Cek Horizon untuk detail.')
+            ->danger()
+            ->sendToDatabase($admins);
     }
 }

@@ -5,30 +5,38 @@ namespace App\Jobs;
 use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
 use App\Models\Scopes\UnitScope;
+use App\Models\User;
 use App\Services\LaporanService;
+use App\Models\Setting;
+use Carbon\Carbon;
+use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
+#[Tries(1)]
+#[FailOnTimeout]
 class GeneratePdsaRecordsJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    /**
-     * Create a new job instance.
-     */
+    public int $timeout = 300;
+
     public function __construct()
     {
-        //
+        $this->onQueue('scheduled');
     }
 
     /**
      * Execute the job.
      *
-     * Runs on the 1st of January, April, July, October (cron: 5 0 1 1,4,7,10 *).
+     * Runs daily at 00:15, but only processes on the exact day after grace period ends
+     * for January, April, July, October.
      * Evaluates the just-completed quarter and auto-generates PdsaRecord entries
      * for every active IndicatorUnitMapping whose quarterly aggregate is 'Tidak Tercapai'.
      */
@@ -36,13 +44,35 @@ class GeneratePdsaRecordsJob implements ShouldQueue
     {
         $now = now();
 
+        if (!in_array($now->month, [1, 4, 7, 10])) {
+            return; // Only process at the start of a new quarter
+        }
+
         [$quarter, $evalYear] = match ($now->month) {
             1  => [4, $now->year - 1],
             4  => [1, $now->year],
             7  => [2, $now->year],
             10 => [3, $now->year],
-            default => throw new \LogicException("GeneratePdsaRecordsJob fired on unexpected month: {$now->month}"),
         };
+
+        // For PDSA, the evaluated month is the last month of the quarter: Mar, Jun, Sep, Dec
+        $evalMonth = match ($quarter) {
+            1 => 3,
+            2 => 6,
+            3 => 9,
+            4 => 12,
+        };
+
+        $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        $cutoffDate = Carbon::create($evalYear, $evalMonth, 1)
+            ->addMonth()
+            ->addDays($graceDays)
+            ->startOfDay();
+
+        // Only run on the exact cutoff date
+        if (!$now->isSameDay($cutoffDate)) {
+            return;
+        }
 
         IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->whereHas('bookIndicator.book', fn ($q) => $q->where('status', 'active'))
@@ -69,5 +99,16 @@ class GeneratePdsaRecordsJob implements ShouldQueue
                     }
                 }
             });
+    }
+
+    public function failed(?\Throwable $exception): void
+    {
+        $admins = User::role('admin')->get();
+
+        Notification::make()
+            ->title('Generate PDSA Gagal')
+            ->body('Proses generate PDSA triwulanan gagal. Cek Horizon untuk detail.')
+            ->danger()
+            ->sendToDatabase($admins);
     }
 }

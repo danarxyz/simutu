@@ -5,23 +5,28 @@ namespace App\Jobs;
 use App\Enums\WaEventType;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
+use App\Models\User;
 use App\Services\WaNotificationService;
+use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
+#[Tries(1)]
+#[FailOnTimeout]
 class LockSubmissionPeriodsJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    /**
-     * Create a new job instance.
-     */
+    public int $timeout = 120;
+
     public function __construct()
     {
-        //
+        $this->onQueue('scheduled');
     }
 
     /**
@@ -64,5 +69,16 @@ class LockSubmissionPeriodsJob implements ShouldQueue
                 }
             }
         });
+    }
+
+    public function failed(?\Throwable $exception): void
+    {
+        $admins = User::role('admin')->get();
+
+        Notification::make()
+            ->title('Lock Periode Gagal')
+            ->body('Proses penguncian periode otomatis gagal. Periksa dan kunci manual jika perlu.')
+            ->danger()
+            ->sendToDatabase($admins);
     }
 }

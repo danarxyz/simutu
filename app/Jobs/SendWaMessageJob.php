@@ -21,7 +21,9 @@ class SendWaMessageJob implements ShouldQueue
         public readonly int $logId,
         public readonly string $phone,
         public readonly string $message,
-    ) {}
+    ) {
+        $this->onQueue('wa');
+    }
 
     public function handle(): void
     {
