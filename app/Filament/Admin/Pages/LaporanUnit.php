@@ -17,6 +17,8 @@ use Filament\Forms\Components\Placeholder;
 use App\Services\LaporanService;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
+use App\Jobs\ExportLaporanExcelJob;
+use App\Jobs\ExportLaporanPdfJob;
 
 class LaporanUnit extends Page implements HasForms
 {
@@ -61,21 +63,22 @@ class LaporanUnit extends Page implements HasForms
                             ->options(\App\Models\User::whereNotNull('signature_path')->pluck('name', 'id'))
                             ->searchable()
                             ->required()
-                            ->visible(fn (\Filament\Forms\Get $get) => $get('include_signature')),
+                            ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('include_signature')),
                         \Filament\Forms\Components\TextInput::make('signer_password')
                             ->label('Password Penandatangan')
                             ->password()
                             ->required()
-                            ->visible(fn (\Filament\Forms\Get $get) => $get('include_signature')),
+                            ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('include_signature')),
                     ])
                     ->action(function (array $data) {
                         $includeSignature = $data['include_signature'] ?? false;
                         $signerId = $data['signer_id'] ?? null;
                         $password = $data['signer_password'] ?? null;
+                        $verifiedSignerId = null;
 
                         if ($includeSignature && $signerId && $password) {
-                            $user = \App\Models\User::find($signerId);
-                            if (!$user || !\Illuminate\Support\Facades\Auth::guard()->validate(['username' => $user->username, 'password' => $password])) {
+                            $signer = \App\Models\User::find($signerId);
+                            if (!$signer || !\Illuminate\Support\Facades\Auth::guard()->validate(['username' => $signer->username, 'password' => $password])) {
                                 \Filament\Notifications\Notification::make()
                                     ->title('Kredensial Tidak Valid')
                                     ->body('Password penandatangan yang Anda masukkan salah.')
@@ -83,29 +86,58 @@ class LaporanUnit extends Page implements HasForms
                                     ->send();
                                 return;
                             }
-                            
-                            \Filament\Notifications\Notification::make()
-                                ->title('Export PDF Dimulai')
-                                ->body("Mengekspor laporan dengan tanda tangan {$user->name}.")
-                                ->success()
-                                ->send();
-                            
-                            // TODO: Trigger actual PDF Export Logic here with $user->signature_path
-                        } else {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Export PDF Dimulai')
-                                ->body('Mengekspor laporan tanpa tanda tangan.')
-                                ->success()
-                                ->send();
-                                
-                            // TODO: Trigger actual PDF Export Logic here without signature
+                            $verifiedSignerId = $signer->id;
                         }
+
+                        if (!($this->data['unit_id'] ?? null) || !($this->data['tampilan_periode'] ?? null)) {
+                            \Filament\Notifications\Notification::make()
+                                ->title('Filter Belum Lengkap')
+                                ->body('Pilih unit dan periode, lalu tampilkan laporan terlebih dahulu.')
+                                ->warning()
+                                ->send();
+                            return;
+                        }
+
+                        ExportLaporanPdfJob::dispatch(
+                            auth()->id(),
+                            'unit',
+                            $this->data,
+                            'nasional',
+                            $verifiedSignerId,
+                        );
+
+                        \Filament\Notifications\Notification::make()
+                            ->title('Export PDF Dimulai')
+                            ->body('File akan muncul di notifikasi bell saat selesai.')
+                            ->success()
+                            ->send();
                     }),
                 Action::make('export_excel')
                     ->label('Export Excel')
                     ->icon('heroicon-m-table-cells')
                     ->color('success')
-                    ->action(fn() => null),
+                    ->action(function () {
+                        if (!($this->data['unit_id'] ?? null) || !($this->data['tampilan_periode'] ?? null)) {
+                            \Filament\Notifications\Notification::make()
+                                ->title('Filter Belum Lengkap')
+                                ->body('Pilih unit dan periode, lalu tampilkan laporan terlebih dahulu.')
+                                ->warning()
+                                ->send();
+                            return;
+                        }
+
+                        ExportLaporanExcelJob::dispatch(
+                            auth()->id(),
+                            'unit',
+                            $this->data,
+                        );
+
+                        \Filament\Notifications\Notification::make()
+                            ->title('Export Excel Dimulai')
+                            ->body('File akan muncul di notifikasi bell saat selesai.')
+                            ->success()
+                            ->send();
+                    }),
             ])
             ->label('Export')
             ->icon('heroicon-m-chevron-down')

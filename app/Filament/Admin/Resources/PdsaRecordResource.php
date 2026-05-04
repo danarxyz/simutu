@@ -6,7 +6,8 @@ use App\Filament\Admin\Resources\PdsaRecordResource\Pages;
 use App\Models\PdsaRecord;
 use App\Models\Scopes\UnitScope;
 use App\Models\Unit;
-use Filament\Tables\Actions\ViewAction;
+use Filament\Actions\Action;
+use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -25,7 +26,7 @@ class PdsaRecordResource extends Resource
 
     protected static ?string $modelLabel = 'PDSA';
 
-    protected static ?string $pluralModelLabel = 'Bank PDSA';
+    protected static ?string $pluralModelLabel = 'Pantau PDSA';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Tindak Lanjut Unit';
 
@@ -70,6 +71,22 @@ class PdsaRecordResource extends Resource
                 TextColumn::make('mapping.unit.name')
                     ->label('Unit')
                     ->searchable(),
+                TextColumn::make('mapping.bookIndicator.indicator.layer')
+                    ->label('Kategori')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                        'nasional' => 'Nasional (INM)',
+                        'prioritas_rs' => 'Prioritas RS',
+                        'prioritas_unit' => 'Prioritas Unit',
+                        'unit' => 'Unit',
+                        default => $state ?? '-',
+                    })
+                    ->color(fn (?string $state): string => match ($state) {
+                        'nasional' => 'danger',
+                        'prioritas_rs' => 'warning',
+                        'prioritas_unit' => 'info',
+                        default => 'gray',
+                    }),
                 TextColumn::make('mapping.bookIndicator.indicator.judul_indikator')
                     ->label('Indikator')
                     ->limit(40)
@@ -83,11 +100,15 @@ class PdsaRecordResource extends Resource
                     ->color(fn (string $state) => match ($state) {
                         'pending'   => 'warning',
                         'submitted' => 'success',
+                        'reviewed'  => 'info',
+                        'returned'  => 'danger',
                         default     => 'gray',
                     })
                     ->formatStateUsing(fn (string $state) => match ($state) {
-                        'pending'   => 'Menunggu pengisian',
-                        'submitted' => 'Sudah diisi',
+                        'pending'   => 'Belum diisi',
+                        'submitted' => 'Menunggu tinjauan',
+                        'reviewed'  => 'Diverifikasi',
+                        'returned'  => 'Ada masukan',
                         default     => $state,
                     }),
                 TextColumn::make('submitted_at')
@@ -98,7 +119,12 @@ class PdsaRecordResource extends Resource
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')
-                    ->options(['pending' => 'Menunggu pengisian', 'submitted' => 'Sudah diisi']),
+                    ->options([
+                        'pending'   => 'Belum diisi',
+                        'submitted' => 'Menunggu tinjauan',
+                        'reviewed'  => 'Diverifikasi',
+                        'returned'  => 'Ada masukan',
+                    ]),
                 SelectFilter::make('trigger_year_start')
                     ->label('Tahun')
                     ->options(fn () => PdsaRecord::withoutGlobalScopes([UnitScope::class])
@@ -106,7 +132,17 @@ class PdsaRecordResource extends Resource
                         ->orderByDesc('trigger_year_start')
                         ->pluck('trigger_year_start', 'trigger_year_start')
                         ->toArray()
-                    ),
+                    )
+                    ->default((string) (now()->month <= 3 ? now()->year - 1 : now()->year)),
+                SelectFilter::make('trigger_quarter')
+                    ->label('Triwulan')
+                    ->options([
+                        1 => 'TW 1 (Jan–Mar)',
+                        2 => 'TW 2 (Apr–Jun)',
+                        3 => 'TW 3 (Jul–Sep)',
+                        4 => 'TW 4 (Okt–Des)',
+                    ])
+                    ->default((string) (((int) ceil(now()->month / 3) - 1) ?: 4)),
                 SelectFilter::make('unit')
                     ->label('Unit')
                     ->options(fn () => Unit::orderBy('name')->pluck('name', 'id')->toArray())
@@ -120,9 +156,52 @@ class PdsaRecordResource extends Resource
                         )
                     ),
             ])
-            ->recordActions([ViewAction::make()])
-            ->toolbarActions([])
-            ->defaultSort('created_at', 'desc');
+            ->recordActions([
+                ViewAction::make()->label('Baca & Tinjau')->slideOver(),
+            ])
+            ->filtersTriggerAction(
+                fn (Action $action) => $action
+                    ->button()
+                    ->label('Filter Periode & Unit')
+                    ->icon('heroicon-m-funnel')
+            )
+            ->toolbarActions([
+                \Filament\Actions\BulkActionGroup::make([
+                    \Filament\Actions\BulkAction::make('export_pdf_bulk')
+                        ->label('Cetak PDF Terpilih')
+                        ->icon('heroicon-m-printer')
+                        ->color('gray')
+                        ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
+                            $reviewedIds = $records->where('status', 'reviewed')->pluck('id')->toArray();
+                            
+                            if (empty($reviewedIds)) {
+                                \Filament\Notifications\Notification::make()
+                                    ->title('Export Gagal')
+                                    ->body('Pilih setidaknya satu dokumen berstatus "Diverifikasi". Dokumen dengan status lain tidak akan dicetak.')
+                                    ->warning()
+                                    ->send();
+                                return;
+                            }
+                            
+                            \App\Jobs\ExportPdsaPdfJob::dispatch(
+                                auth()->id(),
+                                $reviewedIds,
+                                auth()->id()
+                            );
+                            
+                            \Filament\Notifications\Notification::make()
+                                ->title('Export Diproses')
+                                ->body(count($reviewedIds) . ' dokumen PDSA sedang di-generate menjadi satu PDF. Anda akan menerima notifikasi jika sudah selesai.')
+                                ->success()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                ]),
+            ])
+            ->modifyQueryUsing(fn (Builder $query) => $query
+                ->orderByRaw("CASE status WHEN 'submitted' THEN 1 WHEN 'returned' THEN 2 WHEN 'pending' THEN 3 WHEN 'reviewed' THEN 4 ELSE 5 END")
+                ->orderBy('created_at', 'desc')
+            );
     }
 
     public static function infolist(Schema $schema): Schema
@@ -141,32 +220,36 @@ class PdsaRecordResource extends Resource
                         ->color(fn (string $state) => match ($state) {
                             'pending'   => 'warning',
                             'submitted' => 'success',
+                            'reviewed'  => 'info',
+                            'returned'  => 'danger',
                             default     => 'gray',
                         })
                         ->formatStateUsing(fn (string $state) => match ($state) {
-                            'pending'   => 'Menunggu pengisian',
-                            'submitted' => 'Sudah diisi',
+                            'pending'   => 'Belum diisi',
+                            'submitted' => 'Menunggu tinjauan',
+                            'reviewed'  => 'Diverifikasi',
+                            'returned'  => 'Ada masukan',
                             default     => $state,
                         }),
                     TextEntry::make('submittedBy.name')->label('Disubmit Oleh')->placeholder('—'),
                     TextEntry::make('submitted_at')->label('Waktu Submit')->dateTime('d/m/Y H:i')->placeholder('—'),
-                ])->columns(2),
+                ])->columns(3)->columnSpanFull(),
             Section::make('Plan — Perencanaan')
                 ->schema([
                     TextEntry::make('plan')->hiddenLabel()->columnSpanFull()->placeholder('—'),
-                ]),
+                ])->columnSpanFull(),
             Section::make('Do — Pelaksanaan')
                 ->schema([
                     TextEntry::make('do_description')->hiddenLabel()->columnSpanFull()->placeholder('—'),
-                ]),
+                ])->columnSpanFull(),
             Section::make('Study — Evaluasi')
                 ->schema([
                     TextEntry::make('study')->hiddenLabel()->columnSpanFull()->placeholder('—'),
-                ]),
+                ])->columnSpanFull(),
             Section::make('Act — Tindakan Lanjutan')
                 ->schema([
                     TextEntry::make('action_taken')->hiddenLabel()->columnSpanFull()->placeholder('—'),
-                ]),
+                ])->columnSpanFull(),
         ]);
     }
 

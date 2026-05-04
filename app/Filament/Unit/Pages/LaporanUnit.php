@@ -32,7 +32,8 @@ class LaporanUnit extends Page implements HasForms
     protected static ?string $navigationLabel = 'Laporan Unit';
     protected static ?string $title = 'Laporan Unit';
     protected static ?string $slug = 'laporan-unit';
-    protected static ?int $navigationSort = 3;
+    protected static \UnitEnum|string|null $navigationGroup = 'Pelaporan & Dokumen';
+    protected static ?int $navigationSort = 20;
 
     public ?array $data = [];
     public array $columns = [];

@@ -23,9 +23,13 @@ class AtlRecordResourceTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected bool $seed = true;
-
-    protected string $seeder = RolesAndPermissionsSeeder::class;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Seed roles each test because RefreshDatabase only runs migrate:fresh once per
+        // process; subsequent test classes only get a transaction, not a re-seed.
+        $this->seed(RolesAndPermissionsSeeder::class);
+    }
 
     private function createMappingForUnit(Unit $unit): IndicatorUnitMapping
     {

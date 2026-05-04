@@ -8,11 +8,19 @@ use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 #[ScopedBy([UnitScope::class])]
 #[Fillable(['book_id', 'unit_id', 'period_month', 'period_year', 'is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason'])]
 class SubmissionPeriod extends Model
 {
+    use LogsActivity;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()->logAll()->logOnlyDirty();
+    }
     use HasFactory;
     protected function casts(): array
     {

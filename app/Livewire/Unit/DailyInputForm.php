@@ -17,6 +17,7 @@ class DailyInputForm extends Component
     public $numerator_value = 0;
     public $denominator_value = 0;
     public $is_locked = false;
+    public bool $noPatient = false;
 
     public function mount($mapping_id, $date = null)
     {
@@ -45,11 +46,13 @@ class DailyInputForm extends Component
             ->first();
 
         if ($input) {
-            $this->numerator_value = $input->numerator_value;
+            $this->numerator_value   = $input->numerator_value;
             $this->denominator_value = $input->denominator_value;
+            $this->noPatient         = $input->numerator_value == 0 && $input->denominator_value == 0;
         } else {
-            $this->numerator_value = 0;
+            $this->numerator_value   = 0;
             $this->denominator_value = 0;
+            $this->noPatient         = false;
         }
     }
 
@@ -70,6 +73,11 @@ class DailyInputForm extends Component
         if (! $periodOpen) {
             session()->flash('error', 'Periode ini sudah terkunci.');
             return;
+        }
+
+        if ($this->noPatient) {
+            $this->numerator_value   = 0;
+            $this->denominator_value = 0;
         }
 
         $this->validate([

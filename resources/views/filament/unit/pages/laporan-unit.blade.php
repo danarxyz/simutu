@@ -87,11 +87,11 @@
                                             
                                             $capaian = $row['data_bulanan'][$m] ?? null;
                                             $status = $capaian['status'] ?? null;
-                                            $atlExists = \App\Models\AtlRecord::where([
+                                            $atlStatus = \App\Models\AtlRecord::where([
                                                 'mapping_id' => $row['mapping_id'],
                                                 'period_month' => $m,
                                                 'period_year' => $this->data['tahun'] ?? date('Y')
-                                            ])->exists();
+                                            ])->value('status');
 
                                             $textColor = 'text-gray-950 dark:text-white';
                                             if ($capaian && $capaian['capaian_persen'] !== null) {
@@ -107,22 +107,47 @@
                                                 </div>
                                                 
                                                 @if($status === 'Tidak Tercapai')
+                                                    @php
+                                                        $atlYear = $this->data['tahun'] ?? date('Y');
+                                                        $atlActionArgs = "{ mapping_id: {$row['mapping_id']}, period_month: {$m}, period_year: {$atlYear} }";
+                                                    @endphp
                                                     <div class="mt-1.5 flex justify-center">
-                                                        @if($atlExists)
+                                                        @if($atlStatus === 'reviewed')
                                                             <button
                                                                 type="button"
-                                                                title="Lihat/Edit ATL"
-                                                                wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })"
-                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-100 text-primary-700 hover:bg-primary-200 dark:bg-primary-900/40 dark:text-primary-300 dark:hover:bg-primary-900/70 transition-colors"
+                                                                title="Analisa sudah diverifikasi admin"
+                                                                wire:click="mountAction('fillAtl', {{ $atlActionArgs }})"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-success-100 text-success-700 hover:bg-success-200 dark:bg-success-900/40 dark:text-success-300 dark:hover:bg-success-900/60 transition-colors"
                                                             >
-                                                                <x-heroicon-m-pencil-square class="w-3 h-3 shrink-0" />
+                                                                <x-heroicon-m-shield-check class="w-3 h-3 shrink-0" />
+                                                                ATL
+                                                            </button>
+                                                        @elseif($atlStatus === 'submitted')
+                                                            <button
+                                                                type="button"
+                                                                title="Analisa terkirim — menunggu tinjauan admin"
+                                                                wire:click="mountAction('fillAtl', {{ $atlActionArgs }})"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-info-100 text-info-700 hover:bg-info-200 dark:bg-info-900/40 dark:text-info-300 dark:hover:bg-info-900/60 transition-colors"
+                                                            >
+                                                                <x-heroicon-m-check-circle class="w-3 h-3 shrink-0" />
+                                                                ATL
+                                                            </button>
+                                                        @elseif($atlStatus === 'returned')
+                                                            <button
+                                                                type="button"
+                                                                title="Ada masukan dari admin — perlu diperbaiki"
+                                                                wire:click="mountAction('fillAtl', {{ $atlActionArgs }})"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-warning-100 text-warning-700 hover:bg-warning-200 dark:bg-warning-900/40 dark:text-warning-300 dark:hover:bg-warning-900/60 transition-colors"
+                                                            >
+                                                                <x-heroicon-m-exclamation-circle class="w-3 h-3 shrink-0" />
                                                                 ATL
                                                             </button>
                                                         @else
+                                                            {{-- pending or no record yet --}}
                                                             <button
                                                                 type="button"
-                                                                title="Isi ATL"
-                                                                wire:click="mountAction('fillAtl', { mapping_id: {{ $row['mapping_id'] }}, period_month: {{ $m }}, period_year: {{ $this->data['tahun'] ?? date('Y') }} })"
+                                                                title="Belum diisi — klik untuk isi ATL"
+                                                                wire:click="mountAction('fillAtl', {{ $atlActionArgs }})"
                                                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-danger-100 text-danger-700 hover:bg-danger-200 dark:bg-danger-900/40 dark:text-danger-300 dark:hover:bg-danger-900/70 transition-colors"
                                                             >
                                                                 <x-heroicon-m-exclamation-triangle class="w-3 h-3 shrink-0" />
@@ -191,20 +216,43 @@
                                                         ->where('trigger_quarter', $val)
                                                         ->where('trigger_year_start', (int)($this->data['tahun'] ?? date('Y')))
                                                         ->first();
-                                                    $pdsaUrl = $pdsaRecord
-                                                        ? \App\Filament\Unit\Resources\PdsaRecordResource::getUrl('edit', ['record' => $pdsaRecord])
-                                                        : \App\Filament\Unit\Resources\PdsaRecordResource::getUrl('index');
+                                                    
+                                                    $pdsaUrl = $pdsaRecord ? \App\Filament\Unit\Resources\PdsaRecordResource::getUrl('edit', ['record' => $pdsaRecord]) : null;
+                                                    
+                                                    $pdsaLabel = 'Menunggu Akhir TW';
+                                                    $pdsaIcon = 'heroicon-m-clock';
+                                                    $pdsaColor = 'gray';
+                                                    
+                                                    if ($pdsaRecord) {
+                                                        if (in_array($pdsaRecord->status, ['pending', 'returned'])) {
+                                                            $pdsaLabel = 'Isi PDSA';
+                                                            $pdsaIcon = 'heroicon-m-pencil-square';
+                                                            $pdsaColor = 'warning';
+                                                        } else {
+                                                            $pdsaLabel = 'Lihat PDSA';
+                                                            $pdsaIcon = 'heroicon-m-document-text';
+                                                            $pdsaColor = 'primary';
+                                                        }
+                                                    }
                                                 @endphp
-                                                <x-filament::link
-                                                    color="warning"
-                                                    tag="a"
-                                                    :href="$pdsaUrl"
-                                                    size="sm"
-                                                    icon="heroicon-m-document-text"
-                                                    class="font-semibold"
-                                                >
-                                                    {{ $pdsaRecord ? 'Lihat PDSA' : 'PDSA' }}
-                                                </x-filament::link>
+                                                
+                                                @if($pdsaRecord)
+                                                    <x-filament::link
+                                                        :color="$pdsaColor"
+                                                        tag="a"
+                                                        :href="$pdsaUrl"
+                                                        size="sm"
+                                                        :icon="$pdsaIcon"
+                                                        class="font-semibold"
+                                                    >
+                                                        {{ $pdsaLabel }}
+                                                    </x-filament::link>
+                                                @else
+                                                    <span class="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 rounded-md cursor-help" title="Sistem baru akan men-generate form PDSA setelah triwulan terkait berakhir dan dievaluasi.">
+                                                        <x-heroicon-m-clock class="w-3.5 h-3.5" />
+                                                        {{ $pdsaLabel }}
+                                                    </span>
+                                                @endif
                                             @else
                                                 <x-heroicon-m-check-circle class="w-5 h-5 text-gray-200 dark:text-gray-700" />
                                             @endif

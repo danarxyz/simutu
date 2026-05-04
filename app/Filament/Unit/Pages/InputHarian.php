@@ -18,6 +18,7 @@ class InputHarian extends Page
     protected static ?string $navigationLabel = 'Input Harian';
     protected static ?string $title = 'Input Harian Mutu';
     protected static ?string $slug = 'input-harian';
+    protected static ?int $navigationSort = 10;
     protected string $view = 'filament.unit.pages.input-harian';
 
     public ?int $selectedUnitId = null;
@@ -76,21 +77,47 @@ class InputHarian extends Page
 
     private function refreshDeadlineHints(): void
     {
-        $today = today();
-        $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
-        $deadline = $today->copy()->startOfMonth()->addDays($graceDays - 1);
+        $today         = today();
+        $graceDays     = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        $deadline      = $today->copy()->startOfMonth()->addDays($graceDays - 1);
         $daysRemaining = $today->diffInDays($deadline, false);
-        $hints = [];
-        if ($daysRemaining >= 0 && $daysRemaining <= 3) {
-            $prevMonthName = $today->copy()->subMonth()->translatedFormat('F');
-            $hints[] = [
-                'type' => 'warning',
-                'icon' => 'heroicon-o-exclamation-triangle',
-                'message' => "Batas Input {$prevMonthName}: " . ($daysRemaining == 0 ? 'HARI INI TERAKHIR!' : "Sisa {$daysRemaining} Hari!"),
-            ];
+
+        if ($daysRemaining < 0 || $daysRemaining >= $graceDays) {
+            $this->deadlineHints = [];
+            return;
         }
-        
-        $this->deadlineHints = $hints;
+
+        $prevMonth    = $today->copy()->subMonth();
+        $prevYear     = $prevMonth->year;
+        $prevMonthNum = $prevMonth->month;
+        $totalDays    = $prevMonth->daysInMonth;
+
+        $mappingIds    = IndicatorUnitMapping::where('unit_id', $this->selectedUnitId)->pluck('id');
+        $totalMappings = $mappingIds->count();
+        $filledDays    = 0;
+
+        if ($totalMappings > 0) {
+            $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
+                ->whereYear('input_date', $prevYear)
+                ->whereMonth('input_date', $prevMonthNum)
+                ->get()
+                ->groupBy(fn ($i) => \Carbon\Carbon::parse($i->input_date)->format('Y-m-d'));
+
+            foreach ($inputsByDate as $dateInputs) {
+                if ($dateInputs->unique('mapping_id')->count() >= $totalMappings) {
+                    $filledDays++;
+                }
+            }
+        }
+
+        $this->deadlineHints = [[
+            'type'          => 'grace',
+            'prevMonthName' => $prevMonth->translatedFormat('F Y'),
+            'label'         => $daysRemaining === 0 ? 'HARI INI TERAKHIR!' : "Sisa {$daysRemaining} hari",
+            'filledDays'    => $filledDays,
+            'totalDays'     => $totalDays,
+            'urgent'        => $daysRemaining <= 1,
+        ]];
     }
 
     public function buildCalendarDays(): array
@@ -212,6 +239,10 @@ class InputHarian extends Page
             $n = $existing !== null ? (string) $existing->numerator_value : '';
             $d = $existing !== null ? (string) $existing->denominator_value : '';
 
+            $noPatient = $existing !== null
+                && $existing->numerator_value == 0
+                && $existing->denominator_value == 0;
+
             $capaian = ($d !== '' && (float) $d > 0)
                 ? round((float) $n / (float) $d * 100, 2)
                 : null;
@@ -225,6 +256,7 @@ class InputHarian extends Page
                 'target_type' => $indicator->target_type,
                 'n'           => $n,
                 'd'           => $d,
+                'no_patient'  => $noPatient,
                 'notes'       => $existing?->notes ?? '',
                 'capaian'     => $capaian,
                 'status'      => $status,
@@ -244,17 +276,24 @@ class InputHarian extends Page
             return;
         }
 
-        $n = $data['n'];
-        $d = $data['d'];
+        $noPatient = (bool) ($data['no_patient'] ?? false);
 
-        if ($n === '' || $d === '') {
-            Notification::make()->title('Isi Numerator dan Denominator')->warning()->send();
-            return;
-        }
+        if ($noPatient) {
+            $n = '0';
+            $d = '0';
+        } else {
+            $n = $data['n'];
+            $d = $data['d'];
 
-        if ((float) $d > 0 && (float) $n > (float) $d) {
-            Notification::make()->title('Numerator tidak boleh melebihi Denominator')->danger()->send();
-            return;
+            if ($n === '' || $d === '') {
+                Notification::make()->title('Isi Numerator dan Denominator')->warning()->send();
+                return;
+            }
+
+            if ((float) $d > 0 && (float) $n > (float) $d) {
+                Notification::make()->title('Numerator tidak boleh melebihi Denominator')->danger()->send();
+                return;
+            }
         }
 
         DailyInput::updateOrCreate(
@@ -271,12 +310,13 @@ class InputHarian extends Page
 
         $dVal    = (float) $d;
         $capaian = $dVal > 0 ? round((float) $n / $dVal * 100, 2) : null;
-        $mapping  = IndicatorUnitMapping::with('bookIndicator.indicator')->find($mappingId);
+        $mapping   = IndicatorUnitMapping::with('bookIndicator.indicator')->find($mappingId);
         $indicator = $mapping?->bookIndicator?->indicator;
-        $status = $this->computeStatus($capaian, $indicator?->target_pencapaian, $indicator?->target_type);
+        $status    = $this->computeStatus($capaian, $indicator?->target_pencapaian, $indicator?->target_type);
 
-        $this->inputs[$mappingId]['capaian'] = $capaian;
-        $this->inputs[$mappingId]['status']  = $status;
+        $this->inputs[$mappingId]['capaian']    = $capaian;
+        $this->inputs[$mappingId]['status']     = $status;
+        $this->inputs[$mappingId]['no_patient'] = $noPatient;
         $this->refreshCalendar();
     }
 
@@ -298,6 +338,11 @@ class InputHarian extends Page
     public function nextMonth(): void
     {
         $this->changeMonth(1);
+    }
+
+    public function goToPrevMonth(): void
+    {
+        $this->changeMonth(-1);
     }
 
     private function changeMonth(int $delta): void

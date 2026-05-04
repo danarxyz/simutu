@@ -27,13 +27,13 @@ class AtlRecordResource extends Resource
 
     protected static ?string $modelLabel = 'Catatan Analisa';
 
-    protected static ?string $pluralModelLabel = 'Catatan Analisa Saya';
+    protected static ?string $pluralModelLabel = 'Tugas Analisa';
 
-    protected static ?string $navigationLabel = 'Catatan Analisa';
+    protected static ?string $navigationLabel = 'Tugas Analisa';
 
-    protected static \UnitEnum|string|null $navigationGroup = 'Evaluasi';
+    protected static \UnitEnum|string|null $navigationGroup = 'Ruang Kerja Mutu';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 31;
 
     public static function canCreate(): bool
     {

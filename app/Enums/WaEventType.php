@@ -8,6 +8,7 @@ enum WaEventType: string
     case SubmissionLocked    = 'submission_locked';
     case SubmissionOpened    = 'submission_opened';
     case ManualReminder      = 'manual_reminder';
+    case AdminDataEdited     = 'admin_data_edited';
 
     public function label(): string
     {
@@ -16,6 +17,7 @@ enum WaEventType: string
             self::SubmissionLocked    => 'Periode Dikunci',
             self::SubmissionOpened    => 'Periode Dibuka',
             self::ManualReminder      => 'Reminder Manual',
+            self::AdminDataEdited     => 'Data Diubah Admin',
         };
     }
 
@@ -26,6 +28,55 @@ enum WaEventType: string
             self::SubmissionLocked    => ['unit_name', 'pic_name', 'month_year'],
             self::SubmissionOpened    => ['unit_name', 'pic_name', 'month_year'],
             self::ManualReminder      => ['unit_name', 'pic_name', 'deadline', 'month_year', 'incomplete_count'],
+            self::AdminDataEdited     => ['unit_name', 'pic_name', 'date', 'old_n', 'old_d', 'new_n', 'new_d', 'reason'],
         };
+    }
+
+    public function description(): string
+    {
+        return match($this) {
+            self::GracePeriodReminder => 'Dikirim otomatis tiap pagi selama grace period ke unit yang belum melengkapi data bulan lalu.',
+            self::SubmissionLocked    => 'Dikirim otomatis saat admin mengunci periode input setelah grace period berakhir.',
+            self::SubmissionOpened    => 'Dikirim otomatis saat admin membuka atau membuka ulang periode input.',
+            self::ManualReminder      => 'Dikirim manual oleh admin dari halaman Monitoring Pengisian — bisa kapan saja ke unit manapun.',
+            self::AdminDataEdited     => 'Dikirim otomatis ke PIC unit saat admin mengubah data harian lewat Mode Lanjutan.',
+        };
+    }
+
+    public function exampleBody(): string
+    {
+        return match($this) {
+            self::GracePeriodReminder =>
+                "Halo {{pic_name}},\n\nKami mengingatkan bahwa data mutu unit *{{unit_name}}* untuk bulan *{{month_year}}* belum lengkap.\n\nBatas waktu pengisian: *{{deadline}}*\nHari yang belum terisi: *{{incomplete_count}} hari*\n\nMohon segera dilengkapi. Terima kasih 🙏",
+            self::SubmissionLocked =>
+                "Halo {{pic_name}},\n\nPeriode input data mutu *{{month_year}}* untuk unit *{{unit_name}}* telah dikunci.\n\nHubungi admin jika membutuhkan koreksi data.",
+            self::SubmissionOpened =>
+                "Halo {{pic_name}},\n\nPeriode input data mutu *{{month_year}}* untuk unit *{{unit_name}}* telah dibuka.\n\nSilakan lengkapi data melalui aplikasi SIMUTU.",
+            self::ManualReminder =>
+                "Halo {{pic_name}},\n\nIni adalah pengingat untuk melengkapi data mutu unit *{{unit_name}}* bulan *{{month_year}}*.\n\nBatas waktu: *{{deadline}}*\nHari yang belum terisi: *{{incomplete_count}} hari*\n\nTerima kasih 🙏",
+            self::AdminDataEdited =>
+                "Halo {{pic_name}},\n\nData mutu unit *{{unit_name}}* tanggal *{{date}}* telah diubah oleh admin.\n\nPerubahan:\nN: {{old_n}} → {{new_n}}\nD: {{old_d}} → {{new_d}}\n\nAlasan: {{reason}}\n\nHubungi admin jika ada pertanyaan.",
+        };
+    }
+
+    public function varExamples(): array
+    {
+        $all = [
+            'unit_name'        => ['Nama Unit',              'ICU'],
+            'pic_name'         => ['Nama PIC',               'Budi Santoso'],
+            'month_year'       => ['Bulan & Tahun',           'April 2026'],
+            'deadline'         => ['Batas Waktu Input',       '05 Mei 2026'],
+            'incomplete_count' => ['Hari Belum Terisi',       '3'],
+            'date'             => ['Tanggal Data',            '15 April 2026'],
+            'old_n'            => ['Numerator Lama',          '5'],
+            'old_d'            => ['Denominator Lama',        '10'],
+            'new_n'            => ['Numerator Baru',          '4'],
+            'new_d'            => ['Denominator Baru',        '10'],
+            'reason'           => ['Alasan Perubahan',        'Salah input oleh petugas'],
+        ];
+
+        return collect($this->availableVars())
+            ->mapWithKeys(fn ($v) => [$v => $all[$v] ?? [$v, '?']])
+            ->all();
     }
 }

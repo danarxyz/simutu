@@ -8,4 +8,9 @@ use Filament\Resources\Pages\CreateRecord;
 class CreateWaTemplate extends CreateRecord
 {
     protected static string $resource = WaTemplateResource::class;
+
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
 }

@@ -18,6 +18,24 @@ class EditPdsaRecord extends EditRecord
 
     protected static string $resource = PdsaRecordResource::class;
 
+    public function getTitle(): string | \Illuminate\Contracts\Support\Htmlable
+    {
+        $isNew = empty($this->record->plan) && 
+                 empty($this->record->do_description) && 
+                 empty($this->record->study) && 
+                 empty($this->record->action_taken);
+
+        return $isNew ? 'Isi PDSA' : parent::getTitle();
+    }
+
+    public function getSubheading(): string | \Illuminate\Contracts\Support\Htmlable | null
+    {
+        $indicator = $this->record->mapping->bookIndicator->indicator->judul_indikator ?? 'Indikator Tidak Diketahui';
+        $period = "Triwulan {$this->record->trigger_quarter} Tahun {$this->record->trigger_year_start}";
+        
+        return "{$indicator} — {$period}";
+    }
+
     protected function getSteps(): array
     {
         return [

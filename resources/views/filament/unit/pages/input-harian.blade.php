@@ -63,6 +63,36 @@
             </div>
         @endif
 
+        {{-- GRACE PERIOD BANNER --}}
+        @if($deadlineHints)
+            @php $hint = $deadlineHints[0]; @endphp
+            <div class="mb-4 rounded-xl border p-4 shadow-sm
+                {{ $hint['urgent'] ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200' }}">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="shrink-0 mt-0.5 {{ $hint['urgent'] ? 'text-red-500' : 'text-amber-500' }}">
+                            @svg('heroicon-s-clock', 'w-5 h-5')
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold {{ $hint['urgent'] ? 'text-red-800' : 'text-amber-800' }}">
+                                Grace Period {{ $hint['prevMonthName'] }} — {{ $hint['label'] }}
+                            </p>
+                            <p class="text-xs mt-0.5 {{ $hint['urgent'] ? 'text-red-600' : 'text-amber-600' }}">
+                                Data terisi: {{ $hint['filledDays'] }} / {{ $hint['totalDays'] }} hari.
+                                Segera lengkapi sebelum periode dikunci otomatis.
+                            </p>
+                        </div>
+                    </div>
+                    <button wire:click="goToPrevMonth"
+                        class="shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white transition shadow-sm
+                            {{ $hint['urgent'] ? 'bg-red-500 hover:bg-red-600' : 'bg-amber-500 hover:bg-amber-600' }}">
+                        @svg('heroicon-s-arrow-left', 'w-3 h-3')
+                        Lihat Bulan Lalu
+                    </button>
+                </div>
+            </div>
+        @endif
+
         <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
             {{-- Header: nav + label + status badge --}}
             <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white">
@@ -122,31 +152,13 @@
             </div>
 
             {{-- Legend --}}
-            <div class="flex items-center gap-4 px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
                 <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Lengkap</span>
                 <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Sebagian</span>
+                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400"></span> Tdk Ada Pasien</span>
                 <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-gray-300"></span> Kosong</span>
             </div>
         </div>
-
-        {{-- SIMPLE ANNOUNCEMENT CARD BELOW CALENDAR --}}
-        @if($deadlineHints)
-            <div class="mt-4 bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-                <h3 class="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">Informasi Periode</h3>
-                <div class="space-y-3">
-                    @foreach($deadlineHints as $hint)
-                        <div class="flex items-start gap-3">
-                            <div class="shrink-0 mt-0.5 {{ $hint['type'] === 'warning' ? 'text-red-500' : 'text-primary-500' }}">
-                                @svg($hint['icon'], 'w-4 h-4')
-                            </div>
-                            <p class="text-sm font-semibold leading-snug text-gray-700">
-                                {{ $hint['message'] }}
-                            </p>
-                        </div>
-                    @endforeach
-                </div>
-            </div>
-        @endif
 
     {{-- STATE 2: List indikator --}}
     @elseif(! $selectedMappingId)
@@ -163,10 +175,11 @@
 
             @forelse($inputs as $mappingId => $input)
                 @php
-                    $hasEntry   = $input['n'] !== '' || $input['d'] !== '';
-                    $capaianFmt = $input['capaian'] !== null
+                    $hasEntry    = $input['n'] !== '' || $input['d'] !== '';
+                    $isNoPatient = $input['no_patient'] ?? false;
+                    $capaianFmt  = $input['capaian'] !== null
                         ? rtrim(rtrim(number_format($input['capaian'], 2, '.', ''), '0'), '.') . '%'
-                        : '—';
+                        : ($isNoPatient ? 'Tdk Ada Pasien' : '—');
                     $targetFmt  = $input['target'] !== null
                         ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
                         : null;
@@ -185,19 +198,20 @@
                     </div>
                     <div class="flex items-center gap-3 shrink-0 ml-3">
                         <div class="text-right">
-                            <p class="text-lg font-semibold leading-none {{ $input['status'] === 'Tercapai' ? 'text-emerald-600' : ($input['status'] === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-700') }}">
+                            <p class="text-lg font-semibold leading-none {{ $isNoPatient ? 'text-sky-500' : ($input['status'] === 'Tercapai' ? 'text-emerald-600' : ($input['status'] === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-700')) }}">
                                 {{ $capaianFmt }}
                             </p>
-                            @if($hasEntry)
+                            @if($hasEntry && ! $isNoPatient)
                                 <p class="text-[10px] text-gray-400 mt-1 font-medium">{{ $input['n'] ?: '0' }} / {{ $input['d'] ?: '0' }}</p>
                             @endif
                         </div>
                         @php
                             $dotColor = match(true) {
-                                ! $hasEntry => 'bg-gray-300',
-                                $input['status'] === 'Tercapai' => 'bg-emerald-500',
+                                ! $hasEntry  => 'bg-gray-300',
+                                $isNoPatient => 'bg-sky-400',
+                                $input['status'] === 'Tercapai'       => 'bg-emerald-500',
                                 $input['status'] === 'Tidak Tercapai' => 'bg-red-500',
-                                default => 'bg-gray-300',
+                                default      => 'bg-gray-300',
                             };
                         @endphp
                         <span class="w-3 h-3 rounded-full {{ $dotColor }} shadow-sm"></span>
@@ -259,7 +273,23 @@
                     <p class="text-xs text-gray-400 uppercase tracking-wide">{{ $input['unit'] }}</p>
                     <p class="text-sm font-medium text-gray-800 leading-snug">{{ $input['judul'] }}</p>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+
+                {{-- No-patient toggle --}}
+                @php $isNoPatient = (bool)($inputs[$selectedMappingId]['no_patient'] ?? false); @endphp
+                <label class="flex items-center gap-3 cursor-pointer select-none py-2 px-3 rounded-xl border-2 transition
+                    {{ $isNoPatient ? 'border-sky-300 bg-sky-50' : 'border-gray-100 hover:border-sky-200 hover:bg-sky-50' }}"
+                    wire:click="$set('inputs.{{ $selectedMappingId }}.no_patient', {{ $isNoPatient ? 'false' : 'true' }})">
+                    <div class="relative shrink-0">
+                        <div class="w-10 h-5 rounded-full transition {{ $isNoPatient ? 'bg-sky-500' : 'bg-gray-200' }}"></div>
+                        <div class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform {{ $isNoPatient ? 'translate-x-5' : '' }}"></div>
+                    </div>
+                    <div>
+                        <p class="text-sm font-semibold text-gray-700">Tidak Ada Pasien</p>
+                        <p class="text-xs text-gray-400">Data disimpan sebagai N=0, D=0 — tidak ikut perhitungan capaian</p>
+                    </div>
+                </label>
+
+                <div wire:show="!{{ json_encode($isNoPatient) }}" class="grid grid-cols-2 gap-4">
                     <div>
                         <label class="block text-sm font-semibold text-gray-600 mb-2">Numerator (N)</label>
                         <input type="number" min="0" step="any" inputmode="decimal"
@@ -278,6 +308,7 @@
                             placeholder="0">
                     </div>
                 </div>
+
                 <div>
                     <label class="block text-sm font-semibold text-gray-600 mb-2">Catatan (opsional)</label>
                     <textarea wire:model="inputs.{{ $selectedMappingId }}.notes" rows="2"

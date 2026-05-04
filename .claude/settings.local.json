@@ -26,11 +26,12 @@
       "Bash(rsync -a --exclude=.git --exclude=node_modules /mnt/c/Users/danar/Documents/danar-project/simutu/app/ /home/danar/simutu/app/)",
       "Bash(rsync -a --no-group --no-owner --exclude=.git --exclude=node_modules /mnt/c/Users/danar/Documents/danar-project/simutu/app/ /home/danar/simutu/app/)",
       "Bash(sudo chown *)",
-      "Bash(rsync -a --no-group --no-owner --exclude=.git --exclude=node_modules --exclude=vendor --exclude=storage/app --exclude=storage/framework/cache --exclude=storage/logs /mnt/c/Users/danar/Documents/danar-project/simutu/ /home/danar/simutu/)"
+      "Bash(rsync -a --no-group --no-owner --exclude=.git --exclude=node_modules --exclude=vendor --exclude=storage/app --exclude=storage/framework/cache --exclude=storage/logs /mnt/c/Users/danar/Documents/danar-project/simutu/ /home/danar/simutu/)",
+      "Bash(docker-compose exec *)"
     ]
   },
+  "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
     "laravel-boost"
-  ],
-  "enableAllProjectMcpServers": true
+  ]
 }

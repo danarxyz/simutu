@@ -94,7 +94,7 @@ Master data definisi indikator mutu. Berisi 21 field:
 | 5 | Definisi Operasional | Definisi teknis, wajib |
 | 6 | Jenis Indikator | Input/Proses/Output/Outcome |
 | 7 | Satuan Pengukur | Persentase/Permil/Rasio/Jumlah hari/Jumlah kejadian |
-| 8 | Kategori (Layer) | Nasional (INM) / Prioritas RS (IMP-RS) / Prioritas Unit (IMP-Unit) / Unit (IM-Unit) |
+| 8 | Kategori | Nasional (INM) / Prioritas RS (IMP-RS) / Prioritas Unit (IMP-Unit) / Unit (IM-Unit) |
 | 9 | Numerator (**Pembilang**) | Deskripsi pembilang, wajib (Label: "Pembilang" untuk Unit RS) |
 | 10 | Denominator (**Penyebut**) | Deskripsi penyebut, wajib (Label: "Penyebut" untuk Unit RS) |
 | 11 | Formula | Otomatis: Numerator/Denominator × 100% |

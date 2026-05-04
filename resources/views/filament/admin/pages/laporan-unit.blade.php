@@ -152,17 +152,44 @@
                                     {{-- Aksi --}}
                                     <td class="px-4 py-4 text-center align-middle">
                                         <div class="flex items-center justify-center">
-                                            @if($row['akumulasi_status'] === 'Tidak Tercapai')
-                                                <x-filament::link
-                                                    color="warning"
-                                                    tag="a"
-                                                    href="#"
-                                                    size="sm"
-                                                    icon="heroicon-m-document-text"
-                                                    class="font-semibold"
-                                                >
-                                                    PDSA
-                                                </x-filament::link>
+                                            @if($periodeType === 'triwulan' && $row['akumulasi_status'] === 'Tidak Tercapai')
+                                                @php
+                                                    $pdsaRecord = \App\Models\PdsaRecord::withoutGlobalScopes()
+                                                        ->where('mapping_id', $row['mapping_id'])
+                                                        ->where('trigger_quarter', $val)
+                                                        ->where('trigger_year_start', (int)($this->data['tahun'] ?? date('Y')))
+                                                        ->first();
+                                                    
+                                                    $pdsaUrl = $pdsaRecord ? \App\Filament\Admin\Resources\PdsaRecordResource::getUrl('view', ['record' => $pdsaRecord]) : null;
+                                                    
+                                                    $pdsaLabel = 'Menunggu Akhir TW';
+                                                    $pdsaIcon = 'heroicon-m-clock';
+                                                    $pdsaColor = 'gray';
+                                                    
+                                                    if ($pdsaRecord) {
+                                                        $pdsaLabel = 'Lihat PDSA';
+                                                        $pdsaIcon = 'heroicon-m-document-text';
+                                                        $pdsaColor = 'primary';
+                                                    }
+                                                @endphp
+                                                
+                                                @if($pdsaRecord)
+                                                    <x-filament::link
+                                                        :color="$pdsaColor"
+                                                        tag="a"
+                                                        :href="$pdsaUrl"
+                                                        size="sm"
+                                                        :icon="$pdsaIcon"
+                                                        class="font-semibold"
+                                                    >
+                                                        {{ $pdsaLabel }}
+                                                    </x-filament::link>
+                                                @else
+                                                    <span class="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 rounded-md cursor-help" title="Sistem baru akan men-generate form PDSA setelah triwulan terkait berakhir dan dievaluasi.">
+                                                        <x-heroicon-m-clock class="w-3.5 h-3.5" />
+                                                        {{ $pdsaLabel }}
+                                                    </span>
+                                                @endif
                                             @else
                                                 <x-heroicon-m-check-circle class="w-5 h-5 text-gray-200 dark:text-gray-700" />
                                             @endif

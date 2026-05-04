@@ -34,7 +34,14 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div class="mb-4">
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input type="checkbox" wire:model.live="noPatient" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                    <span class="text-sm text-gray-700">Tidak ada pasien hari ini</span>
+                </label>
+            </div>
+
+            <div wire:show="!noPatient" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                 <div>
                     <label for="numerator_value" class="block text-sm font-medium text-gray-700 mb-1">Pembilang (Numerator)</label>
                     <input type="number" id="numerator_value" wire:model="numerator_value" step="0.01" min="0" class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm">
@@ -47,6 +54,7 @@
                     @error('denominator_value') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                 </div>
             </div>
+            <div wire:show="noPatient" class="mb-6"></div>
 
             <div class="flex justify-end">
                 <button type="submit" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700">

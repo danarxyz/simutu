@@ -37,6 +37,7 @@ class UnitPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Amber,
             ])
+            ->databaseNotifications()
             ->discoverResources(in: app_path('Filament/Unit/Resources'), for: 'App\Filament\Unit\Resources')
             ->discoverPages(in: app_path('Filament/Unit/Pages'), for: 'App\Filament\Unit\Pages')
             ->pages([
@@ -63,14 +64,27 @@ class UnitPanelProvider extends PanelProvider
             ])
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
-                fn (): string => auth()->check() ? sprintf(
-                    '<div style="display:flex;flex-direction:column;align-items:flex-end;margin-right:4px;line-height:1.2">
-                        <span style="font-size:0.875rem;font-weight:600;color:#374151">%s</span>
-                        <span style="font-size:0.75rem;color:#9ca3af">%s</span>
-                    </div>',
-                    e(auth()->user()->name),
-                    e(str_replace('_', ' ', ucwords(auth()->user()->roles->pluck('name')->first() ?? 'User', '_'))),
-                ) : '',
+                function (): string {
+                    if (! auth()->check()) return '';
+                    
+                    $user = auth()->user();
+                    $units = $user->units->pluck('name')->toArray();
+                    $fullUnitsText = empty($units) ? 'Belum terhubung ke unit' : implode(', ', $units);
+                        
+                    $roleName = str_replace('_', ' ', ucwords($user->roles->pluck('name')->first() ?? 'User', '_'));
+
+                    return sprintf(
+                        '<div style="display:flex;flex-direction:column;align-items:flex-end;margin-right:12px;line-height:1.2">
+                            <span style="font-size:0.875rem;font-weight:700;color:#111827">%s</span>
+                            <span title="%s" style="font-size:0.75rem;font-weight:600;color:#d97706;cursor:help">
+                                %s
+                            </span>
+                        </div>',
+                        e($user->name),
+                        e($fullUnitsText),
+                        e($roleName)
+                    );
+                }
             );
     }
 }

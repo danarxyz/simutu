@@ -2,12 +2,14 @@
 
 namespace App\Livewire\Admin;
 
+use App\Enums\WaEventType;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
 use App\Models\Setting;
 use App\Models\Unit;
+use App\Services\WaNotificationService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -46,6 +48,85 @@ class MonitoringPengisian extends Component
             now()->addHour(),
             fn () => \App\Models\Setting::where('key', 'grace_period_days')->value('value') ?: 5
         );
+    }
+
+    #[Computed]
+    public function gracePeriodStats(): array
+    {
+        $today     = today();
+        $graceDays = $this->graceDays;
+
+        // Only active when: viewing current month AND today is within grace period (days 1–graceDays)
+        if ($this->currentMonth !== $today->format('Y-m') || $today->day > $graceDays) {
+            return [];
+        }
+
+        $daysLeft  = $graceDays - $today->day;
+        $prevMonth = $today->copy()->subMonth();
+        $prevYear  = $prevMonth->year;
+        $prevMonthNum = $prevMonth->month;
+        $totalDays = $prevMonth->daysInMonth;
+
+        $start = Carbon::create($prevYear, $prevMonthNum, 1)->startOfMonth();
+        $end   = Carbon::create($prevYear, $prevMonthNum, 1)->addMonth()->startOfMonth();
+
+        $units = Unit::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
+
+        $mappingsByUnit = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->whereIn('unit_id', $units->pluck('id'))
+            ->select(['id', 'unit_id'])
+            ->get()
+            ->groupBy('unit_id');
+
+        $allMappingIds = $mappingsByUnit->flatten()->pluck('id');
+
+        $inputsByUnitDate = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $allMappingIds)
+            ->where('input_date', '>=', $start)
+            ->where('input_date', '<', $end)
+            ->select(['mapping_id', 'input_date'])
+            ->get()
+            ->groupBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
+
+        $unitStats = $units->map(function (Unit $unit) use ($mappingsByUnit, $inputsByUnitDate, $totalDays) {
+            $unitMappingIds = $mappingsByUnit->get($unit->id, collect())->pluck('id');
+            $total = $unitMappingIds->count();
+
+            if ($total === 0) {
+                return null;
+            }
+
+            $filledDays = 0;
+            foreach ($inputsByUnitDate as $dateInputs) {
+                $count = $dateInputs->whereIn('mapping_id', $unitMappingIds)->unique('mapping_id')->count();
+                if ($count >= $total) {
+                    $filledDays++;
+                }
+            }
+
+            return [
+                'unit_code'   => $unit->code,
+                'unit_name'   => $unit->name,
+                'filled_days' => $filledDays,
+                'total_days'  => $totalDays,
+                'pct'         => $totalDays > 0 ? (int) round($filledDays / $totalDays * 100) : 0,
+            ];
+        })->filter()->values()->sortBy('pct')->values()->all();
+
+        return [
+            'daysLeft'  => $daysLeft,
+            'prevMonth' => $prevMonth->translatedFormat('F Y'),
+            'units'     => $unitStats,
+        ];
+    }
+
+    #[Computed]
+    public function gracePeriodDaysLeft(): ?int
+    {
+        $today     = today();
+        $graceDays = $this->graceDays;
+        $daysLeft  = $graceDays - $today->day;
+        return ($daysLeft >= 0 && $today->day <= $graceDays) ? $daysLeft : null;
     }
 
     #[Computed]
@@ -91,15 +172,17 @@ class MonitoringPengisian extends Component
 
         return $units->map(function (Unit $unit) use ($mappingsByUnit, $inputsByMapping, $daysElapsed, $today) {
             $unitMappingIds = $mappingsByUnit->get($unit->id, collect())->pluck('id');
+            $totalMappings  = $unitMappingIds->count();
 
             if ($unitMappingIds->isEmpty()) {
                 return [
-                    'unit'         => $unit,
-                    'status'       => 'no_indicator',
-                    'days_filled'  => 0,
-                    'days_elapsed' => $daysElapsed,
-                    'last_input'   => null,
-                    'pic'          => $unit->picUser,
+                    'unit'           => $unit,
+                    'status'         => 'no_indicator',
+                    'days_filled'    => 0,
+                    'days_elapsed'   => $daysElapsed,
+                    'total_mappings' => 0,
+                    'last_input'     => null,
+                    'pic'            => $unit->picUser,
                 ];
             }
 
@@ -119,7 +202,7 @@ class MonitoringPengisian extends Component
 
             foreach ($dateToMappings as $date => $mappings) {
                 $d = Carbon::parse($date);
-                if ($d->lte($today)) {
+                if ($d->lte($today) && $mappings->unique()->count() >= $totalMappings) {
                     $daysFilled++;
                     if ($lastInputDate === null || $d->gt(Carbon::parse($lastInputDate))) {
                         $lastInputDate = $date;
@@ -134,12 +217,13 @@ class MonitoringPengisian extends Component
             };
 
             return [
-                'unit'         => $unit,
-                'status'       => $status,
-                'days_filled'  => $daysFilled,
-                'days_elapsed' => $daysElapsed,
-                'last_input'   => $lastInputDate,
-                'pic'          => $unit->picUser,
+                'unit'           => $unit,
+                'status'         => $status,
+                'days_filled'    => $daysFilled,
+                'days_elapsed'   => $daysElapsed,
+                'total_mappings' => $totalMappings,
+                'last_input'     => $lastInputDate,
+                'pic'            => $unit->picUser,
             ];
         });
     }
@@ -517,6 +601,27 @@ class MonitoringPengisian extends Component
             ['mapping_id' => $this->selectedMappingId, 'input_date' => $this->editingDate],
             ['numerator_value' => $this->editN, 'denominator_value' => $this->editD, 'entered_by' => Auth::id(), 'notes' => $notes]
         );
+
+        $mapping = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->with('unit.picUser')
+            ->find($this->selectedMappingId);
+
+        if ($mapping?->unit) {
+            app(WaNotificationService::class)->dispatchForUnit(
+                WaEventType::AdminDataEdited,
+                $mapping->unit,
+                [
+                    'unit_name' => $mapping->unit->name,
+                    'pic_name'  => $mapping->unit->picUser?->name ?? '-',
+                    'date'      => Carbon::parse($this->editingDate)->translatedFormat('d F Y'),
+                    'old_n'     => $this->editOriginalN ?? '—',
+                    'old_d'     => $this->editOriginalD ?? '—',
+                    'new_n'     => $this->editN,
+                    'new_d'     => $this->editD,
+                    'reason'    => $this->editReason ?: 'Koreksi data oleh admin',
+                ]
+            );
+        }
 
         $this->showEditModal = false;
         $this->editingDate   = null;
