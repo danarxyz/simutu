@@ -8,8 +8,11 @@ use App\Models\SubmissionPeriod;
 use Carbon\Carbon;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,35 +34,67 @@ class RevisionRequestResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('user_id', Auth::id());
+        $unitIds = Auth::user()->units->pluck('id');
+
+        return parent::getEloquentQuery()
+            ->whereHas('submissionPeriod', fn ($q) => $q->whereIn('unit_id', $unitIds));
     }
 
     public static function form(Schema $schema): Schema
     {
+        $allLockedCoveredByPending = function (Get $get) {
+            $unitId           = $get('unit_id');
+            $unitIds          = $unitId ? [$unitId] : Auth::user()->units->pluck('id')->toArray();
+            $pendingPeriodIds = RevisionRequest::where('status', 'pending')
+                ->pluck('submission_period_id');
+            $lockedCount = SubmissionPeriod::whereIn('unit_id', $unitIds)
+                ->where('is_open', false)
+                ->whereNotIn('id', $pendingPeriodIds)
+                ->count();
+            return $lockedCount === 0;
+        };
+
         return $schema->components([
+            Callout::make('Semua periode terkunci sudah memiliki pengajuan pending yang menunggu persetujuan admin.')
+                ->warning()
+                ->visible($allLockedCoveredByPending),
+
+            Select::make('unit_id')
+                ->label('Unit')
+                ->options(fn () => Auth::user()->units->pluck('name', 'id'))
+                ->required()
+                ->live()
+                ->dehydrated(false),
+
             Select::make('submission_period_id')
                 ->label('Periode yang Ingin Dibuka')
-                ->options(function () {
-                    $unitIds = Auth::user()->units->pluck('id');
-
-                    // Only locked periods; exclude ones that already have pending request from this user
-                    $pendingPeriodIds = RevisionRequest::where('user_id', Auth::id())
-                        ->where('status', 'pending')
+                ->options(function (Get $get) {
+                    $unitId           = $get('unit_id');
+                    $pendingPeriodIds = RevisionRequest::where('status', 'pending')
                         ->pluck('submission_period_id');
 
-                    return SubmissionPeriod::whereIn('unit_id', $unitIds)
-                        ->where('is_open', false)
-                        ->whereNotIn('id', $pendingPeriodIds)
-                        ->get()
-                        ->mapWithKeys(function ($p) {
-                            $bulan = Carbon::create($p->period_year, $p->period_month, 1)
-                                ->translatedFormat('F Y');
-                            return [$p->id => "{$bulan} — {$p->unit->name}"];
-                        });
+                    $query = SubmissionPeriod::where('is_open', false)
+                        ->whereNotIn('id', $pendingPeriodIds);
+
+                    if ($unitId) {
+                        $query->where('unit_id', $unitId);
+                    } else {
+                        $query->whereIn('unit_id', Auth::user()->units->pluck('id'));
+                    }
+
+                    return $query->get()->mapWithKeys(fn ($p) => [
+                        $p->id => Carbon::create($p->period_year, $p->period_month, 1)->translatedFormat('F Y'),
+                    ]);
+                })
+                ->getOptionLabelUsing(function ($value) {
+                    $p = SubmissionPeriod::find($value);
+                    return $p
+                        ? Carbon::create($p->period_year, $p->period_month, 1)->translatedFormat('F Y')
+                        : $value;
                 })
                 ->required()
                 ->searchable()
-                ->helperText('Hanya periode yang sudah terkunci dan belum ada pengajuan pending yang ditampilkan.'),
+                ->helperText('Pilih unit untuk memfilter periode. Hanya periode terkunci yang ditampilkan.'),
 
             Textarea::make('reason')
                 ->label('Alasan Pengajuan')
@@ -85,9 +120,13 @@ class RevisionRequestResource extends Resource
                             ->translatedFormat('F Y')
                     ),
 
+                TextColumn::make('user.name')
+                    ->label('Diajukan Oleh'),
+
                 TextColumn::make('reason')
                     ->label('Alasan')
-                    ->limit(50),
+                    ->limit(50)
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('status')
                     ->label('Status')
@@ -96,11 +135,15 @@ class RevisionRequestResource extends Resource
                         'pending'  => 'warning',
                         'approved' => 'success',
                         'rejected' => 'danger',
+                        'expired'  => 'gray',
+                        default    => 'gray',
                     })
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'pending'  => 'Menunggu',
                         'approved' => 'Disetujui',
                         'rejected' => 'Ditolak',
+                        'expired'  => 'Kadaluarsa',
+                        default    => $state,
                     }),
 
                 TextColumn::make('admin_note')
@@ -114,7 +157,19 @@ class RevisionRequestResource extends Resource
                     ->sortable(),
             ])
             ->defaultSort('created_at', 'desc')
-            ->recordActions([])
+            ->recordActions([
+                Action::make('buka_periode')
+                    ->label('Buka Periode')
+                    ->icon('heroicon-o-arrow-top-right-on-square')
+                    ->color('success')
+                    ->url(function (RevisionRequest $record): string {
+                        $period = $record->submissionPeriod;
+                        $month  = sprintf('%04d-%02d', $period->period_year, $period->period_month);
+                        return url('/unit/input-harian') . '?month=' . $month;
+                    })
+                    ->openUrlInNewTab(false)
+                    ->visible(fn (RevisionRequest $record): bool => $record->status === 'approved'),
+            ])
             ->toolbarActions([]);
     }
 

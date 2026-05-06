@@ -4,6 +4,7 @@ namespace App\Filament\Unit\Pages;
 
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
+use App\Models\RevisionRequest;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
 use BackedEnum;
@@ -31,14 +32,23 @@ class InputHarian extends Page
     public string $monthLabel = '';
     public bool $currentPeriodOpen = false;
     public ?string $currentPeriodLockedAt = null;
+    public ?int $currentPeriodId = null;
+    public ?int $currentPeriodPendingRequestId = null;
     public array $deadlineHints = [];
+    public bool $showConfirmModal = false;
+    public ?int $pendingMappingId = null;
 
     public function mount(): void
     {
         $units = Auth::user()->units()->orderBy('units.name')->get(['units.id', 'units.name', 'units.code']);
         $this->userUnits = $units->map(fn ($u) => ['id' => $u->id, 'label' => "{$u->code} — {$u->name}"])->toArray();
         $this->selectedUnitId = $units->first()?->id;
-        $this->currentMonth = now()->format('Y-m');
+
+        $requestedMonth = request()->query('month');
+        $this->currentMonth = ($requestedMonth && preg_match('/^\d{4}-\d{2}$/', $requestedMonth))
+            ? $requestedMonth
+            : now()->format('Y-m');
+
         $this->refreshCalendar();
     }
 
@@ -62,6 +72,39 @@ class InputHarian extends Page
         $this->refreshDeadlineHints();
     }
 
+    private function refreshCalendarDot(): void
+    {
+        if ($this->selectedDate === null) {
+            return;
+        }
+
+        $filledCount = collect($this->inputs)->filter(
+            fn ($inp) => ($inp['no_patient'] ?? false) || ($inp['n'] !== '' && $inp['d'] !== '')
+        )->count();
+        $totalMappings = count($this->inputs);
+
+        $status = match (true) {
+            $filledCount === 0            => 'empty',
+            $filledCount < $totalMappings => 'partial',
+            default                       => 'full',
+        };
+
+        foreach ($this->calendarDays as $i => $day) {
+            if ($day['date'] !== $this->selectedDate) {
+                continue;
+            }
+            $isToday  = $day['is_today'];
+            $dotColor = match ($status) {
+                'full'    => $isToday ? 'bg-white' : 'bg-emerald-500',
+                'partial' => $isToday ? 'bg-amber-200' : 'bg-amber-400',
+                default   => $isToday ? 'bg-gray-100' : 'bg-gray-300',
+            };
+            $this->calendarDays[$i]['status']   = $status;
+            $this->calendarDays[$i]['dotColor'] = $dotColor;
+            break;
+        }
+    }
+
     private function refreshPeriodStatus(): void
     {
         [$year, $month] = explode('-', $this->currentMonth);
@@ -69,7 +112,13 @@ class InputHarian extends Page
             ->where('period_month', (int) $month)
             ->where('period_year', (int) $year)
             ->first();
-        $this->currentPeriodOpen    = $period?->is_open ?? false;
+        $this->currentPeriodOpen     = $period?->is_open ?? false;
+        $this->currentPeriodId       = $period?->id;
+        $this->currentPeriodPendingRequestId = $period
+            ? RevisionRequest::where('submission_period_id', $period->id)
+                ->where('status', 'pending')
+                ->value('id')
+            : null;
         $this->currentPeriodLockedAt = $period?->locked_at
             ? Carbon::parse($period->locked_at)->translatedFormat('d M Y, H:i')
             : null;
@@ -126,7 +175,9 @@ class InputHarian extends Page
         $date = Carbon::createFromDate($year, $month, 1);
         $today = today();
 
-        $mappingIds = IndicatorUnitMapping::where('unit_id', $this->selectedUnitId)->pluck('id');
+        $mappingIds = IndicatorUnitMapping::where('unit_id', $this->selectedUnitId)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+            ->pluck('id');
         $totalMappings = $mappingIds->count();
 
         $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
@@ -148,27 +199,23 @@ class InputHarian extends Page
 
             $status = 'empty';
             if ($isCurrentMonth && ! $isFuture) {
-                $inputsOnDate = $inputsByDate->get($dateString, collect());
-                $countOnDate  = $inputsOnDate->unique('mapping_id')->count();
-                $allNoPatient = $countOnDate > 0
-                    && $inputsOnDate->every(fn ($i) => $i->numerator_value == 0 && $i->denominator_value == 0);
+                $filledCount = $inputsByDate->get($dateString, collect())
+                    ->pluck('mapping_id')->unique()->count();
 
                 $status = match (true) {
-                    $countOnDate === 0 => 'empty',
-                    $allNoPatient => 'no-patient',
-                    $countOnDate < $totalMappings => 'partial',
-                    default => 'full',
+                    $filledCount === 0              => 'empty',
+                    $filledCount < $totalMappings   => 'partial',
+                    default                         => 'full',
                 };
             }
 
             $disabled = ! $isCurrentMonth || $isFuture;
 
             $dotColor = match ($status) {
-                'full'       => $isToday ? 'bg-white' : 'bg-emerald-500',
-                'partial'    => $isToday ? 'bg-amber-200' : 'bg-amber-400',
-                'no-patient' => $isToday ? 'bg-sky-200' : 'bg-sky-400',
-                'empty'      => ($isCurrentMonth && ! $isFuture) ? ($isToday ? 'bg-gray-100' : 'bg-gray-300') : false,
-                default      => false,
+                'full'    => $isToday ? 'bg-white' : 'bg-emerald-500',
+                'partial' => $isToday ? 'bg-amber-200' : 'bg-amber-400',
+                'empty'   => ($isCurrentMonth && ! $isFuture) ? ($isToday ? 'bg-gray-100' : 'bg-gray-300') : false,
+                default   => false,
             };
 
             $base = 'flex flex-col items-center justify-center text-sm rounded-lg h-10 transition ';
@@ -221,8 +268,11 @@ class InputHarian extends Page
 
     private function loadInputs(): void
     {
+        $year = Carbon::parse($this->selectedDate)->year;
+
         $mappings = IndicatorUnitMapping::with(['bookIndicator.indicator', 'unit'])
             ->where('unit_id', $this->selectedUnitId)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
             ->get();
 
         $existingInputs = DailyInput::whereIn('mapping_id', $mappings->pluck('id'))
@@ -260,14 +310,60 @@ class InputHarian extends Page
                 'notes'       => $existing?->notes ?? '',
                 'capaian'     => $capaian,
                 'status'      => $status,
+                'error'       => '',
             ];
         }
     }
 
-    public function saveOne(int $mappingId): void
+    public function toggleNoPatient(int $mappingId): void
+    {
+        $this->inputs[$mappingId]['no_patient'] = ! ($this->inputs[$mappingId]['no_patient'] ?? false);
+        $this->inputs[$mappingId]['error']      = '';
+    }
+
+    public function requestConfirm(int $mappingId): void
     {
         if (! $this->currentPeriodOpen) {
             Notification::make()->title('Periode terkunci')->danger()->send();
+            return;
+        }
+
+        $data      = $this->inputs[$mappingId] ?? null;
+        $noPatient = (bool) ($data['no_patient'] ?? false);
+
+        $this->inputs[$mappingId]['error'] = '';
+
+        if (! $noPatient) {
+            $n = $data['n'] ?? '';
+            $d = $data['d'] ?? '';
+
+            if ($n === '' || $d === '') {
+                $this->inputs[$mappingId]['error'] = 'Isi Numerator dan Denominator terlebih dahulu.';
+                return;
+            }
+
+            if ((float) $n > 0 && (float) $d == 0) {
+                $this->inputs[$mappingId]['error'] = 'Denominator tidak boleh 0 jika Numerator diisi.';
+                return;
+            }
+
+            if ((float) $d > 0 && (float) $n > (float) $d) {
+                $this->inputs[$mappingId]['error'] = 'Numerator tidak boleh melebihi Denominator.';
+                return;
+            }
+        }
+
+        $this->pendingMappingId = $mappingId;
+        $this->showConfirmModal = true;
+    }
+
+    public function saveOne(): void
+    {
+        $mappingId = $this->pendingMappingId;
+        $this->showConfirmModal = false;
+        $this->pendingMappingId = null;
+
+        if (! $this->currentPeriodOpen || $mappingId === null) {
             return;
         }
 
@@ -284,16 +380,6 @@ class InputHarian extends Page
         } else {
             $n = $data['n'];
             $d = $data['d'];
-
-            if ($n === '' || $d === '') {
-                Notification::make()->title('Isi Numerator dan Denominator')->warning()->send();
-                return;
-            }
-
-            if ((float) $d > 0 && (float) $n > (float) $d) {
-                Notification::make()->title('Numerator tidak boleh melebihi Denominator')->danger()->send();
-                return;
-            }
         }
 
         DailyInput::updateOrCreate(
@@ -306,18 +392,16 @@ class InputHarian extends Page
             ]
         );
 
-        Notification::make()->title('Data berhasil disimpan')->success()->send();
-
         $dVal    = (float) $d;
         $capaian = $dVal > 0 ? round((float) $n / $dVal * 100, 2) : null;
-        $mapping   = IndicatorUnitMapping::with('bookIndicator.indicator')->find($mappingId);
-        $indicator = $mapping?->bookIndicator?->indicator;
-        $status    = $this->computeStatus($capaian, $indicator?->target_pencapaian, $indicator?->target_type);
+        $status  = $this->computeStatus($capaian, $this->inputs[$mappingId]['target'], $this->inputs[$mappingId]['target_type']);
 
         $this->inputs[$mappingId]['capaian']    = $capaian;
         $this->inputs[$mappingId]['status']     = $status;
         $this->inputs[$mappingId]['no_patient'] = $noPatient;
-        $this->refreshCalendar();
+        $this->refreshCalendarDot();
+
+        $this->selectedMappingId = null;
     }
 
     private function computeStatus(?float $capaian, mixed $target, ?string $targetType): ?string

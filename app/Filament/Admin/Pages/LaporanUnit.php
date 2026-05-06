@@ -6,6 +6,7 @@ use Filament\Pages\Page;
 use BackedEnum;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Concerns\InteractsWithForms;
+use Livewire\Attributes\Url;
 use App\Models\Unit;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Grid;
@@ -29,7 +30,14 @@ class LaporanUnit extends Page implements HasForms
     protected static ?string $navigationLabel = 'Laporan Unit';
     protected static ?string $title = 'Laporan Unit';
     protected static ?string $slug = 'laporan-unit';
-    protected static ?int $navigationSort = 3;
+    protected static \UnitEnum|string|null $navigationGroup = 'Laporan';
+    protected static ?int $navigationSort = 4;
+
+    #[Url(as: 'unit', except: '')]
+    public string $unitParam = '';
+
+    #[Url(as: 'bulan', except: '')]
+    public string $bulanParam = '';
 
     public ?array $data = [];
     public array $columns = [];
@@ -37,13 +45,27 @@ class LaporanUnit extends Page implements HasForms
 
     public function mount(): void
     {
+        $unitId = $this->unitParam ? (int) $this->unitParam : null;
+        $tahun  = null;
+        $bulan  = null;
+
+        if ($this->bulanParam && preg_match('/^(\d{4})-(\d{2})$/', $this->bulanParam, $m)) {
+            $tahun = (int) $m[1];
+            $bulan = (int) $m[2];
+        }
+
         $this->form->fill([
-            'unit_id' => null,
-            'tampilan_periode' => null,
-            'dinamis' => null,
-            'tahun' => (int)date('Y'),
+            'unit_id'          => $unitId,
+            'tampilan_periode' => $bulan ? 'bulanan' : null,
+            'dinamis'          => $bulan,
+            'tahun'            => $tahun ?? (int) date('Y'),
         ]);
+
         $this->updateColumns();
+
+        if ($unitId && $bulan) {
+            $this->submit(app(LaporanService::class));
+        }
     }
 
     protected function getHeaderActions(): array
@@ -151,7 +173,7 @@ class LaporanUnit extends Page implements HasForms
         return $form
             ->statePath('data')
             ->schema([
-                Grid::make(4)
+                Grid::make(5)
                     ->schema([
                         Select::make('unit_id')
                             ->label('Unit Kerja')
@@ -322,5 +344,7 @@ class LaporanUnit extends Page implements HasForms
 
             $this->tableData[] = $row;
         }
+
+        $this->dispatch('laporan-loaded');
     }
 }

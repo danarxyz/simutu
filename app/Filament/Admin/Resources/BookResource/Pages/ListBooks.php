@@ -13,7 +13,7 @@ class ListBooks extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()
+            CreateAction::make()->label('Tambah Buku Tahunan')
                 ->successRedirectUrl(fn ($record) => BookResource::getUrl('edit', ['record' => $record])),
         ];
     }

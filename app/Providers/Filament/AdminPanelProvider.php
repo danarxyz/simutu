@@ -8,6 +8,7 @@ use App\Http\Middleware\FilamentAuthenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -36,6 +37,7 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Amber,
             ])
+            ->darkMode(false)
             ->databaseNotifications()
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
             ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\Filament\Admin\Pages')
@@ -57,6 +59,15 @@ class AdminPanelProvider extends PanelProvider
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+            ])
+            ->navigationGroups([
+                NavigationGroup::make('Pengisian Data'),
+                NavigationGroup::make('Laporan'),
+                NavigationGroup::make('Laporan Rumah Sakit'),
+                NavigationGroup::make('Tindak Lanjut Unit'),
+                NavigationGroup::make('Ekspor & TTD'),
+                NavigationGroup::make('Master Data'),
+                NavigationGroup::make('Notifikasi WA'),
             ])
             ->authMiddleware([
                 FilamentAuthenticate::class,

@@ -176,11 +176,18 @@
                             </td>
                             <td class="px-4 py-3 text-right">
                                 @if ($stat['status'] !== 'no_indicator')
-                                    <button wire:click="selectUnit({{ $stat['unit']->id }})"
-                                            class="inline-flex items-center gap-1 rounded-lg bg-primary-50 hover:bg-primary-100 text-primary-700 px-3 py-1.5 text-xs font-medium transition">
-                                        @svg('heroicon-o-calendar-days', 'w-4 h-4')
-                                        Lihat Kalender
-                                    </button>
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button wire:click="selectUnit({{ $stat['unit']->id }})"
+                                                class="inline-flex items-center gap-1 rounded-lg bg-primary-50 hover:bg-primary-100 text-primary-700 px-3 py-1.5 text-xs font-medium transition">
+                                            @svg('heroicon-o-eye', 'w-4 h-4')
+                                            Monitor
+                                        </button>
+                                        <a href="{{ route('filament.admin.pages.laporan-unit', ['unit' => $stat['unit']->id, 'bulan' => $currentMonth]) }}"
+                                           class="inline-flex items-center gap-1 rounded-lg border border-primary-200 hover:bg-primary-50 text-primary-600 px-3 py-1.5 text-xs font-medium transition">
+                                            @svg('heroicon-o-chart-bar', 'w-4 h-4')
+                                            Laporan
+                                        </a>
+                                    </div>
                                 @endif
                             </td>
                         </tr>
@@ -248,7 +255,6 @@
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
                 <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span> Lengkap</span>
                 <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-amber-400"></span> Sebagian</span>
-                <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-sky-400"></span> Tanpa Pasien</span>
                 <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-gray-300"></span> Belum Isi</span>
             </div>
         </div>
@@ -266,6 +272,7 @@
                 Tanggal: <span class="font-semibold text-gray-700">
                     {{ \Carbon\Carbon::parse($selectedDate)->isoFormat('dddd, D MMMM YYYY') }}
                 </span>
+                <span class="text-gray-400 ml-2">· Capaian kumulatif bulan</span>
             </p>
         </div>
 
@@ -274,8 +281,8 @@
                 <thead class="bg-gray-50">
                     <tr>
                         <th class="px-4 py-3 text-left font-semibold text-gray-600">Indikator</th>
-                        <th class="px-4 py-3 text-center font-semibold text-gray-600">Numerator</th>
-                        <th class="px-4 py-3 text-center font-semibold text-gray-600">Denominator</th>
+                        <th class="px-4 py-3 text-center font-semibold text-gray-600">ΣN</th>
+                        <th class="px-4 py-3 text-center font-semibold text-gray-600">ΣD</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Target</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Capaian</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Status</th>
@@ -289,10 +296,10 @@
                                 {{ $row['judul'] }}
                             </td>
                             <td class="px-4 py-3 text-center text-gray-700">
-                                {{ $row['n'] ?? '—' }}
+                                {{ $row['total_n'] ?? '—' }}
                             </td>
                             <td class="px-4 py-3 text-center text-gray-700">
-                                {{ $row['d'] ?? '—' }}
+                                {{ $row['total_d'] ?? '—' }}
                             </td>
                             <td class="px-4 py-3 text-center text-gray-500 text-sm">
                                 {{ $row['target'] !== null ? ($row['target_type'] === 'maximize' ? '≥' : '≤') . $row['target'] . '%' : '—' }}
@@ -301,11 +308,7 @@
                                 {{ $row['capaian'] !== null ? $row['capaian'] . '%' : '—' }}
                             </td>
                             <td class="px-4 py-3 text-center">
-                                @if (! $row['filled'])
-                                    <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-500">
-                                        Belum Diisi
-                                    </span>
-                                @elseif ($row['status'] === 'Tercapai')
+                                @if ($row['status'] === 'Tercapai')
                                     <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                                         Tercapai
                                     </span>

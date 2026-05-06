@@ -36,11 +36,36 @@ class LockSubmissionPeriodsJob implements ShouldQueue
     public function handle()
     {
         $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
-        
+
         $now = now();
-        
+
+        // Auto-lock manually-opened periods that have passed open_until
+        SubmissionPeriod::where('is_open', true)
+            ->whereNotNull('open_until')
+            ->where('open_until', '<=', now())
+            ->chunk(100, function ($periods) use ($now) {
+                foreach ($periods as $period) {
+                    $period->update(['is_open' => false, 'locked_at' => $now]);
+
+                    $period->loadMissing('unit');
+                    $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+
+                    $unitUsers = User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
+                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['unit_operator', 'unit_manager']))
+                        ->get();
+
+                    Notification::make()
+                        ->title('Periode Input Dikunci Kembali')
+                        ->body("Periode {$monthYear} unit {$period->unit?->name} telah dikunci kembali sesuai jadwal.")
+                        ->warning()
+                        ->sendToDatabase($unitUsers);
+                }
+            });
+
         // Find open periods and check if they have passed their grace period
-        SubmissionPeriod::where('is_open', true)->chunk(100, function ($periods) use ($now, $graceDays) {
+        SubmissionPeriod::where('is_open', true)
+            ->whereNull('open_until')
+            ->chunk(100, function ($periods) use ($now, $graceDays) {
             foreach ($periods as $period) {
                 // The cutoff date is the start of the next month + grace days
                 $cutoffDate = \Carbon\Carbon::create($period->period_year, $period->period_month, 1)

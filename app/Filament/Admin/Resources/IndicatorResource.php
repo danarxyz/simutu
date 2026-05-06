@@ -21,7 +21,9 @@ use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Support\Enums\FontWeight;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\IconColumn;
@@ -59,117 +61,127 @@ class IndicatorResource extends Resource
 
         return $schema->columns(1)->components([
 
-            Section::make('Identitas Indikator')
-                ->icon('heroicon-o-information-circle')
-                ->schema([
-                    // Row 1: 3 nilai pendek sejajar
+            // ── Hero: judul + badge status ────────────────────────────
+            Section::make()->schema([
+                TextEntry::make('judul_indikator')->hiddenLabel()
+                    ->weight(FontWeight::Bold)
+                    ->extraAttributes(['class' => 'text-xl'])
+                    ->columnSpanFull(),
+                Grid::make(4)->schema([
                     TextEntry::make('layer')->label('Kategori')
                         ->badge()
-                        ->formatStateUsing(fn ($s) => $layerLabels[$s] ?? $s)
-                        ->color(fn ($s) => match ($s) {
+                        ->formatStateUsing(fn ($state) => $layerLabels[$state] ?? $state)
+                        ->color(fn ($state) => match ($state) {
                             'nasional' => 'danger', 'prioritas_rs' => 'warning',
                             'prioritas_unit' => 'info', default => 'gray',
                         }),
+                    TextEntry::make('target_pencapaian')->label('Target')
+                        ->suffix('%')->placeholder('—')
+                        ->badge()->color('success'),
+                    TextEntry::make('target_type')->label('Tipe')
+                        ->badge()
+                        ->formatStateUsing(fn ($state) => match ($state) {
+                            'maximize' => 'Maksimalkan (≥)', 'minimize' => 'Minimalkan (≤)', default => $state,
+                        })
+                        ->color(fn ($state) => match ($state) {
+                            'maximize' => 'success', 'minimize' => 'warning', default => 'gray',
+                        }),
+                    TextEntry::make('is_active')->label('Status')
+                        ->badge()
+                        ->formatStateUsing(fn (bool $state) => $state ? 'Aktif' : 'Nonaktif')
+                        ->color(fn (bool $state) => $state ? 'success' : 'gray'),
+                ]),
+            ]),
+
+            // ── Definisi (paling penting) ─────────────────────────────
+            Section::make('Definisi & Tujuan')
+                ->description('Dasar pemikiran, tujuan, dan definisi operasional indikator')
+                ->icon('heroicon-o-document-text')
+                ->schema([
+                    TextEntry::make('definisi_operasional')->label('Definisi Operasional')
+                        ->columnSpanFull()->weight(FontWeight::Medium),
+                    TextEntry::make('tujuan_peningkatan_mutu')->label('Tujuan')
+                        ->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('dasar_pemikiran')->label('Dasar Pemikiran')
+                        ->columnSpanFull()->placeholder('—'),
+                ])->columns(1),
+
+            // ── Identitas & klasifikasi ───────────────────────────────
+            Section::make('Klasifikasi')
+                ->description('Dimensi mutu, jenis, dan satuan pengukuran')
+                ->icon('heroicon-o-tag')
+                ->collapsible()->collapsed()
+                ->schema([
                     TextEntry::make('dimensi_mutu')->label('Dimensi Mutu')
-                        ->formatStateUsing(fn ($s) => match ($s) {
+                        ->formatStateUsing(fn ($state) => match ($state) {
                             'keselamatan' => 'Keselamatan', 'efektivitas' => 'Efektivitas',
                             'berorientasi_pasien' => 'Berorientasi Pasien',
                             'ketepatan_waktu' => 'Ketepatan Waktu',
                             'efisiensi' => 'Efisiensi', 'keadilan' => 'Keadilan',
-                            default => $s ?? '-',
-                        })->placeholder('-'),
-                    TextEntry::make('jenis_indikator')->label('Jenis Indikator')
-                        ->formatStateUsing(fn ($s) => ucfirst($s ?? ''))->placeholder('-'),
-                    // Row 2: satuan (1) + dasar pemikiran (2)
-                    TextEntry::make('satuan_pengukur')->label('Satuan Pengukur')
-                        ->formatStateUsing(fn ($s) => match ($s) {
+                            default => $state ?? '—',
+                        })->placeholder('—'),
+                    TextEntry::make('jenis_indikator')->label('Jenis')
+                        ->formatStateUsing(fn ($state) => ucfirst($state ?? ''))->placeholder('—'),
+                    TextEntry::make('satuan_pengukur')->label('Satuan')
+                        ->formatStateUsing(fn ($state) => match ($state) {
                             'jumlah_hari' => 'Jumlah Hari', 'jumlah_kejadian' => 'Jumlah Kejadian',
-                            default => ucfirst($s ?? ''),
-                        })->placeholder('-'),
-                    TextEntry::make('dasar_pemikiran')->label('Dasar Pemikiran')
-                        ->columnSpan(2)->placeholder('-'),
-                    // Row 3-4: teks panjang full width
-                    TextEntry::make('tujuan_peningkatan_mutu')->label('Tujuan Peningkatan Mutu')
-                        ->columnSpanFull()->placeholder('-'),
-                    TextEntry::make('definisi_operasional')->label('Definisi Operasional')
-                        ->columnSpanFull(),
+                            default => ucfirst($state ?? ''),
+                        })->placeholder('—'),
                 ])->columns(3),
 
-            Section::make('Formula & Target')
+            // ── Formula & pengukuran ──────────────────────────────────
+            Section::make('Formula & Pengukuran')
+                ->description('Numerator, denominator, dan cara penghitungan capaian')
                 ->icon('heroicon-o-calculator')
+                ->collapsible()->collapsed()
                 ->schema([
-                    // Row 1: N | D | formula visual sejajar
-                    TextEntry::make('numerator')->label('Pembilang (Numerator)')->placeholder('-'),
-                    TextEntry::make('denominator')->label('Penyebut (Denominator)')->placeholder('-'),
-                    TextEntry::make('formula_visual')->label('Formula Penghitungan')
-                        ->state(fn ($record) => '
-                            <div class="flex items-center gap-3 justify-center py-2">
-                                <div class="text-center">
-                                    <div class="border-b-2 border-gray-700 pb-1.5 mb-1.5 px-4 text-sm font-semibold text-gray-800 dark:text-gray-200">Numerator</div>
-                                    <div class="px-4 text-sm font-semibold text-gray-800 dark:text-gray-200">Denominator</div>
-                                </div>
-                                <span class="text-lg font-bold text-gray-800 dark:text-gray-200">× 100%</span>
-                            </div>
-                        ')
-                        ->html(),
-                    // Row 2: target (1) | tipe target (2)
-                    TextEntry::make('target_pencapaian')->label('Target Capaian')
-                        ->suffix('%')->placeholder('-')
-                        ->badge()->color('success'),
-                    TextEntry::make('target_type')->label('Tipe Target')
-                        ->columnSpan(2)->badge()
-                        ->formatStateUsing(fn ($s) => match ($s) {
-                            'maximize' => 'Maksimalkan (≥ target)',
-                            'minimize' => 'Minimalkan (≤ target)',
-                            default => $s,
-                        })
-                        ->color(fn ($s) => match ($s) {
-                            'maximize' => 'success', 'minimize' => 'warning', default => 'gray',
-                        }),
-                ])->columns(3),
+                    TextEntry::make('numerator')->label('Pembilang (Numerator)')
+                        ->columnSpan(2)->placeholder('—'),
+                    TextEntry::make('denominator')->label('Penyebut (Denominator)')
+                        ->columnSpan(2)->placeholder('—'),
+                    TextEntry::make('formula')->label('Formula')->placeholder('—'),
+                ])->columns(2),
 
-            Section::make('Metodologi Data')
+            // ── Metodologi ────────────────────────────────────────────
+            Section::make('Metodologi Pengumpulan Data')
+                ->description('Kriteria, metode, sampel, dan instrumen')
                 ->icon('heroicon-o-circle-stack')
+                ->collapsible()->collapsed()
                 ->schema([
-                    // Row 1: inklusi (2) | metode (1)
                     TextEntry::make('kriteria_inklusi')->label('Kriteria Inklusi')
-                        ->columnSpan(2)->placeholder('-'),
-                    TextEntry::make('metode_pengumpulan_data')->label('Metode Pengumpulan')
-                        ->formatStateUsing(fn ($s) => ucfirst($s ?? ''))->placeholder('-'),
-                    // Row 2: eksklusi (2) | besar sampel (1)
+                        ->columnSpan(2)->placeholder('—'),
                     TextEntry::make('kriteria_eksklusi')->label('Kriteria Eksklusi')
-                        ->columnSpan(2)->placeholder('-'),
-                    TextEntry::make('besar_sample')->label('Besar Sampel')->placeholder('-'),
-                    // Row 3: instrumen | cara sample | penyajian
-                    TextEntry::make('instrumen_pengambilan_data')->label('Instrumen')->placeholder('-'),
-                    TextEntry::make('cara_pengambilan_sample')->label('Cara Pengambilan Sampel')
-                        ->formatStateUsing(fn ($s) => match ($s) {
+                        ->columnSpan(2)->placeholder('—'),
+                    TextEntry::make('metode_pengumpulan_data')->label('Metode')
+                        ->formatStateUsing(fn ($state) => ucfirst($state ?? ''))->placeholder('—'),
+                    TextEntry::make('besar_sample')->label('Besar Sampel')->placeholder('—'),
+                    TextEntry::make('instrumen_pengambilan_data')->label('Instrumen')->placeholder('—'),
+                    TextEntry::make('cara_pengambilan_sample')->label('Cara Sampling')
+                        ->formatStateUsing(fn ($state) => match ($state) {
                             'total' => 'Total', 'random' => 'Simple Random',
                             'stratified' => 'Stratified', 'systematic' => 'Systematic',
-                            default => $s ?? '-',
-                        })->placeholder('-'),
+                            default => $state ?? '—',
+                        })->placeholder('—'),
                     TextEntry::make('penyajian_data')->label('Penyajian Data')
-                        ->formatStateUsing(fn ($s) => match ($s) {
+                        ->formatStateUsing(fn ($state) => match ($state) {
                             'run_chart' => 'Run Chart', 'bar_chart' => 'Bar Chart',
-                            'pie_chart' => 'Pie Chart', default => ucfirst($s ?? ''),
-                        })->placeholder('-'),
-                ])->columns(3),
+                            'pie_chart' => 'Pie Chart', default => ucfirst($state ?? ''),
+                        })->placeholder('—'),
+                ])->columns(2),
 
-            Section::make('Pelaporan & Penanggung Jawab')
+            // ── Pelaporan ─────────────────────────────────────────────
+            Section::make('Pelaporan')
+                ->description('Frekuensi, penanggung jawab, dan metadata')
                 ->icon('heroicon-o-clipboard-document-check')
+                ->collapsible()->collapsed()
                 ->schema([
-                    // Row 1: 3 nilai pendek sejajar
                     TextEntry::make('periode_pengumpulan_data')->label('Frekuensi Pengumpulan')
-                        ->formatStateUsing(fn ($s) => ucfirst($s ?? ''))->placeholder('-'),
+                        ->formatStateUsing(fn ($state) => ucfirst($state ?? ''))->placeholder('—'),
                     TextEntry::make('periode_analisa_dan_pelaporan')->label('Frekuensi Pelaporan')
-                        ->formatStateUsing(fn ($s) => ucfirst($s ?? ''))->placeholder('-'),
+                        ->formatStateUsing(fn ($state) => ucfirst($state ?? ''))->placeholder('—'),
+                    TextEntry::make('penanggung_jawab')->label('Penanggung Jawab')->placeholder('—'),
                     TextEntry::make('created_at')->label('Dibuat')->dateTime('d M Y'),
-                    // Row 2: PJ (2) | digunakan di (1)
-                    TextEntry::make('penanggung_jawab')->label('Penanggung Jawab')
-                        ->columnSpan(2)->placeholder('-'),
-                    TextEntry::make('bookIndicators_count')->label('Digunakan di')
-                        ->state(fn ($record) => $record->bookIndicators()->count().' buku'),
-                ])->columns(3),
+                ])->columns(2),
 
         ]);
     }
@@ -177,13 +189,15 @@ class IndicatorResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('judul_indikator')->label('Judul Indikator')->required()->maxLength(255)->columnSpanFull(),
+            TextInput::make('judul_indikator')->label('Judul Indikator')->required()->maxLength(255)->columnSpanFull()
+                ->helperText('Judul resmi indikator sesuai kamus mutu.'),
             Select::make('layer')->label('Kategori')->options([
                 'nasional' => 'Nasional (INM)',
                 'prioritas_rs' => 'Prioritas RS (IMP-RS)',
                 'prioritas_unit' => 'Prioritas Unit (IMP-Unit)',
                 'unit' => 'Unit (IM-Unit)',
-            ])->required(),
+            ])->required()
+                ->helperText('Menentukan klasifikasi indikator sesuai hierarki mutu RS.'),
             Select::make('dimensi_mutu')->label('Dimensi Mutu')->options([
                 'keselamatan' => 'Keselamatan', 'efektivitas' => 'Efektivitas',
                 'berorientasi_pasien' => 'Berorientasi Pasien', 'ketepatan_waktu' => 'Ketepatan Waktu',
@@ -199,14 +213,19 @@ class IndicatorResource extends Resource
             Textarea::make('dasar_pemikiran')->label('Dasar Pemikiran')->nullable()->columnSpanFull(),
             Textarea::make('tujuan_peningkatan_mutu')->label('Tujuan')->nullable()->columnSpanFull(),
             Textarea::make('definisi_operasional')->label('Definisi Operasional')->required()->columnSpanFull(),
-            Textarea::make('numerator')->label('Pembilang (Numerator)')->nullable()->columnSpanFull(),
-            Textarea::make('denominator')->label('Penyebut (Denominator)')->nullable()->columnSpanFull(),
-            TextInput::make('formula')->label('Formula')->default('Numerator / Denominator × 100%')->maxLength(255),
-            TextInput::make('target_pencapaian')->label('Target (%)')->numeric()->nullable()->minValue(0)->maxValue(100),
+            Textarea::make('numerator')->label('Pembilang (Numerator)')->nullable()->columnSpanFull()
+                ->helperText('Apa yang dihitung di pembilang. Contoh: Jumlah pasien jatuh.'),
+            Textarea::make('denominator')->label('Penyebut (Denominator)')->nullable()->columnSpanFull()
+                ->helperText('Apa yang dihitung di penyebut. Contoh: Jumlah hari rawat (patient days).'),
+            TextInput::make('formula')->label('Formula')->default('Numerator / Denominator × 100%')->maxLength(255)
+                ->helperText('Formula kalkulasi capaian. Sistem selalu menghitung SUM(N)/SUM(D)×100 dari data harian.'),
+            TextInput::make('target_pencapaian')->label('Target (%)')->numeric()->nullable()->minValue(0)->maxValue(100)
+                ->helperText('Angka target 0–100. Kosongkan jika belum ditentukan.'),
             Select::make('target_type')->label('Tipe Target')->options([
                 'maximize' => 'Maksimalkan (≥ target = Tercapai)',
                 'minimize' => 'Minimalkan (≤ target = Tercapai)',
-            ])->default('maximize')->required(),
+            ])->default('maximize')->required()
+                ->helperText('Pilih Minimalkan untuk indikator negatif, misal: angka infeksi, kejadian jatuh.'),
             Textarea::make('kriteria_inklusi')->label('Kriteria Inklusi')->nullable()->columnSpanFull(),
             Textarea::make('kriteria_eksklusi')->label('Kriteria Eksklusi')->nullable()->columnSpanFull(),
             Select::make('metode_pengumpulan_data')->label('Metode Pengumpulan')->options([
@@ -229,8 +248,10 @@ class IndicatorResource extends Resource
             Select::make('periode_analisa_dan_pelaporan')->label('Periode Analisa & Pelaporan')->options([
                 'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan',
             ])->nullable(),
-            TextInput::make('penanggung_jawab')->label('Penanggung Jawab')->nullable()->maxLength(255),
-            Toggle::make('is_active')->label('Aktif')->default(true),
+            TextInput::make('penanggung_jawab')->label('Penanggung Jawab')->nullable()->maxLength(255)
+                ->helperText('Nama atau jabatan yang bertanggung jawab atas indikator ini.'),
+            Toggle::make('is_active')->label('Aktif')->default(true)
+                ->helperText('Nonaktif = indikator tidak bisa dipetakan ke unit baru.'),
         ]);
     }
 
@@ -257,7 +278,8 @@ class IndicatorResource extends Resource
                         'maximize' => 'success', 'minimize' => 'warning', default => 'gray',
                     }),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
-                TextColumn::make('bookIndicators_count')->label('Dipakai')->counts('bookIndicators')->sortable(),
+                TextColumn::make('book_indicators_count')->label('Dipakai')->counts('bookIndicators')
+                    ->formatStateUsing(fn ($state) => $state . ' buku'),
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -326,6 +348,11 @@ class IndicatorResource extends Resource
     public static function getRecordRouteBindingEloquentQuery(): Builder
     {
         return parent::getRecordRouteBindingEloquentQuery()->withoutGlobalScopes([SoftDeletingScope::class]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [];
     }
 
     public static function getPages(): array

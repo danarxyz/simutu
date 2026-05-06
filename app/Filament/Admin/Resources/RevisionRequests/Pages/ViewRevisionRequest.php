@@ -1,0 +1,202 @@
+<?php
+
+namespace App\Filament\Admin\Resources\RevisionRequests\Pages;
+
+use App\Filament\Admin\Resources\RevisionRequests\RevisionRequestResource;
+use Carbon\Carbon;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+
+class ViewRevisionRequest extends ViewRecord
+{
+    protected static string $resource = RevisionRequestResource::class;
+
+    public function getTitle(): string
+    {
+        return 'Review Pengajuan';
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('approve')
+                ->label('Setujui')
+                ->color('success')
+                ->icon('heroicon-o-check-circle')
+                ->requiresConfirmation()
+                ->modalHeading('Setujui Pengajuan')
+                ->modalDescription('Periode akan langsung dibuka setelah disetujui.')
+                ->schema([
+                    DateTimePicker::make('open_until')
+                        ->label('Buka sampai')
+                        ->required()
+                        ->minDate(now()->addHour())
+                        ->default(now()->addDays(3)->setTime(23, 59))
+                        ->seconds(false)
+                        ->helperText('Periode akan dikunci otomatis setelah waktu ini.'),
+                    Textarea::make('admin_note')
+                        ->label('Catatan untuk pengaju (opsional)')
+                        ->rows(3),
+                ])
+                ->action(function (array $data): void {
+                    $this->record->update([
+                        'status'     => 'approved',
+                        'admin_note' => $data['admin_note'] ?? null,
+                        'open_until' => $data['open_until'],
+                    ]);
+                    $this->redirect(RevisionRequestResource::getUrl('index'));
+                })
+                ->visible(fn () => $this->record->status === 'pending'),
+
+            Action::make('reject')
+                ->label('Tolak')
+                ->color('danger')
+                ->icon('heroicon-o-x-circle')
+                ->requiresConfirmation()
+                ->modalHeading('Tolak Pengajuan')
+                ->schema([
+                    Textarea::make('admin_note')
+                        ->label('Alasan penolakan')
+                        ->required()
+                        ->rows(3),
+                ])
+                ->action(function (array $data): void {
+                    $this->record->update([
+                        'status'     => 'rejected',
+                        'admin_note' => $data['admin_note'],
+                    ]);
+                    $this->redirect(RevisionRequestResource::getUrl('index'));
+                })
+                ->visible(fn () => $this->record->status === 'pending'),
+
+            Action::make('force_lock')
+                ->label('Kunci Kembali')
+                ->color('warning')
+                ->icon('heroicon-o-lock-closed')
+                ->requiresConfirmation()
+                ->modalHeading('Kunci Kembali Periode')
+                ->modalDescription('Periode akan dikunci segera dan unit tidak bisa input data lagi.')
+                ->schema([
+                    Textarea::make('lock_reason')
+                        ->label('Alasan penguncian')
+                        ->required()
+                        ->rows(3),
+                ])
+                ->action(function (array $data): void {
+                    $period = $this->record->submissionPeriod;
+                    $period->update([
+                        'is_open'    => false,
+                        'locked_at'  => now(),
+                        'open_until' => null,
+                    ]);
+
+                    $unitUsers = \App\Models\User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
+                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['unit_operator', 'unit_manager']))
+                        ->get();
+
+                    $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month, 1)
+                        ->translatedFormat('F Y');
+
+                    \Filament\Notifications\Notification::make()
+                        ->title('Periode Input Dikunci')
+                        ->body("Periode {$monthYear} unit {$period->unit?->name} telah dikunci oleh admin. Alasan: {$data['lock_reason']}")
+                        ->warning()
+                        ->sendToDatabase($unitUsers);
+
+                    $this->redirect(RevisionRequestResource::getUrl('index'));
+                })
+                ->visible(fn () => $this->record->status === 'approved'
+                    && $this->record->submissionPeriod?->is_open),
+        ];
+    }
+
+    public function infolist(Schema $schema): Schema
+    {
+        return $schema->components([
+            Section::make('Informasi Pengajuan')->schema([
+                TextEntry::make('user.name')
+                    ->label('Diajukan Oleh'),
+
+                TextEntry::make('submissionPeriod.unit.name')
+                    ->label('Unit'),
+
+                TextEntry::make('submissionPeriod.period_month')
+                    ->label('Periode')
+                    ->formatStateUsing(fn ($record) => Carbon::create(
+                        $record->submissionPeriod->period_year,
+                        $record->submissionPeriod->period_month,
+                        1
+                    )->translatedFormat('F Y')),
+
+                TextEntry::make('created_at')
+                    ->label('Diajukan pada')
+                    ->dateTime('d M Y, H:i'),
+
+                TextEntry::make('reason')
+                    ->label('Alasan Pengajuan')
+                    ->columnSpanFull(),
+            ])->columns(2),
+
+            Section::make('Keputusan Admin')
+                ->schema([
+                    TextEntry::make('status')
+                        ->label('Status')
+                        ->badge()
+                        ->color(fn (string $state): string => match ($state) {
+                            'pending'  => 'warning',
+                            'approved' => 'success',
+                            'rejected' => 'danger',
+                            'expired'  => 'gray',
+                            default    => 'gray',
+                        })
+                        ->formatStateUsing(fn (string $state): string => match ($state) {
+                            'pending'  => 'Menunggu Review',
+                            'approved' => 'Disetujui',
+                            'rejected' => 'Ditolak',
+                            'expired'  => 'Kadaluarsa',
+                            default    => $state,
+                        }),
+
+                    TextEntry::make('admin_note')
+                        ->label('Catatan Admin')
+                        ->placeholder('—'),
+
+                    TextEntry::make('open_until')
+                        ->label('Dibuka Sampai')
+                        ->dateTime('d M Y, H:i')
+                        ->placeholder('—')
+                        ->visible(fn () => $this->record->status === 'approved'),
+                ])->columns(2),
+
+            Section::make('Status Periode')
+                ->schema([
+                    TextEntry::make('submissionPeriod.is_open')
+                        ->label('Kondisi Periode')
+                        ->badge()
+                        ->formatStateUsing(fn ($state) => $state ? 'Sedang Dibuka' : 'Terkunci')
+                        ->color(fn ($state) => $state ? 'success' : 'gray'),
+
+                    TextEntry::make('submissionPeriod.opened_at')
+                        ->label('Dibuka Pada')
+                        ->dateTime('d M Y, H:i')
+                        ->placeholder('—'),
+
+                    TextEntry::make('submissionPeriod.locked_at')
+                        ->label('Dikunci Pada')
+                        ->dateTime('d M Y, H:i')
+                        ->placeholder('—'),
+
+                    TextEntry::make('submissionPeriod.open_until')
+                        ->label('Batas Dibuka')
+                        ->dateTime('d M Y, H:i')
+                        ->placeholder('—'),
+                ])->columns(2)
+                ->visible(fn () => $this->record->status === 'approved'),
+        ]);
+    }
+}

@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
-#[Fillable(['submission_period_id', 'user_id', 'reason', 'status', 'admin_note'])]
+#[Fillable(['submission_period_id', 'user_id', 'reason', 'status', 'admin_note', 'open_until'])]
 #[ObservedBy(RevisionRequestObserver::class)]
 class RevisionRequest extends Model
 {

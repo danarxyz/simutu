@@ -16,6 +16,18 @@ class CreateUser extends CreateRecord
         return $data;
     }
 
+    protected static bool $canCreateAnother = false;
+
+    public function getTitle(): string
+    {
+        return 'Tambah Pengguna';
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
     protected function afterCreate(): void
     {
         if (! empty($this->data['roles'])) {

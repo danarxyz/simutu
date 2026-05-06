@@ -60,15 +60,18 @@ class UnitResource extends Resource
                 ->visible(fn (?Unit $record) => $record && ! $record->is_active),
             TextInput::make('name')
                 ->label('Nama Unit')
+                ->helperText('Nama lengkap unit kerja. Contoh: Instalasi Gawat Darurat, Ruang ICU.')
                 ->required()
                 ->maxLength(255),
             TextInput::make('code')
                 ->label('Kode Unit')
+                ->helperText('Singkatan unik unit, tampil di tabel & laporan. Contoh: IGD, ICU, POLI-UM.')
                 ->required()
                 ->unique(Unit::class, 'code', ignoreRecord: true)
                 ->maxLength(50),
             Select::make('pic_user_id')
                 ->label('PIC Unit')
+                ->helperText('Person In Charge — manajer yang bertanggung jawab atas unit ini. Opsional.')
                 ->relationship('picUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at')->role('unit_manager'))
                 ->searchable()
                 ->preload()

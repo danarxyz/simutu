@@ -25,7 +25,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-presentation-chart-bar';
     protected string $view = 'filament.admin.pages.laporan-rs';
-    protected static \UnitEnum|string|null $navigationGroup = 'Laporan Rumah Sakit';
+    protected static \UnitEnum|string|null $navigationGroup = 'Laporan';
     
     // Child classes must override this:
     protected string $layerFilter = 'nasional';

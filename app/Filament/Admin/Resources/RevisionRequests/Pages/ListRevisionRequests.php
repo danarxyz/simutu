@@ -3,7 +3,6 @@
 namespace App\Filament\Admin\Resources\RevisionRequests\Pages;
 
 use App\Filament\Admin\Resources\RevisionRequests\RevisionRequestResource;
-use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 
 class ListRevisionRequests extends ListRecords
@@ -12,8 +11,6 @@ class ListRevisionRequests extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [
-            CreateAction::make(),
-        ];
+        return [];
     }
 }

@@ -12,7 +12,7 @@ class ListRevisionRequests extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            \Filament\Actions\CreateAction::make(),
+            \Filament\Actions\CreateAction::make()->label('Ajukan Buka Periode'),
         ];
     }
 }

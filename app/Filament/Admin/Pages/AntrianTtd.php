@@ -17,7 +17,8 @@ class AntrianTtd extends Page
 {
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-pencil-square';
     protected static ?string $navigationLabel = 'Antrian TTD';
-    protected static \UnitEnum|string|null $navigationGroup = 'Laporan';
+    protected static \UnitEnum|string|null $navigationGroup = 'Ekspor & TTD';
+    protected static ?int $navigationSort = 2;
     protected string $view = 'filament.admin.pages.antrian-ttd';
 
     public static function canAccess(): bool

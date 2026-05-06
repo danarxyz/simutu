@@ -21,8 +21,8 @@ class ExportHistory extends Page
 {
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-document-arrow-down';
     protected static ?string $navigationLabel = 'Export History';
-    protected static \UnitEnum|string|null $navigationGroup = 'Laporan';
-    protected static ?int $navigationSort = 99;
+    protected static \UnitEnum|string|null $navigationGroup = 'Ekspor & TTD';
+    protected static ?int $navigationSort = 1;
     protected string $view = 'filament.admin.pages.export-history';
 
     #[Url]

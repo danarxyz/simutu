@@ -220,9 +220,29 @@
 
                                             <div
                                                 x-data="{
-                                                    labels: @js($chartLabels),
-                                                    data:   @js($chartDataY),
-                                                    target: @js($row['target_value']),
+                                                    rowIndex: {{ $idx }},
+                                                    getChartData() {
+                                                        const rows = this.$wire.tableData || [];
+                                                        const cols = this.$wire.columns || [];
+                                                        const formData = this.$wire.data || {};
+                                                        const periodeType = formData.tampilan_periode || 'tahunan';
+                                                        const dinamis = parseInt(formData.dinamis) || 1;
+                                                        const row = rows[this.rowIndex];
+                                                        if (!row) return { labels: [], data: [], target: null };
+                                                        const labels = [];
+                                                        const data = [];
+                                                        cols.forEach((col, i) => {
+                                                            labels.push(col);
+                                                            let m;
+                                                            if (periodeType === 'bulanan') m = dinamis;
+                                                            else if (periodeType === 'triwulan') m = (dinamis - 1) * 3 + i + 1;
+                                                            else if (periodeType === 'semester') m = (dinamis - 1) * 6 + i + 1;
+                                                            else m = i + 1;
+                                                            const c = row.data_bulanan ? (row.data_bulanan[m] ?? null) : null;
+                                                            data.push(c && c.capaian_persen !== null ? c.capaian_persen : null);
+                                                        });
+                                                        return { labels, data, target: row.target_value };
+                                                    },
                                                     initChart() {
                                                         if (typeof Chart === 'undefined') {
                                                             let script = document.createElement('script');
@@ -234,41 +254,43 @@
                                                         }
                                                     },
                                                     renderChart() {
+                                                        const { labels, data, target } = this.getChartData();
                                                         const isDark = document.documentElement.classList.contains('dark');
                                                         const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
                                                         const labelColor = isDark ? '#9ca3af' : '#4b5563';
                                                         const sysFont    = window.getComputedStyle(document.body).fontFamily || 'inherit';
                                                         const ctx = this.$refs.canvas.getContext('2d');
-                                                        
+                                                        const existing = Chart.getChart(ctx);
+                                                        if (existing) existing.destroy();
                                                         new Chart(ctx, {
                                                             type: 'line',
                                                             data: {
-                                                                labels: this.labels,
+                                                                labels: labels,
                                                                 datasets: [
                                                                     {
-                                                                        label: 'Target' + (this.target !== null ? ' (' + this.target + '%)' : ''),
-                                                                        data: this.labels.map(() => this.target),
-                                                                        borderColor: '#ef4444', // Merah tegas
+                                                                        label: 'Target' + (target !== null ? ' (' + target + '%)' : ''),
+                                                                        data: labels.map(() => target),
+                                                                        borderColor: '#ef4444',
                                                                         borderWidth: 2,
-                                                                        borderDash: [5, 5], // Garis putus-putus ala placeholder
+                                                                        borderDash: [5, 5],
                                                                         pointRadius: 0,
                                                                         fill: false,
-                                                                        hidden: this.target === null,
+                                                                        hidden: target === null,
                                                                         order: 2
                                                                     },
                                                                     {
                                                                         label: 'Capaian (%)',
-                                                                        data: this.data,
-                                                                        borderColor: '#2563eb', // Biru solid ala Excel
+                                                                        data: data,
+                                                                        borderColor: '#2563eb',
                                                                         borderWidth: 2.5,
-                                                                        tension: 0, // Garis lurus tegas, bukan melengkung
+                                                                        tension: 0,
                                                                         fill: false,
                                                                         pointBackgroundColor: '#ffffff',
                                                                         pointBorderColor: '#2563eb',
                                                                         pointBorderWidth: 2,
                                                                         pointRadius: 5,
                                                                         pointHoverRadius: 7,
-                                                                        spanGaps: true, // Sambungkan garis jika ada data bolong
+                                                                        spanGaps: true,
                                                                         order: 1
                                                                     }
                                                                 ]
@@ -319,7 +341,10 @@
                                                         });
                                                     }
                                                 }"
-                                                x-init="$watch('expanded', v => { if(v && !chartInit){ $nextTick(() => { setTimeout(() => { initChart(); }, 150); }); chartInit = true; } })"
+                                                x-init="
+                                                    $watch('expanded', v => { if(v){ $nextTick(() => { setTimeout(() => { initChart(); }, 150); }); } });
+                                                    $wire.on('laporan-loaded', () => { if(expanded){ $nextTick(() => { initChart(); }); } });
+                                                "
                                             >
                                                 <div class="flex items-center justify-between mb-4">
                                                     <p class="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider flex items-center gap-2">
@@ -347,24 +372,9 @@
                     Grafik Komparasi Capaian Akumulasi vs Target
                 </x-slot>
                 
-                @php
-                    $barLabels = [];
-                    $barCapaian = [];
-                    $barTarget = [];
-                    foreach($tableData as $row) {
-                        // Limit text length on X axis so it doesn't overflow wildly
-                        $title = strlen($row['judul']) > 35 ? substr($row['judul'], 0, 35) . '...' : $row['judul'];
-                        $barLabels[] = $title;
-                        $barCapaian[] = $row['akumulasi_capaian'] !== null ? $row['akumulasi_capaian'] : 0;
-                        $barTarget[] = $row['target_value'] !== null ? $row['target_value'] : 0;
-                    }
-                @endphp
 
                 <div
                     x-data="{
-                        labels: @js($barLabels),
-                        capaian: @js($barCapaian),
-                        target: @js($barTarget),
                         initChart() {
                             if (typeof Chart === 'undefined') {
                                 let script = document.createElement('script');
@@ -376,27 +386,32 @@
                             }
                         },
                         renderChart() {
+                            const tableData = this.$wire.tableData || [];
+                            const labels = tableData.map(r => r.judul && r.judul.length > 35 ? r.judul.substring(0, 35) + '...' : (r.judul || ''));
+                            const capaian = tableData.map(r => r.akumulasi_capaian !== null && r.akumulasi_capaian !== undefined ? r.akumulasi_capaian : 0);
+                            const target = tableData.map(r => r.target_value !== null && r.target_value !== undefined ? r.target_value : 0);
                             const isDark = document.documentElement.classList.contains('dark');
                             const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
                             const labelColor = isDark ? '#9ca3af' : '#4b5563';
                             const sysFont    = window.getComputedStyle(document.body).fontFamily || 'inherit';
                             const ctx = this.$refs.barCanvas.getContext('2d');
-                            
+                            const existing = Chart.getChart(ctx);
+                            if (existing) existing.destroy();
                             new Chart(ctx, {
                                 type: 'bar',
                                 data: {
-                                    labels: this.labels,
+                                    labels: labels,
                                     datasets: [
                                         {
                                             label: 'Target (%)',
-                                            data: this.target,
-                                            backgroundColor: '#ef4444', // Merah untuk target
+                                            data: target,
+                                            backgroundColor: '#ef4444',
                                             borderRadius: 4,
                                         },
                                         {
                                             label: 'Capaian Akumulasi (%)',
-                                            data: this.capaian,
-                                            backgroundColor: '#2563eb', // Biru solid untuk capaian
+                                            data: capaian,
+                                            backgroundColor: '#2563eb',
                                             borderRadius: 4,
                                         }
                                     ]
@@ -445,7 +460,10 @@
                             });
                         }
                     }"
-                    x-init="$nextTick(() => { setTimeout(() => { initChart(); }, 200); })"
+                    x-init="
+                        $nextTick(() => { setTimeout(() => { initChart(); }, 200); });
+                        $wire.on('laporan-loaded', () => { $nextTick(() => { initChart(); }); });
+                    "
                 >
                     <div class="h-[400px] w-full">
                         <canvas x-ref="barCanvas"></canvas>

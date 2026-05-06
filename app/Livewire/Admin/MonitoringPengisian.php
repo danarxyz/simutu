@@ -74,6 +74,7 @@ class MonitoringPengisian extends Component
 
         $mappingsByUnit = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->whereIn('unit_id', $units->pluck('id'))
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $prevYear))
             ->select(['id', 'unit_id'])
             ->get()
             ->groupBy('unit_id');
@@ -98,8 +99,11 @@ class MonitoringPengisian extends Component
 
             $filledDays = 0;
             foreach ($inputsByUnitDate as $dateInputs) {
-                $count = $dateInputs->whereIn('mapping_id', $unitMappingIds)->unique('mapping_id')->count();
-                if ($count >= $total) {
+                $dayInputs = $dateInputs->whereIn('mapping_id', $unitMappingIds);
+                $count = $dayInputs->unique('mapping_id')->count();
+                $allRealData = $count >= $total
+                    && $dayInputs->every(fn ($i) => $i->denominator_value > 0);
+                if ($allRealData) {
                     $filledDays++;
                 }
             }
@@ -153,6 +157,7 @@ class MonitoringPengisian extends Component
 
         $mappingsByUnit = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->whereIn('unit_id', $unitIds)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
             ->select(['id', 'unit_id'])
             ->get()
             ->groupBy('unit_id');
@@ -166,7 +171,7 @@ class MonitoringPengisian extends Component
             ->whereIn('mapping_id', $allMappingIds)
             ->where('input_date', '>=', $start)
             ->where('input_date', '<', $end)
-            ->select(['mapping_id', 'input_date'])
+            ->select(['mapping_id', 'input_date', 'denominator_value'])
             ->get()
             ->groupBy('mapping_id');
 
@@ -186,23 +191,25 @@ class MonitoringPengisian extends Component
                 ];
             }
 
-            $dateToMappings = collect();
+            // dateToInputs: date → collection of {mapping_id, denominator_value}
+            $dateToInputs = collect();
             foreach ($unitMappingIds as $mappingId) {
                 foreach ($inputsByMapping->get($mappingId, collect()) as $input) {
                     $dateStr = Carbon::parse($input->input_date)->format('Y-m-d');
-                    if (! $dateToMappings->has($dateStr)) {
-                        $dateToMappings->put($dateStr, collect());
+                    if (! $dateToInputs->has($dateStr)) {
+                        $dateToInputs->put($dateStr, collect());
                     }
-                    $dateToMappings->get($dateStr)->push($mappingId);
+                    $dateToInputs->get($dateStr)->push((object)['mapping_id' => $mappingId, 'denominator_value' => $input->denominator_value]);
                 }
             }
 
             $daysFilled    = 0;
             $lastInputDate = null;
 
-            foreach ($dateToMappings as $date => $mappings) {
+            foreach ($dateToInputs as $date => $inputs) {
                 $d = Carbon::parse($date);
-                if ($d->lte($today) && $mappings->unique()->count() >= $totalMappings) {
+                $allFilled = $inputs->unique('mapping_id')->count() >= $totalMappings;
+                if ($d->lte($today) && $allFilled) {
                     $daysFilled++;
                     if ($lastInputDate === null || $d->gt(Carbon::parse($lastInputDate))) {
                         $lastInputDate = $date;
@@ -250,10 +257,12 @@ class MonitoringPengisian extends Component
 
         $mappingIds    = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->where('unit_id', $this->selectedUnitId)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
             ->pluck('id');
         $totalMappings = $mappingIds->count();
 
-        $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
+        $inputsByDate = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $mappingIds)
             ->where('input_date', '>=', Carbon::create($year, $month, 1)->startOfMonth())
             ->where('input_date', '<', Carbon::create($year, $month, 1)->addMonth()->startOfMonth())
             ->get()
@@ -272,25 +281,21 @@ class MonitoringPengisian extends Component
 
             $status = 'empty';
             if ($isCurrentMonth && ! $isFuture) {
-                $inputsOnDate = $inputsByDate->get($dateString, collect());
-                $countOnDate  = $inputsOnDate->pluck('mapping_id')->unique()->count();
-                $allNoPatient = $countOnDate > 0
-                    && $inputsOnDate->every(fn ($i) => $i->numerator_value == 0 && $i->denominator_value == 0);
+                $filledCount = $inputsByDate->get($dateString, collect())
+                    ->pluck('mapping_id')->unique()->count();
 
                 $status = match (true) {
-                    $countOnDate === 0              => 'empty',
-                    $allNoPatient                   => 'no-patient',
-                    $countOnDate < $totalMappings   => 'partial',
-                    default                         => 'full',
+                    $filledCount === 0            => 'empty',
+                    $filledCount < $totalMappings => 'partial',
+                    default                       => 'full',
                 };
             }
 
             $dotColor = match ($status) {
-                'full'       => $isToday ? 'bg-white' : 'bg-emerald-500',
-                'partial'    => $isToday ? 'bg-amber-200' : 'bg-amber-400',
-                'no-patient' => $isToday ? 'bg-sky-200' : 'bg-sky-400',
-                'empty'      => ($isCurrentMonth && ! $isFuture) ? ($isToday ? 'bg-gray-100' : 'bg-gray-300') : false,
-                default      => false,
+                'full'    => $isToday ? 'bg-white' : 'bg-emerald-500',
+                'partial' => $isToday ? 'bg-amber-200' : 'bg-amber-400',
+                'empty'   => ($isCurrentMonth && ! $isFuture) ? ($isToday ? 'bg-gray-100' : 'bg-gray-300') : false,
+                default   => false,
             };
 
             $base      = 'flex flex-col items-center justify-center text-sm rounded-lg h-14 transition ';
@@ -364,28 +369,50 @@ class MonitoringPengisian extends Component
     {
         if (! $this->selectedUnitId || ! $this->selectedDate) return [];
 
+        [$year, $month] = explode('-', $this->currentMonth);
         $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->where('unit_id', $this->selectedUnitId)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
             ->with(['bookIndicator.indicator'])
             ->get();
 
-        $existingInputs = DailyInput::whereIn('mapping_id', $mappings->pluck('id'))
+        $mappingIds = $mappings->pluck('id');
+        $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
+        $monthEnd   = Carbon::create($year, $month, 1)->addMonth()->startOfMonth();
+
+        // Per-day status for the selected date
+        $dayInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $mappingIds)
             ->where('input_date', $this->selectedDate)
+            ->get()
+            ->keyBy('mapping_id');
+
+        // Cumulative totals for the whole month (SUM N / SUM D where D > 0)
+        $monthTotals = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $mappingIds)
+            ->where('input_date', '>=', $monthStart)
+            ->where('input_date', '<', $monthEnd)
+            ->where('denominator_value', '>', 0)
+            ->selectRaw('mapping_id, SUM(numerator_value) as total_n, SUM(denominator_value) as total_d')
+            ->groupBy('mapping_id')
             ->get()
             ->keyBy('mapping_id');
 
         $list = [];
         foreach ($mappings as $mapping) {
-            $indicator = $mapping->bookIndicator->indicator;
-            $existing  = $existingInputs->get($mapping->id);
-
-            $n = $existing?->numerator_value;
-            $d = $existing?->denominator_value;
-            $capaian = ($d !== null && $d > 0) ? round($n / $d * 100, 2) : null;
+            $indicator  = $mapping->bookIndicator->indicator;
+            $dayInput   = $dayInputs->get($mapping->id);
+            $monthTotal = $monthTotals->get($mapping->id);
 
             $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
-            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $target     = isset($snapshot['target_pencapaian'])
+                ? (float) $snapshot['target_pencapaian']
+                : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
+            $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+
+            $totalN = $monthTotal?->total_n;
+            $totalD = $monthTotal?->total_d;
+            $capaian = ($totalD && $totalD > 0) ? round($totalN / $totalD * 100, 2) : null;
 
             $status = null;
             if ($capaian !== null && $target !== null) {
@@ -394,16 +421,23 @@ class MonitoringPengisian extends Component
                     : ($capaian >= $target ? 'Tercapai' : 'Tidak Tercapai');
             }
 
+            // Day status: filled = has record, no_patient = N=0 D=0, empty = no record
+            $dayStatus = match(true) {
+                $dayInput === null                                                      => 'empty',
+                $dayInput->numerator_value == 0 && $dayInput->denominator_value == 0  => 'no_patient',
+                default                                                                => 'filled',
+            };
+
             $list[] = [
                 'mapping_id'  => $mapping->id,
                 'judul'       => $indicator->judul_indikator,
-                'n'           => $n,
-                'd'           => $d,
+                'total_n'     => $totalN,
+                'total_d'     => $totalD,
                 'capaian'     => $capaian,
                 'target'      => $target,
                 'target_type' => $targetType,
                 'status'      => $status,
-                'filled'      => $existing !== null,
+                'day_status'  => $dayStatus,
             ];
         }
 
@@ -432,12 +466,15 @@ class MonitoringPengisian extends Component
 
         $indicator  = $mapping->bookIndicator->indicator;
         $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
-        $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-        $targetType = $snapshot['target_type'] ?? 'maximize';
+        $target     = isset($snapshot['target_pencapaian'])
+            ? (float) $snapshot['target_pencapaian']
+            : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
+        $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
 
         [$year, $month] = explode('-', $this->currentMonth);
 
-        $inputs = DailyInput::where('mapping_id', $this->selectedMappingId)
+        $inputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->where('mapping_id', $this->selectedMappingId)
             ->where('input_date', '>=', Carbon::create($year, $month, 1)->startOfMonth())
             ->where('input_date', '<', Carbon::create($year, $month, 1)->addMonth()->startOfMonth())
             ->orderBy('input_date')
@@ -544,7 +581,8 @@ class MonitoringPengisian extends Component
 
     public function openEdit(string $date): void
     {
-        $existing = DailyInput::where('mapping_id', $this->selectedMappingId)
+        $existing = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->where('mapping_id', $this->selectedMappingId)
             ->where('input_date', $date)
             ->first();
 

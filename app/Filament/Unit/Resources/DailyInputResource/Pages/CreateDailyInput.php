@@ -16,6 +16,8 @@ class CreateDailyInput extends CreateRecord
 {
     protected static string $resource = DailyInputResource::class;
 
+    protected static bool $canCreateAnother = false;
+
     public function mount(): void
     {
         parent::mount();

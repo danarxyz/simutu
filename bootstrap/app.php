@@ -30,7 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->respond(function (Response $response) {
-            if ($response->getStatusCode() === 500) {
+            if ($response->getStatusCode() === 500 && ! config('app.debug')) {
                 return response()->view('errors.500', [], 500);
             }
             return $response;

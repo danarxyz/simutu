@@ -4,42 +4,46 @@ namespace App\Enums;
 
 enum WaEventType: string
 {
-    case GracePeriodReminder = 'grace_period_reminder';
-    case SubmissionLocked    = 'submission_locked';
-    case SubmissionOpened    = 'submission_opened';
-    case ManualReminder      = 'manual_reminder';
-    case AdminDataEdited     = 'admin_data_edited';
+    case GracePeriodReminder      = 'grace_period_reminder';
+    case SubmissionLocked         = 'submission_locked';
+    case SubmissionOpened         = 'submission_opened';
+    case ManualReminder           = 'manual_reminder';
+    case AdminDataEdited          = 'admin_data_edited';
+    case RevisionRequestSubmitted = 'revision_request_submitted';
 
     public function label(): string
     {
         return match($this) {
-            self::GracePeriodReminder => 'Reminder Grace Period',
-            self::SubmissionLocked    => 'Periode Dikunci',
-            self::SubmissionOpened    => 'Periode Dibuka',
-            self::ManualReminder      => 'Reminder Manual',
-            self::AdminDataEdited     => 'Data Diubah Admin',
+            self::GracePeriodReminder      => 'Reminder Grace Period',
+            self::SubmissionLocked         => 'Periode Dikunci',
+            self::SubmissionOpened         => 'Periode Dibuka',
+            self::ManualReminder           => 'Reminder Manual',
+            self::AdminDataEdited          => 'Data Diubah Admin',
+            self::RevisionRequestSubmitted => 'Pengajuan Buka Periode',
         };
     }
 
     public function availableVars(): array
     {
         return match($this) {
-            self::GracePeriodReminder => ['unit_name', 'pic_name', 'deadline', 'month_year', 'incomplete_count'],
-            self::SubmissionLocked    => ['unit_name', 'pic_name', 'month_year'],
-            self::SubmissionOpened    => ['unit_name', 'pic_name', 'month_year'],
-            self::ManualReminder      => ['unit_name', 'pic_name', 'deadline', 'month_year', 'incomplete_count'],
-            self::AdminDataEdited     => ['unit_name', 'pic_name', 'date', 'old_n', 'old_d', 'new_n', 'new_d', 'reason'],
+            self::GracePeriodReminder      => ['unit_name', 'pic_name', 'deadline', 'month_year', 'incomplete_count'],
+            self::SubmissionLocked         => ['unit_name', 'pic_name', 'month_year'],
+            self::SubmissionOpened         => ['unit_name', 'pic_name', 'month_year'],
+            self::ManualReminder           => ['unit_name', 'pic_name', 'deadline', 'month_year', 'incomplete_count'],
+            self::AdminDataEdited          => ['unit_name', 'pic_name', 'date', 'old_n', 'old_d', 'new_n', 'new_d', 'reason'],
+            self::RevisionRequestSubmitted => ['requester_name', 'unit_name', 'month_year', 'reason', 'admin_url'],
         };
     }
 
     public function description(): string
     {
         return match($this) {
-            self::GracePeriodReminder => 'Dikirim otomatis tiap pagi selama grace period ke unit yang belum melengkapi data bulan lalu.',
-            self::SubmissionLocked    => 'Dikirim otomatis saat admin mengunci periode input setelah grace period berakhir.',
-            self::SubmissionOpened    => 'Dikirim otomatis saat admin membuka atau membuka ulang periode input.',
-            self::ManualReminder      => 'Dikirim manual oleh admin dari halaman Monitoring Pengisian — bisa kapan saja ke unit manapun.',
-            self::AdminDataEdited     => 'Dikirim otomatis ke PIC unit saat admin mengubah data harian lewat Mode Lanjutan.',
+            self::GracePeriodReminder      => 'Dikirim otomatis tiap pagi selama grace period ke unit yang belum melengkapi data bulan lalu.',
+            self::SubmissionLocked         => 'Dikirim otomatis saat admin mengunci periode input setelah grace period berakhir.',
+            self::SubmissionOpened         => 'Dikirim otomatis saat admin membuka atau membuka ulang periode input.',
+            self::ManualReminder           => 'Dikirim manual oleh admin dari halaman Monitoring Pengisian — bisa kapan saja ke unit manapun.',
+            self::AdminDataEdited          => 'Dikirim otomatis ke PIC unit saat admin mengubah data harian lewat Mode Lanjutan.',
+            self::RevisionRequestSubmitted => 'Dikirim otomatis ke admin saat unit mengajukan permintaan buka periode yang terkunci.',
         };
     }
 
@@ -56,6 +60,8 @@ enum WaEventType: string
                 "Halo {{pic_name}},\n\nIni adalah pengingat untuk melengkapi data mutu unit *{{unit_name}}* bulan *{{month_year}}*.\n\nBatas waktu: *{{deadline}}*\nHari yang belum terisi: *{{incomplete_count}} hari*\n\nTerima kasih 🙏",
             self::AdminDataEdited =>
                 "Halo {{pic_name}},\n\nData mutu unit *{{unit_name}}* tanggal *{{date}}* telah diubah oleh admin.\n\nPerubahan:\nN: {{old_n}} → {{new_n}}\nD: {{old_d}} → {{new_d}}\n\nAlasan: {{reason}}\n\nHubungi admin jika ada pertanyaan.",
+            self::RevisionRequestSubmitted =>
+                "📋 *Pengajuan Buka Periode*\n\nDari: *{{requester_name}}*\nUnit: *{{unit_name}}*\nPeriode: *{{month_year}}*\n\nAlasan:\n{{reason}}\n\nTinjau & proses di sini:\n{{admin_url}}",
         };
     }
 
@@ -73,6 +79,8 @@ enum WaEventType: string
             'new_n'            => ['Numerator Baru',          '4'],
             'new_d'            => ['Denominator Baru',        '10'],
             'reason'           => ['Alasan Perubahan',        'Salah input oleh petugas'],
+            'requester_name'   => ['Nama Pengaju',            'Siti Aminah'],
+            'admin_url'        => ['Link Admin',              'https://simutu.rs/admin/revision-requests/5/edit'],
         ];
 
         return collect($this->availableVars())

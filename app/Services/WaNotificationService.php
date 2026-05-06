@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\WaEventType;
 use App\Jobs\SendWaMessageJob;
 use App\Models\Unit;
+use App\Models\User;
 use App\Models\WaNotificationRule;
 use App\Models\WaSendLog;
 use Illuminate\Support\Facades\Log;
@@ -42,6 +43,7 @@ class WaNotificationService
             'pic'            => $this->resolvePicRecipient($unit),
             'all_unit_users' => $this->resolveAllUnitUsers($unit),
             'role'           => $this->resolveByRole($unit, $rule->recipients['roles'] ?? []),
+            'admin_role'     => $this->resolveAdminUsers($rule->recipients['roles'] ?? ['admin']),
             default          => [],
         };
     }
@@ -71,6 +73,13 @@ class WaNotificationService
             ->filter(fn ($u) => $u->hasAnyRole($roles))
             ->map(fn ($u) => ['user' => $u, 'error' => null])
             ->values()
+            ->toArray();
+    }
+
+    private function resolveAdminUsers(array $roles): array
+    {
+        return User::role($roles)->get()
+            ->map(fn ($u) => ['user' => $u, 'error' => null])
             ->toArray();
     }
 

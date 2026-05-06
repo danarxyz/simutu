@@ -4,6 +4,7 @@ namespace App\Livewire\Unit;
 
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
+use App\Models\RevisionRequest;
 use App\Models\SubmissionPeriod;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -48,6 +49,12 @@ class BackfillCalendar extends Component
             ->get()
             ->keyBy(fn ($p) => "{$p->period_year}-{$p->period_month}");
 
+        $periodIds = $periods->pluck('id');
+        $pendingRequests = RevisionRequest::whereIn('submission_period_id', $periodIds)
+            ->where('status', 'pending')
+            ->get()
+            ->keyBy('submission_period_id');
+
         // Existing inputs for both months
         $inputDates = $this->mappingId
             ? DailyInput::where('mapping_id', $this->mappingId)
@@ -62,21 +69,23 @@ class BackfillCalendar extends Component
             : [];
 
         return [
-            $this->buildMonth($prevMonth, $periods, $inputDates, $today),
-            $this->buildMonth($thisMonth, $periods, $inputDates, $today),
+            $this->buildMonth($prevMonth, $periods, $pendingRequests, $inputDates, $today),
+            $this->buildMonth($thisMonth, $periods, $pendingRequests, $inputDates, $today),
         ];
     }
 
     private function buildMonth(
         Carbon $start,
         \Illuminate\Support\Collection $periods,
+        \Illuminate\Support\Collection $pendingRequests,
         array $inputDates,
         Carbon $today
     ): array {
-        $key    = "{$start->year}-{$start->month}";
-        $period = $periods->get($key);
-        $isOpen = $period?->is_open ?? false;
-        $hasPeriod = $period !== null;
+        $key            = "{$start->year}-{$start->month}";
+        $period         = $periods->get($key);
+        $isOpen         = $period?->is_open ?? false;
+        $hasPeriod      = $period !== null;
+        $pendingRequest = $period ? $pendingRequests->get($period->id) : null;
 
         $days = [];
         $cursor = $start->copy();
@@ -113,13 +122,14 @@ class BackfillCalendar extends Component
         }
 
         return [
-            'label'      => $start->translatedFormat('F Y'),
-            'year'       => $start->year,
-            'month'      => $start->month,
-            'is_open'    => $isOpen,
-            'has_period' => $hasPeriod,
-            'period'     => $period,
-            'days'       => $days,
+            'label'           => $start->translatedFormat('F Y'),
+            'year'            => $start->year,
+            'month'           => $start->month,
+            'is_open'         => $isOpen,
+            'has_period'      => $hasPeriod,
+            'period'          => $period,
+            'pending_request' => $pendingRequest,
+            'days'            => $days,
         ];
     }
 

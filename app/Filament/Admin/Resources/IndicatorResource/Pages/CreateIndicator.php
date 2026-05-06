@@ -148,6 +148,18 @@ class CreateIndicator extends CreateRecord
         }
     }
 
+    protected static bool $canCreateAnother = false;
+
+    public function getTitle(): string
+    {
+        return 'Tambah Indikator';
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
     protected function afterCreate(): void
     {
         $sessionKey = 'indicator_draft_id_'.auth()->id();

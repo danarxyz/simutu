@@ -42,7 +42,7 @@
             {{ ! $month['is_open'] && $month['has_period'] ? 'bg-red-50' : 'bg-gray-50' }}
             border-b {{ ! $month['is_open'] && $month['has_period'] ? 'border-red-200' : 'border-gray-200' }}">
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
                 <span class="font-semibold text-gray-800 text-sm">{{ $month['label'] }}</span>
 
                 @if (! $month['has_period'])
@@ -64,6 +64,22 @@
                     </span>
                 @endif
             </div>
+
+            @if (! $month['is_open'] && $month['has_period'] && $month['period']?->id)
+                @if ($month['pending_request'])
+                    <a href="{{ \App\Filament\Unit\Resources\RevisionRequestResource::getUrl('index') }}"
+                       class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-bold text-white transition shadow-sm">
+                        @svg('heroicon-s-clock', 'w-3.5 h-3.5')
+                        Menunggu Keputusan
+                    </a>
+                @else
+                    <a href="{{ \App\Filament\Unit\Resources\RevisionRequestResource::getUrl('create') . '?period_id=' . $month['period']->id }}"
+                       class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-red-500 hover:bg-red-600 px-3 py-1.5 text-xs font-bold text-white transition shadow-sm">
+                        @svg('heroicon-s-lock-open', 'w-3.5 h-3.5')
+                        Ajukan Buka
+                    </a>
+                @endif
+            @endif
         </div>
 
         {{-- Day of week header --}}

@@ -12,7 +12,7 @@ use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[ScopedBy([UnitScope::class])]
-#[Fillable(['book_id', 'unit_id', 'period_month', 'period_year', 'is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason'])]
+#[Fillable(['book_id', 'unit_id', 'period_month', 'period_year', 'is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason', 'open_until'])]
 class SubmissionPeriod extends Model
 {
     use LogsActivity;
@@ -26,8 +26,9 @@ class SubmissionPeriod extends Model
     {
         return [
             'is_open' => 'boolean',
-            'opened_at' => 'datetime',
-            'locked_at' => 'datetime',
+            'opened_at'  => 'datetime',
+            'locked_at'  => 'datetime',
+            'open_until' => 'datetime',
         ];
     }
 

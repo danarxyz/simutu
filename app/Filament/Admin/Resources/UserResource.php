@@ -26,7 +26,6 @@ use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Spatie\Permission\Models\Role;
 
 class UserResource extends Resource
 {
@@ -50,26 +49,39 @@ class UserResource extends Resource
     {
         return $schema->components([
             TextInput::make('name')->label('Nama Lengkap')->required()->maxLength(255),
-            TextInput::make('username')->label('Username')->required()
+            TextInput::make('username')->label('Username')
+                ->helperText('Digunakan untuk login. Huruf kecil, tanpa spasi.')
+                ->required()
                 ->unique(User::class, 'username', ignoreRecord: true)->maxLength(50),
             TextInput::make('email')->label('Email')->email()->nullable()
                 ->unique(User::class, 'email', ignoreRecord: true)->maxLength(255),
             TextInput::make('password')->label('Password')->password()->nullable()
+                ->helperText('Kosongkan jika tidak ingin mengubah password.')
                 ->dehydrated(fn ($state) => filled($state))
                 ->revealable(),
-            TextInput::make('phone_number')->label('Nomor WhatsApp')->tel()->required()->maxLength(20),
+            TextInput::make('phone_number')->label('Nomor WhatsApp')->tel()->required()->maxLength(20)
+                ->helperText('Format internasional tanpa +. Contoh: 628123456789. Digunakan untuk notifikasi WhatsApp.'),
             Select::make('roles')->label('Role')
-                ->options(Role::pluck('name', 'name'))->multiple()->preload()->dehydrated(false)
+                ->helperText('Menentukan panel dan hak akses pengguna.')
+                ->options([
+                    'admin'          => 'Admin — akses penuh, kelola semua data',
+                    'direktur'       => 'Direktur — baca laporan RS, tidak bisa ubah data',
+                    'unit_manager'   => 'Manajer Unit — laporan unit, PDSA, tindak lanjut',
+                    'unit_operator'  => 'Operator Unit — input data harian',
+                ])
+                ->multiple()->dehydrated(false)
                 ->afterStateHydrated(fn (Select $component, $record) => $component->state($record?->roles->pluck('name')->toArray() ?? [])
                 ),
             Select::make('units')->label('Unit')
+                ->helperText('Unit yang dapat diakses. Relevan untuk role unit_operator dan unit_manager.')
                 ->relationship('units', 'name')->multiple()->preload()->searchable(),
             FileUpload::make('signature_path')->label('Tanda Tangan')
                 ->helperText('PNG transparan direkomendasikan. Maksimal ukuran 2MB.')
                 ->image()->nullable()->disk('local')->directory('signatures')
                 ->visibility('private')
                 ->maxSize(2048),
-            Toggle::make('is_active')->label('Aktif')->default(true),
+            Toggle::make('is_active')->label('Aktif')->default(true)
+                ->helperText('Nonaktif = pengguna tidak dapat login ke sistem.'),
         ]);
     }
 
@@ -83,7 +95,14 @@ class UserResource extends Resource
                 ImageColumn::make('signature_path')->label('Tanda Tangan')
                     ->state(fn ($record) => $record->signature_path ? route('private.signature', ['filename' => basename($record->signature_path)]) : null)
                     ->circular()->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('roles.name')->label('Role')->badge(),
+                TextColumn::make('roles.name')->label('Role')->badge()
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'admin'         => 'Admin',
+                        'direktur'      => 'Direktur',
+                        'unit_manager'  => 'Manajer Unit',
+                        'unit_operator' => 'Operator Unit',
+                        default         => $state,
+                    }),
                 TextColumn::make('units.name')->label('Unit')->badge()->wrap()->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
