@@ -53,6 +53,86 @@ Route::middleware(['web', 'auth'])->group(function () {
     })->name('exports.preview');
 });
 
+Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illuminate\Http\Request $request) {
+    $user = auth()->user();
+
+    $hasAccess = $user->hasAnyRole(['admin', 'direktur'])
+        || $user->units->contains($unit->id);
+
+    if (! $hasAccess) {
+        abort(403);
+    }
+
+    $year = now()->year;
+
+    $mappings = \App\Models\IndicatorUnitMapping::withoutGlobalScope(\App\Models\Scopes\UnitScope::class)
+        ->where('unit_id', $unit->id)
+        ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+        ->with(['bookIndicator.indicator'])
+        ->get();
+
+    $layerMap = [
+        'nasional'       => ['label' => 'INM',      'slug' => 'nasional'],
+        'prioritas_rs'   => ['label' => 'IMP-RS',   'slug' => 'prioritas-rs'],
+        'prioritas_unit' => ['label' => 'IMP-Unit', 'slug' => 'prioritas-unit'],
+        'unit'           => ['label' => 'IM-Unit',  'slug' => 'unit'],
+    ];
+
+    $rows = $mappings->map(function ($mapping) use ($layerMap) {
+        $indicator = $mapping->bookIndicator->indicator;
+        $snapshot  = $mapping->bookIndicator->snapshot_data ?? [];
+        $target    = isset($snapshot['target_pencapaian'])
+            ? (float) $snapshot['target_pencapaian']
+            : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
+        $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+        $layer = $indicator->layer ?? 'unit';
+        $layerInfo = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
+
+        return [
+            'judul'       => $indicator->judul_indikator,
+            'kategori'    => $layerInfo['label'],
+            'layer_slug'  => $layerInfo['slug'],
+            'target'      => $target,
+            'target_type' => $targetType,
+        ];
+    })->sortBy(fn ($r) => array_search($r['layer_slug'], ['nasional', 'prioritas-rs', 'prioritas-unit', 'unit']))->values()->all();
+
+    $tmpPath = storage_path('app/private/tmp_figura_' . uniqid() . '.pdf');
+    @mkdir(dirname($tmpPath), 0755, true);
+
+    $bgDataUri = null;
+    $bgPath = \App\Models\Setting::where('key', 'figura_mutu_bg')->value('value');
+    if ($bgPath) {
+        $fullPath = storage_path('app/public/' . $bgPath);
+        if (file_exists($fullPath)) {
+            $mime      = mime_content_type($fullPath);
+            $bgDataUri = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($fullPath));
+        }
+    }
+
+    \Spatie\LaravelPdf\Facades\Pdf::view('exports.figura-mutu-pdf', [
+        'unitName'    => $unit->name,
+        'tahun'       => $year,
+        'rows'        => $rows,
+        'generatedAt' => now()->format('d/m/Y H:i'),
+        'bgDataUri'   => $bgDataUri,
+    ])
+        ->format('a4')
+        ->margins(0, 0, 0, 0)
+        ->save($tmpPath);
+
+    $filename = 'figura-mutu-' . \Illuminate\Support\Str::slug($unit->name) . '-' . $year . '.pdf';
+    $pdf = file_get_contents($tmpPath);
+    @unlink($tmpPath);
+
+    $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+    return response($pdf, 200, [
+        'Content-Type'        => 'application/pdf',
+        'Content-Disposition' => "{$disposition}; filename=\"{$filename}\"",
+    ]);
+})->name('figura-mutu.pdf')->middleware(['web', 'auth']);
+
 Route::get('/private/signatures/{filename}', function ($filename) {
     if (!auth()->check()) {
         abort(403);

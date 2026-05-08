@@ -10,6 +10,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use App\Models\User;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
@@ -104,7 +105,7 @@ class Login extends BaseLogin
     protected function getUsernameFormComponent(): Component
     {
         return TextInput::make('username')
-            ->label('Username')
+            ->label('Username / NIP')
             ->required()
             ->autocomplete('username')
             ->autofocus();
@@ -119,8 +120,15 @@ class Login extends BaseLogin
      */
     protected function getCredentialsFromFormData(array $data): array
     {
+        $login = $data['username'];
+
+        // Resolve NIP to username — allows login via either identifier
+        $resolvedUsername = User::where('username', $login)
+            ->orWhere('nip', $login)
+            ->value('username') ?? $login;
+
         return [
-            'username' => $data['username'],
+            'username' => $resolvedUsername,
             'password' => $data['password'],
         ];
     }

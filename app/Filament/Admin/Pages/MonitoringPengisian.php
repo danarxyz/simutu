@@ -12,12 +12,14 @@ use App\Models\Unit;
 use App\Models\WaTemplate;
 use App\Services\WaNotificationService;
 use BackedEnum;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\HtmlString;
 
 class MonitoringPengisian extends Page
@@ -51,70 +53,22 @@ class MonitoringPengisian extends Page
                 ))
                 ->modalWidth('lg')
                 ->form(function () {
-                    $today     = today();
-                    $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
-                    $prevMonth = $today->copy()->subMonth();
-                    $deadline  = $today->copy()->startOfMonth()->addDays($graceDays - 1)->translatedFormat('d F Y');
-                    $isGrace   = $today->day <= $graceDays;
+                    $defaultMonth = today()->subMonth()->format('Y-m');
 
-                    // Pre-select incomplete units — batch query, no UnitScope
-                    $incompleteIds = [];
-                    if ($isGrace) {
-                        $units = Unit::where('is_active', true)->get(['id']);
-
-                        $mappingsByUnit = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-                            ->whereIn('unit_id', $units->pluck('id'))
-                            ->select(['id', 'unit_id'])
-                            ->get()
-                            ->groupBy('unit_id');
-
-                        $allMappingIds = $mappingsByUnit->flatten()->pluck('id');
-
-                        $filledDatesByMapping = DailyInput::withoutGlobalScope(MappingUnitScope::class)
-                            ->whereIn('mapping_id', $allMappingIds)
-                            ->whereYear('input_date', $prevMonth->year)
-                            ->whereMonth('input_date', $prevMonth->month)
-                            ->select(['mapping_id', 'input_date'])
-                            ->get()
-                            ->groupBy(fn ($i) => \Carbon\Carbon::parse($i->input_date)->format('Y-m-d'));
-
-                        $incompleteIds = $units->filter(function (Unit $unit) use ($mappingsByUnit, $filledDatesByMapping, $prevMonth) {
-                            $unitMappingIds = $mappingsByUnit->get($unit->id, collect())->pluck('id');
-                            if ($unitMappingIds->isEmpty()) return false;
-
-                            $total = $unitMappingIds->count();
-                            $filledDays = $filledDatesByMapping->filter(
-                                fn ($dateInputs) => $dateInputs->whereIn('mapping_id', $unitMappingIds)->unique('mapping_id')->count() >= $total
-                            )->count();
-
-                            return $filledDays < $prevMonth->daysInMonth;
-                        })->pluck('id')->toArray();
-                    }
-
-                    $incompleteCount = count($incompleteIds);
-
-                    // Context info
-                    $contextHtml = $isGrace
-                        ? '<div class="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800 space-y-1">
-                            <p class="font-semibold">⏳ Grace period ' . $prevMonth->translatedFormat('F Y') . ' aktif — deadline ' . $deadline . '</p>
-                            <p>' . ($incompleteCount > 0
-                                ? $incompleteCount . ' unit belum melengkapi data bulan lalu dan sudah dipilih secara otomatis. Unit yang sudah lengkap tidak dipilih.'
-                                : 'Semua unit sudah melengkapi data bulan lalu. Kamu tetap bisa pilih unit secara manual jika diperlukan.') . '</p>
-                           </div>'
-                        : '<div class="rounded-lg bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-blue-800">
-                            <p>Tidak dalam grace period. Pilih unit secara manual untuk kirim reminder.</p>
-                           </div>';
-
-                    // Message preview
-                    $template = WaTemplate::where('event_type', WaEventType::ManualReminder->value)
+                    $template          = WaTemplate::where('event_type', WaEventType::ManualReminder->value)
                         ->where('is_active', true)
                         ->first();
-
                     $createTemplateUrl = \App\Filament\Admin\Resources\WaTemplateResource::getUrl('create');
 
                     $previewHtml = $template
-                        ? '<div class="space-y-1">
-                            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Template: ' . e($template->name) . '</p>
+                        ? '<div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Template: ' . e($template->name) . '</p>
+                                <a href="' . e(\App\Filament\Admin\Resources\WaTemplateResource::getUrl('edit', ['record' => $template->id])) . '" target="_blank"
+                                   class="inline-flex items-center gap-1 text-xs text-primary-600 hover:text-primary-800 font-medium">
+                                    ✏️ Edit Template
+                                </a>
+                            </div>
                             <div class="rounded-lg bg-gray-50 border border-gray-200 px-4 py-3 text-sm text-gray-700 whitespace-pre-wrap font-mono leading-relaxed">'
                                 . e($template->body) .
                             '</div>
@@ -132,15 +86,33 @@ class MonitoringPengisian extends Page
                            </div>';
 
                     return [
-                        Placeholder::make('context')
-                            ->label('')
-                            ->content(new HtmlString($contextHtml)),
+                        Select::make('target_month')
+                            ->label('Bulan Target')
+                            ->options(function () {
+                                $options = [];
+                                for ($i = 0; $i <= 12; $i++) {
+                                    $m = today()->subMonths($i)->startOfMonth();
+                                    $options[$m->format('Y-m')] = $m->translatedFormat('F Y');
+                                }
+                                return $options;
+                            })
+                            ->default($defaultMonth)
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn ($state, $set) => $set(
+                                'unit_ids',
+                                $this->computeIncompleteIds($state ?? today()->subMonth()->format('Y-m'))
+                            )),
 
                         Select::make('unit_ids')
                             ->label('Pilih Unit Penerima')
                             ->multiple()
                             ->searchable()
-                            ->options(function () use ($incompleteIds) {
+                            ->default(fn () => $this->computeIncompleteIds($defaultMonth))
+                            ->options(function (Get $get) {
+                                $yearMonth     = $get('target_month') ?? today()->subMonth()->format('Y-m');
+                                $incompleteIds = $this->computeIncompleteIds($yearMonth);
+
                                 $incomplete = Unit::whereIn('id', $incompleteIds)->orderBy('name')->pluck('name', 'id');
                                 $complete   = Unit::where('is_active', true)->whereNotIn('id', $incompleteIds)->orderBy('name')->pluck('name', 'id');
 
@@ -174,20 +146,22 @@ class MonitoringPengisian extends Page
                     $service   = app(WaNotificationService::class);
                     $today     = today();
                     $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
-                    $prevMonth = $today->copy()->subMonth();
-                    $deadline  = $today->copy()->startOfMonth()->addDays($graceDays - 1)->translatedFormat('d F Y');
-                    $monthYear = $prevMonth->translatedFormat('F Y');
+
+                    $targetMonth = Carbon::createFromFormat('Y-m', $data['target_month'])->startOfMonth();
+                    $deadline    = $today->copy()->startOfMonth()->addDays($graceDays - 1)->translatedFormat('d F Y');
+                    $monthYear   = $targetMonth->translatedFormat('F Y');
 
                     foreach ($units as $unit) {
                         $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
                             ->where('unit_id', $unit->id)
+                            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $targetMonth->year))
                             ->pluck('id');
 
                         $filledDays = $mappingIds->isNotEmpty()
                             ? DailyInput::withoutGlobalScope(MappingUnitScope::class)
                                 ->whereIn('mapping_id', $mappingIds)
-                                ->whereYear('input_date', $prevMonth->year)
-                                ->whereMonth('input_date', $prevMonth->month)
+                                ->whereYear('input_date', $targetMonth->year)
+                                ->whereMonth('input_date', $targetMonth->month)
                                 ->select('input_date')
                                 ->groupBy('input_date')
                                 ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$mappingIds->count()])
@@ -202,7 +176,7 @@ class MonitoringPengisian extends Page
                                 'pic_name'         => $unit->picUser?->name ?? '-',
                                 'month_year'       => $monthYear,
                                 'deadline'         => $deadline,
-                                'incomplete_count' => $prevMonth->daysInMonth - $filledDays,
+                                'incomplete_count' => $targetMonth->daysInMonth - $filledDays,
                             ]
                         );
                     }
@@ -213,5 +187,41 @@ class MonitoringPengisian extends Page
                         ->send();
                 }),
         ];
+    }
+
+    private function computeIncompleteIds(string $yearMonth): array
+    {
+        [$year, $mon] = explode('-', $yearMonth);
+        $targetMonth  = Carbon::createFromDate($year, $mon, 1);
+
+        $units          = Unit::where('is_active', true)->get(['id']);
+        $mappingsByUnit = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->whereIn('unit_id', $units->pluck('id'))
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+            ->select(['id', 'unit_id'])
+            ->get()
+            ->groupBy('unit_id');
+
+        $allMappingIds        = $mappingsByUnit->flatten()->pluck('id');
+        $filledDatesByMapping = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $allMappingIds)
+            ->whereYear('input_date', $year)
+            ->whereMonth('input_date', $mon)
+            ->select(['mapping_id', 'input_date'])
+            ->get()
+            ->groupBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
+
+        return $units->filter(function (Unit $unit) use ($mappingsByUnit, $filledDatesByMapping, $targetMonth) {
+            $unitMappingIds = $mappingsByUnit->get($unit->id, collect())->pluck('id');
+            if ($unitMappingIds->isEmpty()) return false;
+
+            $total      = $unitMappingIds->count();
+            $filledDays = $filledDatesByMapping->filter(
+                fn ($dateInputs) => $dateInputs->whereIn('mapping_id', $unitMappingIds)
+                    ->unique('mapping_id')->count() >= $total
+            )->count();
+
+            return $filledDays < $targetMonth->daysInMonth;
+        })->pluck('id')->toArray();
     }
 }

@@ -27,9 +27,9 @@
                 {{ $this->form }}
 
                 <div class="pt-2">
-                    <x-filament::button 
-                        type="submit" 
-                        color="amber" 
+                    <x-filament::button
+                        type="submit"
+                        color="amber"
                         size="xl"
                         class="w-full py-3 bg-amber-600 hover:bg-amber-500 shadow-md font-bold text-white transition-all"
                     >
@@ -41,12 +41,12 @@
             {{-- PANEL NAVIGATION --}}
             <div class="mt-8 pt-6 border-t border-gray-100 flex flex-col items-center gap-4">
                 @php
-                    $currentPanel = filament()->getCurrentPanel()->getId();
+                    $currentPanel = filament()->getCurrentPanel()?->getId() ?? 'admin';
                     $targetPanel = $currentPanel === 'admin' ? 'unit' : 'admin';
                     $targetLabel = $currentPanel === 'admin' ? 'Masuk ke Portal Unit' : 'Masuk ke Portal Admin';
                     $targetUrl = url($targetPanel);
                 @endphp
-                
+
                 <a href="{{ $targetUrl }}" class="group flex items-center gap-2 text-sm font-bold text-gray-500 hover:text-amber-600 transition-colors">
                     @if($currentPanel === 'admin')
                         @svg('heroicon-m-users', 'w-4 h-4')

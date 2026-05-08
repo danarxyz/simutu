@@ -53,6 +53,10 @@ class UserResource extends Resource
                 ->helperText('Digunakan untuk login. Huruf kecil, tanpa spasi.')
                 ->required()
                 ->unique(User::class, 'username', ignoreRecord: true)->maxLength(50),
+            TextInput::make('nip')->label('NIP')
+                ->helperText('Nomor Induk Pegawai. Bisa digunakan sebagai alternatif login.')
+                ->required()
+                ->unique(User::class, 'nip', ignoreRecord: true)->maxLength(30),
             TextInput::make('email')->label('Email')->email()->nullable()
                 ->unique(User::class, 'email', ignoreRecord: true)->maxLength(255),
             TextInput::make('password')->label('Password')->password()->nullable()
@@ -90,6 +94,7 @@ class UserResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('username')->searchable()->sortable(),
+                TextColumn::make('nip')->label('NIP')->searchable()->sortable()->placeholder('-'),
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('phone_number')->label('Nomor WA')->searchable(),
                 ImageColumn::make('signature_path')->label('Tanda Tangan')

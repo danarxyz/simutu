@@ -272,7 +272,6 @@
                 Tanggal: <span class="font-semibold text-gray-700">
                     {{ \Carbon\Carbon::parse($selectedDate)->isoFormat('dddd, D MMMM YYYY') }}
                 </span>
-                <span class="text-gray-400 ml-2">· Capaian kumulatif bulan</span>
             </p>
         </div>
 
@@ -281,11 +280,11 @@
                 <thead class="bg-gray-50">
                     <tr>
                         <th class="px-4 py-3 text-left font-semibold text-gray-600">Indikator</th>
-                        <th class="px-4 py-3 text-center font-semibold text-gray-600">ΣN</th>
-                        <th class="px-4 py-3 text-center font-semibold text-gray-600">ΣD</th>
+                        <th class="px-4 py-3 text-center font-semibold text-gray-600">Status</th>
+                        <th class="px-4 py-3 text-center font-semibold text-gray-600">N</th>
+                        <th class="px-4 py-3 text-center font-semibold text-gray-600">D</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Target</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Capaian</th>
-                        <th class="px-4 py-3 text-center font-semibold text-gray-600">Status</th>
                         <th class="px-4 py-3"></th>
                     </tr>
                 </thead>
@@ -295,11 +294,26 @@
                             <td class="px-4 py-3 font-medium text-gray-800 max-w-xs">
                                 {{ $row['judul'] }}
                             </td>
-                            <td class="px-4 py-3 text-center text-gray-700">
-                                {{ $row['total_n'] ?? '—' }}
+                            <td class="px-4 py-3 text-center">
+                                @if ($row['day_status'] === 'filled')
+                                    @if ($row['status'] === 'Tercapai')
+                                        <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Tercapai</span>
+                                    @elseif ($row['status'] === 'Tidak Tercapai')
+                                        <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">Tidak Tercapai</span>
+                                    @else
+                                        <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-500">Terisi</span>
+                                    @endif
+                                @elseif ($row['day_status'] === 'no_patient')
+                                    <span class="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-600">Tanpa Pasien</span>
+                                @else
+                                    <span class="inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-400">Belum Isi</span>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-center text-gray-700">
-                                {{ $row['total_d'] ?? '—' }}
+                                {{ $row['n'] ?? '—' }}
+                            </td>
+                            <td class="px-4 py-3 text-center text-gray-700">
+                                {{ $row['d'] ?? '—' }}
                             </td>
                             <td class="px-4 py-3 text-center text-gray-500 text-sm">
                                 {{ $row['target'] !== null ? ($row['target_type'] === 'maximize' ? '≥' : '≤') . $row['target'] . '%' : '—' }}
@@ -307,24 +321,11 @@
                             <td class="px-4 py-3 text-center text-gray-700">
                                 {{ $row['capaian'] !== null ? $row['capaian'] . '%' : '—' }}
                             </td>
-                            <td class="px-4 py-3 text-center">
-                                @if ($row['status'] === 'Tercapai')
-                                    <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                                        Tercapai
-                                    </span>
-                                @elseif ($row['status'] === 'Tidak Tercapai')
-                                    <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
-                                        Tidak Tercapai
-                                    </span>
-                                @else
-                                    <span class="text-gray-400 text-xs">—</span>
-                                @endif
-                            </td>
                             <td class="px-4 py-3 text-right">
                                 <button wire:click="selectMapping({{ $row['mapping_id'] }})"
                                         class="inline-flex items-center gap-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 text-xs font-medium transition">
-                                    @svg('heroicon-o-eye', 'w-4 h-4')
-                                    Detail
+                                    @svg('heroicon-o-table-cells', 'w-4 h-4')
+                                    Data Harian
                                 </button>
                             </td>
                         </tr>

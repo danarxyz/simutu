@@ -153,17 +153,23 @@ class WaNotificationRuleResource extends Resource
                     ->formatStateUsing(fn ($state) => $state->label()),
                 TextColumn::make('recipients')
                     ->label('Penerima')
-                    ->formatStateUsing(fn ($state) => match($state['type'] ?? '') {
-                        'pic'            => 'PIC Unit',
-                        'all_unit_users' => 'Semua User',
-                        'role'           => 'Role: ' . implode(', ', $state['roles'] ?? []),
-                        default          => '-',
+                    ->formatStateUsing(function ($state) {
+                        $data = is_string($state) ? json_decode($state, true) : $state;
+                        return match($data['type'] ?? '') {
+                            'pic'            => 'PIC Unit',
+                            'all_unit_users' => 'Semua User',
+                            'role'           => 'Role: ' . implode(', ', $data['roles'] ?? []),
+                            default          => '-',
+                        };
                     }),
                 TextColumn::make('timing')
                     ->label('Jadwal')
-                    ->formatStateUsing(fn ($state) =>
-                        $state ? "H{$state['offset_days']} jam {$state['time']}" : 'Langsung'
-                    ),
+                    ->formatStateUsing(function ($state) {
+                        if (! $state) return 'Langsung';
+                        $data = is_string($state) ? json_decode($state, true) : $state;
+                        if (! is_array($data)) return 'Langsung';
+                        return "H" . ($data['offset_days'] ?? '?') . " jam " . ($data['time'] ?? '?');
+                    }),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
             ])
             ->recordActions([

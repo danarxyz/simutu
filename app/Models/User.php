@@ -16,7 +16,7 @@ use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'username', 'email', 'email_verified_at', 'password', 'auth_provider', 'phone_number', 'signature_path', 'is_active'])]
+#[Fillable(['name', 'username', 'nip', 'email', 'email_verified_at', 'password', 'auth_provider', 'phone_number', 'signature_path', 'is_active'])]
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
@@ -25,7 +25,7 @@ class User extends Authenticatable implements FilamentUser
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['name', 'username', 'email', 'email_verified_at', 'auth_provider', 'phone_number', 'is_active'])
+            ->logOnly(['name', 'username', 'nip', 'email', 'email_verified_at', 'auth_provider', 'phone_number', 'is_active'])
             ->logOnlyDirty()
             ->dontLogIfAttributesChangedOnly(['remember_token', 'updated_at']);
     }

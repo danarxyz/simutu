@@ -18,7 +18,7 @@ use Livewire\Component;
 
 class MonitoringPengisian extends Component
 {
-    #[Url(as: 'level', except: 1)]
+    #[Url(as: 'level', except: 1, history: true)]
     public int $level = 1;
 
     #[Url(as: 'unit', except: '')]
@@ -369,7 +369,7 @@ class MonitoringPengisian extends Component
     {
         if (! $this->selectedUnitId || ! $this->selectedDate) return [];
 
-        [$year, $month] = explode('-', $this->currentMonth);
+        [$year] = explode('-', $this->currentMonth);
         $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->where('unit_id', $this->selectedUnitId)
             ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
@@ -377,42 +377,26 @@ class MonitoringPengisian extends Component
             ->get();
 
         $mappingIds = $mappings->pluck('id');
-        $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
-        $monthEnd   = Carbon::create($year, $month, 1)->addMonth()->startOfMonth();
 
-        // Per-day status for the selected date
         $dayInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
             ->whereIn('mapping_id', $mappingIds)
             ->where('input_date', $this->selectedDate)
             ->get()
             ->keyBy('mapping_id');
 
-        // Cumulative totals for the whole month (SUM N / SUM D where D > 0)
-        $monthTotals = DailyInput::withoutGlobalScope(MappingUnitScope::class)
-            ->whereIn('mapping_id', $mappingIds)
-            ->where('input_date', '>=', $monthStart)
-            ->where('input_date', '<', $monthEnd)
-            ->where('denominator_value', '>', 0)
-            ->selectRaw('mapping_id, SUM(numerator_value) as total_n, SUM(denominator_value) as total_d')
-            ->groupBy('mapping_id')
-            ->get()
-            ->keyBy('mapping_id');
-
         $list = [];
         foreach ($mappings as $mapping) {
-            $indicator  = $mapping->bookIndicator->indicator;
-            $dayInput   = $dayInputs->get($mapping->id);
-            $monthTotal = $monthTotals->get($mapping->id);
-
-            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
-            $target     = isset($snapshot['target_pencapaian'])
+            $indicator = $mapping->bookIndicator->indicator;
+            $dayInput  = $dayInputs->get($mapping->id);
+            $snapshot  = $mapping->bookIndicator->snapshot_data ?? [];
+            $target    = isset($snapshot['target_pencapaian'])
                 ? (float) $snapshot['target_pencapaian']
                 : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
             $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
 
-            $totalN = $monthTotal?->total_n;
-            $totalD = $monthTotal?->total_d;
-            $capaian = ($totalD && $totalD > 0) ? round($totalN / $totalD * 100, 2) : null;
+            $n       = $dayInput?->numerator_value;
+            $d       = $dayInput?->denominator_value;
+            $capaian = ($d !== null && $d > 0) ? round($n / $d * 100, 2) : null;
 
             $status = null;
             if ($capaian !== null && $target !== null) {
@@ -421,18 +405,17 @@ class MonitoringPengisian extends Component
                     : ($capaian >= $target ? 'Tercapai' : 'Tidak Tercapai');
             }
 
-            // Day status: filled = has record, no_patient = N=0 D=0, empty = no record
             $dayStatus = match(true) {
-                $dayInput === null                                                      => 'empty',
-                $dayInput->numerator_value == 0 && $dayInput->denominator_value == 0  => 'no_patient',
-                default                                                                => 'filled',
+                $dayInput === null                                          => 'empty',
+                $dayInput->numerator_value == 0 && $dayInput->denominator_value == 0 => 'no_patient',
+                default                                                    => 'filled',
             };
 
             $list[] = [
                 'mapping_id'  => $mapping->id,
                 'judul'       => $indicator->judul_indikator,
-                'total_n'     => $totalN,
-                'total_d'     => $totalD,
+                'n'           => $n,
+                'd'           => $d,
                 'capaian'     => $capaian,
                 'target'      => $target,
                 'target_type' => $targetType,
