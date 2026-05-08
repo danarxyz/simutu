@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Models\Book;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
 use App\Models\Setting;
@@ -9,6 +10,7 @@ use App\Models\Unit;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Schemas\Components\Grid;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -33,26 +35,51 @@ class FiguraMutu extends Page implements HasForms
     #[Url(as: 'unit', except: '')]
     public ?int $selectedUnitId = null;
 
+    #[Url(as: 'tahun', except: '')]
+    public int $selectedYear = 0;
+
     public ?array $data = [];
 
     public function mount(): void
     {
-        $this->form->fill(['unit_id' => $this->selectedUnitId]);
+        $this->selectedYear = $this->selectedYear ?: now()->year;
+        $this->form->fill([
+            'unit_id' => $this->selectedUnitId,
+            'year'    => $this->selectedYear,
+        ]);
     }
 
     public function form(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
     {
+        $yearOptions = Book::orderByDesc('year')->pluck('year', 'year')
+            ->mapWithKeys(fn ($y) => [$y => (string) $y]);
+
         return $schema->statePath('data')->components([
-            Select::make('unit_id')
-                ->label('Unit Kerja')
-                ->placeholder('Pilih unit...')
-                ->searchable()
-                ->options(Unit::where('is_active', true)->orderBy('name')->pluck('name', 'id'))
-                ->live()
-                ->afterStateUpdated(function (?int $state) {
-                    $this->selectedUnitId = $state;
-                    unset($this->indicatorRows);
-                }),
+            Grid::make(4)->schema([
+                Select::make('unit_id')
+                    ->label('Unit Kerja')
+                    ->placeholder('Pilih unit...')
+                    ->searchable()
+                    ->options(Unit::where('is_active', true)->orderBy('name')->pluck('name', 'id'))
+                    ->columnSpan(3)
+                    ->live()
+                    ->afterStateUpdated(function (?int $state) {
+                        $this->selectedUnitId = $state;
+                        unset($this->indicatorRows);
+                    }),
+
+                Select::make('year')
+                    ->label('Tahun')
+                    ->options($yearOptions)
+                    ->columnSpan(1)
+                    ->live()
+                    ->afterStateUpdated(function (?int $state) {
+                        if ($state) {
+                            $this->selectedYear = $state;
+                            unset($this->indicatorRows);
+                        }
+                    }),
+            ]),
         ]);
     }
 
@@ -67,11 +94,9 @@ class FiguraMutu extends Page implements HasForms
     {
         if (! $this->selectedUnitId) return [];
 
-        $year = now()->year;
-
         $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->where('unit_id', $this->selectedUnitId)
-            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $this->selectedYear))
             ->with(['bookIndicator.indicator'])
             ->get();
 
@@ -107,6 +132,16 @@ class FiguraMutu extends Page implements HasForms
         $hasBg = Setting::where('key', 'figura_mutu_bg')->exists();
 
         return [
+            Action::make('downloadPdf')
+                ->label('Unduh PDF')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('primary')
+                ->visible(fn () => (bool) $this->selectedUnitId)
+                ->url(fn () => $this->selectedUnitId
+                    ? route('figura-mutu.pdf', ['unit' => $this->selectedUnitId, 'year' => $this->selectedYear, 'download' => 1])
+                    : null)
+                ->openUrlInNewTab(),
+
             Action::make('uploadBg')
                 ->label($hasBg ? 'Ganti Background' : 'Upload Background')
                 ->icon('heroicon-o-photo')

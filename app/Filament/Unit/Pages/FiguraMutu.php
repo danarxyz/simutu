@@ -2,10 +2,13 @@
 
 namespace App\Filament\Unit\Pages;
 
+use App\Models\Book;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
 use App\Models\Unit;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Schemas\Components\Grid;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -33,33 +36,58 @@ class FiguraMutu extends Page implements HasForms
     #[Url(as: 'unit', except: '')]
     public ?int $selectedUnitId = null;
 
+    #[Url(as: 'tahun', except: '')]
+    public int $selectedYear = 0;
+
     public ?array $data = [];
 
     public function mount(): void
     {
+        $this->selectedYear = $this->selectedYear ?: now()->year;
+
         $units = Auth::user()->units->sortBy('name');
         if (! $this->selectedUnitId && $units->isNotEmpty()) {
             $this->selectedUnitId = $units->first()->id;
         }
-        $this->form->fill(['unit_id' => $this->selectedUnitId]);
+        $this->form->fill([
+            'unit_id' => $this->selectedUnitId,
+            'year'    => $this->selectedYear,
+        ]);
     }
 
     public function form(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
     {
-        $options = Auth::user()->units->sortBy('name')->pluck('name', 'id');
+        $unitOptions = Auth::user()->units->sortBy('name')->pluck('name', 'id');
+        $yearOptions = Book::orderByDesc('year')->pluck('year', 'year')
+            ->mapWithKeys(fn ($y) => [$y => (string) $y]);
 
         return $schema->statePath('data')->components([
-            Select::make('unit_id')
-                ->label('Unit Kerja')
-                ->options($options)
-                ->visible($options->count() > 1)
-                ->live()
-                ->afterStateUpdated(function (?int $state) {
-                    if ($state) {
-                        $this->selectedUnitId = $state;
-                        unset($this->indicatorRows);
-                    }
-                }),
+            Grid::make(4)->schema([
+                Select::make('unit_id')
+                    ->label('Unit Kerja')
+                    ->options($unitOptions)
+                    ->visible($unitOptions->count() > 1)
+                    ->columnSpan(3)
+                    ->live()
+                    ->afterStateUpdated(function (?int $state) {
+                        if ($state) {
+                            $this->selectedUnitId = $state;
+                            unset($this->indicatorRows);
+                        }
+                    }),
+
+                Select::make('year')
+                    ->label('Tahun')
+                    ->options($yearOptions)
+                    ->columnSpan(1)
+                    ->live()
+                    ->afterStateUpdated(function (?int $state) {
+                        if ($state) {
+                            $this->selectedYear = $state;
+                            unset($this->indicatorRows);
+                        }
+                    }),
+            ]),
         ]);
     }
 
@@ -74,30 +102,28 @@ class FiguraMutu extends Page implements HasForms
     {
         if (! $this->selectedUnitId) return [];
 
-        $year = now()->year;
-
         $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->where('unit_id', $this->selectedUnitId)
-            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $this->selectedYear))
             ->with(['bookIndicator.indicator'])
             ->get();
 
         $layerMap = [
-            'nasional'      => ['label' => 'INM',       'slug' => 'nasional'],
-            'prioritas_rs'  => ['label' => 'IMP-RS',    'slug' => 'prioritas-rs'],
-            'prioritas_unit'=> ['label' => 'IMP-Unit',  'slug' => 'prioritas-unit'],
-            'unit'          => ['label' => 'IM-Unit',   'slug' => 'unit'],
+            'nasional'       => ['label' => 'INM',      'slug' => 'nasional'],
+            'prioritas_rs'   => ['label' => 'IMP-RS',   'slug' => 'prioritas-rs'],
+            'prioritas_unit' => ['label' => 'IMP-Unit', 'slug' => 'prioritas-unit'],
+            'unit'           => ['label' => 'IM-Unit',  'slug' => 'unit'],
         ];
 
         return $mappings->map(function ($mapping) use ($layerMap) {
-            $indicator = $mapping->bookIndicator->indicator;
-            $snapshot  = $mapping->bookIndicator->snapshot_data ?? [];
-            $target    = isset($snapshot['target_pencapaian'])
+            $indicator  = $mapping->bookIndicator->indicator;
+            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
+            $target     = isset($snapshot['target_pencapaian'])
                 ? (float) $snapshot['target_pencapaian']
                 : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
             $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
-            $layer = $indicator->layer ?? 'unit';
-            $layerInfo = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
+            $layer      = $indicator->layer ?? 'unit';
+            $layerInfo  = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
 
             return [
                 'judul'       => $indicator->judul_indikator,
@@ -111,6 +137,16 @@ class FiguraMutu extends Page implements HasForms
 
     protected function getHeaderActions(): array
     {
-        return [];
+        return [
+            Action::make('downloadPdf')
+                ->label('Unduh PDF')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('primary')
+                ->visible(fn () => (bool) $this->selectedUnitId)
+                ->url(fn () => $this->selectedUnitId
+                    ? route('figura-mutu.pdf', ['unit' => $this->selectedUnitId, 'year' => $this->selectedYear, 'download' => 1])
+                    : null)
+                ->openUrlInNewTab(),
+        ];
     }
 }

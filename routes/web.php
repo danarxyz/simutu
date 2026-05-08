@@ -63,7 +63,7 @@ Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illumin
         abort(403);
     }
 
-    $year = now()->year;
+    $year = (int) ($request->query('year') ?: now()->year);
 
     $mappings = \App\Models\IndicatorUnitMapping::withoutGlobalScope(\App\Models\Scopes\UnitScope::class)
         ->where('unit_id', $unit->id)
