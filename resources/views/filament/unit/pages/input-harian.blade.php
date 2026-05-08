@@ -1,7 +1,11 @@
 <x-filament-panels::page wire:poll.30000ms="refreshCalendar">
+<div class="space-y-3"
+    x-data="{ leaveModal: false, leaveUrl: '', leaveMethod: '' }"
+    x-on:show-leave-guard.window="leaveUrl = $event.detail.url ?? ''; leaveMethod = $event.detail.method ?? ''; leaveModal = true">
+
     {{-- FILAMENT-STYLE SELECT WITH ACTIVE BACKGROUND --}}
     @if(count($userUnits) > 1 && ! $selectedDate)
-        <div class="mb-2 -mt-6">
+        <div class="-mt-4">
             <label class="block text-sm font-medium leading-6 text-gray-950 dark:text-white mb-2 ml-1">Unit Kerja Aktif</label>
 
             <x-filament::dropdown placement="bottom-start" teleport width="full">
@@ -45,7 +49,7 @@
     @if(! $selectedDate)
         {{-- Locked action strip --}}
         @if (! $currentPeriodOpen)
-            <div class="mb-4 px-4 py-3 {{ $currentPeriodPendingRequestId ? 'bg-blue-50 border-blue-200' : 'bg-amber-50 border-amber-200' }} border rounded-xl flex items-center justify-between gap-3 shadow-sm">
+            <div class="px-4 py-3 {{ $currentPeriodPendingRequestId ? 'bg-blue-50 border-blue-200' : 'bg-amber-50 border-amber-200' }} border rounded-xl flex items-center justify-between gap-3 shadow-sm">
                 <div class="flex items-start gap-3">
                     <div class="shrink-0 mt-0.5 {{ $currentPeriodPendingRequestId ? 'text-blue-500' : 'text-amber-600' }}">
                         @svg($currentPeriodPendingRequestId ? 'heroicon-s-clock' : 'heroicon-s-exclamation-triangle', 'w-5 h-5')
@@ -79,7 +83,7 @@
         {{-- GRACE PERIOD BANNER --}}
         @if($deadlineHints)
             @php $hint = $deadlineHints[0]; @endphp
-            <div class="mb-4 rounded-xl border p-4 shadow-sm
+            <div class="rounded-xl border p-4 shadow-sm
                 {{ $hint['urgent'] ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200' }}">
                 <div class="flex items-start justify-between gap-3">
                     <div class="flex items-start gap-3">
@@ -96,7 +100,7 @@
                             </p>
                         </div>
                     </div>
-                    <button wire:click="goToPrevMonth"
+                    <button wire:click="prevMonth"
                         class="shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white transition shadow-sm
                             {{ $hint['urgent'] ? 'bg-red-500 hover:bg-red-600' : 'bg-amber-500 hover:bg-amber-600' }}">
                         @svg('heroicon-s-arrow-left', 'w-3 h-3')
@@ -106,7 +110,54 @@
             </div>
         @endif
 
-        <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+        {{-- Quick actions --}}
+        @php
+            $todayStr           = today()->format('Y-m-d');
+            $todayInMonth       = str_starts_with($todayStr, $currentMonth);
+            $todayCalDay        = collect($calendarDays)->firstWhere('date', $todayStr);
+            $todayStatus        = $todayCalDay['status'] ?? 'empty';
+
+            $yesterdayStr       = today()->subDay()->format('Y-m-d');
+            $yesterdayInMonth   = str_starts_with($yesterdayStr, $currentMonth);
+            $yesterdayCalDay    = collect($calendarDays)->firstWhere('date', $yesterdayStr);
+            $yesterdayEmpty     = $yesterdayInMonth && ($yesterdayCalDay['status'] ?? '') === 'empty' && $currentPeriodOpen;
+        @endphp
+
+        @if($currentPeriodOpen && $todayInMonth)
+            <button wire:click="selectDate('{{ $todayStr }}')"
+                class="w-full flex items-center justify-between gap-3 px-4 py-4 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 transition mb-2">
+                <div class="text-left">
+                    <p class="text-xs font-medium text-amber-100 mb-0.5">Catat data mutu hari ini</p>
+                    <p class="text-base font-bold text-white capitalize leading-tight">{{ today()->isoFormat('dddd, D MMMM YYYY') }}</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    @if($todayStatus === 'full')
+                        <span class="text-xs font-semibold bg-white/25 text-white rounded-full px-2.5 py-1">Lengkap ✓</span>
+                    @endif
+                </div>
+                @svg('heroicon-s-arrow-right', 'w-6 h-6 text-white shrink-0')
+            </button>
+        @endif
+
+        @if($yesterdayEmpty)
+            <button wire:click="selectDate('{{ $yesterdayStr }}')"
+                class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 active:bg-amber-200 transition mb-2">
+                <div class="flex items-center gap-2.5 text-amber-800">
+                    @svg('heroicon-s-exclamation-circle', 'w-4 h-4 text-amber-500 shrink-0')
+                    <span class="text-sm font-medium">Data <span class="capitalize">{{ today()->subDay()->isoFormat('D MMMM') }}</span> kemarin masih kosong</span>
+                </div>
+                @svg('heroicon-s-arrow-right', 'w-6 h-6 text-amber-600 shrink-0')
+            </button>
+        @endif
+
+        <div
+            x-data="{ _startX: 0 }"
+            x-on:touchstart.passive="_startX = $event.touches[0].clientX"
+            x-on:touchend.passive="
+                let _dx = $event.changedTouches[0].clientX - _startX;
+                if (Math.abs(_dx) > 55) { _dx < 0 ? $wire.nextMonth() : $wire.prevMonth(); }
+            "
+            class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
             {{-- Header: nav + label + status badge --}}
             <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white">
                 <button wire:click="prevMonth" class="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition">
@@ -164,25 +215,44 @@
                 @endforeach
             </div>
 
-            {{-- Legend --}}
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Lengkap</span>
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Sebagian</span>
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-gray-300"></span> Kosong</span>
+            {{-- Legend + progress --}}
+            @php
+                $filledDays      = collect($calendarDays)->filter(fn($d) => $d['is_current_month'] && ! $d['disabled'] && in_array($d['status'], ['full', 'partial']))->count();
+                $totalActiveDays = collect($calendarDays)->filter(fn($d) => $d['is_current_month'] && ! $d['disabled'])->count();
+            @endphp
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Lengkap</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Sebagian</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-gray-300"></span> Kosong</span>
+                </div>
+                @if($totalActiveDays > 0)
+                    <span class="font-medium text-gray-600">{{ $filledDays }} / {{ $totalActiveDays }} hari terisi</span>
+                @endif
             </div>
-        </div>
+        </div>{{-- end swipe wrapper --}}
+
+        {{-- Empty state hint --}}
+        <p class="text-center text-sm text-gray-400 mt-4 px-4">
+            @svg('heroicon-o-hand-raised', 'w-4 h-4 inline-block mr-1 mb-0.5')
+            Ketuk tanggal untuk isi data · geser kiri/kanan ganti bulan
+        </p>
 
     {{-- STATE 2: List indikator --}}
     @elseif(! $selectedMappingId)
         <div class="space-y-3">
-            <div class="flex items-center gap-3">
-                <button wire:click="backToCalendar" class="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 transition">
-                    @svg('heroicon-o-arrow-left', 'w-4 h-4')
-                    Kembali
+            {{-- Breadcrumb --}}
+            <div class="space-y-2">
+                <button wire:click="backToCalendar"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-medium text-sm transition">
+                    @svg('heroicon-s-arrow-left', 'w-4 h-4')
+                    Kembali ke Kalender
                 </button>
-                <span class="text-sm font-semibold text-gray-700">
-                    {{ \Carbon\Carbon::parse($selectedDate)->isoFormat('dddd, D MMMM YYYY') }}
-                </span>
+                <nav class="flex items-center gap-1 text-sm text-gray-400 flex-wrap min-w-0 px-1">
+                    <span>Kalender</span>
+                    @svg('heroicon-s-chevron-right', 'w-3.5 h-3.5 shrink-0')
+                    <span class="text-gray-800 font-semibold capitalize">Daftar Indikator, {{ \Carbon\Carbon::parse($selectedDate)->isoFormat('dddd D MMMM YYYY') }}</span>
+                </nav>
             </div>
 
             @forelse($inputs as $mappingId => $input)
@@ -251,14 +321,21 @@
                 : null;
         @endphp
         <div class="space-y-4">
-            <div class="flex items-center gap-3">
-                <button wire:click="backToIndicators" class="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 transition">
-                    @svg('heroicon-o-arrow-left', 'w-4 h-4')
-                    Kembali
+            {{-- Breadcrumb --}}
+            <div class="space-y-2">
+                <button
+                    x-on:click="($wire.isDirty || $wire.$dirty('inputs') || $wire.showConfirmModal) ? $dispatch('show-leave-guard', { url: '', method: 'backToIndicators' }) : $wire.backToIndicators()"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-medium text-sm transition">
+                    @svg('heroicon-s-arrow-left', 'w-4 h-4')
+                    Kembali ke Daftar Indikator
                 </button>
-                <span class="text-sm text-gray-400">
-                    {{ \Carbon\Carbon::parse($selectedDate)->isoFormat('D MMMM YYYY') }}
-                </span>
+                <nav class="flex items-center gap-1 text-sm text-gray-400 flex-wrap min-w-0 px-1">
+                    <span>Kalender</span>
+                    @svg('heroicon-s-chevron-right', 'w-3.5 h-3.5 shrink-0')
+                    <span>Daftar Indikator, {{ \Carbon\Carbon::parse($selectedDate)->isoFormat('D MMM YYYY') }}</span>
+                    @svg('heroicon-s-chevron-right', 'w-3.5 h-3.5 shrink-0')
+                    <span class="text-gray-800 font-semibold truncate">Input Data</span>
+                </nav>
             </div>
 
             {{-- Indicator title --}}
@@ -315,7 +392,7 @@
                             <label class="block text-sm font-semibold text-gray-600 mb-2">Numerator (N)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 wire:model="inputs.{{ $selectedMappingId }}.n"
-                                onwheel="this.blur()"
+                                onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold focus:ring-4 focus:ring-primary-100 transition shadow-sm
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
                                 placeholder="0">
@@ -324,7 +401,7 @@
                             <label class="block text-sm font-semibold text-gray-600 mb-2">Denominator (D)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 wire:model="inputs.{{ $selectedMappingId }}.d"
-                                onwheel="this.blur()"
+                                onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold focus:ring-4 focus:ring-primary-100 transition shadow-sm
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
                                 placeholder="0">
@@ -384,71 +461,93 @@
                     : ($piCapaian >= (float) $piTarget ? 'Tercapai' : 'Tidak Tercapai');
             }
         @endphp
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4"
-            x-data x-on:keydown.escape.window="$wire.set('showConfirmModal', false)">
-            <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" wire:click="$set('showConfirmModal', false)"></div>
-            <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+        <div
+            x-data="{ open: false }"
+            x-init="$nextTick(() => open = true)"
+            x-show="open"
+            x-transition:enter="transition ease-out duration-150"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition ease-in duration-100"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0"
+            x-on:keydown.escape.window="open = false; setTimeout(() => $wire.set('showConfirmModal', false), 100)"
+            x-on:click.self="open = false; setTimeout(() => $wire.set('showConfirmModal', false), 100)"
+            class="fixed inset-0 z-50 flex items-end sm:items-center justify-center px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/40 backdrop-blur-sm">
+            <div
+                x-show="open"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 translate-y-3"
+                x-transition:enter-end="opacity-100 translate-y-0"
+                x-transition:leave="transition ease-in duration-100"
+                x-transition:leave-start="opacity-100 translate-y-0"
+                x-transition:leave-end="opacity-0 translate-y-2"
+                class="relative bg-white rounded-2xl shadow-2xl w-full sm:max-w-sm flex flex-col max-h-[85dvh]">
 
-                {{-- Header --}}
-                <div>
-                    <p class="text-xs text-gray-400 uppercase tracking-wide mb-1">Konfirmasi Simpan</p>
-                    <p class="text-xs text-gray-400">{{ $pi['unit'] }}</p>
-                    <p class="text-sm font-semibold text-gray-800 leading-snug mt-0.5">{{ $pi['judul'] }}</p>
-                    <p class="text-xs text-gray-500 mt-1">{{ $piDate }}</p>
-                </div>
+                {{-- Scrollable content --}}
+                <div class="overflow-y-auto flex-1 p-6 space-y-4">
+                    {{-- Header --}}
+                    <div>
+                        <p class="text-sm font-semibold text-gray-900 leading-snug">{{ $pi['judul'] }}</p>
+                        <p class="text-xs text-gray-400 mt-1">{{ $pi['unit'] }} · {{ $piDate }}</p>
+                    </div>
 
-                {{-- N/D atau No Patient --}}
-                <div class="rounded-xl border-2 {{ $piNoPatient ? 'border-amber-200 bg-amber-50' : 'border-gray-100 bg-gray-50' }} px-4 py-3">
-                    @if ($piNoPatient)
-                        <p class="text-sm font-semibold text-amber-700">Tidak Ada Pasien</p>
-                        <p class="text-xs text-amber-500 mt-0.5">N=0, D=0 · Tidak ikut perhitungan</p>
-                    @else
-                        <div class="flex items-center gap-4">
-                            <div>
-                                <p class="text-xs text-gray-400">Numerator</p>
-                                <p class="text-2xl font-bold text-gray-800">{{ $piN }}</p>
-                            </div>
-                            <div class="text-gray-300 text-2xl font-light">/</div>
-                            <div>
-                                <p class="text-xs text-gray-400">Denominator</p>
-                                <p class="text-2xl font-bold text-gray-800">{{ $piD }}</p>
-                            </div>
-                            @if ($piCapaianFmt)
-                                <div class="ml-auto text-right">
-                                    <p class="text-xs text-gray-400">Capaian</p>
-                                    <p class="text-2xl font-bold {{ $piStatus === 'Tercapai' ? 'text-emerald-600' : ($piStatus === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-800') }}">
-                                        {{ $piCapaianFmt }}
-                                    </p>
+                    {{-- N/D atau No Patient --}}
+                    <div class="rounded-xl border-2 {{ $piNoPatient ? 'border-amber-200 bg-amber-50' : 'border-gray-100 bg-gray-50' }} px-4 py-3">
+                        @if ($piNoPatient)
+                            <p class="text-sm font-semibold text-amber-700">Tidak Ada Pasien</p>
+                            <p class="text-xs text-amber-500 mt-0.5">N=0, D=0 · Tidak ikut perhitungan</p>
+                        @else
+                            <div class="flex items-center gap-4">
+                                <div>
+                                    <p class="text-xs text-gray-400">Numerator</p>
+                                    <p class="text-2xl font-bold text-gray-800">{{ $piN }}</p>
                                 </div>
+                                <div class="text-gray-300 text-2xl font-light">/</div>
+                                <div>
+                                    <p class="text-xs text-gray-400">Denominator</p>
+                                    <p class="text-2xl font-bold text-gray-800">{{ $piD }}</p>
+                                </div>
+                                @if ($piCapaianFmt)
+                                    <div class="ml-auto text-right">
+                                        <p class="text-xs text-gray-400">Capaian</p>
+                                        <p class="text-2xl font-bold {{ $piStatus === 'Tercapai' ? 'text-emerald-600' : ($piStatus === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-800') }}">
+                                            {{ $piCapaianFmt }}
+                                        </p>
+                                    </div>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- Target + status --}}
+                    @if ($piTargetFmt)
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs text-gray-400">Target: <span class="font-semibold text-gray-600">{{ $piTargetFmt }}</span></span>
+                            @if ($piStatus)
+                                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold
+                                    {{ $piStatus === 'Tercapai' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700' }}">
+                                    {{ $piStatus }}
+                                </span>
                             @endif
                         </div>
                     @endif
+
+                    {{-- Notes --}}
+                    @if (!empty($pi['notes']))
+                        <p class="text-xs text-gray-500 italic border-l-2 border-gray-200 pl-3">"{{ $pi['notes'] }}"</p>
+                    @endif
                 </div>
 
-                {{-- Target + status --}}
-                @if ($piTargetFmt)
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs text-gray-400">Target: <span class="font-semibold text-gray-600">{{ $piTargetFmt }}</span></span>
-                        @if ($piStatus)
-                            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold
-                                {{ $piStatus === 'Tercapai' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700' }}">
-                                {{ $piStatus }}
-                            </span>
-                        @endif
-                    </div>
-                @endif
-
-                {{-- Notes --}}
-                @if (!empty($pi['notes']))
-                    <p class="text-xs text-gray-500 italic border-l-2 border-gray-200 pl-3">"{{ $pi['notes'] }}"</p>
-                @endif
-
-                <div class="flex gap-3 pt-1">
-                    <button type="button" wire:click="$set('showConfirmModal', false)"
+                {{-- Sticky buttons --}}
+                <div class="flex gap-3 p-4 border-t border-gray-100">
+                    <button type="button"
+                        x-on:click="open = false; setTimeout(() => $wire.set('showConfirmModal', false), 100)"
                         class="flex-1 rounded-xl border-2 border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition">
                         Batal
                     </button>
-                    <button type="button" wire:click="saveOne"
+                    <button type="button"
+                        x-on:click="open = false; $wire.call('saveOne')"
                         wire:loading.attr="disabled"
                         wire:target="saveOne"
                         class="flex-1 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition shadow-sm">
@@ -459,4 +558,70 @@
             </div>
         </div>
     @endif
+
+    {{-- Leave guard modal — teleported to body to avoid parent clip/transform --}}
+    <template x-teleport="body">
+        <div
+            x-show="leaveModal"
+            x-cloak
+            class="fixed inset-0 z-50 flex items-end sm:items-center justify-center px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/40 backdrop-blur-sm"
+            x-transition:enter="transition ease-out duration-150"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition ease-in duration-100"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0">
+            <div
+                x-show="leaveModal"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 translate-y-4"
+                x-transition:enter-end="opacity-100 translate-y-0"
+                x-transition:leave="transition ease-in duration-100"
+                x-transition:leave-start="opacity-100 translate-y-0"
+                x-transition:leave-end="opacity-0 translate-y-2"
+                class="w-full sm:max-w-sm bg-white rounded-2xl shadow-xl p-6 space-y-4">
+                <div class="flex items-start gap-3">
+                    <div class="shrink-0 w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+                        @svg('heroicon-s-exclamation-triangle', 'w-5 h-5 text-red-500')
+                    </div>
+                    <div>
+                        <p class="font-semibold text-gray-900">Data belum disimpan</p>
+                        <p class="text-sm text-gray-500 mt-1">Yakin ingin meninggalkan halaman? Data yang sudah diketik akan hilang.</p>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-2">
+                    <button
+                        x-on:click="leaveModal = false; setTimeout(() => $wire.saveAndLeave(leaveUrl, leaveMethod), 100)"
+                        class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-sm font-semibold transition">
+                        Simpan Data Dulu
+                    </button>
+                    <div class="flex gap-2">
+                        <button
+                            x-on:click="leaveModal = false"
+                            class="flex-1 py-2.5 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50 active:bg-gray-100 transition">
+                            Tetap di Sini
+                        </button>
+                        <button
+                            x-on:click="leaveModal = false; setTimeout(() => leaveUrl ? Livewire.navigate(leaveUrl) : $wire[leaveMethod](), 100)"
+                            class="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 active:bg-red-700 text-white text-sm font-semibold transition">
+                            Tinggalkan
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+</div>
+
+@script
+<script>
+    document.addEventListener('livewire:navigate', (event) => {
+        if (!$wire.selectedMappingId) return;
+        if (!$wire.isDirty && !$wire.$dirty('inputs') && !$wire.showConfirmModal) return;
+        event.preventDefault();
+        const url = event.detail.url?.href ?? String(event.detail.url);
+        window.dispatchEvent(new CustomEvent('show-leave-guard', { detail: { url } }));
+    });
+</script>
+@endscript
 </x-filament-panels::page>

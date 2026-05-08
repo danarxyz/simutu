@@ -2,45 +2,7 @@
     {{-- Filter bar --}}
     <x-filament::section>
         <x-slot name="heading">Filter</x-slot>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            @if (count($unitOptions) > 1)
-                <div class="md:col-span-2">
-                    <label class="block text-sm font-medium leading-6 text-gray-950 dark:text-white mb-1">Unit</label>
-                    <select wire:model.live="selectedUnitId"
-                        class="fi-select-input block w-full rounded-lg border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-primary-600 sm:text-sm sm:leading-6">
-                        @foreach ($unitOptions as $opt)
-                            <option value="{{ $opt['id'] }}">{{ $opt['label'] }}</option>
-                        @endforeach
-                    </select>
-                </div>
-            @endif
-            <div>
-                <label class="block text-sm font-medium leading-6 text-gray-950 dark:text-white mb-1">Indikator</label>
-                <select wire:model.live="selectedMappingId"
-                    class="fi-select-input block w-full rounded-lg border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-primary-600 sm:text-sm sm:leading-6">
-                    @foreach ($mappingOptions as $opt)
-                        <option value="{{ $opt['id'] }}">{{ $opt['label'] }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label class="block text-sm font-medium leading-6 text-gray-950 dark:text-white mb-1">Bulan</label>
-                <div class="flex gap-2">
-                    <select wire:model.live="selectedMonthNum"
-                        class="fi-select-input block w-full rounded-lg border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-primary-600 sm:text-sm sm:leading-6">
-                        @foreach(['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'] as $i => $name)
-                            <option value="{{ $i + 1 }}">{{ $name }}</option>
-                        @endforeach
-                    </select>
-                    <select wire:model.live="selectedYear"
-                        class="fi-select-input block w-28 rounded-lg border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-primary-600 sm:text-sm sm:leading-6">
-                        @for($y = now()->year; $y >= now()->year - 3; $y--)
-                            <option value="{{ $y }}">{{ $y }}</option>
-                        @endfor
-                    </select>
-                </div>
-            </div>
-        </div>
+        {{ $this->form }}
     </x-filament::section>
 
     {{-- Table --}}

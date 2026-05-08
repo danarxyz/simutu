@@ -3,8 +3,8 @@
 namespace App\Filament\Unit\Pages;
 
 use App\Models\DailyInput;
-use App\Models\IndicatorUnitMapping;
 use App\Models\RevisionRequest;
+use App\Models\IndicatorUnitMapping;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
 use BackedEnum;
@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Url;
 
 class InputHarian extends Page
 {
@@ -19,12 +20,17 @@ class InputHarian extends Page
     protected static ?string $navigationLabel = 'Input Harian';
     protected static ?string $title = 'Input Harian Mutu';
     protected static ?string $slug = 'input-harian';
+    protected static \UnitEnum|string|null $navigationGroup = 'Pengisian Harian';
     protected static ?int $navigationSort = 10;
     protected string $view = 'filament.unit.pages.input-harian';
 
     public ?int $selectedUnitId = null;
     public ?string $currentMonth = null;
+
+    #[Url(as: 'tanggal', except: '', history: true)]
     public ?string $selectedDate = null;
+
+    #[Url(as: 'indikator', except: '', history: true)]
     public ?int $selectedMappingId = null;
     public array $userUnits = [];
     public array $calendarDays = [];
@@ -37,6 +43,9 @@ class InputHarian extends Page
     public array $deadlineHints = [];
     public bool $showConfirmModal = false;
     public ?int $pendingMappingId = null;
+    public ?string $pendingNavUrl = null;
+    public ?string $pendingNavMethod = null;
+    public bool $isDirty = false;
 
     public function mount(): void
     {
@@ -50,11 +59,15 @@ class InputHarian extends Page
             : now()->format('Y-m');
 
         $this->refreshCalendar();
+
+        if ($this->selectedDate) {
+            $this->loadInputs();
+        }
     }
 
     public function switchUnit($unitId): void
     {
-        if (! Auth::user()->units->pluck('id')->contains($unitId)) {
+        if (! Auth::user()->units()->where('units.id', $unitId)->exists()) {
             return;
         }
         $this->selectedUnitId = $unitId;
@@ -66,10 +79,13 @@ class InputHarian extends Page
 
     public function refreshCalendar(): void
     {
-        $this->monthLabel = Carbon::parse($this->currentMonth . '-01')->isoFormat('MMMM YYYY');
-        $this->calendarDays = $this->buildCalendarDays();
         $this->refreshPeriodStatus();
         $this->refreshDeadlineHints();
+        if ($this->selectedDate) {
+            return;
+        }
+        $this->monthLabel = Carbon::parse($this->currentMonth . '-01')->isoFormat('MMMM YYYY');
+        $this->calendarDays = $this->buildCalendarDays();
     }
 
     private function refreshCalendarDot(): void
@@ -127,7 +143,7 @@ class InputHarian extends Page
     private function refreshDeadlineHints(): void
     {
         $today         = today();
-        $graceDays     = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        $graceDays     = (int) cache()->remember('setting.grace_period_days', 3600, fn () => Setting::where('key', 'grace_period_days')->value('value') ?: 5);
         $deadline      = $today->copy()->startOfMonth()->addDays($graceDays - 1);
         $daysRemaining = $today->diffInDays($deadline, false);
 
@@ -141,22 +157,18 @@ class InputHarian extends Page
         $prevMonthNum = $prevMonth->month;
         $totalDays    = $prevMonth->daysInMonth;
 
-        $mappingIds    = IndicatorUnitMapping::where('unit_id', $this->selectedUnitId)->pluck('id');
-        $totalMappings = $mappingIds->count();
-        $filledDays    = 0;
+        $mappingSubquery = IndicatorUnitMapping::where('unit_id', $this->selectedUnitId)->select('id');
+        $totalMappings   = (clone $mappingSubquery)->count();
+        $filledDays      = 0;
 
         if ($totalMappings > 0) {
-            $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
+            $filledDays = DailyInput::selectRaw('DATE(input_date) as date, COUNT(DISTINCT mapping_id) as cnt')
+                ->whereIn('mapping_id', $mappingSubquery)
                 ->whereYear('input_date', $prevYear)
                 ->whereMonth('input_date', $prevMonthNum)
-                ->get()
-                ->groupBy(fn ($i) => \Carbon\Carbon::parse($i->input_date)->format('Y-m-d'));
-
-            foreach ($inputsByDate as $dateInputs) {
-                if ($dateInputs->unique('mapping_id')->count() >= $totalMappings) {
-                    $filledDays++;
-                }
-            }
+                ->groupByRaw('DATE(input_date)')
+                ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$totalMappings])
+                ->count();
         }
 
         $this->deadlineHints = [[
@@ -175,16 +187,22 @@ class InputHarian extends Page
         $date = Carbon::createFromDate($year, $month, 1);
         $today = today();
 
-        $mappingIds = IndicatorUnitMapping::where('unit_id', $this->selectedUnitId)
-            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
-            ->pluck('id');
-        $totalMappings = $mappingIds->count();
+        $mappingSubquery = IndicatorUnitMapping::join('book_indicators', 'book_indicators.id', '=', 'indicator_unit_mappings.book_indicator_id')
+            ->join('books', 'books.id', '=', 'book_indicators.book_id')
+            ->where('indicator_unit_mappings.unit_id', $this->selectedUnitId)
+            ->where('books.year', $year)
+            ->select('indicator_unit_mappings.id');
 
-        $inputsByDate = DailyInput::whereIn('mapping_id', $mappingIds)
-            ->whereYear('input_date', $year)
-            ->whereMonth('input_date', $month)
-            ->get()
-            ->groupBy(fn ($input) => Carbon::parse($input->input_date)->format('Y-m-d'));
+        $totalMappings = (clone $mappingSubquery)->count();
+
+        $filledByDate = $totalMappings > 0
+            ? DailyInput::selectRaw('DATE(input_date) as date, COUNT(DISTINCT mapping_id) as filled')
+                ->whereIn('mapping_id', $mappingSubquery)
+                ->whereYear('input_date', $year)
+                ->whereMonth('input_date', $month)
+                ->groupByRaw('DATE(input_date)')
+                ->pluck('filled', 'date')
+            : collect();
 
         $days = [];
         $startOfWeek = $date->copy()->startOfWeek(Carbon::MONDAY);
@@ -199,8 +217,7 @@ class InputHarian extends Page
 
             $status = 'empty';
             if ($isCurrentMonth && ! $isFuture) {
-                $filledCount = $inputsByDate->get($dateString, collect())
-                    ->pluck('mapping_id')->unique()->count();
+                $filledCount = (int) ($filledByDate[$dateString] ?? 0);
 
                 $status = match (true) {
                     $filledCount === 0              => 'empty',
@@ -251,14 +268,24 @@ class InputHarian extends Page
 
     public function backToCalendar(): void
     {
-        $this->selectedDate = null;
+        $this->selectedDate      = null;
         $this->selectedMappingId = null;
-        $this->inputs = [];
+        $this->inputs            = [];
+        $this->showConfirmModal  = false;
+        $this->pendingMappingId  = null;
+        $this->pendingNavUrl     = null;
+        $this->pendingNavMethod  = null;
+        $this->isDirty           = false;
     }
 
     public function backToIndicators(): void
     {
         $this->selectedMappingId = null;
+        $this->showConfirmModal  = false;
+        $this->pendingMappingId  = null;
+        $this->pendingNavUrl     = null;
+        $this->pendingNavMethod  = null;
+        $this->isDirty           = false;
     }
 
     public function selectMapping(int $mappingId): void
@@ -270,20 +297,30 @@ class InputHarian extends Page
     {
         $year = Carbon::parse($this->selectedDate)->year;
 
-        $mappings = IndicatorUnitMapping::with(['bookIndicator.indicator', 'unit'])
-            ->where('unit_id', $this->selectedUnitId)
-            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+        $mappings = IndicatorUnitMapping::join('book_indicators', 'book_indicators.id', '=', 'indicator_unit_mappings.book_indicator_id')
+            ->join('indicators', 'indicators.id', '=', 'book_indicators.indicator_id')
+            ->join('units', 'units.id', '=', 'indicator_unit_mappings.unit_id')
+            ->join('books', 'books.id', '=', 'book_indicators.book_id')
+            ->where('indicator_unit_mappings.unit_id', $this->selectedUnitId)
+            ->where('books.year', $year)
+            ->select([
+                'indicator_unit_mappings.id',
+                'indicators.judul_indikator',
+                'indicators.target_pencapaian',
+                'indicators.target_type',
+                'units.code as unit_code',
+            ])
             ->get();
 
-        $existingInputs = DailyInput::whereIn('mapping_id', $mappings->pluck('id'))
+        $existingInputs = DailyInput::select(['mapping_id', 'numerator_value', 'denominator_value', 'notes'])
+            ->whereIn('mapping_id', $mappings->pluck('id'))
             ->where('input_date', $this->selectedDate)
             ->get()
             ->keyBy('mapping_id');
 
-        $this->inputs = [];
+        $this->inputs   = [];
+        $this->isDirty  = false;
         foreach ($mappings as $mapping) {
-            $indicator = $mapping->bookIndicator->indicator;
-            $unit      = $mapping->unit;
             $existing  = $existingInputs->get($mapping->id);
 
             $n = $existing !== null ? (string) $existing->numerator_value : '';
@@ -297,13 +334,13 @@ class InputHarian extends Page
                 ? round((float) $n / (float) $d * 100, 2)
                 : null;
 
-            $status = $this->computeStatus($capaian, $indicator->target_pencapaian, $indicator->target_type);
+            $status = $this->computeStatus($capaian, $mapping->target_pencapaian, $mapping->target_type);
 
             $this->inputs[$mapping->id] = [
-                'judul'       => $indicator->judul_indikator,
-                'unit'        => $unit->code,
-                'target'      => $indicator->target_pencapaian,
-                'target_type' => $indicator->target_type,
+                'judul'       => $mapping->judul_indikator,
+                'unit'        => $mapping->unit_code,
+                'target'      => $mapping->target_pencapaian,
+                'target_type' => $mapping->target_type,
                 'n'           => $n,
                 'd'           => $d,
                 'no_patient'  => $noPatient,
@@ -315,10 +352,25 @@ class InputHarian extends Page
         }
     }
 
+    public function saveAndLeave(string $url, string $method = ''): void
+    {
+        $this->pendingNavUrl    = $url ?: null;
+        $this->pendingNavMethod = $method ?: null;
+        if (! $this->showConfirmModal) {
+            $this->requestConfirm($this->selectedMappingId);
+        }
+    }
+
+    public function updatedInputs(): void
+    {
+        $this->isDirty = true;
+    }
+
     public function toggleNoPatient(int $mappingId): void
     {
         $this->inputs[$mappingId]['no_patient'] = ! ($this->inputs[$mappingId]['no_patient'] ?? false);
         $this->inputs[$mappingId]['error']      = '';
+        $this->isDirty = true;
     }
 
     public function requestConfirm(int $mappingId): void
@@ -399,7 +451,19 @@ class InputHarian extends Page
         $this->inputs[$mappingId]['capaian']    = $capaian;
         $this->inputs[$mappingId]['status']     = $status;
         $this->inputs[$mappingId]['no_patient'] = $noPatient;
+        $this->isDirty = false;
         $this->refreshCalendarDot();
+
+        if ($this->pendingNavUrl) {
+            $this->redirect($this->pendingNavUrl);
+            return;
+        }
+
+        if ($this->pendingNavMethod === 'backToIndicators') {
+            $this->pendingNavMethod = null;
+            $this->backToIndicators();
+            return;
+        }
 
         $this->selectedMappingId = null;
     }
@@ -422,11 +486,6 @@ class InputHarian extends Page
     public function nextMonth(): void
     {
         $this->changeMonth(1);
-    }
-
-    public function goToPrevMonth(): void
-    {
-        $this->changeMonth(-1);
     }
 
     private function changeMonth(int $delta): void
