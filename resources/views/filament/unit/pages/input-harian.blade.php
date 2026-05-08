@@ -127,8 +127,8 @@
             <button wire:click="selectDate('{{ $todayStr }}')"
                 class="w-full flex items-center justify-between gap-3 px-4 py-4 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 transition mb-2">
                 <div class="text-left">
-                    <p class="text-xs font-medium text-amber-100 mb-0.5">Catat data mutu hari ini</p>
-                    <p class="text-base font-bold text-white capitalize leading-tight">{{ today()->isoFormat('dddd, D MMMM YYYY') }}</p>
+                    <p class="text-base font-bold text-white mb-0.5">Catat data mutu hari ini</p>
+                    <p class="text-xs font-medium text-amber-100 capitalize leading-tight">{{ today()->isoFormat('dddd, D MMMM YYYY') }}</p>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
                     @if($todayStatus === 'full')
