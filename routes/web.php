@@ -36,6 +36,15 @@ Route::middleware(['web', 'auth'])->group(function () {
             abort(404);
         }
 
+        activity('export')
+            ->causedBy(auth()->user())
+            ->performedOn($export)
+            ->withProperties([
+                'export_type' => $export->type,
+                'file'        => basename($path),
+            ])
+            ->log('downloaded');
+
         return \Illuminate\Support\Facades\Storage::disk('local')->download($path, basename($path));
     })->name('exports.download');
 

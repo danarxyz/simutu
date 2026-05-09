@@ -21,6 +21,7 @@ use App\Services\Contracts\CalculationStrategy;
 use Filament\Forms\Components\Select;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Spatie\Activitylog\Models\Activity;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -44,5 +45,26 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, [LogAuthEvent::class, 'handleLogin']);
         Event::listen(Failed::class, [LogAuthEvent::class, 'handleFailed']);
         Event::listen(Logout::class, [LogAuthEvent::class, 'handleLogout']);
+
+        Activity::creating(function (Activity $activity) {
+            $extra = [];
+
+            if (! app()->runningInConsole()) {
+                $extra['ip']         = request()->ip();
+                $extra['user_agent'] = request()->userAgent();
+            }
+
+            // causer relation not yet loaded during creating event — load manually
+            if ($activity->causer_id && $activity->causer_type) {
+                $causer = $activity->causer_type::find($activity->causer_id);
+                if ($causer && method_exists($causer, 'getRoleNames')) {
+                    $extra['causer_roles'] = $causer->getRoleNames()->toArray();
+                }
+            }
+
+            if (! empty($extra)) {
+                $activity->properties = $activity->properties->merge($extra);
+            }
+        });
     }
 }

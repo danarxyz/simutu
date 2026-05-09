@@ -38,6 +38,8 @@ class UnitPanelProvider extends PanelProvider
                 'primary' => Color::Amber,
             ])
             ->darkMode(false)
+            ->spa()
+            ->unsavedChangesAlerts()
             ->databaseNotifications()
             ->discoverResources(in: app_path('Filament/Unit/Resources'), for: 'App\Filament\Unit\Resources')
             ->discoverPages(in: app_path('Filament/Unit/Pages'), for: 'App\Filament\Unit\Pages')

@@ -8,8 +8,17 @@ use Illuminate\Auth\Events\Logout;
 
 class LogAuthEvent
 {
+    // Filament may fire Login event twice in one request — dedupe with static flag
+    private static bool $loginLogged = false;
+    private static bool $logoutLogged = false;
+
     public function handleLogin(Login $event): void
     {
+        if (self::$loginLogged) {
+            return;
+        }
+        self::$loginLogged = true;
+
         activity('auth')
             ->causedBy($event->user)
             ->withProperties([
@@ -31,6 +40,11 @@ class LogAuthEvent
 
     public function handleLogout(Logout $event): void
     {
+        if (self::$logoutLogged) {
+            return;
+        }
+        self::$logoutLogged = true;
+
         activity('auth')
             ->causedBy($event->user)
             ->withProperties(['ip' => request()->ip()])

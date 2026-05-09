@@ -5,10 +5,19 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 #[Fillable(['user_id', 'type', 'status', 'filters', 'file_path', 'signed_file_path', 'first_signer_id', 'first_signed_at', 'second_signer_id', 'second_signed_at', 'expires_at'])]
 class Export extends Model
 {
+    use LogsActivity;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()->logAll()->logOnlyDirty();
+    }
+
     protected function casts(): array
     {
         return [

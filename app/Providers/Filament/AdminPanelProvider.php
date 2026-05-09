@@ -68,6 +68,7 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Ekspor & TTD'),
                 NavigationGroup::make('Master Data'),
                 NavigationGroup::make('Notifikasi WA'),
+                NavigationGroup::make('Sistem'),
             ])
             ->authMiddleware([
                 FilamentAuthenticate::class,
