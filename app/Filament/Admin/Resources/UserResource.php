@@ -54,9 +54,11 @@ class UserResource extends Resource
                 ->required()
                 ->unique(User::class, 'username', ignoreRecord: true)->maxLength(50),
             TextInput::make('nip')->label('NIP')
-                ->helperText('Nomor Induk Pegawai. Bisa digunakan sebagai alternatif login.')
+                ->helperText('Nomor Induk Pegawai, 8 digit angka. Bisa digunakan sebagai alternatif login.')
                 ->required()
-                ->unique(User::class, 'nip', ignoreRecord: true)->maxLength(30),
+                ->numeric()
+                ->length(8)
+                ->unique(User::class, 'nip', ignoreRecord: true),
             TextInput::make('email')->label('Email')->email()->nullable()
                 ->unique(User::class, 'email', ignoreRecord: true)->maxLength(255),
             TextInput::make('password')->label('Password')->password()->nullable()
