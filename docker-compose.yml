@@ -65,6 +65,7 @@ services:
     image: redis:7-alpine
     container_name: simutu_redis
     restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
     volumes:
       - redis_data:/data
     networks:

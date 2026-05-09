@@ -14,6 +14,7 @@
         "maatwebsite/excel": "^3.1",
         "setasign/fpdi-fpdf": "^2.3",
         "spatie/laravel-activitylog": "^4.0",
+        "spatie/laravel-backup": "^10.2",
         "spatie/laravel-pdf": "^2.0",
         "spatie/laravel-permission": "^6.0"
     },

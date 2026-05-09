@@ -22,7 +22,8 @@ RUN apk add --no-cache \
     git \
     curl \
     unzip \
-    supervisor
+    supervisor \
+    postgresql-client
 
 # Install Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
