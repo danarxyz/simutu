@@ -100,7 +100,7 @@ class UserResource extends Resource
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('phone_number')->label('Nomor WA')->searchable(),
                 ImageColumn::make('signature_path')->label('Tanda Tangan')
-                    ->state(fn ($record) => $record->signature_path ? route('private.signature', ['filename' => basename($record->signature_path)]) : null)
+                    ->state(fn ($record) => $record->signature_path ? route('private.signature', $record) : null)
                     ->circular()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('roles.name')->label('Role')->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {

@@ -142,13 +142,16 @@ Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illumin
     ]);
 })->name('figura-mutu.pdf')->middleware(['web', 'auth']);
 
-Route::get('/private/signatures/{filename}', function ($filename) {
-    if (!auth()->check()) {
+Route::get('/private/signatures/{user}', function (\App\Models\User $user) {
+    $authUser = auth()->user();
+    if (! $authUser) {
         abort(403);
     }
-    $path = 'signatures/' . $filename;
-    if (!\Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
+    if ($authUser->id !== $user->id && ! $authUser->hasRole('admin')) {
+        abort(403);
+    }
+    if (! $user->signature_path || ! \Illuminate\Support\Facades\Storage::disk('local')->exists($user->signature_path)) {
         abort(404);
     }
-    return \Illuminate\Support\Facades\Storage::disk('local')->response($path);
-})->name('private.signature')->middleware('web');
+    return \Illuminate\Support\Facades\Storage::disk('local')->response($user->signature_path);
+})->name('private.signature')->middleware(['web', 'auth']);

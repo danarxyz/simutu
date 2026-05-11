@@ -182,6 +182,8 @@ class LaporanService
             $row = [
                 'kode' => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul' => $indicator->judul_indikator,
+                'numerator_desc' => $snapshot['numerator'] ?? $indicator->numerator ?? '',
+                'denominator_desc' => $snapshot['denominator'] ?? $indicator->denominator ?? '',
                 'target_label' => $target !== null ? $symbol . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
                 'target_value' => $target,
                 'target_type' => $targetType,
@@ -346,6 +348,108 @@ class LaporanService
                 ->bookIndicator
                 ->snapshot_data ?? []
         );
+    }
+
+    /**
+     * Render laporan PDF via Gotenberg dan simpan ke $tmpPath.
+     * Dipakai oleh ExportLaporanPdfJob (initial render) dan RenderSignedPdfJob (re-render dengan TTD).
+     *
+     * @param array $signers Keyed by slot: 'verifikasi', 'mengetahui', 'disusun_oleh' — ExportSignature|null
+     */
+    public function renderLaporanPdf(\App\Models\Export $export, array $signers, string $tmpPath): void
+    {
+        $filters     = $export->filters ?? [];
+        $type        = str_contains($export->type, 'unit') ? 'unit' : 'rs';
+        $layerFilter = $filters['layer'] ?? 'nasional';
+
+        [$columns, $tableData] = $type === 'unit'
+            ? $this->buildUnitData($filters)
+            : $this->buildRsData($filters, $layerFilter);
+
+        $periodeType = $filters['tampilan_periode'] ?? 'bulanan';
+        $hasCharts   = $periodeType !== 'bulanan';
+
+        $unitName = null;
+        $unitCode = null;
+        if ($type === 'unit' && isset($filters['unit_id'])) {
+            $unit     = \App\Models\Unit::find($filters['unit_id']);
+            $unitName = $unit?->name;
+            $unitCode = $unit?->code;
+        }
+
+        $formPrefix = \App\Models\Setting::where('key', 'laporan_form_prefix')->value('value') ?? '02';
+
+        $driver = new \Spatie\LaravelPdf\Drivers\GotenbergDriver(config('laravel-pdf.gotenberg'));
+        $view   = $type === 'unit' ? 'exports.laporan-unit-pdf' : 'exports.laporan-rs-pdf';
+
+        @mkdir(dirname($tmpPath), 0755, true);
+
+        \Spatie\LaravelPdf\Facades\Pdf::view($view, [
+            'columns'           => $columns,
+            'tableData'         => $tableData,
+            'periodeLabel'      => $this->buildPeriodeLabel($filters),
+            'periodeHeaderData' => $this->buildPeriodeHeaderData($filters),
+            'periodeType'       => $periodeType,
+            'dinamis'           => (int) ($filters['dinamis'] ?? 1),
+            'tahun'             => $filters['tahun'] ?? date('Y'),
+            'unitName'          => $unitName,
+            'unitCode'          => $unitCode,
+            'formPrefix'        => $formPrefix,
+            'signers'           => $signers,
+            'signer'            => null, // backward compat for laporan-rs-pdf template
+            'generatedAt'       => now()->format('d/m/Y H:i'),
+            'hasCharts'         => $hasCharts,
+        ])
+            ->setDriver($driver)
+            ->format('a4')
+            ->landscape()
+            ->save($tmpPath);
+    }
+
+    public function buildPeriodeHeaderData(array $filters): array
+    {
+        $periodeType = $filters['tampilan_periode'] ?? 'bulanan';
+        $val         = (int) ($filters['dinamis'] ?? 1);
+        $tahun       = (int) ($filters['tahun'] ?? date('Y'));
+
+        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
+        $bulan = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        return match ($periodeType) {
+            'bulanan'  => [['label' => 'BULAN', 'value' => $bulan[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
+            'triwulan' => [['label' => 'TRIWULAN', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
+            'semester' => [['label' => 'SEMESTER', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
+            'tahunan'  => [['label' => 'TAHUN', 'value' => $tahun]],
+            default    => [],
+        };
+    }
+
+    public function buildPeriodeLabel(array $filters): string
+    {
+        $periodeType = $filters['tampilan_periode'] ?? 'bulanan';
+        $val         = (int) ($filters['dinamis'] ?? 1);
+        $tahun       = (int) ($filters['tahun'] ?? date('Y'));
+
+        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
+        $bulan = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        $prefix = match ($periodeType) {
+            'bulanan'  => $bulan[$val],
+            'triwulan' => 'Triwulan ' . $roman[$val],
+            'semester' => 'Semester ' . $roman[$val],
+            'tahunan'  => 'Tahunan',
+            default    => '',
+        };
+
+        return trim($prefix . ' ' . $tahun);
     }
 
     private function emptyResult(): array

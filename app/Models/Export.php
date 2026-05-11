@@ -5,10 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
-#[Fillable(['user_id', 'type', 'status', 'filters', 'file_path', 'signed_file_path', 'first_signer_id', 'first_signed_at', 'second_signer_id', 'second_signed_at', 'expires_at'])]
+#[Fillable(['user_id', 'type', 'status', 'filters', 'file_path', 'signed_file_path', 'expires_at'])]
 class Export extends Model
 {
     use LogsActivity;
@@ -21,10 +22,8 @@ class Export extends Model
     protected function casts(): array
     {
         return [
-            'filters'          => 'array',
-            'first_signed_at'  => 'datetime',
-            'second_signed_at' => 'datetime',
-            'expires_at'       => 'datetime',
+            'filters'    => 'array',
+            'expires_at' => 'datetime',
         ];
     }
 
@@ -33,14 +32,9 @@ class Export extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function firstSigner(): BelongsTo
+    public function signatures(): HasMany
     {
-        return $this->belongsTo(User::class, 'first_signer_id');
-    }
-
-    public function secondSigner(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'second_signer_id');
+        return $this->hasMany(ExportSignature::class);
     }
 
     public function isOwnedBy(User $user): bool
@@ -51,5 +45,20 @@ class Export extends Model
     public function getDownloadPath(): ?string
     {
         return $this->signed_file_path ?? $this->file_path;
+    }
+
+    /**
+     * Returns array of signed ExportSignature records keyed by slot,
+     * for use in Blade PDF template rendering.
+     */
+    public function getSignersForPdf(): array
+    {
+        $sigs = $this->signatures()->with('user')->whereNotNull('signed_at')->get()->keyBy('slot');
+
+        return [
+            'verifikasi'   => $sigs->get('verifikasi'),
+            'mengetahui'   => $sigs->get('mengetahui'),
+            'disusun_oleh' => $sigs->get('disusun_oleh'),
+        ];
     }
 }

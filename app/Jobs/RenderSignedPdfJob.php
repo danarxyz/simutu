@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\Export;
+use App\Services\LaporanService;
+use Filament\Notifications\Notification;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Storage;
+
+#[Tries(3)]
+#[FailOnTimeout]
+class RenderSignedPdfJob implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $timeout = 120;
+
+    public function __construct(private int $exportId)
+    {
+        $this->onQueue('exports');
+    }
+
+    public function backoff(): array
+    {
+        return [30, 60, 120];
+    }
+
+    public function handle(LaporanService $laporanService): void
+    {
+        $export  = Export::with('signatures.user')->findOrFail($this->exportId);
+        $signers = $export->getSignersForPdf();
+
+        $tmpPath    = storage_path('app/private/exports/tmp_signed_' . uniqid() . '.pdf');
+        $laporanService->renderLaporanPdf($export, $signers, $tmpPath);
+
+        $signedPath = 'exports/signed_' . basename($export->file_path ?? 'laporan.pdf');
+        Storage::disk('local')->put($signedPath, file_get_contents($tmpPath));
+        @unlink($tmpPath);
+
+        $allAssignedSigned = $export->signatures()->whereNull('signed_at')->doesntExist();
+
+        $export->update([
+            'signed_file_path' => $signedPath,
+            'status'           => $allAssignedSigned ? 'signed' : $export->status,
+        ]);
+    }
+
+    public function failed(?\Throwable $e): void
+    {
+        $export = Export::find($this->exportId);
+        if (! $export) {
+            return;
+        }
+
+        Notification::make()
+            ->title('Render TTD Gagal')
+            ->body('Gagal memperbarui PDF setelah tanda tangan. Silakan coba tanda tangani ulang.')
+            ->danger()
+            ->sendToDatabase($export->user);
+    }
+}

@@ -2,10 +2,9 @@
 
 namespace App\Filament\Admin\Pages;
 
-use App\Jobs\SignExportJob;
-use App\Models\Export;
+use App\Jobs\RenderSignedPdfJob;
+use App\Models\ExportSignature;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -27,37 +26,61 @@ class AntrianTtd extends Page
     }
 
     #[Computed]
-    public function pendingExports(): Collection
+    public function pendingSlots(): Collection
     {
-        return Export::with(['user', 'firstSigner'])
-            ->where('status', 'pending_second_signature')
+        return ExportSignature::with(['export.user', 'user'])
+            ->whereNull('signed_at')
+            ->whereHas('export', fn ($q) => $q->whereNotIn('status', ['failed', 'expired']))
             ->latest()
             ->get();
     }
 
-    public function signSecondAction(): Action
+    public function signAction(): Action
     {
-        return Action::make('signSecond')
-            ->label('Tanda Tangan Kedua')
+        return Action::make('sign')
+            ->label('Tanda Tangani')
             ->icon('heroicon-o-check-badge')
-            ->form([
-                Select::make('signer_id')
-                    ->label('Penanda Tangan')
-                    ->options(fn () => \App\Models\User::whereNotNull('signature_path')->pluck('name', 'id'))
-                    ->required(),
+            ->modalDescription(fn (array $arguments) =>
+                'Penanda tangan: ' . (ExportSignature::find($arguments['signatureId'] ?? null)?->user?->name ?? '—')
+            )
+            ->schema([
                 TextInput::make('password')
                     ->label('Password Penanda Tangan')
                     ->password()
                     ->required(),
             ])
-            ->action(function (array $data, Export $record): void {
-                $signer = \App\Models\User::find($data['signer_id']);
-                if (! $signer || ! Hash::check($data['password'], $signer->password)) {
+            ->action(function (array $data, array $arguments): void {
+                $sig    = ExportSignature::with(['user', 'export'])->find($arguments['signatureId'] ?? null);
+                $signer = $sig?->user;
+
+                if (! $sig || ! $signer) {
+                    Notification::make()->title('Data tidak ditemukan.')->danger()->send();
+                    return;
+                }
+
+                if (! Hash::check($data['password'], $signer->password)) {
                     Notification::make()->title('Password salah.')->danger()->send();
                     return;
                 }
-                SignExportJob::dispatch($record->id, $signer->id, auth()->id(), 2);
-                Notification::make()->title('Proses tanda tangan kedua dimulai.')->success()->send();
+
+                $sig->update([
+                    'signed_at'    => now(),
+                    'signed_by_id' => auth()->id(),
+                ]);
+
+                activity('export')
+                    ->causedBy(auth()->user())
+                    ->performedOn($sig->export)
+                    ->withProperties([
+                        'slot'      => $sig->slot,
+                        'signer_id' => $signer->id,
+                        'on_behalf' => auth()->id() !== $signer->id,
+                    ])
+                    ->log('ttd_' . $sig->slot);
+
+                RenderSignedPdfJob::dispatch($sig->export_id);
+
+                Notification::make()->title('Tanda tangan berhasil diproses.')->success()->send();
             });
     }
 }

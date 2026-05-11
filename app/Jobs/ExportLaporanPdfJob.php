@@ -3,6 +3,8 @@
 namespace App\Jobs;
 
 use App\Models\Export;
+use App\Models\ExportSignature;
+use App\Models\Unit;
 use App\Models\User;
 use App\Services\LaporanService;
 use Filament\Actions\Action as NotificationAction;
@@ -15,8 +17,6 @@ use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
-use Spatie\LaravelPdf\Drivers\GotenbergDriver;
-use Spatie\LaravelPdf\Facades\Pdf;
 
 #[Tries(3)]
 #[FailOnTimeout]
@@ -32,7 +32,6 @@ class ExportLaporanPdfJob implements ShouldQueue
         private string $type,
         private array $filters,
         private string $layerFilter = 'nasional',
-        private ?int $signerId = null,
     ) {
         $this->onQueue('exports');
     }
@@ -49,67 +48,40 @@ class ExportLaporanPdfJob implements ShouldQueue
             return;
         }
 
-        $signer = $this->signerId ? User::find($this->signerId) : null;
-
-        [$columns, $tableData] = $this->type === 'unit'
-            ? $laporanService->buildUnitData($this->filters)
-            : $laporanService->buildRsData($this->filters, $this->layerFilter);
-
-        $periodeLabel = $this->buildPeriodeLabel();
-        $periodeType  = $this->filters['tampilan_periode'] ?? 'bulanan';
-        $hasCharts    = $periodeType !== 'bulanan'; // still used by blade for section 2/3 visibility
-
-        $view = $this->type === 'unit'
-            ? 'exports.laporan-unit-pdf'
-            : 'exports.laporan-rs-pdf';
-
-        $unitName = null;
-        if ($this->type === 'unit' && isset($this->filters['unit_id'])) {
-            $unitName = \App\Models\Unit::find($this->filters['unit_id'])?->name;
-        }
-
-        $gotenbergConfig = config('laravel-pdf.gotenberg');
-        $driver = new GotenbergDriver($gotenbergConfig);
-
+        $export  = Export::findOrFail($this->exportId);
         $tmpPath = storage_path('app/private/exports/tmp_' . uniqid() . '.pdf');
-        @mkdir(dirname($tmpPath), 0755, true);
 
-        Pdf::view($view, [
-            'columns'           => $columns,
-            'tableData'         => $tableData,
-            'periodeLabel'      => $periodeLabel,
-            'periodeHeaderData' => $this->buildPeriodeHeaderData(),
-            'periodeType'       => $periodeType,
-            'dinamis'           => (int) ($this->filters['dinamis'] ?? 1),
-            'tahun'             => $this->filters['tahun'] ?? date('Y'),
-            'unitName'          => $unitName,
-            'signer'            => $signer,
-            'generatedAt'       => now()->format('d/m/Y H:i'),
-            'hasCharts'         => $hasCharts,
-        ])
-            ->setDriver($driver)
-            ->format('a4')
-            ->landscape()
-            ->save($tmpPath);
+        $laporanService->renderLaporanPdf($export, [], $tmpPath);
 
-        $filename = sprintf(
-            'laporan-%s-%s-%s.pdf',
-            $this->type,
-            $periodeType,
-            now()->format('YmdHis'),
-        );
+        $periodeType = $this->filters['tampilan_periode'] ?? 'bulanan';
+        $filename    = sprintf('laporan-%s-%s-%s.pdf', $this->type, $periodeType, now()->format('YmdHis'));
+        $path        = 'exports/' . $filename;
 
-        $path = 'exports/' . $filename;
         Storage::disk('local')->put($path, file_get_contents($tmpPath));
         @unlink($tmpPath);
 
-        $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
-
-        Export::where('id', $this->exportId)->update([
+        $export->update([
             'status'     => 'ready',
             'file_path'  => $path,
             'expires_at' => now()->addDays(30),
         ]);
+
+        // Auto-create "Disusun Oleh" slot for the exporting unit_manager
+        if ($this->type === 'unit') {
+            $unitName = Unit::find($this->filters['unit_id'] ?? null)?->name ?? '';
+
+            ExportSignature::firstOrCreate(
+                ['export_id' => $this->exportId, 'slot' => 'disusun_oleh'],
+                [
+                    'user_id'       => $this->userId,
+                    'label_jabatan' => 'Ka./Ko. Unit ' . strtoupper($unitName),
+                    'signed_at'     => null,
+                    'signed_by_id'  => null,
+                ],
+            );
+        }
+
+        $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
 
         Notification::make()
             ->title('Export PDF Selesai')
@@ -123,76 +95,24 @@ class ExportLaporanPdfJob implements ShouldQueue
             ->sendToDatabase($user);
     }
 
-    public function failed(?\Throwable $exception): void
+    public function failed(?\Throwable $e): void
     {
         Export::where('id', $this->exportId)->update(['status' => 'failed']);
 
-        $user = User::find($this->userId);
-        if (! $user) {
-            return;
-        }
-
+        $user      = User::find($this->userId);
         $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
 
-        Notification::make()
-            ->title('Export PDF Gagal')
-            ->body('File tidak berhasil diproses. Silakan coba export ulang.')
-            ->danger()
-            ->actions([
-                NotificationAction::make('lihat')
-                    ->label('Buka Export History')
-                    ->url(url($panelPath)),
-            ])
-            ->sendToDatabase($user);
-    }
-
-    private function buildPeriodeHeaderData(): array
-    {
-        $periodeType = $this->filters['tampilan_periode'];
-        $val         = (int) ($this->filters['dinamis'] ?? 1);
-        $tahun       = (int) ($this->filters['tahun'] ?? date('Y'));
-
-        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
-        $bulan = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-
-        return match ($periodeType) {
-            'bulanan'  => [['label' => 'BULAN', 'value' => $bulan[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
-            'triwulan' => [['label' => 'TRIWULAN', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
-            'semester' => [['label' => 'SEMESTER', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
-            'tahunan'  => [['label' => 'TAHUN', 'value' => $tahun]],
-            default    => [],
-        };
-    }
-
-    private function buildPeriodeLabel(): string
-    {
-        $tahun = (int) ($this->filters['tahun'] ?? date('Y'));
-
-        return $this->buildBulanDisplay() . ' ' . $tahun;
-    }
-
-    private function buildBulanDisplay(): string
-    {
-        $periodeType = $this->filters['tampilan_periode'];
-        $val         = (int) ($this->filters['dinamis'] ?? 1);
-
-        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
-        $bulan = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-
-        return match ($periodeType) {
-            'bulanan'  => $bulan[$val],
-            'triwulan' => 'Triwulan ' . $roman[$val],
-            'semester' => 'Semester ' . $roman[$val],
-            'tahunan'  => 'Tahunan',
-            default    => '',
-        };
+        if ($user) {
+            Notification::make()
+                ->title('Export PDF Gagal')
+                ->body('File tidak berhasil diproses. Silakan coba export ulang.')
+                ->danger()
+                ->actions([
+                    NotificationAction::make('lihat')
+                        ->label('Buka Export History')
+                        ->url(url($panelPath)),
+                ])
+                ->sendToDatabase($user);
+        }
     }
 }
