@@ -4,8 +4,11 @@ namespace App\Filament\Unit\Pages;
 
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
+use App\Jobs\RenderSignedPdfJob;
 use App\Models\Export;
+use App\Models\ExportSignature;
 use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -13,6 +16,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Hash;
 
 class ExportHistory extends Page implements HasTable
 {
@@ -65,6 +69,7 @@ class ExportHistory extends Page implements HasTable
             ->query(
                 Export::query()
                     ->where('user_id', auth()->id())
+                    ->with(['signatures'])
                     ->latest()
             )
             ->columns([
@@ -155,17 +160,16 @@ class ExportHistory extends Page implements HasTable
                     ->sortable(),
             ])
             ->filters([
-                \Filament\Tables\Filters\TernaryFilter::make('hide_superseded')
-                    ->label('Sembunyikan yang digantikan')
-                    ->placeholder('Semua')
-                    ->trueLabel('Ya')
-                    ->falseLabel('Tidak')
+                \Filament\Tables\Filters\TernaryFilter::make('show_superseded')
+                    ->label('Tampilkan yang Digantikan')
+                    ->placeholder('Sembunyikan')
+                    ->trueLabel('Tampilkan')
+                    ->falseLabel('Hanya yang Digantikan')
                     ->queries(
-                        true: fn ($q) => $q->where('status', '!=', 'superseded'),
+                        true: fn ($q) => $q,
                         false: fn ($q) => $q->where('status', 'superseded'),
-                        blank: fn ($q) => $q,
-                    )
-                    ->default(true),
+                        blank: fn ($q) => $q->where('status', '!=', 'superseded'),
+                    ),
 
                 SelectFilter::make('status')
                     ->label('Status')
@@ -194,6 +198,55 @@ class ExportHistory extends Page implements HasTable
                     ->url(fn (Export $record) => route('exports.download', $record))
                     ->openUrlInNewTab()
                     ->visible(fn (Export $record) => in_array($record->status, ['ready', 'signed'])),
+
+                Action::make('sign')
+                    ->label('Tanda Tangani')
+                    ->icon('heroicon-o-check-badge')
+                    ->color('success')
+                    ->visible(function (Export $record): bool {
+                        return $record->signatures
+                            ->where('user_id', auth()->id())
+                            ->whereNull('signed_at')
+                            ->isNotEmpty();
+                    })
+                    ->modalDescription('Masukkan password Anda untuk mengkonfirmasi tanda tangan digital.')
+                    ->schema([
+                        TextInput::make('password')
+                            ->label('Password Anda')
+                            ->password()
+                            ->required(),
+                    ])
+                    ->action(function (array $data, Export $record): void {
+                        $sig  = ExportSignature::where('export_id', $record->id)
+                            ->where('user_id', auth()->id())
+                            ->whereNull('signed_at')
+                            ->first();
+
+                        if (! $sig) {
+                            Notification::make()->title('Slot TTD tidak ditemukan.')->danger()->send();
+                            return;
+                        }
+
+                        if (! Hash::check($data['password'], auth()->user()->password)) {
+                            Notification::make()->title('Password salah.')->danger()->send();
+                            return;
+                        }
+
+                        $sig->update([
+                            'signed_at'    => now(),
+                            'signed_by_id' => auth()->id(),
+                        ]);
+
+                        activity('export')
+                            ->causedBy(auth()->user())
+                            ->performedOn($record)
+                            ->withProperties(['slot' => $sig->slot])
+                            ->log('ttd_' . $sig->slot);
+
+                        RenderSignedPdfJob::dispatch($record->id);
+
+                        Notification::make()->title('Tanda tangan berhasil diproses.')->success()->send();
+                    }),
 
                 Action::make('reExport')
                     ->label('Export Ulang')

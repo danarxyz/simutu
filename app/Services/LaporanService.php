@@ -395,7 +395,9 @@ class LaporanService
             'unitName'          => $unitName,
             'unitCode'          => $unitCode,
             'formPrefix'        => $formPrefix,
-            'signers'           => $signers,
+            'signers'           => $this->enrichSignersWithDataUris(
+                array_merge(['verifikasi' => null, 'mengetahui' => null, 'disusun_oleh' => null], $signers)
+            ),
             'signer'            => null, // backward compat for laporan-rs-pdf template
             'generatedAt'       => now()->format('d/m/Y H:i'),
             'hasCharts'         => $hasCharts,
@@ -404,6 +406,22 @@ class LaporanService
             ->format('a4')
             ->landscape()
             ->save($tmpPath);
+    }
+
+    private function enrichSignersWithDataUris(array $signers): array
+    {
+        foreach ($signers as $sig) {
+            if (! $sig || ! $sig->user?->signature_path) {
+                continue;
+            }
+            $path = storage_path('app/private/' . $sig->user->signature_path);
+            if (! file_exists($path)) {
+                continue;
+            }
+            $mime = str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg';
+            $sig->signature_data_uri = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($path));
+        }
+        return $signers;
     }
 
     public function buildPeriodeHeaderData(array $filters): array

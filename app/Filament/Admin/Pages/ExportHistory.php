@@ -162,17 +162,16 @@ class ExportHistory extends Page implements HasTable
                     ->color(fn ($record) => $record?->expires_at?->isPast() ? 'danger' : null),
             ])
             ->filters([
-                \Filament\Tables\Filters\TernaryFilter::make('hide_superseded')
-                    ->label('Sembunyikan yang digantikan')
-                    ->placeholder('Semua')
-                    ->trueLabel('Ya')
-                    ->falseLabel('Tidak')
+                \Filament\Tables\Filters\TernaryFilter::make('show_superseded')
+                    ->label('Tampilkan yang Digantikan')
+                    ->placeholder('Sembunyikan')
+                    ->trueLabel('Tampilkan')
+                    ->falseLabel('Hanya yang Digantikan')
                     ->queries(
-                        true: fn ($q) => $q->where('status', '!=', 'superseded'),
+                        true: fn ($q) => $q,
                         false: fn ($q) => $q->where('status', 'superseded'),
-                        blank: fn ($q) => $q,
-                    )
-                    ->default(true),
+                        blank: fn ($q) => $q->where('status', '!=', 'superseded'),
+                    ),
 
                 SelectFilter::make('status')
                     ->label('Status')

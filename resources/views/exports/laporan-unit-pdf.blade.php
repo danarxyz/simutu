@@ -57,7 +57,7 @@
     .ttd-role { font-weight: bold; margin-bottom: 2px; }
     .ttd-title { color: #444; margin-bottom: 6px; font-size: 11px; }
     .ttd-space { height: 60px; display: flex; align-items: center; justify-content: center; }
-    .ttd-space img { max-height: 55px; max-width: 120px; mix-blend-mode: multiply; }
+    .ttd-space img { max-height: 55px; max-width: 120px; object-fit: contain; }
     .ttd-name { font-weight: bold; font-size: 11px; border-top: 1px solid #000; padding-top: 3px; margin-top: 3px; }
     .ttd-date { font-size: 10px; color: #444; margin-top: 2px; }
 
