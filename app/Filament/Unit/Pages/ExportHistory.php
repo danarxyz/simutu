@@ -116,6 +116,7 @@ class ExportHistory extends Page implements HasTable
                         'signed'     => 'Ditandatangani',
                         'failed'     => 'Gagal',
                         'expired'    => 'Kadaluarsa',
+                        'superseded' => 'Digantikan',
                         default      => $state,
                     })
                     ->icon(fn (string $state) => match ($state) {
@@ -124,6 +125,7 @@ class ExportHistory extends Page implements HasTable
                         'signed'     => 'heroicon-o-check-badge',
                         'failed'     => 'heroicon-o-x-circle',
                         'expired'    => 'heroicon-o-clock',
+                        'superseded' => 'heroicon-o-archive-box',
                         default      => null,
                     })
                     ->color(fn (string $state) => match ($state) {
@@ -132,6 +134,7 @@ class ExportHistory extends Page implements HasTable
                         'signed'     => 'primary',
                         'failed'     => 'danger',
                         'expired'    => 'gray',
+                        'superseded' => 'gray',
                         default      => 'gray',
                     })
                     ->sortable(),
@@ -152,6 +155,18 @@ class ExportHistory extends Page implements HasTable
                     ->sortable(),
             ])
             ->filters([
+                \Filament\Tables\Filters\TernaryFilter::make('hide_superseded')
+                    ->label('Sembunyikan yang digantikan')
+                    ->placeholder('Semua')
+                    ->trueLabel('Ya')
+                    ->falseLabel('Tidak')
+                    ->queries(
+                        true: fn ($q) => $q->where('status', '!=', 'superseded'),
+                        false: fn ($q) => $q->where('status', 'superseded'),
+                        blank: fn ($q) => $q,
+                    )
+                    ->default(true),
+
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options([
@@ -160,6 +175,7 @@ class ExportHistory extends Page implements HasTable
                         'signed'     => 'Ditandatangani',
                         'failed'     => 'Gagal',
                         'expired'    => 'Kadaluarsa',
+                        'superseded' => 'Digantikan',
                     ]),
             ])
             ->recordActions([

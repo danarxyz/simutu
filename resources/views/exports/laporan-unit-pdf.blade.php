@@ -124,7 +124,7 @@
                 PENGUMPULAN DATA INDIKATOR MUTU &amp; KESELAMATAN PASIEN<br>
                 RS PRIMA MEDIKA DENPASAR
             </div>
-            <div class="header-form">Form : 02/UPM/2025</div>
+            <div class="header-form">Form : {{ $formPrefix ?? '02' }}/{{ strtoupper($unitCode ?? 'UPM') }}/{{ $tahun }}</div>
         </div>
         <div class="header-unit-row">
             <div class="header-unit-name">{{ strtoupper($unitName ?? 'UNIT') }}</div>
@@ -167,6 +167,11 @@
                 $capaianFmt = $capaian !== null
                     ? rtrim(rtrim(number_format($capaian, 2, ',', ''), '0'), ',') . ' %'
                     : '-';
+                $targetVal  = $row['target_value'] !== null ? (float) $row['target_value'] : null;
+                $isMinimize = str_contains($row['target_label'] ?? '', '≤');
+                $isMissed   = $capaian !== null && $targetVal !== null && (
+                    $isMinimize ? $capaian > $targetVal : $capaian < $targetVal
+                );
                 $fmtNum = fn($v) => $v === null ? '-'
                     : ($v == 0 ? '0' : rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.'));
             @endphp
@@ -176,7 +181,7 @@
                 <td class="col-nd-letter"><strong>N</strong></td>
                 <td>{{ $row['numerator_desc'] ?? '' }}</td>
                 <td class="col-hasil">{{ $fmtNum($displayN) }}</td>
-                <td class="col-capaian" rowspan="2" style="vertical-align:middle">{{ $capaianFmt }}</td>
+                <td class="col-capaian" rowspan="2" style="vertical-align:middle;{{ $isMissed ? 'color:#dc2626;' : '' }}">{{ $capaianFmt }}</td>
                 <td class="col-standar" rowspan="2" style="vertical-align:middle">{{ $row['target_label'] }}</td>
             </tr>
             <tr>
@@ -323,18 +328,28 @@
                 <tr>
                     <td class="row-label">%</td>
                     @foreach($monthIndices as $m)
-                    @php $b = $row['data_bulanan'][$m] ?? null; @endphp
-                    <td>
-                        @if($b && $b['capaian_persen'] !== null)
-                            {{ rtrim(rtrim(number_format($b['capaian_persen'], 2, ',', ''), '0'), ',') }}%
+                    @php
+                        $b        = $row['data_bulanan'][$m] ?? null;
+                        $bVal     = $b['capaian_persen'] ?? null;
+                        $tVal2    = $row['target_value'] !== null ? (float)$row['target_value'] : null;
+                        $isMin2   = str_contains($row['target_label'] ?? '', '≤');
+                        $bMissed  = $bVal !== null && $tVal2 !== null && ($isMin2 ? $bVal > $tVal2 : $bVal < $tVal2);
+                    @endphp
+                    <td @if($bMissed) style="color:#dc2626;font-weight:bold" @endif>
+                        @if($bVal !== null)
+                            {{ rtrim(rtrim(number_format($bVal, 2, ',', ''), '0'), ',') }}%
                         @else
                             <span style="color:#aaa">-</span>
                         @endif
                     </td>
                     @endforeach
-                    <td class="row-total">
-                        @if($row['akumulasi_capaian'] !== null)
-                            {{ rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, ',', ''), '0'), ',') }}%
+                    @php
+                        $akkVal   = $row['akumulasi_capaian'];
+                        $akkMissed = $akkVal !== null && $tVal2 !== null && ($isMin2 ? $akkVal > $tVal2 : $akkVal < $tVal2);
+                    @endphp
+                    <td class="row-total" @if($akkMissed) style="color:#dc2626" @endif>
+                        @if($akkVal !== null)
+                            {{ rtrim(rtrim(number_format($akkVal, 2, ',', ''), '0'), ',') }}%
                         @else -
                         @endif
                     </td>
@@ -399,7 +414,12 @@
             {{-- Capaian bar --}}
             <rect x="{{ $bPadL }}" y="{{ $gy + $bBarH + $bBarGap }}" width="{{ $cw }}" height="{{ $bBarH }}" fill="#d97706" rx="2"/>
             @if($brow['akumulasi_capaian'] !== null)
-                <text x="{{ $bPadL + $cw + 4 }}" y="{{ $gy + $bBarH * 2 + $bBarGap - 2 }}" font-size="9" font-family="Arial,sans-serif" fill="#d97706">{{ $capaianFmt }}</text>
+            @php
+                $bSvgMin    = str_contains($brow['target_label'] ?? '', '≤');
+                $bSvgTVal   = $brow['target_value'] !== null ? (float)$brow['target_value'] : null;
+                $bSvgMissed = $bSvgTVal !== null && ($bSvgMin ? $brow['akumulasi_capaian'] > $bSvgTVal : $brow['akumulasi_capaian'] < $bSvgTVal);
+            @endphp
+                <text x="{{ $bPadL + $cw + 4 }}" y="{{ $gy + $bBarH * 2 + $bBarGap - 2 }}" font-size="9" font-family="Arial,sans-serif" fill="{{ $bSvgMissed ? '#dc2626' : '#d97706' }}">{{ $capaianFmt }}</text>
             @endif
         @endforeach
     </svg>
@@ -411,25 +431,24 @@
                 <th style="text-align:left;">Indikator</th>
                 <th style="width:70px;">Target</th>
                 <th style="width:70px;">Capaian</th>
-                <th style="width:80px;">Status</th>
             </tr>
         </thead>
         <tbody>
             @foreach($tableData as $i => $row)
             @php
-                $capaianFmt = $row['akumulasi_capaian'] !== null
-                    ? rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, ',', ''), '0'), ',') . '%'
+                $s3Val     = $row['akumulasi_capaian'];
+                $s3Fmt     = $s3Val !== null
+                    ? rtrim(rtrim(number_format($s3Val, 2, ',', ''), '0'), ',') . '%'
                     : '-';
-                $status = $row['akumulasi_status'] ?? '-';
-                $statusColor = $status === 'Tercapai' ? '#065f46' : ($status === 'Tidak Tercapai' ? '#991b1b' : '#666');
-                $statusBg    = $status === 'Tercapai' ? '#d1fae5' : ($status === 'Tidak Tercapai' ? '#fee2e2' : '#f3f4f6');
+                $s3TVal    = $row['target_value'] !== null ? (float)$row['target_value'] : null;
+                $s3Min     = str_contains($row['target_label'] ?? '', '≤');
+                $s3Missed  = $s3Val !== null && $s3TVal !== null && ($s3Min ? $s3Val > $s3TVal : $s3Val < $s3TVal);
             @endphp
             <tr>
                 <td style="text-align:center;">{{ $i + 1 }}</td>
                 <td style="text-align:left;">{{ $row['judul'] }}</td>
                 <td style="text-align:center;">{{ $row['target_label'] }}</td>
-                <td style="text-align:center; font-weight:bold;">{{ $capaianFmt }}</td>
-                <td style="text-align:center; background:{{ $statusBg }}; color:{{ $statusColor }}; font-weight:bold;">{{ $status }}</td>
+                <td style="text-align:center; font-weight:bold; {{ $s3Missed ? 'color:#dc2626;' : '' }}">{{ $s3Fmt }}</td>
             </tr>
             @endforeach
         </tbody>

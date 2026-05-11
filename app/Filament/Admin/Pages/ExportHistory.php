@@ -37,6 +37,33 @@ class ExportHistory extends Page implements HasTable
             ->toArray();
     }
 
+    private static function buildPeriodeLabel(Export $record): string
+    {
+        $filters = $record->filters ?? [];
+        $parts   = [];
+
+        if (! empty($filters['unit_id'])) {
+            $parts[] = \App\Models\Unit::find($filters['unit_id'])?->name ?? 'Unit #' . $filters['unit_id'];
+        }
+
+        $periode = $filters['tampilan_periode'] ?? null;
+        $dinamis = $filters['dinamis'] ?? null;
+        $tahun   = $filters['tahun'] ?? null;
+        $roman   = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
+        $bulan   = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
+                    7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember'];
+
+        $parts[] = match ($periode) {
+            'bulanan'  => ($bulan[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
+            'triwulan' => 'Triwulan ' . ($roman[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
+            'semester' => 'Semester ' . ($roman[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
+            'tahunan'  => 'Tahunan ' . ($tahun ?? ''),
+            default    => $tahun ?? '',
+        };
+
+        return implode(' · ', array_filter($parts));
+    }
+
     public function polling(): void
     {
         $nowProcessing = Export::where('status', 'processing')->pluck('id')->toArray();
@@ -57,7 +84,7 @@ class ExportHistory extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(Export::query()->with('user')->latest())
+            ->query(Export::query()->with(['user', 'signatures'])->latest())
             ->columns([
                 TextColumn::make('type')
                     ->label('Dokumen')
@@ -71,35 +98,12 @@ class ExportHistory extends Page implements HasTable
                         $format = str_ends_with($record->type, '_pdf') ? 'PDF' : 'Excel';
                         return "{$jenis} · {$format}";
                     })
-                    ->formatStateUsing(function (Export $record): string {
-                        $filters = $record->filters ?? [];
-                        $parts   = [];
-
-                        if (! empty($filters['unit_id'])) {
-                            $parts[] = \App\Models\Unit::find($filters['unit_id'])?->name ?? 'Unit #' . $filters['unit_id'];
-                        }
-
-                        $periode = $filters['tampilan_periode'] ?? null;
-                        $dinamis = $filters['dinamis'] ?? null;
-                        $tahun   = $filters['tahun'] ?? null;
-                        $roman   = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
-                        $bulan   = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
-                                    7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember'];
-
-                        $parts[] = match ($periode) {
-                            'bulanan'  => ($bulan[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-                            'triwulan' => 'Triwulan ' . ($roman[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-                            'semester' => 'Semester ' . ($roman[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-                            'tahunan'  => 'Tahunan ' . ($tahun ?? ''),
-                            default    => $tahun ?? '',
-                        };
-
-                        return implode(' · ', array_filter($parts));
-                    })
+                    ->formatStateUsing(fn (Export $record) => self::buildPeriodeLabel($record))
                     ->sortable(),
 
                 TextColumn::make('user.name')
                     ->label('Dibuat Oleh')
+                    ->description(fn (Export $record) => $record->created_at->format('d/m/Y H:i'))
                     ->searchable()
                     ->sortable(),
 
@@ -112,6 +116,7 @@ class ExportHistory extends Page implements HasTable
                         'signed'     => 'Ditandatangani',
                         'failed'     => 'Gagal',
                         'expired'    => 'Kadaluarsa',
+                        'superseded' => 'Digantikan',
                         default      => $state,
                     })
                     ->icon(fn (string $state) => match ($state) {
@@ -120,6 +125,7 @@ class ExportHistory extends Page implements HasTable
                         'signed'     => 'heroicon-o-check-badge',
                         'failed'     => 'heroicon-o-x-circle',
                         'expired'    => 'heroicon-o-clock',
+                        'superseded' => 'heroicon-o-archive-box',
                         default      => null,
                     })
                     ->color(fn (string $state) => match ($state) {
@@ -128,26 +134,46 @@ class ExportHistory extends Page implements HasTable
                         'signed'     => 'primary',
                         'failed'     => 'danger',
                         'expired'    => 'gray',
+                        'superseded' => 'gray',
                         default      => 'gray',
                     })
                     ->sortable(),
+
+                TextColumn::make('ttd_progress')
+                    ->label('TTD')
+                    ->state(function (Export $record): string {
+                        $total  = $record->signatures->count();
+                        $signed = $record->signatures->whereNotNull('signed_at')->count();
+                        if ($total === 0) {
+                            return '— belum assign';
+                        }
+                        $slots = $record->signatures->map(fn ($s) => ($s->signed_at ? '✓' : '○') . ' ' . $s->label_jabatan)->join(', ');
+                        return "{$signed}/{$total} TTD · {$slots}";
+                    })
+                    ->wrap()
+                    ->color(fn (Export $record) => $record->signatures->count() > 0 &&
+                        $record->signatures->whereNotNull('signed_at')->count() === $record->signatures->count()
+                        ? 'success' : null),
 
                 TextColumn::make('expires_at')
                     ->label('Kadaluarsa')
                     ->dateTime('d/m/Y')
                     ->placeholder('—')
                     ->color(fn ($record) => $record?->expires_at?->isPast() ? 'danger' : null),
-
-                TextColumn::make('created_at')
-                    ->label('Dibuat')
-                    ->formatStateUsing(fn ($state) => $state?->format('d/m/Y H:i'))
-                    ->description(fn (Export $record) => $record->status === 'processing'
-                        ? 'Diproses ' . $record->created_at->diffForHumans()
-                        : null
-                    )
-                    ->sortable(),
             ])
             ->filters([
+                \Filament\Tables\Filters\TernaryFilter::make('hide_superseded')
+                    ->label('Sembunyikan yang digantikan')
+                    ->placeholder('Semua')
+                    ->trueLabel('Ya')
+                    ->falseLabel('Tidak')
+                    ->queries(
+                        true: fn ($q) => $q->where('status', '!=', 'superseded'),
+                        false: fn ($q) => $q->where('status', 'superseded'),
+                        blank: fn ($q) => $q,
+                    )
+                    ->default(true),
+
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options([
@@ -156,6 +182,7 @@ class ExportHistory extends Page implements HasTable
                         'signed'     => 'Ditandatangani',
                         'failed'     => 'Gagal',
                         'expired'    => 'Kadaluarsa',
+                        'superseded' => 'Digantikan',
                     ]),
             ])
             ->recordActions([

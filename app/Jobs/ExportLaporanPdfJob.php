@@ -66,6 +66,9 @@ class ExportLaporanPdfJob implements ShouldQueue
             'expires_at' => now()->addDays(30),
         ]);
 
+        // Supersede previous exports for same type + periode + unit
+        $this->supersedePreviousExports($this->exportId);
+
         // Auto-create "Disusun Oleh" slot for the exporting unit_manager
         if ($this->type === 'unit') {
             $unitName = Unit::find($this->filters['unit_id'] ?? null)?->name ?? '';
@@ -93,6 +96,23 @@ class ExportLaporanPdfJob implements ShouldQueue
                     ->url(url($panelPath)),
             ])
             ->sendToDatabase($user);
+    }
+
+    private function supersedePreviousExports(int $currentExportId): void
+    {
+        $unitId      = $this->filters['unit_id'] ?? null;
+        $periode     = $this->filters['tampilan_periode'] ?? null;
+        $dinamis     = $this->filters['dinamis'] ?? null;
+        $tahun       = $this->filters['tahun'] ?? null;
+
+        Export::where('id', '!=', $currentExportId)
+            ->where('type', $this->type === 'unit' ? 'laporan_unit_pdf' : 'laporan_rs_pdf')
+            ->whereNotIn('status', ['superseded', 'failed', 'expired'])
+            ->when($unitId, fn ($q) => $q->whereRaw("filters->>'unit_id' = ?", [(string) $unitId]))
+            ->when($periode, fn ($q) => $q->whereRaw("filters->>'tampilan_periode' = ?", [$periode]))
+            ->when($dinamis, fn ($q) => $q->whereRaw("filters->>'dinamis' = ?", [(string) $dinamis]))
+            ->when($tahun, fn ($q) => $q->whereRaw("filters->>'tahun' = ?", [(string) $tahun]))
+            ->update(['status' => 'superseded']);
     }
 
     public function failed(?\Throwable $e): void
