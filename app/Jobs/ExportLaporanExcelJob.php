@@ -59,10 +59,11 @@ class ExportLaporanExcelJob implements ShouldQueue
         );
 
         $path = 'exports/' . $filename;
+        $meta = $this->buildMeta();
 
         $export = $this->type === 'unit'
-            ? new LaporanUnitExport($columns, $tableData)
-            : new LaporanRsExport($columns, $tableData);
+            ? new LaporanUnitExport($columns, $tableData, $meta)
+            : new LaporanRsExport($columns, $tableData, $meta);
 
         $export->store($path, 'local');
 
@@ -84,6 +85,35 @@ class ExportLaporanExcelJob implements ShouldQueue
                     ->url(url($panelPath)),
             ])
             ->sendToDatabase($user);
+    }
+
+    private function buildMeta(): array
+    {
+        $tahun       = (int) ($this->filters['tahun'] ?? date('Y'));
+        $periodeType = $this->filters['tampilan_periode'] ?? 'bulanan';
+        $val         = (int) ($this->filters['dinamis'] ?? 1);
+
+        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
+        $bulan = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        $periodeLabel = match ($periodeType) {
+            'bulanan'  => $bulan[$val] . ' ' . $tahun,
+            'triwulan' => 'Triwulan ' . $roman[$val] . ' - Tahun ' . $tahun,
+            'semester' => 'Semester ' . $roman[$val] . ' - Tahun ' . $tahun,
+            'tahunan'  => 'Tahun ' . $tahun,
+            default    => (string) $tahun,
+        };
+
+        $unitName = null;
+        if ($this->type === 'unit' && isset($this->filters['unit_id'])) {
+            $unitName = \App\Models\Unit::find($this->filters['unit_id'])?->name;
+        }
+
+        return ['periode_label' => $periodeLabel, 'unit_name' => $unitName];
     }
 
     public function failed(?\Throwable $exception): void

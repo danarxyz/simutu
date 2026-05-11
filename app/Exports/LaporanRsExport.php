@@ -14,13 +14,14 @@ class LaporanRsExport implements WithMultipleSheets
     public function __construct(
         private array $columns,
         private array $tableData,
+        private array $meta = [],
     ) {}
 
     public function sheets(): array
     {
         return [
-            new LaporanDataSheet($this->columns, $this->tableData, true),
-            new LaporanTrendSheet($this->columns, $this->tableData),
+            new LaporanDataSheet($this->columns, $this->tableData, true, $this->meta),
+            new LaporanTrendSheet($this->columns, $this->tableData, $this->meta),
         ];
     }
 }

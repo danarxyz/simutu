@@ -1,63 +1,29 @@
 <x-filament-panels::page>
-    <div wire:poll.5s class="space-y-4">
-        @forelse($this->exports as $export)
-            <div class="bg-white dark:bg-gray-900 rounded-xl border dark:border-white/10 p-4 flex items-center justify-between gap-4">
-                <div class="min-w-0">
-                    <p class="font-medium text-sm text-gray-900 dark:text-white truncate">
-                        {{ $export->type }} — {{ $export->user->name }}
-                    </p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                        {{ $export->created_at->translatedFormat('d F Y H:i') }}
-                    </p>
-                    @if($export->first_signed_at)
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                            TTD 1: {{ $export->firstSigner?->name ?? '—' }}
-                            ({{ $export->first_signed_at->translatedFormat('d F Y H:i') }})
-                        </p>
-                    @endif
-                    @if($export->second_signed_at)
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                            TTD 2: {{ $export->secondSigner?->name ?? '—' }}
-                            ({{ $export->second_signed_at->translatedFormat('d F Y H:i') }})
-                        </p>
-                    @endif
-                    <span class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium
-                        @if($export->status === 'ready') bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200
-                        @elseif($export->status === 'processing') bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200
-                        @elseif($export->status === 'pending_second_signature') bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200
-                        @elseif($export->status === 'signed') bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200
-                        @elseif($export->status === 'failed') bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200
-                        @else bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200
-                        @endif">
-                        {{ match($export->status) {
-                            'processing' => 'Diproses',
-                            'ready' => 'Siap Unduh',
-                            'pending_second_signature' => 'Menunggu TTD Kedua',
-                            'signed' => 'Sudah Ditandatangani',
-                            'failed' => 'Gagal',
-                            'expired' => 'Kadaluarsa',
-                            default => $export->status,
-                        } }}
-                    </span>
-                </div>
-                <div class="flex gap-2 shrink-0">
-                    @if(in_array($export->status, ['ready', 'pending_second_signature', 'signed']))
-                        {{ ($this->previewAction)(['record' => $export]) }}
-                        {{ ($this->downloadAction)(['record' => $export]) }}
-                    @endif
-                    @if($export->status === 'ready')
-                        {{ ($this->signFirstAction)(['record' => $export]) }}
-                    @endif
-                    @if(in_array($export->status, ['failed', 'expired']))
-                        {{ ($this->exportUlangAction)(['record' => $export]) }}
-                    @endif
-                    @if($export->status === 'processing')
-                        <span class="text-xs text-gray-400 dark:text-gray-500 animate-pulse self-center">Sedang diproses...</span>
-                    @endif
-                </div>
-            </div>
-        @empty
-            <p class="text-gray-500 dark:text-gray-400 text-sm">Belum ada export.</p>
-        @endforelse
-    </div>
+    @php
+        $hasProcessing = \App\Models\Export::where('status', 'processing')->exists();
+        $exportStarted = session('export_started');
+    @endphp
+
+    @if($exportStarted)
+        <div class="flex items-center gap-3 rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm text-primary-800 dark:border-primary-700 dark:bg-primary-950 dark:text-primary-300">
+            <svg class="h-4 w-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+            </svg>
+            <span>Export berhasil dibuat dan sedang diproses — lihat baris paling atas untuk status terkini.</span>
+        </div>
+    @endif
+
+    @if($hasProcessing)
+        <div class="flex items-center gap-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800 dark:border-warning-700 dark:bg-warning-950 dark:text-warning-300">
+            <svg class="h-4 w-4 shrink-0 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            <span>Ada export yang sedang diproses. Halaman ini diperbarui otomatis setiap 5 detik.</span>
+        </div>
+    @endif
+
+    <div wire:poll.5s="polling"></div>
+
+    {{ $this->table }}
 </x-filament-panels::page>
