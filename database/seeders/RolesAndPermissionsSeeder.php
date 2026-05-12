@@ -12,7 +12,7 @@ class RolesAndPermissionsSeeder extends Seeder
     {
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        foreach (['admin', 'unit_operator', 'unit_manager', 'direktur'] as $role) {
+        foreach (['admin', 'unit_operator', 'unit_manager', 'manajemen'] as $role) {
             Role::firstOrCreate(['name' => $role]);
         }
     }

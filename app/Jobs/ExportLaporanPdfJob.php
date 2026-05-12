@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Export;
 use App\Models\ExportSignature;
+use App\Models\SignatureRole;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\LaporanService;
@@ -69,20 +70,8 @@ class ExportLaporanPdfJob implements ShouldQueue
         // Supersede previous exports for same type + periode + unit
         $this->supersedePreviousExports($this->exportId);
 
-        // Auto-create "Disusun Oleh" slot for the exporting unit_manager
-        if ($this->type === 'unit') {
-            $unitName = Unit::find($this->filters['unit_id'] ?? null)?->name ?? '';
-
-            ExportSignature::firstOrCreate(
-                ['export_id' => $this->exportId, 'slot' => 'disusun_oleh'],
-                [
-                    'user_id'       => $this->userId,
-                    'label_jabatan' => 'Ka./Ko. Unit ' . strtoupper($unitName),
-                    'signed_at'     => null,
-                    'signed_by_id'  => null,
-                ],
-            );
-        }
+        // Auto-create signature slots
+        $this->createSignatureSlots();
 
         $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
 
@@ -96,6 +85,52 @@ class ExportLaporanPdfJob implements ShouldQueue
                     ->url(url($panelPath)),
             ])
             ->sendToDatabase($user);
+    }
+
+    private function createSignatureSlots(): void
+    {
+        if ($this->type === 'unit') {
+            $unitName = Unit::find($this->filters['unit_id'] ?? null)?->name ?? '';
+
+            // disusun_oleh: signed manually from unit Export History, not auto-signed
+            ExportSignature::firstOrCreate(
+                ['export_id' => $this->exportId, 'slot' => 'disusun_oleh'],
+                [
+                    'user_id'       => $this->userId,
+                    'label_jabatan' => 'Ka./Ko. Unit ' . strtoupper($unitName),
+                    'sort_order'    => 9999,
+                    'signed_at'     => null,
+                    'signed_by_id'  => null,
+                ],
+            );
+        }
+
+        $exportType = $this->type === 'unit' ? 'unit' : 'rs';
+
+        foreach (SignatureRole::forExportType($exportType) as $role) {
+            ExportSignature::firstOrCreate(
+                ['export_id' => $this->exportId, 'slot' => $role->slot],
+                [
+                    'user_id'       => $role->user_id,
+                    'label_jabatan' => $role->label_jabatan,
+                    'sort_order'    => $role->sort_order,
+                    'signed_at'     => null,
+                    'signed_by_id'  => null,
+                ],
+            );
+
+            if ($role->user) {
+                Notification::make()
+                    ->title('Anda Ditunjuk sebagai Penanda Tangan')
+                    ->body("Dokumen laporan perlu tanda tangan Anda sebagai {$role->label_jabatan}.")
+                    ->actions([
+                        NotificationAction::make('lihat')
+                            ->label('Buka Antrian TTD')
+                            ->url(url('/admin/antrian-ttd')),
+                    ])
+                    ->sendToDatabase($role->user);
+            }
+        }
     }
 
     private function supersedePreviousExports(int $currentExportId): void

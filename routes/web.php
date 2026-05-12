@@ -27,7 +27,7 @@ Route::get('/login', function () {
 
 Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/exports/{export}/download', function (\App\Models\Export $export) {
-        if (! $export->isOwnedBy(auth()->user())) {
+        if (! $export->canBeAccessedBy(auth()->user())) {
             abort(403);
         }
 
@@ -49,7 +49,7 @@ Route::middleware(['web', 'auth'])->group(function () {
     })->name('exports.download');
 
     Route::get('/exports/{export}/preview', function (\App\Models\Export $export) {
-        if (! $export->isOwnedBy(auth()->user())) {
+        if (! $export->canBeAccessedBy(auth()->user())) {
             abort(403);
         }
 

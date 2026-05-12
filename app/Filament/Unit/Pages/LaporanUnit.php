@@ -21,6 +21,7 @@ use App\Jobs\ExportLaporanPdfJob;
 use App\Models\AtlRecord;
 use App\Models\Export;
 use Filament\Forms\Components\Textarea;
+use Illuminate\Support\Facades\RateLimiter;
 use Filament\Forms\Components\Hidden;
 
 class LaporanUnit extends Page implements HasForms
@@ -63,91 +64,44 @@ class LaporanUnit extends Page implements HasForms
                     ->label('Export PDF')
                     ->icon('heroicon-m-document-arrow-down')
                     ->color('danger')
+                    ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
-                        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Export Sedang Diproses')
-                                ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
-                                ->warning()
-                                ->send();
-                            return;
-                        }
+                        if ($this->guardExport()) return;
 
-                        $unitId = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
-                        if (!$unitId || !($this->data['tampilan_periode'] ?? null)) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Pilih periode dulu ya')
-                                ->body('Tentukan periode laporan yang ingin diekspor.')
-                                ->warning()
-                                ->send();
-                            return;
-                        }
-
+                        $unitId  = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
                         $filters = array_merge($this->data, ['unit_id' => $unitId]);
-                        $export = Export::create([
+                        $export  = Export::create([
                             'user_id' => auth()->id(),
                             'type'    => 'laporan_unit_pdf',
                             'status'  => 'processing',
                             'filters' => $filters,
                         ]);
 
-                        ExportLaporanPdfJob::dispatch(
-                            auth()->id(),
-                            $export->id,
-                            'unit',
-                            $filters,
-                        );
-
-                        \Filament\Notifications\Notification::make()
-                            ->title('Sedang menyiapkan PDF...')
-                            ->body('File akan muncul di notifikasi saat sudah siap.')
-                            ->success()
-                            ->send();
+                        ExportLaporanPdfJob::dispatch(auth()->id(), $export->id, 'unit', $filters);
+                        session()->flash('export_started', $export->id);
+                        $this->redirect(url('/unit/export-history'));
                     }),
+
                 Action::make('export_excel')
                     ->label('Export Excel')
                     ->icon('heroicon-m-table-cells')
                     ->color('success')
+                    ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
-                        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Export Sedang Diproses')
-                                ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
-                                ->warning()
-                                ->send();
-                            return;
-                        }
+                        if ($this->guardExport()) return;
 
-                        $unitId = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
-                        if (!$unitId || !($this->data['tampilan_periode'] ?? null)) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Pilih periode dulu ya')
-                                ->body('Tentukan periode laporan yang ingin diekspor.')
-                                ->warning()
-                                ->send();
-                            return;
-                        }
-
+                        $unitId  = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
                         $filters = array_merge($this->data, ['unit_id' => $unitId]);
-                        $export = Export::create([
+                        $export  = Export::create([
                             'user_id' => auth()->id(),
                             'type'    => 'laporan_unit_excel',
                             'status'  => 'processing',
                             'filters' => $filters,
                         ]);
 
-                        ExportLaporanExcelJob::dispatch(
-                            auth()->id(),
-                            $export->id,
-                            'unit',
-                            $filters,
-                        );
-
-                        \Filament\Notifications\Notification::make()
-                            ->title('Sedang menyiapkan Excel...')
-                            ->body('File akan muncul di notifikasi saat sudah siap.')
-                            ->success()
-                            ->send();
+                        ExportLaporanExcelJob::dispatch(auth()->id(), $export->id, 'unit', $filters);
+                        session()->flash('export_started', $export->id);
+                        $this->redirect(url('/unit/export-history'));
                     }),
             ])
             ->label('Export')
@@ -244,6 +198,42 @@ class LaporanUnit extends Page implements HasForms
             'tahunan'  => $allMonths,
             default    => [], // null / belum dipilih → kosong
         };
+    }
+
+    private function guardExport(): bool
+    {
+        if (empty($this->tableData)) {
+            \Filament\Notifications\Notification::make()
+                ->title('Tampilkan laporan dulu')
+                ->body('Klik Tampilkan sebelum export.')
+                ->warning()
+                ->send();
+            return true;
+        }
+
+        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
+            \Filament\Notifications\Notification::make()
+                ->title('Export Sedang Diproses')
+                ->body('Tunggu export sebelumnya selesai.')
+                ->warning()
+                ->send();
+            return true;
+        }
+
+        $key = 'export:' . auth()->id();
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $seconds = RateLimiter::availableIn($key);
+            $wait    = $seconds >= 3600 ? ceil($seconds / 3600) . ' jam' : ceil($seconds / 60) . ' menit';
+            \Filament\Notifications\Notification::make()
+                ->title('Terlalu Banyak Export')
+                ->body("Batas 5 export per jam tercapai. Coba lagi dalam {$wait}.")
+                ->danger()
+                ->send();
+            return true;
+        }
+
+        RateLimiter::hit($key, 3600);
+        return false;
     }
 
     public function submit(LaporanService $laporanService)

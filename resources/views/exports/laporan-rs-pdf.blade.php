@@ -155,17 +155,27 @@
         <p>{{ $generatedAt }}</p>
     </div>
 
-    @if($signer)
+    @php $verifikasi = $signers['verifikasi'] ?? null; $mengetahui = $signers['mengetahui'] ?? null; @endphp
     <div class="signature-block">
-        <p>Mengetahui,</p>
+        <p>{{ $verifikasi?->label_jabatan ?? 'Ka. Komite Mutu' }},</p>
         <div class="signature-img">
-            @if($signer->signature_path)
-            <img src="{{ storage_path('app/private/' . $signer->signature_path) }}" alt="ttd">
+            @if(!empty($verifikasi?->signature_data_uri))
+            <img src="{{ $verifikasi->signature_data_uri }}" alt="ttd">
             @endif
         </div>
-        <div class="signature-name">{{ $signer->name }}</div>
+        <div class="signature-name">{{ $verifikasi?->user?->name ?? '____________________' }}</div>
+        <p style="font-size:8px;margin-top:2px;">{{ $verifikasi?->signed_at?->format('d/m/Y') ?? '' }}</p>
     </div>
-    @endif
+    <div class="signature-block">
+        <p>{{ $mengetahui?->label_jabatan ?? 'Kabid Yanmed' }},</p>
+        <div class="signature-img">
+            @if(!empty($mengetahui?->signature_data_uri))
+            <img src="{{ $mengetahui->signature_data_uri }}" alt="ttd">
+            @endif
+        </div>
+        <div class="signature-name">{{ $mengetahui?->user?->name ?? '____________________' }}</div>
+        <p style="font-size:8px;margin-top:2px;">{{ $mengetahui?->signed_at?->format('d/m/Y') ?? '' }}</p>
+    </div>
 </div>
 
 </body>

@@ -2,7 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
-use App\Filament\Admin\Concerns\DirekturReadonly;
+use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\IndicatorResource\Pages;
 use App\Models\Indicator;
 use Filament\Actions\Action;
@@ -36,7 +36,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class IndicatorResource extends Resource
 {
-    use DirekturReadonly;
+    use ManajemenReadonly;
 
     protected static ?string $model = Indicator::class;
 

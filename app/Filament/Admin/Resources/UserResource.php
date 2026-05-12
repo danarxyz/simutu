@@ -2,7 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
-use App\Filament\Admin\Concerns\DirekturReadonly;
+use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\UserResource\Pages;
 use App\Models\User;
 use Filament\Actions\BulkActionGroup;
@@ -29,7 +29,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class UserResource extends Resource
 {
-    use DirekturReadonly;
+    use ManajemenReadonly;
 
     protected static ?string $model = User::class;
 
@@ -71,7 +71,7 @@ class UserResource extends Resource
                 ->helperText('Menentukan panel dan hak akses pengguna.')
                 ->options([
                     'admin'          => 'Admin — akses penuh, kelola semua data',
-                    'direktur'       => 'Direktur — baca laporan RS, tidak bisa ubah data',
+                    'manajemen'      => 'Manajemen — baca laporan RS, tidak bisa ubah data',
                     'unit_manager'   => 'Manajer Unit — laporan unit, PDSA, tindak lanjut',
                     'unit_operator'  => 'Operator Unit — input data harian',
                 ])
@@ -105,11 +105,16 @@ class UserResource extends Resource
                 TextColumn::make('roles.name')->label('Role')->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'admin'         => 'Admin',
-                        'direktur'      => 'Direktur',
+                        'manajemen'     => 'Manajemen',
                         'unit_manager'  => 'Manajer Unit',
                         'unit_operator' => 'Operator Unit',
                         default         => $state,
                     }),
+                TextColumn::make('signatureRole.label_jabatan')
+                    ->label('Jabatan TTD')
+                    ->badge()
+                    ->color('primary')
+                    ->placeholder('—'),
                 TextColumn::make('units.name')->label('Unit')->badge()->wrap()->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),

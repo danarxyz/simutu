@@ -18,5 +18,10 @@ class SettingsSeeder extends Seeder
             ['key' => 'admin_wa_number'],
             ['value' => '', 'description' => 'Nomor WhatsApp Admin untuk deep link wa.me (format: 628xxxxxxxxx)']
         );
+
+        Setting::firstOrCreate(
+            ['key' => 'laporan_form_prefix'],
+            ['value' => '02', 'description' => 'Nomor urut form pada header PDF laporan (contoh: 02 → 02/IGD/2025)']
+        );
     }
 }

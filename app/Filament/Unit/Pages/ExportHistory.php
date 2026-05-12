@@ -16,7 +16,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Auth;
 
 class ExportHistory extends Page implements HasTable
 {
@@ -38,7 +38,7 @@ class ExportHistory extends Page implements HasTable
     public function mount(): void
     {
         $this->trackedProcessingIds = Export::where('user_id', auth()->id())
-            ->where('status', 'processing')
+            ->whereIn('status', ['processing', 'rendering'])
             ->pluck('id')
             ->toArray();
     }
@@ -46,7 +46,7 @@ class ExportHistory extends Page implements HasTable
     public function polling(): void
     {
         $nowProcessing = Export::where('user_id', auth()->id())
-            ->where('status', 'processing')
+            ->whereIn('status', ['processing', 'rendering'])
             ->pluck('id')
             ->toArray();
         $completed = array_diff($this->trackedProcessingIds, $nowProcessing);
@@ -55,6 +55,8 @@ class ExportHistory extends Page implements HasTable
             $export = Export::find($id);
             if ($export && $export->status === 'ready') {
                 Notification::make()->title('Export Selesai')->body('Dokumen siap diunduh.')->success()->send();
+            } elseif ($export && $export->status === 'signed') {
+                Notification::make()->title('Dokumen Ditandatangani')->body('PDF telah diperbarui dengan tanda tangan.')->success()->send();
             } elseif ($export && $export->status === 'failed') {
                 Notification::make()->title('Export Gagal')->body('Terjadi kesalahan saat memproses export.')->danger()->send();
             }
@@ -85,31 +87,7 @@ class ExportHistory extends Page implements HasTable
                         $format = str_ends_with($record->type, '_pdf') ? 'PDF' : 'Excel';
                         return "{$jenis} · {$format}";
                     })
-                    ->formatStateUsing(function (Export $record): string {
-                        $filters = $record->filters ?? [];
-                        $parts   = [];
-
-                        if (! empty($filters['unit_id'])) {
-                            $parts[] = \App\Models\Unit::find($filters['unit_id'])?->name ?? 'Unit #' . $filters['unit_id'];
-                        }
-
-                        $periode = $filters['tampilan_periode'] ?? null;
-                        $dinamis = $filters['dinamis'] ?? null;
-                        $tahun   = $filters['tahun'] ?? null;
-                        $roman   = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
-                        $bulan   = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
-                                    7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember'];
-
-                        $parts[] = match ($periode) {
-                            'bulanan'  => ($bulan[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-                            'triwulan' => 'Triwulan ' . ($roman[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-                            'semester' => 'Semester ' . ($roman[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-                            'tahunan'  => 'Tahunan ' . ($tahun ?? ''),
-                            default    => $tahun ?? '',
-                        };
-
-                        return implode(' · ', array_filter($parts));
-                    })
+                    ->formatStateUsing(fn (Export $record): string => $record->getPeriodeLabel())
                     ->sortable(),
 
                 TextColumn::make('status')
@@ -117,6 +95,7 @@ class ExportHistory extends Page implements HasTable
                     ->badge()
                     ->formatStateUsing(fn (string $state) => match ($state) {
                         'processing' => 'Sedang Diproses...',
+                        'rendering'  => 'Render TTD...',
                         'ready'      => 'Siap Unduh',
                         'signed'     => 'Ditandatangani',
                         'failed'     => 'Gagal',
@@ -126,6 +105,7 @@ class ExportHistory extends Page implements HasTable
                     })
                     ->icon(fn (string $state) => match ($state) {
                         'processing' => 'heroicon-o-arrow-path',
+                        'rendering'  => 'heroicon-o-arrow-path',
                         'ready'      => 'heroicon-o-check-circle',
                         'signed'     => 'heroicon-o-check-badge',
                         'failed'     => 'heroicon-o-x-circle',
@@ -135,6 +115,7 @@ class ExportHistory extends Page implements HasTable
                     })
                     ->color(fn (string $state) => match ($state) {
                         'processing' => 'warning',
+                        'rendering'  => 'warning',
                         'ready'      => 'success',
                         'signed'     => 'primary',
                         'failed'     => 'danger',
@@ -204,10 +185,11 @@ class ExportHistory extends Page implements HasTable
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
                     ->visible(function (Export $record): bool {
-                        return $record->signatures
-                            ->where('user_id', auth()->id())
-                            ->whereNull('signed_at')
-                            ->isNotEmpty();
+                        return $record->status !== 'signed'
+                            && $record->signatures
+                                ->where('user_id', auth()->id())
+                                ->whereNull('signed_at')
+                                ->isNotEmpty();
                     })
                     ->modalDescription('Masukkan password Anda untuk mengkonfirmasi tanda tangan digital.')
                     ->schema([
@@ -227,7 +209,7 @@ class ExportHistory extends Page implements HasTable
                             return;
                         }
 
-                        if (! Hash::check($data['password'], auth()->user()->password)) {
+                        if (! Auth::validate(['username' => auth()->user()->username, 'password' => $data['password']])) {
                             Notification::make()->title('Password salah.')->danger()->send();
                             return;
                         }

@@ -2,7 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
-use App\Filament\Admin\Concerns\DirekturReadonly;
+use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\BookResource\Pages;
 use App\Filament\Admin\Resources\BookResource\RelationManagers\BookIndicatorsRelationManager;
 use App\Livewire\PemetaanMatrix;
@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class BookResource extends Resource
 {
-    use DirekturReadonly;
+    use ManajemenReadonly;
 
     protected static ?string $model = Book::class;
 

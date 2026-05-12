@@ -311,9 +311,9 @@
                                                                     {
                                                                         label: 'Target' + (this.target !== null ? ' (' + this.target + '%)' : ''),
                                                                         data: this.labels.map(() => this.target),
-                                                                        borderColor: '#ef4444', // Merah tegas
+                                                                        borderColor: '#1e3a5f',
                                                                         borderWidth: 2,
-                                                                        borderDash: [5, 5], // Garis putus-putus ala placeholder
+                                                                        borderDash: [5, 5],
                                                                         pointRadius: 0,
                                                                         fill: false,
                                                                         hidden: this.target === null,
@@ -322,16 +322,16 @@
                                                                     {
                                                                         label: 'Capaian (%)',
                                                                         data: this.data,
-                                                                        borderColor: '#2563eb', // Biru solid ala Excel
+                                                                        borderColor: '#d97706',
                                                                         borderWidth: 2.5,
-                                                                        tension: 0, // Garis lurus tegas, bukan melengkung
+                                                                        tension: 0,
                                                                         fill: false,
                                                                         pointBackgroundColor: '#ffffff',
-                                                                        pointBorderColor: '#2563eb',
+                                                                        pointBorderColor: '#d97706',
                                                                         pointBorderWidth: 2,
                                                                         pointRadius: 5,
                                                                         pointHoverRadius: 7,
-                                                                        spanGaps: true, // Sambungkan garis jika ada data bolong
+                                                                        spanGaps: true,
                                                                         order: 1
                                                                     }
                                                                 ]
@@ -453,13 +453,13 @@
                                         {
                                             label: 'Target (%)',
                                             data: this.target,
-                                            backgroundColor: '#ef4444', // Merah untuk target
+                                            backgroundColor: '#1e3a5f',
                                             borderRadius: 4,
                                         },
                                         {
                                             label: 'Capaian Akumulasi (%)',
                                             data: this.capaian,
-                                            backgroundColor: '#2563eb', // Biru solid untuk capaian
+                                            backgroundColor: '#d97706',
                                             borderRadius: 4,
                                         }
                                     ]

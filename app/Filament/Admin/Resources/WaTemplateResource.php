@@ -3,7 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Enums\WaEventType;
-use App\Filament\Admin\Concerns\DirekturReadonly;
+use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\WaTemplateResource\Pages;
 use App\Models\WaTemplate;
 use Filament\Actions\DeleteAction;
@@ -24,7 +24,7 @@ use Filament\Tables\Table;
 
 class WaTemplateResource extends Resource
 {
-    use DirekturReadonly;
+    use ManajemenReadonly;
 
     protected static ?string $model = WaTemplate::class;
 

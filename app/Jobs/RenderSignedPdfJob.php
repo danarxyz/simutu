@@ -34,9 +34,11 @@ class RenderSignedPdfJob implements ShouldQueue
 
     public function handle(LaporanService $laporanService): void
     {
-        $export  = Export::with('signatures.user')->findOrFail($this->exportId);
-        $signers = $export->getSignersForPdf();
+        $export = Export::with('signatures.user')->findOrFail($this->exportId);
 
+        $export->update(['status' => 'rendering']);
+
+        $signers    = $export->getSignersForPdf();
         $tmpPath    = storage_path('app/private/exports/tmp_signed_' . uniqid() . '.pdf');
         $laporanService->renderLaporanPdf($export, $signers, $tmpPath);
 
@@ -48,7 +50,7 @@ class RenderSignedPdfJob implements ShouldQueue
 
         $export->update([
             'signed_file_path' => $signedPath,
-            'status'           => $allAssignedSigned ? 'signed' : $export->status,
+            'status'           => $allAssignedSigned ? 'signed' : 'ready',
         ]);
     }
 
@@ -57,6 +59,10 @@ class RenderSignedPdfJob implements ShouldQueue
         $export = Export::find($this->exportId);
         if (! $export) {
             return;
+        }
+
+        if ($export->status === 'rendering') {
+            $export->update(['status' => 'ready']);
         }
 
         Notification::make()

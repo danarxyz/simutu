@@ -2,7 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
-use App\Filament\Admin\Concerns\DirekturReadonly;
+use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\UnitResource\Pages;
 use App\Filament\Admin\Resources\UnitResource\RelationManagers\IndicatorMappingsRelationManager;
 use App\Models\Unit;
@@ -36,7 +36,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class UnitResource extends Resource
 {
-    use DirekturReadonly;
+    use ManajemenReadonly;
 
     protected static ?string $model = Unit::class;
 

@@ -262,7 +262,7 @@
                                                                         {
                                                                             label: 'Target' + (this.target !== null ? ' (' + this.target + '%)' : ''),
                                                                             data: this.labels.map(() => this.target),
-                                                                            borderColor: '#ef4444',
+                                                                            borderColor: '#1e3a5f',
                                                                             borderWidth: 2,
                                                                             borderDash: [5, 5],
                                                                             pointRadius: 0,
@@ -273,12 +273,12 @@
                                                                         {
                                                                             label: 'Capaian RS (%)',
                                                                             data: this.data,
-                                                                            borderColor: '#2563eb',
+                                                                            borderColor: '#d97706',
                                                                             borderWidth: 2.5,
                                                                             tension: 0,
                                                                             fill: false,
                                                                             pointBackgroundColor: '#ffffff',
-                                                                            pointBorderColor: '#2563eb',
+                                                                            pointBorderColor: '#d97706',
                                                                             pointBorderWidth: 2,
                                                                             pointRadius: 5,
                                                                             pointHoverRadius: 7,
@@ -403,13 +403,13 @@
                                         {
                                             label: 'Target (%)',
                                             data: this.target,
-                                            backgroundColor: '#ef4444', // Merah untuk target
+                                            backgroundColor: '#1e3a5f', // Merah untuk target
                                             borderRadius: 4,
                                         },
                                         {
                                             label: 'Capaian Akumulasi RS (%)',
                                             data: this.capaian,
-                                            backgroundColor: '#2563eb', // Biru solid untuk capaian
+                                            backgroundColor: '#d97706', // Biru solid untuk capaian
                                             borderRadius: 4,
                                         }
                                     ]

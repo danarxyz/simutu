@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -53,7 +54,7 @@ class User extends Authenticatable implements FilamentUser
         }
 
         return match ($panel->getId()) {
-            'admin' => $this->hasAnyRole(['admin', 'direktur']),
+            'admin' => $this->hasAnyRole(['admin', 'manajemen']),
             'unit' => $this->hasAnyRole(['unit_operator', 'unit_manager']),
             default => false,
         };
@@ -67,5 +68,10 @@ class User extends Authenticatable implements FilamentUser
     public function enteredInputs(): HasMany
     {
         return $this->hasMany(DailyInput::class, 'entered_by')->withTrashed();
+    }
+
+    public function signatureRole(): HasOne
+    {
+        return $this->hasOne(SignatureRole::class);
     }
 }

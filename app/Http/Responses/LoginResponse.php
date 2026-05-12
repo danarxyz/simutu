@@ -13,7 +13,7 @@ class LoginResponse implements Responsable
         $user = auth()->user();
 
         $url = match (true) {
-            $user->hasAnyRole(['admin', 'direktur']) => '/admin',
+            $user->hasAnyRole(['admin', 'manajemen']) => '/admin',
             $user->hasAnyRole(['unit_operator', 'unit_manager']) => '/unit',
             default => '/',
         };

@@ -54,7 +54,7 @@ class PdsaRecordResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return true; // admin + direktur both may view
+        return true; // admin + manajemen both may view
     }
 
     public static function getEloquentQuery(): Builder

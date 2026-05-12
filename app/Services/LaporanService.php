@@ -398,7 +398,6 @@ class LaporanService
             'signers'           => $this->enrichSignersWithDataUris(
                 array_merge(['verifikasi' => null, 'mengetahui' => null, 'disusun_oleh' => null], $signers)
             ),
-            'signer'            => null, // backward compat for laporan-rs-pdf template
             'generatedAt'       => now()->format('d/m/Y H:i'),
             'hasCharts'         => $hasCharts,
         ])
@@ -411,7 +410,7 @@ class LaporanService
     private function enrichSignersWithDataUris(array $signers): array
     {
         foreach ($signers as $sig) {
-            if (! $sig || ! $sig->user?->signature_path) {
+            if (! $sig?->user?->signature_path) {
                 continue;
             }
             $path = storage_path('app/private/' . $sig->user->signature_path);

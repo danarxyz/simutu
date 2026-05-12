@@ -9,7 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 
 class AntrianTtd extends Page
@@ -19,6 +19,8 @@ class AntrianTtd extends Page
     protected static \UnitEnum|string|null $navigationGroup = 'Pelaporan & Dokumen';
     protected static ?int $navigationSort = 22;
     protected string $view = 'filament.unit.pages.antrian-ttd';
+
+    public string $activeTab = 'inbound';
 
     public static function canAccess(): bool
     {
@@ -30,9 +32,24 @@ class AntrianTtd extends Page
     {
         return ExportSignature::with(['export.user'])
             ->where('user_id', auth()->id())
+            ->where('slot', '!=', 'disusun_oleh')
             ->whereNull('signed_at')
             ->whereHas('export', fn ($q) => $q->whereNotIn('status', ['failed', 'expired']))
             ->latest()
+            ->get();
+    }
+
+    #[Computed]
+    public function outboundSlots(): Collection
+    {
+        return ExportSignature::with(['export', 'user'])
+            ->whereNull('signed_at')
+            ->where('slot', '!=', 'disusun_oleh')
+            ->whereHas('export', fn ($q) => $q
+                ->where('user_id', auth()->id())
+                ->whereNotIn('status', ['failed', 'expired', 'superseded'])
+            )
+            ->orderBy('sort_order')
             ->get();
     }
 
@@ -57,7 +74,7 @@ class AntrianTtd extends Page
                     return;
                 }
 
-                if (! Hash::check($data['password'], $user->password)) {
+                if (! Auth::validate(['username' => $user->username, 'password' => $data['password']])) {
                     Notification::make()->title('Password salah.')->danger()->send();
                     return;
                 }

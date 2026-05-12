@@ -25,11 +25,11 @@ class DevSeeder extends Seeder
         $users = [];
 
         $definitions = [
-            'direktur' => [
-                'username' => 'direktur',
+            'manajemen' => [
+                'username' => 'manajemen',
                 'nip'      => '10000001',
                 'name' => 'Dr. Hendra Santoso',
-                'email' => 'direktur@simutu.local',
+                'email' => 'manajemen@simutu.local',
                 'phone_number' => '08111000001',
             ],
             'manager_igd' => [
@@ -77,7 +77,7 @@ class DevSeeder extends Seeder
         ];
 
         $roleMap = [
-            'direktur' => 'direktur',
+            'manajemen' => 'manajemen',
             'manager_igd' => 'unit_manager',
             'manager_ranap' => 'unit_manager',
             'manager_lab' => 'unit_manager',

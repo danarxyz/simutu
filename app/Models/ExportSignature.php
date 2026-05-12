@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['export_id', 'user_id', 'slot', 'label_jabatan', 'signed_at', 'signed_by_id'])]
+#[Fillable(['export_id', 'user_id', 'slot', 'label_jabatan', 'sort_order', 'signed_at', 'signed_by_id'])]
 class ExportSignature extends Model
 {
     protected function casts(): array

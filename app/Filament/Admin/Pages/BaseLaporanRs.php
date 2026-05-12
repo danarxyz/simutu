@@ -18,6 +18,7 @@ use App\Models\Book;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Export;
+use Illuminate\Support\Facades\RateLimiter;
 
 abstract class BaseLaporanRs extends Page implements HasForms
 {
@@ -52,58 +53,8 @@ abstract class BaseLaporanRs extends Page implements HasForms
                     ->label('Export PDF')
                     ->icon('heroicon-m-document-arrow-down')
                     ->color('danger')
-                    ->form([
-                        \Filament\Forms\Components\Toggle::make('include_signature')
-                            ->label('Sertakan Tanda Tangan')
-                            ->live(),
-                        \Filament\Forms\Components\Select::make('signer_id')
-                            ->label('Penandatangan')
-                            ->options(\App\Models\User::whereNotNull('signature_path')->pluck('name', 'id'))
-                            ->searchable()
-                            ->required()
-                            ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('include_signature')),
-                        \Filament\Forms\Components\TextInput::make('signer_password')
-                            ->label('Password Penandatangan')
-                            ->password()
-                            ->required()
-                            ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('include_signature')),
-                    ])
-                    ->action(function (array $data) {
-                        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Export Sedang Diproses')
-                                ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
-                                ->warning()
-                                ->send();
-                            return;
-                        }
-
-                        $includeSignature = $data['include_signature'] ?? false;
-                        $signerId = $data['signer_id'] ?? null;
-                        $password = $data['signer_password'] ?? null;
-                        $verifiedSignerId = null;
-
-                        if ($includeSignature && $signerId && $password) {
-                            $signer = \App\Models\User::find($signerId);
-                            if (!$signer || !\Illuminate\Support\Facades\Auth::guard()->validate(['username' => $signer->username, 'password' => $password])) {
-                                \Filament\Notifications\Notification::make()
-                                    ->title('Kredensial Tidak Valid')
-                                    ->body('Password penandatangan yang Anda masukkan salah.')
-                                    ->danger()
-                                    ->send();
-                                return;
-                            }
-                            $verifiedSignerId = $signer->id;
-                        }
-
-                        if (!($this->data['tampilan_periode'] ?? null)) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Filter Belum Lengkap')
-                                ->body('Pilih periode dan tampilkan laporan terlebih dahulu.')
-                                ->warning()
-                                ->send();
-                            return;
-                        }
+                    ->action(function () {
+                        if ($this->guardExport()) return;
 
                         $export = Export::create([
                             'user_id' => auth()->id(),
@@ -118,37 +69,17 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             'rs',
                             $this->data,
                             $this->layerFilter,
-                            $verifiedSignerId,
                         );
 
-                        \Filament\Notifications\Notification::make()
-                            ->title('Export PDF Dimulai')
-                            ->body('File akan muncul di notifikasi bell saat selesai.')
-                            ->success()
-                            ->send();
+                        session()->flash('export_started', $export->id);
+                        $this->redirect(url('/admin/export-history'));
                     }),
                 Action::make('export_excel')
                     ->label('Export Excel')
                     ->icon('heroicon-m-table-cells')
                     ->color('success')
                     ->action(function () {
-                        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Export Sedang Diproses')
-                                ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
-                                ->warning()
-                                ->send();
-                            return;
-                        }
-
-                        if (!($this->data['tampilan_periode'] ?? null)) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Filter Belum Lengkap')
-                                ->body('Pilih periode dan tampilkan laporan terlebih dahulu.')
-                                ->warning()
-                                ->send();
-                            return;
-                        }
+                        if ($this->guardExport()) return;
 
                         $export = Export::create([
                             'user_id' => auth()->id(),
@@ -165,11 +96,8 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             $this->layerFilter,
                         );
 
-                        \Filament\Notifications\Notification::make()
-                            ->title('Export Excel Dimulai')
-                            ->body('File akan muncul di notifikasi bell saat selesai.')
-                            ->success()
-                            ->send();
+                        session()->flash('export_started', $export->id);
+                        $this->redirect(url('/admin/export-history'));
                     }),
             ])
             ->label('Export')
@@ -256,6 +184,44 @@ abstract class BaseLaporanRs extends Page implements HasForms
             'tahunan'  => $allMonths,
             default    => [],
         };
+    }
+
+    private function guardExport(): bool
+    {
+        if (!($this->data['tampilan_periode'] ?? null)) {
+            \Filament\Notifications\Notification::make()
+                ->title('Filter Belum Lengkap')
+                ->body('Pilih periode dan tampilkan laporan terlebih dahulu.')
+                ->warning()
+                ->send();
+            return true;
+        }
+
+        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
+            \Filament\Notifications\Notification::make()
+                ->title('Export Sedang Diproses')
+                ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
+                ->warning()
+                ->send();
+            return true;
+        }
+
+        $key = 'export:' . auth()->id();
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $seconds = RateLimiter::availableIn($key);
+            $wait = $seconds >= 3600
+                ? ceil($seconds / 3600) . ' jam'
+                : ceil($seconds / 60) . ' menit';
+            \Filament\Notifications\Notification::make()
+                ->title('Terlalu Banyak Export')
+                ->body("Batas 5 export per jam tercapai. Coba lagi dalam {$wait}.")
+                ->danger()
+                ->send();
+            return true;
+        }
+
+        RateLimiter::hit($key, 3600);
+        return false;
     }
 
     public function submit(LaporanService $laporanService)

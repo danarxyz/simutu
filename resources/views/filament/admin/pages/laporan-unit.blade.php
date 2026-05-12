@@ -270,7 +270,7 @@
                                                                     {
                                                                         label: 'Target' + (target !== null ? ' (' + target + '%)' : ''),
                                                                         data: labels.map(() => target),
-                                                                        borderColor: '#ef4444',
+                                                                        borderColor: '#1e3a5f',
                                                                         borderWidth: 2,
                                                                         borderDash: [5, 5],
                                                                         pointRadius: 0,
@@ -281,12 +281,12 @@
                                                                     {
                                                                         label: 'Capaian (%)',
                                                                         data: data,
-                                                                        borderColor: '#2563eb',
+                                                                        borderColor: '#d97706',
                                                                         borderWidth: 2.5,
                                                                         tension: 0,
                                                                         fill: false,
                                                                         pointBackgroundColor: '#ffffff',
-                                                                        pointBorderColor: '#2563eb',
+                                                                        pointBorderColor: '#d97706',
                                                                         pointBorderWidth: 2,
                                                                         pointRadius: 5,
                                                                         pointHoverRadius: 7,
@@ -405,13 +405,13 @@
                                         {
                                             label: 'Target (%)',
                                             data: target,
-                                            backgroundColor: '#ef4444',
+                                            backgroundColor: '#1e3a5f',
                                             borderRadius: 4,
                                         },
                                         {
                                             label: 'Capaian Akumulasi (%)',
                                             data: capaian,
-                                            backgroundColor: '#2563eb',
+                                            backgroundColor: '#d97706',
                                             borderRadius: 4,
                                         }
                                     ]

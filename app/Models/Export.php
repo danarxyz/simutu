@@ -42,14 +42,59 @@ class Export extends Model
         return $this->user_id === $user->id;
     }
 
+    public function canBeAccessedBy(User $user): bool
+    {
+        if ($user->hasRole('admin')) {
+            return true;
+        }
+
+        if ($this->isOwnedBy($user)) {
+            return true;
+        }
+
+        // Penanda tangan boleh preview/download dokumen yang mereka tandatangani
+        return $this->signatures()->where('user_id', $user->id)->exists();
+    }
+
     public function getDownloadPath(): ?string
     {
         return $this->signed_file_path ?? $this->file_path;
     }
 
+    public function getPeriodeLabel(): string
+    {
+        $filters = $this->filters ?? [];
+        $parts   = [];
+
+        if (! empty($filters['unit_id'])) {
+            $parts[] = Unit::find($filters['unit_id'])?->name ?? 'Unit #' . $filters['unit_id'];
+        }
+
+        $periode = $filters['tampilan_periode'] ?? null;
+        $dinamis = (int) ($filters['dinamis'] ?? 1);
+        $tahun   = $filters['tahun'] ?? null;
+        $roman   = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
+        $bulan   = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
+                    7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember'];
+
+        $parts[] = match ($periode) {
+            'bulanan'  => ($bulan[$dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
+            'triwulan' => 'Triwulan ' . ($roman[$dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
+            'semester' => 'Semester ' . ($roman[$dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
+            'tahunan'  => 'Tahunan ' . ($tahun ?? ''),
+            default    => $tahun ?? '',
+        };
+
+        return implode(' · ', array_filter($parts));
+    }
+
     /**
      * Returns array of signed ExportSignature records keyed by slot,
      * for use in Blade PDF template rendering.
+     */
+    /**
+     * Returns signed ExportSignature records keyed by slot for fixed 3-column PDF layout.
+     * Null = slot belum ditandatangani (template tetap render kolom kosong).
      */
     public function getSignersForPdf(): array
     {

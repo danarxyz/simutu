@@ -39,7 +39,7 @@ class Login extends BaseLogin
     {
         return match (Filament::getCurrentPanel()?->getId()) {
             'unit'  => 'Portal operator & manajer unit',
-            default => 'Portal admin & direktur',
+            default => 'Portal admin & manajemen',
         };
     }
 

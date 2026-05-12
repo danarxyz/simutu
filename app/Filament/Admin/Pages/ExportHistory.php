@@ -10,6 +10,8 @@ use App\Models\ExportSignature;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Section;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -39,29 +41,7 @@ class ExportHistory extends Page implements HasTable
 
     private static function buildPeriodeLabel(Export $record): string
     {
-        $filters = $record->filters ?? [];
-        $parts   = [];
-
-        if (! empty($filters['unit_id'])) {
-            $parts[] = \App\Models\Unit::find($filters['unit_id'])?->name ?? 'Unit #' . $filters['unit_id'];
-        }
-
-        $periode = $filters['tampilan_periode'] ?? null;
-        $dinamis = $filters['dinamis'] ?? null;
-        $tahun   = $filters['tahun'] ?? null;
-        $roman   = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
-        $bulan   = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
-                    7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember'];
-
-        $parts[] = match ($periode) {
-            'bulanan'  => ($bulan[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-            'triwulan' => 'Triwulan ' . ($roman[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-            'semester' => 'Semester ' . ($roman[(int) $dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-            'tahunan'  => 'Tahunan ' . ($tahun ?? ''),
-            default    => $tahun ?? '',
-        };
-
-        return implode(' · ', array_filter($parts));
+        return $record->getPeriodeLabel();
     }
 
     public function polling(): void
@@ -81,10 +61,21 @@ class ExportHistory extends Page implements HasTable
         $this->trackedProcessingIds = $nowProcessing;
     }
 
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->hasAnyRole(['admin', 'manajemen']) ?? false;
+    }
+
     public function table(Table $table): Table
     {
+        $user = auth()->user();
+
+        $query = $user->hasRole('manajemen') && ! $user->hasRole('admin')
+            ? Export::query()->whereHas('signatures', fn ($q) => $q->where('user_id', $user->id))
+            : Export::query();
+
         return $table
-            ->query(Export::query()->with(['user', 'signatures'])->latest())
+            ->query($query->with(['user', 'signatures'])->latest())
             ->columns([
                 TextColumn::make('type')
                     ->label('Dokumen')
@@ -112,6 +103,7 @@ class ExportHistory extends Page implements HasTable
                     ->badge()
                     ->formatStateUsing(fn (string $state) => match ($state) {
                         'processing' => 'Sedang Diproses...',
+                        'rendering'  => 'Render TTD...',
                         'ready'      => 'Siap Unduh',
                         'signed'     => 'Ditandatangani',
                         'failed'     => 'Gagal',
@@ -121,6 +113,7 @@ class ExportHistory extends Page implements HasTable
                     })
                     ->icon(fn (string $state) => match ($state) {
                         'processing' => 'heroicon-o-arrow-path',
+                        'rendering'  => 'heroicon-o-arrow-path',
                         'ready'      => 'heroicon-o-check-circle',
                         'signed'     => 'heroicon-o-check-badge',
                         'failed'     => 'heroicon-o-x-circle',
@@ -130,6 +123,7 @@ class ExportHistory extends Page implements HasTable
                     })
                     ->color(fn (string $state) => match ($state) {
                         'processing' => 'warning',
+                        'rendering'  => 'warning',
                         'ready'      => 'success',
                         'signed'     => 'primary',
                         'failed'     => 'danger',
@@ -201,37 +195,77 @@ class ExportHistory extends Page implements HasTable
                     ->visible(fn (Export $record) => in_array($record->status, ['ready', 'signed'])),
 
                 Action::make('assignSigners')
-                    ->label('Tetapkan Penanda Tangan')
+                    ->label('Override Penanda Tangan')
                     ->icon('heroicon-o-user-plus')
-                    ->color('primary')
-                    ->visible(fn (Export $record) => in_array($record->status, ['ready', 'signed'])
+                    ->color('warning')
+                    ->tooltip('Untuk keperluan darurat — penanda tangan otomatis diatur di halaman Manajemen Penanda Tangan')
+                    ->visible(fn (Export $record) => auth()->user()->hasRole('admin')
+                        && in_array($record->status, ['ready', 'signed'])
                         && str_ends_with($record->type, '_pdf'))
                     ->schema(function (Export $record): array {
-                        $signerOptions = User::whereNotNull('signature_path')->pluck('name', 'id');
-                        $existing      = $record->signatures()->pluck('user_id', 'slot');
+                        $signerOptions = User::whereNotNull('signature_path')->orderBy('name')->pluck('name', 'id');
+                        $existing      = $record->signatures()->get()->keyBy('slot');
+                        $isUnit        = str_contains($record->type, 'unit');
 
-                        return [
-                            Select::make('signer_verifikasi')
-                                ->label('Verifikasi (Ka. Komite Mutu)')
-                                ->options($signerOptions)
-                                ->default($existing->get('verifikasi'))
-                                ->nullable()
-                                ->searchable(),
+                        $sections = [
+                            Section::make('Verifikasi')
+                                ->columns(2)
+                                ->schema([
+                                    Select::make('user_verifikasi')
+                                        ->label('Penandatangan')
+                                        ->options($signerOptions)
+                                        ->default($existing->get('verifikasi')?->user_id)
+                                        ->nullable()->searchable(),
+                                    TextInput::make('jabatan_verifikasi')
+                                        ->label('Jabatan')
+                                        ->default($existing->get('verifikasi')?->label_jabatan ?? 'Ka. Komite Mutu')
+                                        ->required(),
+                                ]),
 
-                            Select::make('signer_mengetahui')
-                                ->label('Mengetahui (Kabid Yanmed)')
-                                ->options($signerOptions)
-                                ->default($existing->get('mengetahui'))
-                                ->nullable()
-                                ->searchable(),
-
+                            Section::make('Mengetahui')
+                                ->columns(2)
+                                ->schema([
+                                    Select::make('user_mengetahui')
+                                        ->label('Penandatangan')
+                                        ->options($signerOptions)
+                                        ->default($existing->get('mengetahui')?->user_id)
+                                        ->nullable()->searchable(),
+                                    TextInput::make('jabatan_mengetahui')
+                                        ->label('Jabatan')
+                                        ->default($existing->get('mengetahui')?->label_jabatan ?? 'Kabid Yanmed')
+                                        ->required(),
+                                ]),
                         ];
+
+                        if ($isUnit) {
+                            $sections[] = Section::make('Disusun Oleh')
+                                ->columns(2)
+                                ->schema([
+                                    Select::make('user_disusun_oleh')
+                                        ->label('Penandatangan')
+                                        ->options($signerOptions)
+                                        ->default($existing->get('disusun_oleh')?->user_id)
+                                        ->nullable()->searchable(),
+                                    TextInput::make('jabatan_disusun_oleh')
+                                        ->label('Jabatan')
+                                        ->default($existing->get('disusun_oleh')?->label_jabatan ?? 'Ka./Ko. Unit')
+                                        ->required(),
+                                ]);
+                        }
+
+                        return $sections;
                     })
                     ->action(function (array $data, Export $record): void {
+                        $isUnit = str_contains($record->type, 'unit');
+
                         $slots = [
-                            'verifikasi'  => ['user_id' => $data['signer_verifikasi'] ?? null, 'label' => 'Ka. Komite Mutu'],
-                            'mengetahui'  => ['user_id' => $data['signer_mengetahui'] ?? null, 'label' => 'Kabid Yanmed'],
+                            'verifikasi' => ['user_id' => $data['user_verifikasi'] ?? null, 'label' => $data['jabatan_verifikasi']],
+                            'mengetahui' => ['user_id' => $data['user_mengetahui'] ?? null, 'label' => $data['jabatan_mengetahui']],
                         ];
+
+                        if ($isUnit) {
+                            $slots['disusun_oleh'] = ['user_id' => $data['user_disusun_oleh'] ?? null, 'label' => $data['jabatan_disusun_oleh'] ?? 'Ka./Ko. Unit'];
+                        }
 
                         foreach ($slots as $slot => ['user_id' => $userId, 'label' => $label]) {
                             if (! $userId) {
@@ -244,21 +278,17 @@ class ExportHistory extends Page implements HasTable
                             );
 
                             $signer = User::find($userId);
-                            if (! $signer) {
-                                continue;
+                            if ($signer) {
+                                \Filament\Notifications\Notification::make()
+                                    ->title('Anda Ditunjuk sebagai Penanda Tangan')
+                                    ->body("Dokumen laporan perlu tanda tangan Anda sebagai {$label}.")
+                                    ->actions([
+                                        \Filament\Actions\Action::make('lihat')
+                                            ->label('Buka Antrian TTD')
+                                            ->url(url('/admin/antrian-ttd')),
+                                    ])
+                                    ->sendToDatabase($signer);
                             }
-
-                            \Filament\Notifications\Notification::make()
-                                ->title('Anda Ditunjuk sebagai Penanda Tangan')
-                                ->body("Dokumen laporan perlu tanda tangan Anda sebagai {$label}.")
-                                ->actions([
-                                    \Filament\Actions\Action::make('lihat')
-                                        ->label('Buka Antrian TTD')
-                                        ->url(url('/unit/antrian-ttd')),
-                                ])
-                                ->sendToDatabase($signer);
-
-                            // WA via event system (TODO: tambah WaEventType::ttd_assignment)
                         }
 
                         Notification::make()->title('Penanda tangan berhasil ditetapkan.')->success()->send();
@@ -268,7 +298,8 @@ class ExportHistory extends Page implements HasTable
                     ->label('Export Ulang')
                     ->icon('heroicon-o-arrow-path')
                     ->color('gray')
-                    ->visible(fn (Export $record) => in_array($record->status, ['failed', 'expired']))
+                    ->visible(fn (Export $record) => auth()->user()->hasRole('admin')
+                        && in_array($record->status, ['failed', 'expired']))
                     ->requiresConfirmation()
                     ->modalHeading('Export Ulang')
                     ->modalDescription('Akan membuat dokumen baru dengan filter yang sama.')

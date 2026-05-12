@@ -9,7 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 
 class AntrianTtd extends Page
@@ -22,17 +22,25 @@ class AntrianTtd extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return auth()->user()?->hasAnyRole(['admin', 'manajemen']) ?? false;
     }
 
     #[Computed]
     public function pendingSlots(): Collection
     {
-        return ExportSignature::with(['export.user', 'user'])
+        $user  = auth()->user();
+        $query = ExportSignature::with(['export.user', 'user'])
             ->whereNull('signed_at')
+            ->where('slot', '!=', 'disusun_oleh')
             ->whereHas('export', fn ($q) => $q->whereNotIn('status', ['failed', 'expired']))
-            ->latest()
-            ->get();
+            ->latest();
+
+        // manajemen: only see their own assigned slots
+        if ($user->hasRole('manajemen') && ! $user->hasRole('admin')) {
+            $query->where('user_id', $user->id);
+        }
+
+        return $query->get();
     }
 
     public function signAction(): Action
@@ -45,7 +53,7 @@ class AntrianTtd extends Page
             )
             ->schema([
                 TextInput::make('password')
-                    ->label('Password Penanda Tangan')
+                    ->label('Konfirmasi Password Anda')
                     ->password()
                     ->required(),
             ])
@@ -58,23 +66,35 @@ class AntrianTtd extends Page
                     return;
                 }
 
-                if (! Hash::check($data['password'], $signer->password)) {
+                $currentUser = auth()->user();
+
+                // manajemen signs with their own password
+                // admin can sign on behalf of anyone — verify current user's password
+                if (! Auth::validate(['username' => $currentUser->username, 'password' => $data['password']])) {
                     Notification::make()->title('Password salah.')->danger()->send();
                     return;
                 }
 
+                // manajemen can only sign their own slot
+                if ($currentUser->hasRole('manajemen') && ! $currentUser->hasRole('admin')) {
+                    if ($sig->user_id !== $currentUser->id) {
+                        Notification::make()->title('Anda tidak berhak menandatangani slot ini.')->danger()->send();
+                        return;
+                    }
+                }
+
                 $sig->update([
                     'signed_at'    => now(),
-                    'signed_by_id' => auth()->id(),
+                    'signed_by_id' => $currentUser->id,
                 ]);
 
                 activity('export')
-                    ->causedBy(auth()->user())
+                    ->causedBy($currentUser)
                     ->performedOn($sig->export)
                     ->withProperties([
                         'slot'      => $sig->slot,
                         'signer_id' => $signer->id,
-                        'on_behalf' => auth()->id() !== $signer->id,
+                        'on_behalf' => $currentUser->id !== $signer->id,
                     ])
                     ->log('ttd_' . $sig->slot);
 
