@@ -9,10 +9,12 @@ use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use App\Models\DailyInput;
+use App\Models\IndicatorUnitMapping;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
 use App\Observers\DailyInputObserver;
+use App\Observers\IndicatorUnitMappingObserver;
 use App\Observers\SubmissionPeriodObserver;
 use App\Observers\UnitObserver;
 use App\Observers\UserObserver;
@@ -37,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         DailyInput::observe(DailyInputObserver::class);
+        IndicatorUnitMapping::observe(IndicatorUnitMappingObserver::class);
         User::observe(UserObserver::class);
         Unit::observe(UnitObserver::class);
         SubmissionPeriod::observe(SubmissionPeriodObserver::class);

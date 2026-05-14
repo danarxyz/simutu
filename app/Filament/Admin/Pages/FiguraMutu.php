@@ -17,6 +17,7 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
@@ -39,6 +40,7 @@ class FiguraMutu extends Page implements HasForms
     public int $selectedYear = 0;
 
     public ?array $data = [];
+    public bool $filtersDirty = true;
 
     public function mount(): void
     {
@@ -47,6 +49,20 @@ class FiguraMutu extends Page implements HasForms
             'unit_id' => $this->selectedUnitId,
             'year'    => $this->selectedYear,
         ]);
+        $this->filtersDirty = ! $this->selectedUnitId;
+    }
+
+    public function updatedData($value, $key): void
+    {
+        $this->filtersDirty = true;
+    }
+
+    public function load(): void
+    {
+        $this->selectedUnitId = $this->data['unit_id'] ? (int) $this->data['unit_id'] : null;
+        $this->selectedYear   = (int) ($this->data['year'] ?? now()->year);
+        unset($this->indicatorRows, $this->selectedUnit);
+        $this->filtersDirty = false;
     }
 
     public function form(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
@@ -55,30 +71,23 @@ class FiguraMutu extends Page implements HasForms
             ->mapWithKeys(fn ($y) => [$y => (string) $y]);
 
         return $schema->statePath('data')->components([
-            Grid::make(4)->schema([
+            Grid::make(5)->schema([
                 Select::make('unit_id')
                     ->label('Unit Kerja')
                     ->placeholder('Pilih unit...')
                     ->searchable()
                     ->options(Unit::where('is_active', true)->orderBy('name')->pluck('name', 'id'))
                     ->columnSpan(3)
-                    ->live()
-                    ->afterStateUpdated(function (?int $state) {
-                        $this->selectedUnitId = $state;
-                        unset($this->indicatorRows);
-                    }),
+                    ->live(),
 
                 Select::make('year')
                     ->label('Tahun')
                     ->options($yearOptions)
                     ->columnSpan(1)
-                    ->live()
-                    ->afterStateUpdated(function (?int $state) {
-                        if ($state) {
-                            $this->selectedYear = $state;
-                            unset($this->indicatorRows);
-                        }
-                    }),
+                    ->live(),
+
+                View::make('filament.admin.components.laporan-submit-button')
+                    ->alignEnd(),
             ]),
         ]);
     }
@@ -94,37 +103,44 @@ class FiguraMutu extends Page implements HasForms
     {
         if (! $this->selectedUnitId) return [];
 
-        $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-            ->where('unit_id', $this->selectedUnitId)
-            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $this->selectedYear))
-            ->with(['bookIndicator.indicator'])
-            ->get();
+        $appKey = config('app.name', 'simutu');
+        $cacheKey = "{$appKey}:figura_rows:{$this->selectedUnitId}:{$this->selectedYear}";
 
-        $layerMap = [
-            'nasional'       => ['label' => 'INM',      'slug' => 'nasional'],
-            'prioritas_rs'   => ['label' => 'IMP-RS',   'slug' => 'prioritas-rs'],
-            'prioritas_unit' => ['label' => 'IMP-Unit', 'slug' => 'prioritas-unit'],
-            'unit'           => ['label' => 'IM-Unit',  'slug' => 'unit'],
-        ];
-
-        return $mappings->map(function ($mapping) use ($layerMap) {
-            $indicator  = $mapping->bookIndicator->indicator;
-            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
-            $target     = isset($snapshot['target_pencapaian'])
-                ? (float) $snapshot['target_pencapaian']
-                : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
-            $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
-            $layer      = $indicator->layer ?? 'unit';
-            $layerInfo  = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
-
-            return [
-                'judul'       => $indicator->judul_indikator,
-                'kategori'    => $layerInfo['label'],
-                'layer_slug'  => $layerInfo['slug'],
-                'target'      => $target,
-                'target_type' => $targetType,
+        return Cache::tags(["figura-rows-{$this->selectedUnitId}"])->remember($cacheKey, now()->addHour(), function () {
+            $layerMap = [
+                'nasional'       => ['label' => 'INM',      'slug' => 'nasional'],
+                'prioritas_rs'   => ['label' => 'IMP-RS',   'slug' => 'prioritas-rs'],
+                'prioritas_unit' => ['label' => 'IMP-Unit', 'slug' => 'prioritas-unit'],
+                'unit'           => ['label' => 'IM-Unit',  'slug' => 'unit'],
             ];
-        })->sortBy(fn ($r) => array_search($r['layer_slug'], ['nasional', 'prioritas-rs', 'prioritas-unit', 'unit']))->values()->all();
+
+            return IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                ->where('unit_id', $this->selectedUnitId)
+                ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $this->selectedYear))
+                ->with(['bookIndicator.indicator'])
+                ->get()
+                ->map(function ($mapping) use ($layerMap) {
+                    $indicator  = $mapping->bookIndicator->indicator;
+                    $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
+                    $target     = isset($snapshot['target_pencapaian'])
+                        ? (float) $snapshot['target_pencapaian']
+                        : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
+                    $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+                    $layer      = $indicator->layer ?? 'unit';
+                    $layerInfo  = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
+
+                    return [
+                        'judul'       => $indicator->judul_indikator,
+                        'kategori'    => $layerInfo['label'],
+                        'layer_slug'  => $layerInfo['slug'],
+                        'target'      => $target,
+                        'target_type' => $targetType,
+                    ];
+                })
+                ->sortBy(fn ($r) => array_search($r['layer_slug'], ['nasional', 'prioritas-rs', 'prioritas-unit', 'unit']))
+                ->values()
+                ->all();
+        });
     }
 
     protected function getHeaderActions(): array

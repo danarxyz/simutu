@@ -34,6 +34,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
     public ?array $data = [];
     public array $columns = [];
     public array $tableData = [];
+    public bool $filtersDirty = true;
 
     public function mount(): void
     {
@@ -53,6 +54,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                     ->label('Export PDF')
                     ->icon('heroicon-m-document-arrow-down')
                     ->color('danger')
+                    ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
 
@@ -78,6 +80,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                     ->label('Export Excel')
                     ->icon('heroicon-m-table-cells')
                     ->color('success')
+                    ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
 
@@ -155,8 +158,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                                 return array_combine($years, $years);
                             })
                             ->default(date('Y'))
-                            ->required()
-                            ->live(),
+                            ->required(),
 
                         View::make('filament.admin.components.laporan-submit-button'),
                     ]),
@@ -165,6 +167,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
     public function updatedData($value, $key)
     {
+        $this->filtersDirty = true;
         $this->updateColumns();
     }
 
@@ -223,6 +226,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
     public function submit(LaporanService $laporanService)
     {
+        $this->filtersDirty = false;
         $this->updateColumns();
         $periodeType = $this->data['tampilan_periode'] ?? null;
         $val         = (int)($this->data['dinamis'] ?? 1);

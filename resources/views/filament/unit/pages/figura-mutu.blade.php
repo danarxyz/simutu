@@ -1,7 +1,9 @@
 <x-filament-panels::page>
-    <div class="mb-3">
-        {{ $this->form }}
-    </div>
+    <form wire:submit="load">
+        <div class="mb-3" wire:loading.class="pointer-events-none opacity-60 select-none" wire:target="load">
+            {{ $this->form }}
+        </div>
+    </form>
 
     @if(! $selectedUnitId || count($this->indicatorRows) === 0)
         <div class="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center text-gray-400 text-sm shadow-sm">

@@ -44,6 +44,7 @@ class LaporanUnit extends Page implements HasForms
     public ?array $data = [];
     public array $columns = [];
     public array $tableData = [];
+    public bool $filtersDirty = true;
 
     public function mount(): void
     {
@@ -154,8 +155,7 @@ class LaporanUnit extends Page implements HasForms
                             )
                             ->options(Unit::query()->limit(50)->pluck('name', 'id'))
                             ->getOptionLabelUsing(fn ($value): ?string => Unit::find($value)?->name)
-                            ->required()
-                            ->live(),
+                            ->required(),
 
                         Select::make('tampilan_periode')
                             ->label('Tampilan Periode')
@@ -198,8 +198,7 @@ class LaporanUnit extends Page implements HasForms
                                 return array_combine($years, $years);
                             })
                             ->default(date('Y'))
-                            ->required()
-                            ->live(),
+                            ->required(),
 
                         // Baris ke-4: Tombol Tampilkan
                         View::make('filament.admin.components.laporan-submit-button')
@@ -210,6 +209,7 @@ class LaporanUnit extends Page implements HasForms
 
     public function updatedData($value, $key)
     {
+        $this->filtersDirty = true;
         $this->updateColumns();
     }
 
@@ -268,6 +268,7 @@ class LaporanUnit extends Page implements HasForms
 
     public function submit(LaporanService $laporanService)
     {
+        $this->filtersDirty = false;
         $this->updateColumns();
 
         $unitId      = $this->data['unit_id'] ?? null;

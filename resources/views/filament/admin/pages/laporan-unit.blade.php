@@ -7,7 +7,9 @@
             </x-slot>
 
             <form wire:submit="submit" class="space-y-0">
-                {{ $this->form }}
+                <div wire:loading.class="pointer-events-none opacity-60 select-none" wire:target="submit">
+                    {{ $this->form }}
+                </div>
             </form>
         </x-filament::section>
 

@@ -101,7 +101,9 @@
                         </div>
                     </div>
                     <button wire:click="prevMonth"
-                        class="shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white transition shadow-sm
+                        wire:loading.attr="disabled"
+                        wire:target="prevMonth,nextMonth"
+                        class="shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed
                             {{ $hint['urgent'] ? 'bg-red-500 hover:bg-red-600' : 'bg-amber-500 hover:bg-amber-600' }}">
                         @svg('heroicon-s-arrow-left', 'w-3 h-3')
                         Lihat Bulan Lalu
@@ -125,7 +127,9 @@
 
         @if($currentPeriodOpen && $todayInMonth)
             <button wire:click="selectDate('{{ $todayStr }}')"
-                class="w-full flex items-center justify-between gap-3 px-4 py-4 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 transition mb-2">
+                wire:loading.attr="disabled"
+                wire:target="selectDate"
+                class="w-full flex items-center justify-between gap-3 px-4 py-4 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 transition mb-2 disabled:opacity-60 disabled:cursor-not-allowed">
                 <div class="text-left">
                     <p class="text-base font-bold text-white mb-0.5">Catat data mutu hari ini</p>
                     <p class="text-xs font-medium text-amber-100 capitalize leading-tight">{{ today()->isoFormat('dddd, D MMMM YYYY') }}</p>
@@ -141,7 +145,9 @@
 
         @if($yesterdayEmpty)
             <button wire:click="selectDate('{{ $yesterdayStr }}')"
-                class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 active:bg-amber-200 transition mb-2">
+                wire:loading.attr="disabled"
+                wire:target="selectDate"
+                class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 active:bg-amber-200 transition mb-2 disabled:opacity-60 disabled:cursor-not-allowed">
                 <div class="flex items-center gap-2.5 text-amber-800">
                     @svg('heroicon-s-exclamation-circle', 'w-4 h-4 text-amber-500 shrink-0')
                     <span class="text-sm font-medium">Data <span class="capitalize">{{ today()->subDay()->isoFormat('D MMMM') }}</span> kemarin masih kosong</span>
@@ -160,7 +166,10 @@
             class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
             {{-- Header: nav + label + status badge --}}
             <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white">
-                <button wire:click="prevMonth" class="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition">
+                <button wire:click="prevMonth"
+                    wire:loading.attr="disabled"
+                    wire:target="prevMonth,nextMonth"
+                    class="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition disabled:opacity-20 disabled:cursor-default">
                     @svg('heroicon-o-chevron-left', 'w-5 h-5')
                 </button>
 
@@ -184,6 +193,8 @@
                 @endphp
                 <button
                     wire:click="nextMonth"
+                    wire:loading.attr="disabled"
+                    wire:target="prevMonth,nextMonth"
                     @if($isFutureMonth) disabled @endif
                     class="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition disabled:opacity-20 disabled:cursor-default">
                     @svg('heroicon-o-chevron-right', 'w-5 h-5')
@@ -203,6 +214,8 @@
                     @else
                         <button
                             wire:click="selectDate('{{ $day['date'] }}')"
+                            wire:loading.attr="disabled"
+                            wire:target="selectDate,prevMonth,nextMonth"
                             class="{{ $day['cellClass'] }}"
                             @if($day['disabled']) disabled @endif
                         >

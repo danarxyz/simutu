@@ -39,6 +39,7 @@ class LaporanUnit extends Page implements HasForms
     public ?array $data = [];
     public array $columns = [];
     public array $tableData = [];
+    public bool $filtersDirty = true;
 
     public static function canAccess(): bool
     {
@@ -124,8 +125,7 @@ class LaporanUnit extends Page implements HasForms
                             ->options(auth()->user()->units->pluck('name', 'id'))
                             ->default(fn () => auth()->user()->units->first()?->id)
                             ->selectablePlaceholder(false)
-                            ->required()
-                            ->live(),
+                            ->required(),
 
                         Select::make('tampilan_periode')
                             ->label('Tampilan Periode')
@@ -168,8 +168,7 @@ class LaporanUnit extends Page implements HasForms
                                 return array_combine($years, $years);
                             })
                             ->default(date('Y'))
-                            ->required()
-                            ->live(),
+                            ->required(),
 
                         // Baris ke-5: Tombol Tampilkan
                         View::make('filament.admin.components.laporan-submit-button'),
@@ -179,6 +178,7 @@ class LaporanUnit extends Page implements HasForms
 
     public function updatedData($value, $key)
     {
+        $this->filtersDirty = true;
         $this->updateColumns();
     }
 
@@ -235,6 +235,7 @@ class LaporanUnit extends Page implements HasForms
 
     public function submit(LaporanService $laporanService)
     {
+        $this->filtersDirty = false;
         $this->updateColumns();
 
         // Ambil unit yang dipilih (dehydrated akan mengambil value walau disabled)
