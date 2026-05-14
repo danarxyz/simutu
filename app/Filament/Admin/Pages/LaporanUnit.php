@@ -201,8 +201,7 @@ class LaporanUnit extends Page implements HasForms
                             ->required(),
 
                         // Baris ke-4: Tombol Tampilkan
-                        View::make('filament.admin.components.laporan-submit-button')
-                            ->alignEnd(),
+                        View::make('filament.admin.components.laporan-submit-button'),
                     ]),
             ]);
     }
