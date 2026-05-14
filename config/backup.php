@@ -39,6 +39,8 @@ return [
             ],
         ],
 
+        'database_dump_binary_path' => env('DB_DUMP_BINARY_PATH', '/usr/bin/'),
+
         'database_dump_compressor' => GzipCompressor::class,
 
         'database_dump_file_timestamp_format' => null,
