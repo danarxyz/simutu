@@ -86,8 +86,7 @@ class FiguraMutu extends Page implements HasForms
                     ->columnSpan(1)
                     ->live(),
 
-                View::make('filament.admin.components.laporan-submit-button')
-                    ->alignEnd(),
+                View::make('filament.admin.components.laporan-submit-button'),
             ]),
         ]);
     }
