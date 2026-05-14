@@ -355,5 +355,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
             $this->tableData[] = $row;
         }
+
+        $this->dispatch('laporan-loaded');
     }
 }

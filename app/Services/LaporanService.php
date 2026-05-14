@@ -360,7 +360,7 @@ class LaporanService
     {
         $filters     = $export->filters ?? [];
         $type        = str_contains($export->type, 'unit') ? 'unit' : 'rs';
-        $layerFilter = $filters['layer'] ?? 'nasional';
+        $layerFilter = $filters['layer_filter'] ?? $filters['layer'] ?? 'nasional';
 
         [$columns, $tableData] = $type === 'unit'
             ? $this->buildUnitData($filters)

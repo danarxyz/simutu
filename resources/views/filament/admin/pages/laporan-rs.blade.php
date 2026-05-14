@@ -193,11 +193,22 @@
                                                                                 @endif
                                                                             </td>
                                                                         @endforeach
-                                                                        <td class="px-3 py-2 text-center font-bold border-r border-gray-200 dark:border-white/10 
-                                                                            @if($unit['akumulasi_status'] === 'Tercapai') text-success-600 dark:text-success-400 
-                                                                            @elseif($unit['akumulasi_status'] === 'Tidak Tercapai') text-danger-600 dark:text-danger-400 
-                                                                            @else text-gray-500 @endif">
-                                                                            {{ $unit['akumulasi_capaian'] !== null ? $unit['akumulasi_capaian'] . '%' : '—' }}
+                                                                        <td class="px-3 py-2 text-center border-r border-gray-200 dark:border-white/10">
+                                                                            @if($unit['akumulasi_capaian'] !== null)
+                                                                                <div class="flex flex-col items-center justify-center">
+                                                                                    <span class="font-bold
+                                                                                        @if($unit['akumulasi_status'] === 'Tercapai') text-success-600 dark:text-success-400
+                                                                                        @elseif($unit['akumulasi_status'] === 'Tidak Tercapai') text-danger-600 dark:text-danger-400
+                                                                                        @else text-gray-500 @endif">
+                                                                                        {{ $unit['akumulasi_capaian'] }}%
+                                                                                    </span>
+                                                                                    <span class="text-[11px] font-bold text-gray-500 dark:text-gray-400 tabular-nums">
+                                                                                        {{ number_format($unit['total_n']) }} / {{ number_format($unit['total_d']) }}
+                                                                                    </span>
+                                                                                </div>
+                                                                            @else
+                                                                                <span class="text-gray-300">—</span>
+                                                                            @endif
                                                                         </td>
                                                                         <td class="px-3 py-2 text-center">
                                                                             @if($unit['akumulasi_status'] === 'Tercapai')
@@ -234,9 +245,29 @@
 
                                                 <div
                                                     x-data="{
-                                                        labels: @js($chartLabels),
-                                                        data:   @js($chartDataY),
-                                                        target: @js($row['target_value']),
+                                                        rowIndex: {{ $idx }},
+                                                        getChartData() {
+                                                            const rows = this.$wire.tableData || [];
+                                                            const cols = this.$wire.columns || [];
+                                                            const formData = this.$wire.data || {};
+                                                            const periodeType = formData.tampilan_periode || 'tahunan';
+                                                            const dinamis = parseInt(formData.dinamis) || 1;
+                                                            const row = rows[this.rowIndex];
+                                                            if (!row) return { labels: [], data: [], target: null };
+                                                            const labels = [];
+                                                            const data = [];
+                                                            cols.forEach((col, i) => {
+                                                                labels.push(col);
+                                                                let m;
+                                                                if (periodeType === 'bulanan') m = dinamis;
+                                                                else if (periodeType === 'triwulan') m = (dinamis - 1) * 3 + i + 1;
+                                                                else if (periodeType === 'semester') m = (dinamis - 1) * 6 + i + 1;
+                                                                else m = i + 1;
+                                                                const c = row.data_bulanan ? (row.data_bulanan[m] ?? null) : null;
+                                                                data.push(c && c.capaian_persen !== null ? c.capaian_persen : null);
+                                                            });
+                                                            return { labels, data, target: row.target_value };
+                                                        },
                                                         initChart() {
                                                             if (typeof Chart === 'undefined') {
                                                                 let script = document.createElement('script');
@@ -248,31 +279,34 @@
                                                             }
                                                         },
                                                         renderChart() {
+                                                            const { labels, data, target } = this.getChartData();
                                                             const isDark = document.documentElement.classList.contains('dark');
                                                             const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
                                                             const labelColor = isDark ? '#9ca3af' : '#4b5563';
                                                             const sysFont    = window.getComputedStyle(document.body).fontFamily || 'inherit';
                                                             const ctx = this.$refs.canvas.getContext('2d');
+                                                            const existing = Chart.getChart(ctx);
+                                                            if (existing) existing.destroy();
                                                             
                                                             new Chart(ctx, {
                                                                 type: 'line',
                                                                 data: {
-                                                                    labels: this.labels,
+                                                                    labels: labels,
                                                                     datasets: [
                                                                         {
-                                                                            label: 'Target' + (this.target !== null ? ' (' + this.target + '%)' : ''),
-                                                                            data: this.labels.map(() => this.target),
+                                                                            label: 'Target' + (target !== null ? ' (' + target + '%)' : ''),
+                                                                            data: labels.map(() => target),
                                                                             borderColor: '#1e3a5f',
                                                                             borderWidth: 2,
                                                                             borderDash: [5, 5],
                                                                             pointRadius: 0,
                                                                             fill: false,
-                                                                            hidden: this.target === null,
+                                                                            hidden: target === null,
                                                                             order: 2
                                                                         },
                                                                         {
                                                                             label: 'Capaian RS (%)',
-                                                                            data: this.data,
+                                                                            data: data,
                                                                             borderColor: '#d97706',
                                                                             borderWidth: 2.5,
                                                                             tension: 0,
@@ -333,7 +367,10 @@
                                                             });
                                                         }
                                                     }"
-                                                    x-init="$watch('expanded', v => { if(v && !chartInit){ $nextTick(() => { setTimeout(() => { initChart(); }, 150); }); chartInit = true; } })"
+                                                    x-init="
+                                                        $watch('expanded', v => { if(v){ $nextTick(() => { setTimeout(() => { initChart(); }, 150); }); } });
+                                                        $wire.on('laporan-loaded', () => { if(expanded){ $nextTick(() => { initChart(); }); } });
+                                                    "
                                                 >
                                                     <div class="flex items-center justify-between mb-4">
                                                         <p class="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider flex items-center gap-2">
@@ -375,9 +412,6 @@
 
                 <div
                     x-data="{
-                        labels: @js($barLabels),
-                        capaian: @js($barCapaian),
-                        target: @js($barTarget),
                         initChart() {
                             if (typeof Chart === 'undefined') {
                                 let script = document.createElement('script');
@@ -389,26 +423,33 @@
                             }
                         },
                         renderChart() {
+                            const tableData = this.$wire.tableData || [];
+                            const labels = tableData.map(r => r.judul && r.judul.length > 35 ? r.judul.substring(0, 35) + '...' : (r.judul || ''));
+                            const capaian = tableData.map(r => r.akumulasi_capaian !== null && r.akumulasi_capaian !== undefined ? r.akumulasi_capaian : 0);
+                            const target = tableData.map(r => r.target_value !== null && r.target_value !== undefined ? r.target_value : 0);
+                            
                             const isDark = document.documentElement.classList.contains('dark');
                             const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
                             const labelColor = isDark ? '#9ca3af' : '#4b5563';
                             const sysFont    = window.getComputedStyle(document.body).fontFamily || 'inherit';
                             const ctx = this.$refs.barCanvas.getContext('2d');
+                            const existing = Chart.getChart(ctx);
+                            if (existing) existing.destroy();
                             
                             new Chart(ctx, {
                                 type: 'bar',
                                 data: {
-                                    labels: this.labels,
+                                    labels: labels,
                                     datasets: [
                                         {
                                             label: 'Target (%)',
-                                            data: this.target,
+                                            data: target,
                                             backgroundColor: '#1e3a5f', // Merah untuk target
                                             borderRadius: 4,
                                         },
                                         {
                                             label: 'Capaian Akumulasi RS (%)',
-                                            data: this.capaian,
+                                            data: capaian,
                                             backgroundColor: '#d97706', // Biru solid untuk capaian
                                             borderRadius: 4,
                                         }
@@ -458,7 +499,10 @@
                             });
                         }
                     }"
-                    x-init="$nextTick(() => { setTimeout(() => { initChart(); }, 200); })"
+                    x-init="
+                        $nextTick(() => { setTimeout(() => { initChart(); }, 200); });
+                        $wire.on('laporan-loaded', () => { $nextTick(() => { initChart(); }); });
+                    "
                 >
                     <div class="h-[400px] w-full">
                         <canvas x-ref="barCanvas"></canvas>
