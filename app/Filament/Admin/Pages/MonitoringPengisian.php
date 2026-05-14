@@ -15,12 +15,11 @@ use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
-use Filament\Forms\Components\Placeholder;
+use Filament\Schemas\Components\View;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
-use Illuminate\Support\HtmlString;
 
 class MonitoringPengisian extends Page
 {
@@ -129,9 +128,8 @@ class MonitoringPengisian extends Page
                             ->required()
                             ->visible((bool) $template),
 
-                        Placeholder::make('preview')
-                            ->label('Preview Pesan WA')
-                            ->content(new HtmlString($previewHtml)),
+                        View::make('filament.schemas.wa-reminder-preview')
+                            ->viewData(['html' => $previewHtml]),
 
                         Checkbox::make('confirmed')
                             ->label('Saya konfirmasi pengiriman WA ke semua unit yang dipilih di atas')
@@ -160,8 +158,8 @@ class MonitoringPengisian extends Page
                         $filledDays = $mappingIds->isNotEmpty()
                             ? DailyInput::withoutGlobalScope(MappingUnitScope::class)
                                 ->whereIn('mapping_id', $mappingIds)
-                                ->whereYear('input_date', $targetMonth->year)
-                                ->whereMonth('input_date', $targetMonth->month)
+                                ->where('input_date', '>=', $targetMonth->copy()->startOfMonth())
+                                ->where('input_date', '<', $targetMonth->copy()->addMonth()->startOfMonth())
                                 ->select('input_date')
                                 ->groupBy('input_date')
                                 ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$mappingIds->count()])
@@ -205,8 +203,8 @@ class MonitoringPengisian extends Page
         $allMappingIds        = $mappingsByUnit->flatten()->pluck('id');
         $filledDatesByMapping = DailyInput::withoutGlobalScope(MappingUnitScope::class)
             ->whereIn('mapping_id', $allMappingIds)
-            ->whereYear('input_date', $year)
-            ->whereMonth('input_date', $mon)
+            ->where('input_date', '>=', Carbon::create($year, $mon, 1)->startOfMonth())
+            ->where('input_date', '<', Carbon::create($year, $mon, 1)->addMonth()->startOfMonth())
             ->select(['mapping_id', 'input_date'])
             ->get()
             ->groupBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));

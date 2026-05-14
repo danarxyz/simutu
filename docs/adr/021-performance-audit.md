@@ -511,13 +511,9 @@ Fungsional dan benar, tapi duplikasi cache layer yang tidak perlu. Outer cache b
 
 ## Dependency & Operational Issues
 
-### 🟠 DEP1 — `maatwebsite/excel: "^3.1"` — versi tidak supported di Laravel 13
+### ~~🟠 DEP1~~ — DIBATALKAN
 
-**File:** `composer.json:13`
-
-Laravel Excel v3 tidak officially support Laravel 13. Laravel Excel v4 adalah versi yang support Laravel 10+. Menjalankan v3 di Laravel 13 berisiko compatibility break pada minor/patch update Laravel.
-
-**Fix:** `"maatwebsite/excel": "^4.0"`. Breaking changes ada (namespace, facade), tapi API export sebagian besar kompatibel.
+Laravel Excel v4 tidak ada sebagai stable release (hanya `4.x-dev`). Latest stable adalah `3.1.x`. v3.1 sudah kompatibel dengan Laravel 13 di versi terkini (3.1.68+). Item ini tidak valid — tidak perlu upgrade.
 
 ---
 
@@ -615,7 +611,7 @@ LOG_DAILY_DAYS=30
 12. **M3** — Lifted state untuk period check di DailyInputForm
 13. **M5** — Namespace cache keys
 14. **Q5** — Naikkan `memory_limit` ke 128
-15. **DEP1** — Upgrade Laravel Excel ke ^4.0
+15. ~~**DEP1**~~ — DIBATALKAN (v4 tidak ada sebagai stable release)
 16. **OPS2** — Schedule `notifications` prune weekly
 
 ### Prioritas Rendah

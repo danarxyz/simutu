@@ -161,7 +161,7 @@ class DailyInputResource extends Resource
                 ->options(function () {
                     $unitIds = Auth::user()->units->pluck('id');
 
-                    return IndicatorUnitMapping::with('bookIndicator.indicator')
+                    return IndicatorUnitMapping::with('bookIndicator.indicator', 'unit')
                         ->whereIn('unit_id', $unitIds)
                         ->get()
                         ->mapWithKeys(fn ($m) => [

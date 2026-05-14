@@ -11,7 +11,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Schemas\Components\Grid;
-use Filament\Forms\Components\Placeholder;
+use Filament\Schemas\Components\View;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -152,12 +152,8 @@ class FiguraMutu extends Page implements HasForms
                     if ($hasBg) {
                         $bgPath = Setting::where('key', 'figura_mutu_bg')->value('value');
                         $url    = Storage::disk('public')->url($bgPath);
-                        $fields[] = Placeholder::make('current_bg')
-                            ->label('Background Saat Ini')
-                            ->content(new \Illuminate\Support\HtmlString(
-                                '<img src="' . e($url) . '" alt="Background aktif"
-                                      style="max-height:140px;border-radius:6px;border:1px solid #e5e7eb;object-fit:cover;">'
-                            ));
+                        $fields[] = View::make('filament.schemas.figura-bg-image')
+                            ->viewData(['url' => $url]);
                     }
 
                     $fields[] = FileUpload::make('bg_image')

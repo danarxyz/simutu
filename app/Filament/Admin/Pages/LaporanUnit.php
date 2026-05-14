@@ -14,7 +14,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Actions\Action as FormAction;
-use Filament\Forms\Components\Placeholder;
+use Filament\Schemas\Components\View;
 use App\Services\LaporanService;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
@@ -202,9 +202,7 @@ class LaporanUnit extends Page implements HasForms
                             ->live(),
 
                         // Baris ke-4: Tombol Tampilkan
-                        Placeholder::make('action')
-                            ->label('') // Label kosong agar sejajar
-                            ->content(fn () => view('filament.admin.components.laporan-submit-button'))
+                        View::make('filament.admin.components.laporan-submit-button')
                             ->alignEnd(),
                     ]),
             ]);

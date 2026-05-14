@@ -5,11 +5,10 @@ namespace App\Filament\Admin\Resources\AtlRecordResource\Pages;
 use App\Filament\Admin\Resources\AtlRecordResource;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Placeholder;
+use Filament\Schemas\Components\View;
 use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Resources\Pages\ViewRecord;
-use Illuminate\Support\HtmlString;
 
 class ViewAtlRecord extends ViewRecord
 {
@@ -41,33 +40,13 @@ class ViewAtlRecord extends ViewRecord
                     $periode = \Carbon\Carbon::createFromDate($record->period_year, $record->period_month, 1)
                         ->locale('id')->isoFormat('MMMM YYYY');
 
-                    $contextHtml = "
-                        <div class='rounded-lg border border-gray-200 bg-gray-50 dark:border-white/10 dark:bg-white/5 divide-y divide-gray-200 dark:divide-white/10 text-sm'>
-                            <div class='flex justify-between px-4 py-2.5'>
-                                <span class='text-gray-500 dark:text-gray-400'>Periode</span>
-                                <span class='font-medium text-gray-900 dark:text-white'>{$periode}</span>
-                            </div>
-                            <div class='flex justify-between px-4 py-2.5'>
-                                <span class='text-gray-500 dark:text-gray-400'>Target</span>
-                                <span class='font-medium text-gray-900 dark:text-white'>{$targetStr}</span>
-                            </div>
-                            <div class='flex justify-between px-4 py-2.5'>
-                                <span class='text-gray-500 dark:text-gray-400'>Capaian</span>
-                                <span class='font-medium text-danger-600 dark:text-danger-400'>{$capaianStr}</span>
-                            </div>
-                        </div>
-                    ";
-
                     return [
-                        Placeholder::make('context')
-                            ->hiddenLabel()
-                            ->content(new HtmlString($contextHtml)),
-                        Placeholder::make('root_cause_label')
-                            ->label('Analisa penyebab')
-                            ->content($record->root_cause ?? '—'),
-                        Placeholder::make('action_plan_label')
-                            ->label('Rencana tindak lanjut')
-                            ->content($record->action_plan ?? '—'),
+                        View::make('filament.schemas.atl-context')
+                            ->viewData(['periode' => $periode, 'targetStr' => $targetStr, 'capaianStr' => $capaianStr]),
+                        View::make('filament.schemas.text-display')
+                            ->viewData(['label' => 'Analisa penyebab', 'content' => $record->root_cause ?? '—']),
+                        View::make('filament.schemas.text-display')
+                            ->viewData(['label' => 'Rencana tindak lanjut', 'content' => $record->action_plan ?? '—']),
                         Select::make('status')
                             ->label('Keputusan')
                             ->options([

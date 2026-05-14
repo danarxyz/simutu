@@ -49,6 +49,11 @@ class AuditLogResource extends Resource
         'App\Models\WaNotificationRule'   => 'Aturan Notifikasi WA',
     ];
 
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->with('causer');
+    }
+
     public static function canCreate(): bool { return false; }
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool { return false; }
     public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool { return false; }
@@ -139,9 +144,12 @@ class AuditLogResource extends Resource
 
                 SelectFilter::make('causer_id')
                     ->label('Pengguna')
-                    ->options(fn () => User::orderBy('name')->get()->mapWithKeys(
-                        fn (User $u) => [$u->id => "{$u->nip} — {$u->name}"]
-                    )),
+                    ->searchable()
+                    ->options(fn () => User::orderBy('name')
+                        ->select('id', 'name', 'nip')
+                        ->get()
+                        ->mapWithKeys(fn (User $u) => [$u->id => "{$u->nip} — {$u->name}"])
+                    ),
 
                 SelectFilter::make('log_name')
                     ->label('Channel')

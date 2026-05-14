@@ -9,9 +9,9 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Forms\Components\Placeholder;
 use App\Services\LaporanService;
 use App\Models\BookIndicator;
 use App\Models\Book;
@@ -158,10 +158,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             ->required()
                             ->live(),
 
-                        Placeholder::make('action')
-                            ->label('')
-                            ->content(fn () => view('filament.admin.components.laporan-submit-button'))
-                            ->alignEnd(),
+                        View::make('filament.admin.components.laporan-submit-button'),
                     ]),
             ]);
     }

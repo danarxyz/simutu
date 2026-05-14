@@ -96,7 +96,7 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 | Grafik | Chart.js | v4 |
 | RBAC | Spatie Laravel Permission | v7 |
 | Audit Log | Spatie Laravel Activitylog | v4 |
-| Export Excel | Laravel Excel (maatwebsite) | v4 |
+| Export Excel | Laravel Excel (maatwebsite) | v3.1 |
 | Export PDF | spatie/laravel-pdf + Gotenberg | v2 |
 | Notifikasi WA | Fonnte API | - |
 | Queue Monitor | Laravel Horizon | v5 |

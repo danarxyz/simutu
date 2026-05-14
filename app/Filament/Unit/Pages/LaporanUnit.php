@@ -12,7 +12,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Forms\Components\Placeholder;
+use Filament\Schemas\Components\View;
 use App\Services\LaporanService;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
@@ -172,10 +172,7 @@ class LaporanUnit extends Page implements HasForms
                             ->live(),
 
                         // Baris ke-5: Tombol Tampilkan
-                        Placeholder::make('action')
-                            ->label('') // Label kosong agar sejajar
-                            ->content(fn () => view('filament.admin.components.laporan-submit-button'))
-                            ->alignEnd(),
+                        View::make('filament.admin.components.laporan-submit-button'),
                     ]),
             ]);
     }
@@ -376,9 +373,8 @@ class LaporanUnit extends Page implements HasForms
                     Hidden::make('mapping_id'),
                     Hidden::make('period_month'),
                     Hidden::make('period_year'),
-                    Placeholder::make('status_notice')
-                        ->hiddenLabel()
-                        ->content(new \Illuminate\Support\HtmlString($noticeHtml)),
+                    View::make('filament.schemas.atl-status-notice')
+                        ->viewData(['html' => $noticeHtml]),
                     Textarea::make('root_cause')
                         ->label('Penyebab')
                         ->required(!$readOnly)

@@ -169,6 +169,11 @@ class LaporanService
             ->with(['bookIndicator.indicator'])
             ->get();
 
+        $mappingIds = $mappings->pluck('id')->all();
+        foreach ($monthsToFetch as $m) {
+            $this->getCapaianBulananBulk($mappingIds, $tahun, $m);
+        }
+
         $tableData = [];
 
         foreach ($mappings as $mapping) {
@@ -227,6 +232,11 @@ class LaporanService
             ->whereHas('indicator', fn ($q) => $q->where('layer', $layerFilter))
             ->with(['indicator', 'mappings.unit'])
             ->get();
+
+        $allMappingIds = $bookIndicators->flatMap(fn ($bi) => $bi->mappings->pluck('id'))->unique()->values()->all();
+        foreach ($monthsToFetch as $m) {
+            $this->getCapaianBulananBulk($allMappingIds, $tahun, $m);
+        }
 
         $tableData = [];
 
@@ -333,6 +343,73 @@ class LaporanService
         };
 
         return [$columns, $monthsToFetch, $tahun];
+    }
+
+    /**
+     * Bulk-load capaian untuk banyak mapping sekaligus dalam satu bulan.
+     * Cache miss → 1 DailyInput query untuk semua missing IDs.
+     * Hasil disimpan ke individual cache (key sama dengan getCapaianBulanan).
+     *
+     * @param  int[] $mappingIds
+     * @return Collection<int, array> keyed by mapping_id
+     */
+    public function getCapaianBulananBulk(array $mappingIds, int $tahun, int $bulan): Collection
+    {
+        $appKey  = config('app.name', 'simutu');
+        $results = collect();
+        $missing = [];
+
+        foreach ($mappingIds as $id) {
+            $cached = Cache::get("{$appKey}:capaian:{$id}:{$tahun}:{$bulan}");
+            if ($cached !== null) {
+                $results->put($id, $cached);
+            } else {
+                $missing[] = $id;
+            }
+        }
+
+        if (empty($missing)) {
+            return $results;
+        }
+
+        $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $missing)
+            ->where('input_date', '>=', \Carbon\Carbon::create($tahun, $bulan, 1)->startOfMonth())
+            ->where('input_date', '<', \Carbon\Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
+            ->where('denominator_value', '>', 0)
+            ->get()
+            ->groupBy('mapping_id');
+
+        foreach ($missing as $id) {
+            $inputs = $allInputs->get($id, collect());
+
+            if ($inputs->isEmpty()) {
+                $capaian = $this->emptyResult();
+            } else {
+                try {
+                    $capaianVal = round($this->strategy->calculate($inputs), 2);
+                    $snapshot   = $this->getMappingSnapshot($id);
+                    $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+                    $targetType = $snapshot['target_type'] ?? 'maximize';
+
+                    $capaian = [
+                        'total_n'       => (float) $inputs->sum('numerator_value'),
+                        'total_d'       => (float) $inputs->sum('denominator_value'),
+                        'capaian_persen' => $capaianVal,
+                        'status'        => $target !== null
+                            ? ($this->strategy->isAchieved($capaianVal, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
+                            : null,
+                    ];
+                } catch (DenominatorZeroException) {
+                    $capaian = $this->emptyResult();
+                }
+            }
+
+            Cache::put("{$appKey}:capaian:{$id}:{$tahun}:{$bulan}", $capaian, now()->addMinutes(15));
+            $results->put($id, $capaian);
+        }
+
+        return $results;
     }
 
     private function getMappingSnapshot(int $mappingId): array

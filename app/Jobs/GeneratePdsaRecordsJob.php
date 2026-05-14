@@ -106,12 +106,15 @@ class GeneratePdsaRecordsJob implements ShouldQueue
                 }
             });
 
-        $affectedUnitIds->unique()->each(function (int $unitId) use ($quarter, $evalYear) {
+        $uniqueUnitIds = $affectedUnitIds->unique()->values();
+        $unitsById     = Unit::whereIn('id', $uniqueUnitIds)->get()->keyBy('id');
+
+        $uniqueUnitIds->each(function (int $unitId) use ($quarter, $evalYear, $unitsById) {
             $managers = User::whereHas('roles', fn ($q) => $q->where('name', 'unit_manager'))
                 ->whereHas('units', fn ($q) => $q->where('units.id', $unitId))
                 ->get();
 
-            $unit = Unit::find($unitId);
+            $unit = $unitsById->get($unitId);
 
             Notification::make()
                 ->title('PDSA Baru Perlu Diisi')

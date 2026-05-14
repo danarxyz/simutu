@@ -164,8 +164,8 @@ class InputHarian extends Page
         if ($totalMappings > 0) {
             $filledDays = DailyInput::selectRaw('DATE(input_date) as date, COUNT(DISTINCT mapping_id) as cnt')
                 ->whereIn('mapping_id', $mappingSubquery)
-                ->whereYear('input_date', $prevYear)
-                ->whereMonth('input_date', $prevMonthNum)
+                ->where('input_date', '>=', Carbon::create($prevYear, $prevMonthNum, 1)->startOfMonth())
+                ->where('input_date', '<', Carbon::create($prevYear, $prevMonthNum, 1)->addMonth()->startOfMonth())
                 ->groupByRaw('DATE(input_date)')
                 ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$totalMappings])
                 ->count();
@@ -198,8 +198,8 @@ class InputHarian extends Page
         $filledByDate = $totalMappings > 0
             ? DailyInput::selectRaw('DATE(input_date) as date, COUNT(DISTINCT mapping_id) as filled')
                 ->whereIn('mapping_id', $mappingSubquery)
-                ->whereYear('input_date', $year)
-                ->whereMonth('input_date', $month)
+                ->where('input_date', '>=', Carbon::create($year, $month, 1)->startOfMonth())
+                ->where('input_date', '<', Carbon::create($year, $month, 1)->addMonth()->startOfMonth())
                 ->groupByRaw('DATE(input_date)')
                 ->pluck('filled', 'date')
             : collect();
