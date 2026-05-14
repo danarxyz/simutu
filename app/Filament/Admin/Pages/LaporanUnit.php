@@ -145,7 +145,7 @@ class LaporanUnit extends Page implements HasForms
                             ->placeholder('PILIH UNIT')
                             ->extraAttributes(['class' => 'fi-select-input'])
                             ->searchable()
-                            ->getSearchResultsUsing(fn (string $search): array => 
+                            ->getSearchResultsUsing(fn (string $search): array =>
                                 Unit::query()
                                     ->where('name', 'ilike', "%{$search}%")
                                     ->orWhere('code', 'ilike', "%{$search}%")
@@ -155,7 +155,8 @@ class LaporanUnit extends Page implements HasForms
                             )
                             ->options(Unit::query()->limit(50)->pluck('name', 'id'))
                             ->getOptionLabelUsing(fn ($value): ?string => Unit::find($value)?->name)
-                            ->required(),
+                            ->required()
+                            ->live(),
 
                         Select::make('tampilan_periode')
                             ->label('Tampilan Periode')
@@ -198,7 +199,8 @@ class LaporanUnit extends Page implements HasForms
                                 return array_combine($years, $years);
                             })
                             ->default(date('Y'))
-                            ->required(),
+                            ->required()
+                            ->live(),
 
                         // Baris ke-4: Tombol Tampilkan
                         View::make('filament.admin.components.laporan-submit-button'),

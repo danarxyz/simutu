@@ -125,7 +125,8 @@ class LaporanUnit extends Page implements HasForms
                             ->options(auth()->user()->units->pluck('name', 'id'))
                             ->default(fn () => auth()->user()->units->first()?->id)
                             ->selectablePlaceholder(false)
-                            ->required(),
+                            ->required()
+                            ->live(),
 
                         Select::make('tampilan_periode')
                             ->label('Tampilan Periode')
@@ -168,7 +169,8 @@ class LaporanUnit extends Page implements HasForms
                                 return array_combine($years, $years);
                             })
                             ->default(date('Y'))
-                            ->required(),
+                            ->required()
+                            ->live(),
 
                         // Baris ke-5: Tombol Tampilkan
                         View::make('filament.admin.components.laporan-submit-button'),

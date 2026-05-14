@@ -27,7 +27,8 @@
       "Bash(rsync -a --no-group --no-owner --exclude=.git --exclude=node_modules /mnt/c/Users/danar/Documents/danar-project/simutu/app/ /home/danar/simutu/app/)",
       "Bash(sudo chown *)",
       "Bash(rsync -a --no-group --no-owner --exclude=.git --exclude=node_modules --exclude=vendor --exclude=storage/app --exclude=storage/framework/cache --exclude=storage/logs /mnt/c/Users/danar/Documents/danar-project/simutu/ /home/danar/simutu/)",
-      "Bash(docker-compose exec *)"
+      "Bash(docker-compose exec *)",
+      "WebFetch(domain:github.com)"
     ]
   },
   "enableAllProjectMcpServers": true,
