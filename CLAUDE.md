@@ -71,6 +71,11 @@ Hal berikut **sudah tersedia** — gunakan langsung, jangan implementasi dari no
 | Toast notifikasi | `Notification::make()->title('...')->success()->send()` |
 | Race condition firstOrCreate | `catch (UniqueConstraintViolationException $e)` — Laravel 10+ |
 | Strip trailing zeros | `rtrim(rtrim(number_format($val, 2, '.', ''), '0'), '.')` |
+| Unsaved changes alert (Create/Edit) | Panel-level `->unsavedChangesAlerts()` — sudah aktif di kedua panel |
+| Dirty state guard untuk custom Page | Pattern di `InputHarian` — `public bool $isDirty` + `livewire:navigate` listener + teleported modal |
+| Kirim WA notif | `WaNotificationService::dispatchForUnit($unitId, $event, $vars)` — JANGAN panggil Fonnte API langsung |
+| Auto-assign signer pada export PDF | `SignatureRole::forExportType($type)` di `ExportLaporanPdfJob` — slot statis (verifikasi/mengetahui), orang dinamis via tabel `signature_roles` |
+| Audit log subject label | Implement `tapActivity()` di Model — `$activity->properties->put('subject_label', ...)` untuk display di AuditLogResource |
 
 ---
 
@@ -124,7 +129,7 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 | `admin` | Full CRUD | Kelola Unit, User, Indikator, Buku Tahunan, Pemetaan, Monitoring, Audit Log, Settings |
 | `direktur` | View-only | Baca laporan RS, dashboard RS, export PDF/Excel RS — **TIDAK bisa** create/update/delete apapun |
 
-**Resources:** Unit, User, Indicator, Book, Mapping, Monitoring, Laporan RS, Audit Log, Settings
+**Resources & Pages:** Unit, User, Indicator, Book (Buku Tahunan), MappingMatrix, MonitoringPengisian, BaseLaporanRs (INM / IMP-RS / IMP-Unit), ExportHistory, AntrianTtd, FiguraMutu, AuditLogResource, RevisionRequests, WaTemplate, WaNotificationRule, WaNotificationLog, SignatureRole, Settings
 
 **Authorization:**
 - `canAccessPanel()` → `hasAnyRole(['admin', 'direktur'])`
@@ -138,9 +143,9 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 | `unit_operator` | Input harian | Dashboard Unit, Input Data, Kalender, Backfill, Laporan Unit (read-only), Kamus Indikator (read) |
 | `unit_manager` | Unit + planning | Dashboard Unit, Laporan Unit, Kamus Indikator (read), PDSA (create/edit), Figura Mutu, Tren Unit |
 
-**Resources Shared:** Dashboard Unit, Laporan Unit, Kamus Indikator (read)  
-**Resources Operator Only:** Input Data Harian, Kalender Pengisian  
-**Resources Manager Only:** PDSA, Figura Mutu, Tren Unit
+**Resources & Pages Shared:** Dashboard Unit, LaporanUnit, ExportHistory, AntrianTtd, AuditLogResource (read-only)  
+**Operator Only:** InputHarian (Filament Page custom dengan dirty state guard manual), RiwayatHarian, RevisionRequestResource  
+**Manager Only:** PdsaRecordResource, AtlRecordResource, FiguraMutu
 
 **Authorization:**
 - `canAccessPanel()` → `hasAnyRole(['unit_operator', 'unit_manager'])`
@@ -155,14 +160,14 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 
 **Implementation:** Custom `LoginResponse` class yang cek role dan redirect ke panel yang tepat.
 
-### Implementasi Checklist
+### Implementasi Checklist — ✅ SELESAI
 
-- [ ] Create `app/Providers/Filament/UnitPanelProvider.php`
-- [ ] Organize Resources: `Admin/Resources/*` untuk admin panel, `Unit/Resources/*` untuk unit panel
-- [ ] Override `User::canAccessPanel(Panel $panel)` — cek role vs panel ID
-- [ ] Add readonly enforcement untuk `direktur` di AdminPanelProvider (middleware atau policy)
-- [ ] Custom login with redirect logic
-- [ ] Test isolation: admin → `/admin`, direktur → `/admin` (readonly), operator → `/unit`, manager → `/unit`
+- [x] `app/Providers/Filament/UnitPanelProvider.php` — multi-panel sudah live
+- [x] Resources organized: `Admin/Resources/*` dan `Unit/Resources/*`
+- [x] `User::canAccessPanel(Panel $panel)` override per role
+- [x] Direktur readonly enforcement via `canCreate`/`canEdit`/`canDelete` per Resource + `ManajemenReadonly` concern
+- [x] Custom `LoginResponse` dengan redirect logic
+- [x] `unsavedChangesAlerts()` aktif di kedua panel
 
 ### Catatan
 
@@ -312,8 +317,12 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 3. **Cache invalidation:** HANYA via `DailyInputObserver` → Event → Listener — tidak ada `Cache::forget()` di tempat lain
 4. **Auth:** SELALU `Auth::attempt()`, `Auth::user()` — JANGAN `Hash::check()` langsung (ADR-017)
 5. **Export:** Job wajib catat record ke tabel `exports` (ADR-018). `buildUnitData()`/`buildRsData()` HANYA di `LaporanService`, bukan di Job. Download via `/exports/{id}/download` (auth + ownership), bukan route lama `/export/download`
-6. **TTD Dokumen:** Sign SETELAH export, di Export History — bukan di modal export. Sequential dua pihak untuk laporan unit (ADR-018)
+6. **TTD Dokumen:** Sign SETELAH export, di Export History — bukan di modal export. Sequential dua pihak untuk laporan unit (ADR-018). Auto-assign signer via `SignatureRole::forExportType()` di `ExportLaporanPdfJob`
 7. **BookIndicator:** WAJIB `extends Pivot` — bukan `extends Model`
+8. **WA Notifikasi:** Selalu via `WaNotificationService::dispatchForUnit($unitId, $event, $vars)` — JANGAN call Fonnte langsung. Rule + template di tabel `wa_notification_rules` + `wa_templates`. Job: `SendWaMessageJob` (tries=3, backoff [10,60,300]). Scheduled check: `CheckWaScheduleJob` dailyAt 08:00
+9. **Audit Log:** Setiap Model penting WAJIB implement `tapActivity()` dengan `subject_label` agar tampil readable di `AuditLogResource`. Channel taxonomy: `model` (CRUD), `auth` (login), `system` (job/scheduled). Pruning 365 hari via `Schedule::command('activitylog:clean')->monthly()`
+10. **Stuck Export Recovery:** `CleanupExpiredExportsJob` (dailyAt 02:00) handle DUA case: (a) `expires_at < now()` → set expired + hapus file, (b) `status='processing'` + `created_at < now()-30min` → set failed + notif user. Jangan tambah cleanup logic di tempat lain
+11. **Custom Page form input:** WAJIB pasang dirty state guard pakai pattern `InputHarian` (PHP `$isDirty` + JS `livewire:navigate` listener). Resource Create/Edit otomatis ter-cover oleh panel `unsavedChangesAlerts()`
 
 ---
 
