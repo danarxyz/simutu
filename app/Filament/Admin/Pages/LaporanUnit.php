@@ -249,21 +249,23 @@ class LaporanUnit extends Page implements HasForms
             return true;
         }
 
-        $key = 'export:' . auth()->id();
-        if (RateLimiter::tooManyAttempts($key, 5)) {
+        $key         = 'export:' . auth()->id();
+        $maxAttempts = config('export.rate_limit');
+        $decay       = config('export.rate_decay_seconds');
+        if (RateLimiter::tooManyAttempts($key, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($key);
             $wait = $seconds >= 3600
                 ? ceil($seconds / 3600) . ' jam'
                 : ceil($seconds / 60) . ' menit';
             \Filament\Notifications\Notification::make()
                 ->title('Terlalu Banyak Export')
-                ->body("Batas 5 export per jam tercapai. Coba lagi dalam {$wait}.")
+                ->body("Batas {$maxAttempts} export per jam tercapai. Coba lagi dalam {$wait}.")
                 ->danger()
                 ->send();
             return true;
         }
 
-        RateLimiter::hit($key, 3600);
+        RateLimiter::hit($key, $decay);
         return false;
     }
 

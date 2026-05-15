@@ -29,6 +29,11 @@ class WaNotificationLog extends Page implements HasTable
 
     protected string $view = 'filament.admin.pages.wa-notification-log';
 
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
     public function table(Table $table): Table
     {
         return $table

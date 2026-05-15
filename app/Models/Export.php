@@ -21,13 +21,18 @@ class Export extends Model
 
     public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
     {
+        $filters    = $this->filters ?? [];
+        $layerLabel = match ($filters['layer_filter'] ?? null) {
+            'prioritas_rs'   => 'IMP-RS',
+            'prioritas_unit' => 'IMP-Unit',
+            default          => 'INM',
+        };
         $typeMap = [
             'laporan_unit_pdf'   => 'Laporan Unit PDF',
-            'laporan_rs_pdf'     => 'Laporan RS PDF',
+            'laporan_rs_pdf'     => "Laporan {$layerLabel} PDF",
             'laporan_unit_excel' => 'Laporan Unit Excel',
-            'laporan_rs_excel'   => 'Laporan RS Excel',
+            'laporan_rs_excel'   => "Laporan {$layerLabel} Excel",
         ];
-        $filters  = $this->filters ?? [];
         $tahun    = $filters['tahun'] ?? null;
         $tampilan = match ($filters['tampilan_periode'] ?? '') {
             'tahunan'  => 'Tahunan',

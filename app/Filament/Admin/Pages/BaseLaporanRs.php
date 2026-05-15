@@ -88,7 +88,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             'user_id' => auth()->id(),
                             'type'    => 'laporan_rs_excel',
                             'status'  => 'processing',
-                            'filters' => $this->data,
+                            'filters' => array_merge($this->data, ['layer_filter' => $this->layerFilter]),
                         ]);
 
                         ExportLaporanExcelJob::dispatch(
@@ -197,7 +197,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
             return true;
         }
 
-        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
+        if (!app()->isLocal() && Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
             \Filament\Notifications\Notification::make()
                 ->title('Export Sedang Diproses')
                 ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
@@ -206,21 +206,23 @@ abstract class BaseLaporanRs extends Page implements HasForms
             return true;
         }
 
-        $key = 'export:' . auth()->id();
-        if (RateLimiter::tooManyAttempts($key, 5)) {
+        $key       = 'export:' . auth()->id();
+        $maxAttempts = config('export.rate_limit');
+        $decay       = config('export.rate_decay_seconds');
+        if (!app()->isLocal() && RateLimiter::tooManyAttempts($key, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($key);
             $wait = $seconds >= 3600
                 ? ceil($seconds / 3600) . ' jam'
                 : ceil($seconds / 60) . ' menit';
             \Filament\Notifications\Notification::make()
                 ->title('Terlalu Banyak Export')
-                ->body("Batas 5 export per jam tercapai. Coba lagi dalam {$wait}.")
+                ->body("Batas {$maxAttempts} export per jam tercapai. Coba lagi dalam {$wait}.")
                 ->danger()
                 ->send();
             return true;
         }
 
-        RateLimiter::hit($key, 3600);
+        RateLimiter::hit($key, $decay);
         return false;
     }
 

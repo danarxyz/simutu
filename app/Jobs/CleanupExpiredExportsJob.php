@@ -3,6 +3,9 @@
 namespace App\Jobs;
 
 use App\Models\Export;
+use App\Models\User;
+use Filament\Actions\Action as NotificationAction;
+use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -27,6 +30,12 @@ class CleanupExpiredExportsJob implements ShouldQueue
 
     public function handle(): void
     {
+        $this->expireStaleExports();
+        $this->failStuckProcessingExports();
+    }
+
+    private function expireStaleExports(): void
+    {
         Export::whereNotNull('expires_at')
             ->where('expires_at', '<', now())
             ->where('status', '!=', 'expired')
@@ -43,6 +52,40 @@ class CleanupExpiredExportsJob implements ShouldQueue
                         'file_path'        => null,
                         'signed_file_path' => null,
                     ]);
+                }
+            });
+    }
+
+    private function failStuckProcessingExports(): void
+    {
+        // Exports stuck at processing for > 30 min — job was lost (queue flush, worker SIGKILL, Redis restart)
+        // Max legitimate runtime: 60s timeout × 3 tries + 120s max backoff ≈ 5 min. 30 min is conservative.
+        Export::where('status', 'processing')
+            ->where('created_at', '<', now()->subMinutes(30))
+            ->with('user')
+            ->chunkById(100, function ($exports) {
+                foreach ($exports as $export) {
+                    $export->update(['status' => 'failed']);
+
+                    $user = $export->user;
+                    if (! $user instanceof User) {
+                        continue;
+                    }
+
+                    $panelPath = str_contains($export->type, 'unit')
+                        ? '/unit/export-history'
+                        : '/admin/export-history';
+
+                    Notification::make()
+                        ->title('Export Gagal')
+                        ->body('Proses export tidak selesai karena server mengalami gangguan. Silakan export ulang.')
+                        ->danger()
+                        ->actions([
+                            NotificationAction::make('lihat')
+                                ->label('Buka Export History')
+                                ->url(url($panelPath)),
+                        ])
+                        ->sendToDatabase($user);
                 }
             });
     }

@@ -34,7 +34,9 @@ class ViewRevisionRequest extends ViewRecord
                 ->schema([
                     DateTimePicker::make('open_until')
                         ->label('Buka sampai')
+                        ->hint('Esc / klik luar untuk tutup')
                         ->required()
+                        ->native(false)
                         ->minDate(now()->addHour())
                         ->default(now()->addDays(3)->setTime(23, 59))
                         ->seconds(false)

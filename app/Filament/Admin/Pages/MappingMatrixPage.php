@@ -40,6 +40,11 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
 
     protected static ?string $title = 'Pemetaan Indikator ke Unit';
 
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
     protected string $view = 'filament.admin.pages.mapping-matrix-page';
 
     public ?array $data = [];

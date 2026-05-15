@@ -54,6 +54,11 @@ class AuditLogResource extends Resource
         return parent::getEloquentQuery()->with('causer');
     }
 
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
     public static function canCreate(): bool { return false; }
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool { return false; }
     public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool { return false; }

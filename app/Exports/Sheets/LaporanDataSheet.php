@@ -14,6 +14,7 @@ use PhpOffice\PhpSpreadsheet\Chart\ChartColor;
 use PhpOffice\PhpSpreadsheet\Chart\DataSeries;
 use PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues;
 use PhpOffice\PhpSpreadsheet\Chart\GridLines;
+use PhpOffice\PhpSpreadsheet\Chart\Layout;
 use PhpOffice\PhpSpreadsheet\Chart\Legend;
 use PhpOffice\PhpSpreadsheet\Chart\PlotArea;
 use PhpOffice\PhpSpreadsheet\Chart\Title;
@@ -43,8 +44,11 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
         };
     }
 
-    // populated during array(), consumed during styles()
-    private array $rowMeta = []; // row_number => ['target_value' => float|null, 'minimize' => bool]
+    // populated during array(), consumed during styles() and charts()
+    private array $rowMeta = [];          // row_number => ['target_value' => float|null, 'minimize' => bool]
+    private array $groupRanges = [];      // [[startRow, endRow], ...] per indicator group
+    private int   $chartDataStartRow = 0; // first row of hidden chart-data block (indicator-only)
+    private int   $totalRows = 0;         // total rows written including chart-data block
 
     public function __construct(
         private array $columns,
@@ -65,8 +69,14 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
         $unitName     = $this->meta['unit_name'] ?? null;
         $periodeLabel = $this->meta['periode_label'] ?? '';
 
+        $layerTitles = [
+            'nasional'      => 'REKAPITULASI PENCAPAIAN INDIKATOR MUTU NASIONAL (INM)',
+            'prioritas_rs'  => 'REKAPITULASI PENCAPAIAN INDIKATOR MUTU PRIORITAS RUMAH SAKIT (IMPRS)',
+            'prioritas_unit'=> 'REKAPITULASI PENCAPAIAN INDIKATOR MUTU PRIORITAS UNIT (IMP-Unit)',
+        ];
+        $layer     = $this->meta['layer'] ?? 'nasional';
         $titleText = $this->isRs
-            ? 'REKAPITULASI PENCAPAIAN INDIKATOR MUTU RUMAH SAKIT'
+            ? ($layerTitles[$layer] ?? 'REKAPITULASI PENCAPAIAN INDIKATOR MUTU RUMAH SAKIT')
             : 'PENCAPAIAN INDIKATOR MUTU UNIT' . ($unitName ? ' ' . strtoupper($unitName) : '');
 
         $rows   = [];
@@ -119,6 +129,7 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
             $dataRow[] = $row['akumulasi_capaian'] !== null ? round($row['akumulasi_capaian'], 2) : null;
             $rows[]    = $dataRow;
 
+            $groupStart = $currentRow;
             $this->rowMeta[$currentRow++] = ['target_value' => $targetValue, 'minimize' => $minimize];
 
             if ($this->isRs && !empty($row['units'])) {
@@ -137,7 +148,29 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
                     $this->rowMeta[$currentRow++] = ['target_value' => $targetValue, 'minimize' => $minimize];
                 }
             }
+
+            $this->groupRanges[] = [$groupStart, $currentRow - 1];
         }
+
+        // RS mode: hidden chart-data block — indicator rows only, no sub-unit rows
+        // Chart references this contiguous block instead of the interleaved main data
+        if ($this->isRs && count($this->tableData) > 0) {
+            $rows[] = array_fill(0, $this->colIdx('total'), null); // blank separator
+            $currentRow++; // skip separator row
+
+            $this->chartDataStartRow = $currentRow;
+            foreach ($this->tableData as $row) {
+                $targetValue = $row['target_value'] !== null ? (float) $row['target_value'] : null;
+                $akku        = $row['akumulasi_capaian'] !== null ? round($row['akumulasi_capaian'], 2) : null;
+                $chartRow    = [null, $row['judul'], null, $targetValue];
+                array_push($chartRow, ...array_fill(0, count($this->columns), null));
+                $chartRow[] = $akku;
+                $rows[]     = $chartRow;
+                $currentRow++;
+            }
+        }
+
+        $this->totalRows = $currentRow - 1;
 
         return $rows;
     }
@@ -162,7 +195,7 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
 
         // Two-row header (rows 5-6)
         $headerStyle = [
-            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
+            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 12],
             'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1e3a5f']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
         ];
@@ -179,8 +212,12 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
         $akkuLetter = Coordinate::stringFromColumnIndex($this->colIdx('akumulasi'));
         $sheet->mergeCells("{$akkuLetter}5:{$akkuLetter}6");
 
-        // Hide target_pct column — visible to chart (plotVisibleOnly=false), hidden from user
-        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($this->colIdx('target_pct')))->setVisible(false);
+        // target_pct column must NOT use setVisible(false) — Excel drops data labels from hidden columns
+        // even with plotVisOnly=0. Use near-zero width to hide from user while keeping it readable by chart.
+        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($this->colIdx('target_pct')))->setWidth(0.5);
+
+        // Col B width
+        $sheet->getColumnDimension('B')->setAutoSize(false)->setWidth(30);
 
         // Merge "Bulan" across month columns in row 5
         if (count($this->columns) > 0) {
@@ -189,12 +226,38 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
             $sheet->mergeCells("{$monthFirstLetter}5:{$monthLastLetter}5");
         }
 
-        // Number format: months + Rata-rata — data starts row 7
+        // Number format + height + vertical center for data rows
         if ($lastRow >= 7) {
             $monthFirstCol = Coordinate::stringFromColumnIndex($this->colIdx('month_first'));
             $akkuCol       = Coordinate::stringFromColumnIndex($this->colIdx('akumulasi'));
             $sheet->getStyle("{$monthFirstCol}7:{$akkuCol}{$lastRow}")
                 ->getNumberFormat()->setFormatCode('0.00');
+            $sheet->getStyle("A7:{$lastColLetter}{$lastRow}")->applyFromArray([
+                'font'      => ['size' => 12],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+            ]);
+            // Col B: left align + wrap (applied after general center to override)
+            $sheet->getStyle('B7:B' . $lastRow)->applyFromArray([
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'wrapText' => true, 'vertical' => Alignment::VERTICAL_CENTER],
+            ]);
+            // Bold: Target label (col C) + Rata-rata (last col)
+            $sheet->getStyle("C7:C{$lastRow}")->applyFromArray(['font' => ['bold' => true]]);
+            $sheet->getStyle("{$akkuCol}7:{$akkuCol}{$lastRow}")->applyFromArray(['font' => ['bold' => true]]);
+            for ($r = 7; $r <= $lastRow; $r++) {
+                $sheet->getRowDimension($r)->setRowHeight(32);
+            }
+
+            // Per-group: indicator row bold 12pt, sub-unit rows not-bold 11pt
+            foreach ($this->groupRanges as [$groupStart, $groupEnd]) {
+                $sheet->getStyle("A{$groupStart}:{$lastColLetter}{$groupStart}")->applyFromArray([
+                    'font' => ['bold' => true, 'size' => 12],
+                ]);
+                if ($groupEnd > $groupStart) {
+                    $sheet->getStyle("A" . ($groupStart + 1) . ":{$lastColLetter}{$groupEnd}")->applyFromArray([
+                        'font' => ['bold' => false, 'size' => 11],
+                    ]);
+                }
+            }
         }
 
         // Red font on month + rata-rata cells that miss target
@@ -215,22 +278,46 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
                 $missed = $minimize ? ((float) $value > $target) : ((float) $value < $target);
                 if ($missed) {
                     $sheet->getStyle("{$colLetter}{$rowNum}")->applyFromArray([
-                        'font' => ['color' => ['rgb' => 'dc2626'], 'bold' => true],
+                        'font' => ['color' => ['rgb' => 'dc2626']],
                     ]);
                 }
             }
         }
 
-        // Thin border for table area
-        if ($lastRow >= 6) {
-            $sheet->getStyle("A5:{$lastColLetter}{$lastRow}")->applyFromArray([
+        // Thin border for main table area only (not chart-data block)
+        $mainLastRow = $this->chartDataStartRow > 0
+            ? $this->chartDataStartRow - 2  // exclude blank separator + chart-data rows
+            : $lastRow;
+        if ($mainLastRow >= 6) {
+            $sheet->getStyle("A5:{$lastColLetter}{$mainLastRow}")->applyFromArray([
                 'borders' => [
                     'allBorders' => [
                         'borderStyle' => Border::BORDER_THIN,
-                        'color'       => ['rgb' => 'CCCCCC'],
+                        'color'       => ['rgb' => '000000'],
                     ],
                 ],
             ]);
+        }
+
+        // Bold outer border per indicator group
+        foreach ($this->groupRanges as [$start, $end]) {
+            $sheet->getStyle("A{$start}:{$lastColLetter}{$end}")->applyFromArray([
+                'borders' => [
+                    'outline' => [
+                        'borderStyle' => Border::BORDER_MEDIUM,
+                        'color'       => ['rgb' => '000000'],
+                    ],
+                ],
+            ]);
+        }
+
+        // Chart-data block rows must NOT be hidden (setVisible=false) — Excel drops data labels
+        // from hidden rows even with plotVisOnly=0. Use height=0.1 to make them invisible to users.
+        if ($this->chartDataStartRow > 0) {
+            $indicatorCount = count($this->tableData);
+            for ($r = $this->chartDataStartRow - 1; $r <= $this->chartDataStartRow + $indicatorCount - 1; $r++) {
+                $sheet->getRowDimension($r)->setRowHeight(0.1);
+            }
         }
 
         return [];
@@ -249,21 +336,34 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
         $targetPctLetter = Coordinate::stringFromColumnIndex($this->colIdx('target_pct'));
         $akkuColLetter   = Coordinate::stringFromColumnIndex($this->colIdx('akumulasi'));
 
+        // RS mode: use hidden chart-data block (contiguous, indicator rows only)
+        if ($this->isRs && $this->chartDataStartRow > 0) {
+            $start = $this->chartDataStartRow;
+            $end   = $start + $indicatorCount - 1;
+            $catRange    = "DATA!\$B\${$start}:\$B\${$end}";
+            $targetRange = "DATA!\${$targetPctLetter}\${$start}:\${$targetPctLetter}\${$end}";
+            $akkuRange   = "DATA!\${$akkuColLetter}\${$start}:\${$akkuColLetter}\${$end}";
+        } else {
+            $catRange    = 'DATA!$B$7:$B$' . $lastDataRow;
+            $targetRange = "DATA!\${$targetPctLetter}\$7:\${$targetPctLetter}\${$lastDataRow}";
+            $akkuRange   = "DATA!\${$akkuColLetter}\$7:\${$akkuColLetter}\${$lastDataRow}";
+        }
+
         $categories = [
-            new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, 'DATA!$B$7:$B$' . $lastDataRow, null, $indicatorCount),
+            new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, $catRange, null, $indicatorCount),
         ];
 
         $seriesTarget = new DataSeriesValues(
             DataSeriesValues::DATASERIES_TYPE_NUMBER,
-            "DATA!\${$targetPctLetter}\$7:\${$targetPctLetter}\${$lastDataRow}",
-            null, $indicatorCount
+            $targetRange,
+            '0.00"%"', $indicatorCount
         );
         $seriesTarget->setFillColor(new ChartColor('1e3a5f', null, ChartColor::EXCEL_COLOR_TYPE_RGB));
 
         $seriesCapaian = new DataSeriesValues(
             DataSeriesValues::DATASERIES_TYPE_NUMBER,
-            "DATA!\${$akkuColLetter}\$7:\${$akkuColLetter}\${$lastDataRow}",
-            null, $indicatorCount
+            $akkuRange,
+            '0.00"%"', $indicatorCount
         );
         $seriesCapaian->setFillColor(new ChartColor('d97706', null, ChartColor::EXCEL_COLOR_TYPE_RGB));
 
@@ -288,12 +388,22 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
             null, null, null, null, null,
             '0', '100', '25',
         );
+        $yAxis->setAxisNumberProperties('0.00"%"');
 
         $majorGridlines = new GridLines();
         $majorGridlines->setLineColorProperties('e5e7eb', null, ChartColor::EXCEL_COLOR_TYPE_RGB);
         $majorGridlines->setLineStyleProperty('width', 0.5);
 
-        $plot   = new PlotArea(null, [$series]);
+        $dataLabelLayout = (new Layout())
+            ->setShowLegendKey(false)
+            ->setShowVal(true)
+            ->setShowCatName(false)
+            ->setShowSerName(false)
+            ->setShowPercent(false)
+            ->setShowBubbleSize(false)
+            ->setDLblPos('outEnd')
+            ->setNumFmtCode('0.00"%"');
+        $plot   = new PlotArea($dataLabelLayout, [$series]);
         $legend = new Legend(Legend::POSITION_BOTTOM, null, false);
         $chart  = new Chart(
             'bar-capaian',
@@ -309,7 +419,7 @@ class LaporanDataSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyl
             $majorGridlines,
         );
 
-        $chartTopRow = $lastDataRow + 2;
+        $chartTopRow   = ($this->totalRows > 0 ? $this->totalRows : $lastDataRow) + 2;
         $lastColLetter = Coordinate::stringFromColumnIndex($this->colIdx('total'));
         $chart->setTopLeftPosition('A' . $chartTopRow);
         $chart->setBottomRightPosition($lastColLetter . ($chartTopRow + 20));

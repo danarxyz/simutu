@@ -43,6 +43,7 @@ class FiguraMutu extends Page implements HasForms
 
     public ?array $data = [];
     public bool $filtersDirty = true;
+    public int $refreshKey = 0;
 
     public function mount(): void
     {
@@ -151,9 +152,22 @@ class FiguraMutu extends Page implements HasForms
         });
     }
 
+    public function refresh(): void
+    {
+        $this->refreshKey++;
+        unset($this->indicatorRows, $this->selectedUnit);
+    }
+
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('refresh')
+                ->label('Refresh')
+                ->icon('heroicon-o-arrow-path')
+                ->color('gray')
+                ->visible(fn () => (bool) $this->selectedUnitId)
+                ->action(fn () => $this->refresh()),
+
             Action::make('downloadPdf')
                 ->label('Unduh PDF')
                 ->icon('heroicon-o-arrow-down-tray')

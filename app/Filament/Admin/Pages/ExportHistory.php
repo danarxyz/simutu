@@ -80,11 +80,16 @@ class ExportHistory extends Page implements HasTable
                 TextColumn::make('type')
                     ->label('Dokumen')
                     ->description(function (Export $record): string {
+                        $layer = $record->filters['layer_filter'] ?? null;
                         $jenis = match (true) {
                             str_contains($record->type, 'unit') => 'Laporan Unit',
-                            str_contains($record->type, 'rs')   => 'Laporan RS',
-                            $record->type === 'pdsa_pdf'        => 'PDSA',
-                            default                             => $record->type,
+                            str_contains($record->type, 'rs') => match ($layer) {
+                                'prioritas_rs'   => 'Laporan IMP-RS',
+                                'prioritas_unit' => 'Laporan IMP-Unit',
+                                default          => 'Laporan INM',
+                            },
+                            $record->type === 'pdsa_pdf' => 'PDSA',
+                            default                      => $record->type,
                         };
                         $format = str_ends_with($record->type, '_pdf') ? 'PDF' : 'Excel';
                         return "{$jenis} · {$format}";

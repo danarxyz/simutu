@@ -9,6 +9,13 @@ class CreateSignatureRole extends CreateRecord
 {
     protected static string $resource = SignatureRoleResource::class;
 
+    protected static bool $canCreateAnother = false;
+
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $data['active_since'] = now();

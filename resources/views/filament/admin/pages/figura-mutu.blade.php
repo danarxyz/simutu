@@ -31,7 +31,7 @@
 
             {{-- PDF preview --}}
             <iframe
-                src="{{ route('figura-mutu.pdf', ['unit' => $selectedUnitId, 'year' => $this->selectedYear]) }}#toolbar=0"
+                src="{{ route('figura-mutu.pdf', ['unit' => $selectedUnitId, 'year' => $this->selectedYear, '_r' => $refreshKey]) }}#toolbar=0"
                 class="w-full border-0"
                 style="height: 80vh;">
             </iframe>
