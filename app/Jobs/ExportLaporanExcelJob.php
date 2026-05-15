@@ -51,15 +51,27 @@ class ExportLaporanExcelJob implements ShouldQueue
             ? $laporanService->buildUnitData($this->filters)
             : $laporanService->buildRsData($this->filters, $this->layerFilter);
 
+        $layerSlug = match ($this->layerFilter) {
+            'prioritas_rs'   => 'imprs',
+            'prioritas_unit' => 'impunit',
+            default          => 'inm',
+        };
+
+        $meta = $this->buildMeta();
+
+        $unitSlug = ($this->type === 'unit' && ! empty($meta['unit_name']))
+            ? '-' . \Illuminate\Support\Str::slug($meta['unit_name'])
+            : '';
+        $typeSlug = $this->type === 'rs' ? $layerSlug : ('unit' . $unitSlug);
+
         $filename = sprintf(
             'laporan-%s-%s-%s.xlsx',
-            $this->type,
-            $this->filters['tampilan_periode'],
+            $typeSlug,
+            $this->buildPeriodSlug(),
             now()->format('YmdHis'),
         );
 
         $path = 'exports/' . $filename;
-        $meta = $this->buildMeta();
 
         $export = $this->type === 'unit'
             ? new LaporanUnitExport($columns, $tableData, $meta)
@@ -85,6 +97,23 @@ class ExportLaporanExcelJob implements ShouldQueue
                     ->url(url($panelPath)),
             ])
             ->sendToDatabase($user);
+    }
+
+    private function buildPeriodSlug(): string
+    {
+        $tahun = (int) ($this->filters['tahun'] ?? date('Y'));
+        $type  = $this->filters['tampilan_periode'] ?? 'bulanan';
+        $val   = (int) ($this->filters['dinamis'] ?? 1);
+
+        $bulanSlug = ['jan','feb','mar','apr','mei','jun','jul','ags','sep','okt','nov','des'];
+
+        return match ($type) {
+            'bulanan'  => ($bulanSlug[$val - 1] ?? 'bln') . '-' . $tahun,
+            'triwulan' => 'tw' . $val . '-' . $tahun,
+            'semester' => 'sem' . $val . '-' . $tahun,
+            'tahunan'  => (string) $tahun,
+            default    => $type . '-' . $tahun,
+        };
     }
 
     private function buildMeta(): array
@@ -113,7 +142,7 @@ class ExportLaporanExcelJob implements ShouldQueue
             $unitName = \App\Models\Unit::find($this->filters['unit_id'])?->name;
         }
 
-        return ['periode_label' => $periodeLabel, 'unit_name' => $unitName];
+        return ['periode_label' => $periodeLabel, 'unit_name' => $unitName, 'layer' => $this->layerFilter];
     }
 
     public function failed(?\Throwable $exception): void
