@@ -19,7 +19,7 @@ class IndicatorUnitMapping extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
     }
     public function bookIndicator(): BelongsTo
     {

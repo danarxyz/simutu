@@ -17,7 +17,7 @@ class WaNotificationRule extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('config')->logAll()->logOnlyDirty();
     }
 
     protected function casts(): array

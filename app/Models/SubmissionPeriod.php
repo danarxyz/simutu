@@ -19,7 +19,17 @@ class SubmissionPeriod extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $bulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+                  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $activity->properties = $activity->properties->put(
+            'subject_label',
+            'Periode ' . ($bulan[$this->period_month] ?? $this->period_month) . ' ' . $this->period_year
+        );
     }
     use HasFactory;
     protected function casts(): array

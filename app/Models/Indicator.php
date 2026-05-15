@@ -27,7 +27,12 @@ class Indicator extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $activity->properties = $activity->properties->put('subject_label', $this->judul_indikator);
     }
 
     protected static function booted(): void

@@ -16,7 +16,33 @@ class Export extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('export')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $typeMap = [
+            'laporan_unit_pdf'   => 'Laporan Unit PDF',
+            'laporan_rs_pdf'     => 'Laporan RS PDF',
+            'laporan_unit_excel' => 'Laporan Unit Excel',
+            'laporan_rs_excel'   => 'Laporan RS Excel',
+        ];
+        $filters  = $this->filters ?? [];
+        $tahun    = $filters['tahun'] ?? null;
+        $tampilan = match ($filters['tampilan_periode'] ?? '') {
+            'tahunan'  => 'Tahunan',
+            'semester' => 'Semester ' . ($filters['dinamis'] ?? ''),
+            'triwulan' => 'Triwulan ' . ($filters['dinamis'] ?? ''),
+            'bulanan'  => 'Bulan ' . ($filters['dinamis'] ?? ''),
+            default    => null,
+        };
+        $label = implode(' — ', array_filter([
+            $typeMap[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type)),
+            $tahun,
+            $tampilan,
+        ]));
+
+        $activity->properties = $activity->properties->put('subject_label', $label);
     }
 
     protected function casts(): array

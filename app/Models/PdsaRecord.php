@@ -18,7 +18,15 @@ class PdsaRecord extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $activity->properties = $activity->properties->put(
+            'subject_label',
+            "PDSA TW {$this->trigger_quarter} / {$this->trigger_year_start}"
+        );
     }
     protected function casts(): array
     {

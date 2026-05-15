@@ -18,7 +18,17 @@ class AtlRecord extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $bulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+                  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $activity->properties = $activity->properties->put(
+            'subject_label',
+            'Tindak Lanjut ' . ($bulan[$this->period_month] ?? $this->period_month) . ' ' . $this->period_year
+        );
     }
     protected function casts(): array
     {

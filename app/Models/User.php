@@ -26,9 +26,15 @@ class User extends Authenticatable implements FilamentUser
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
+            ->useLogName('user')
             ->logOnly(['name', 'username', 'nip', 'email', 'email_verified_at', 'auth_provider', 'phone_number', 'is_active'])
             ->logOnlyDirty()
             ->dontLogIfAttributesChangedOnly(['remember_token', 'updated_at']);
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $activity->properties = $activity->properties->put('subject_label', "{$this->name} ({$this->nip})");
     }
 
     protected $hidden = ['password', 'remember_token'];

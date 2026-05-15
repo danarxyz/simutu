@@ -98,13 +98,36 @@ class AuditLogResource extends Resource
                         default      => ucfirst($state),
                     }),
 
-                TextColumn::make('subject_type')
-                    ->label('Model')
-                    ->formatStateUsing(fn (?string $state): string => self::$modelLabels[$state] ?? ($state ? class_basename($state) : '—')),
+                TextColumn::make('log_name')
+                    ->label('Channel')
+                    ->badge()
+                    ->color(fn (?string $state): string => match ($state) {
+                        'auth'   => 'info',
+                        'data'   => 'success',
+                        'master' => 'warning',
+                        'user'   => 'primary',
+                        'config' => 'gray',
+                        'export' => 'danger',
+                        default  => 'gray',
+                    })
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                        'auth'   => 'Auth',
+                        'data'   => 'Data',
+                        'master' => 'Master',
+                        'user'   => 'Pengguna',
+                        'config' => 'Config',
+                        'export' => 'Ekspor',
+                        default  => $state ?? '—',
+                    }),
 
-                TextColumn::make('subject_id')
-                    ->label('ID Record')
-                    ->placeholder('—'),
+                TextColumn::make('subject_type')
+                    ->label('Objek')
+                    ->state(fn (Activity $record): string => self::resolveSubjectLabel($record))
+                    ->description(fn (Activity $record): string =>
+                        $record->subject_id
+                            ? (self::$modelLabels[$record->subject_type] ?? class_basename($record->subject_type ?? '')) . ' #' . $record->subject_id
+                            : ''
+                    ),
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
@@ -154,9 +177,12 @@ class AuditLogResource extends Resource
                 SelectFilter::make('log_name')
                     ->label('Channel')
                     ->options([
-                        'default' => 'Data (default)',
-                        'auth'    => 'Auth (login/logout)',
-                        'export'  => 'Ekspor',
+                        'auth'   => 'Auth (login/logout)',
+                        'data'   => 'Data Operasional',
+                        'master' => 'Data Master',
+                        'user'   => 'Manajemen Pengguna',
+                        'config' => 'Konfigurasi',
+                        'export' => 'Ekspor',
                     ]),
             ])
             ->recordActions([ViewAction::make()])
@@ -207,7 +233,25 @@ class AuditLogResource extends Resource
 
                     TextEntry::make('log_name')
                         ->label('Log Channel')
-                        ->placeholder('default'),
+                        ->badge()
+                        ->color(fn (?string $state): string => match ($state) {
+                            'auth'   => 'info',
+                            'data'   => 'success',
+                            'master' => 'warning',
+                            'user'   => 'primary',
+                            'config' => 'gray',
+                            'export' => 'danger',
+                            default  => 'gray',
+                        })
+                        ->formatStateUsing(fn (?string $state): string => match ($state) {
+                            'auth'   => 'Auth',
+                            'data'   => 'Data Operasional',
+                            'master' => 'Data Master',
+                            'user'   => 'Pengguna',
+                            'config' => 'Konfigurasi',
+                            'export' => 'Ekspor',
+                            default  => $state ?? 'default',
+                        }),
                 ]),
 
             Section::make('Konteks Sesi')
@@ -239,6 +283,24 @@ class AuditLogResource extends Resource
                         ->state(fn (Activity $record): string => self::renderDiff($record)),
                 ]),
         ]);
+    }
+
+    private static function resolveSubjectLabel(Activity $record): string
+    {
+        if ($label = $record->properties->get('subject_label')) {
+            return $label;
+        }
+
+        if ($record->subject_type === \App\Models\Setting::class && $record->subject_id) {
+            static $settings = null;
+            $settings ??= \App\Models\Setting::all()->keyBy('id');
+
+            return $settings->get($record->subject_id)?->description
+                ?? (self::$modelLabels[$record->subject_type] ?? '—');
+        }
+
+        return self::$modelLabels[$record->subject_type]
+            ?? ($record->subject_type ? class_basename($record->subject_type) : '—');
     }
 
     private static function causerLabel(Activity $record): string
@@ -275,6 +337,15 @@ class AuditLogResource extends Resource
 
             $oldVal = array_key_exists($key, $old) ? self::formatDiffValue($old[$key]) : null;
             $newVal = array_key_exists($key, $attributes) ? self::formatDiffValue($attributes[$key]) : null;
+
+            // Context-only field (present in attributes but not in old) — show neutral, not as "added"
+            if ($oldVal === null && $newVal !== null && ! array_key_exists($key, $old)) {
+                $rows .= '<tr class="border-b border-gray-100 dark:border-gray-700">'
+                    . '<td class="py-2 pr-6 font-mono text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap align-top italic">' . e($key) . '</td>'
+                    . '<td class="py-2 text-sm text-gray-500 dark:text-gray-400">' . e($newVal) . '</td>'
+                    . '</tr>';
+                continue;
+            }
 
             $oldHtml = $oldVal !== null ? '<span class="text-red-600 dark:text-red-400">' . e($oldVal) . '</span>' : '';
             $newHtml = $newVal !== null ? '<span class="text-green-600 dark:text-green-400">' . e($newVal) . '</span>' : '';

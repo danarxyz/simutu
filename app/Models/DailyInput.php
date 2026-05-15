@@ -19,7 +19,15 @@ class DailyInput extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $activity->properties = $activity->properties->put(
+            'subject_label',
+            'Input Harian ' . $this->input_date->format('d M Y')
+        );
     }
 
     protected function casts(): array

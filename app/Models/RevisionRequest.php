@@ -19,7 +19,24 @@ class RevisionRequest extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $bulan  = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+                   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $period = $this->relationLoaded('submissionPeriod')
+            ? $this->submissionPeriod
+            : $this->submissionPeriod()->first();
+
+        if (! $period) {
+            $activity->properties = $activity->properties->put('subject_label', "Permintaan Revisi #{$this->id}");
+            return;
+        }
+
+        $monthYear = ($bulan[$period->period_month] ?? $period->period_month) . ' ' . $period->period_year;
+        $activity->properties = $activity->properties->put('subject_label', "Permintaan Buka Periode {$monthYear}");
     }
 
     public function submissionPeriod(): BelongsTo

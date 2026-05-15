@@ -17,7 +17,12 @@ class WaTemplate extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('config')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $activity->properties = $activity->properties->put('subject_label', $this->name);
     }
 
     protected function casts(): array

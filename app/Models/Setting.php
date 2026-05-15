@@ -15,7 +15,16 @@ class Setting extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('config')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    {
+        $attributes = $activity->properties->get('attributes', []);
+        $attributes['kunci_pengaturan'] = $this->key;
+        $activity->properties = $activity->properties
+            ->put('attributes', $attributes)
+            ->put('subject_label', $this->description);
     }
     public function updatedBy(): BelongsTo
     {

@@ -16,7 +16,7 @@ class BookIndicator extends Pivot
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logAll()->logOnlyDirty();
+        return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
     }
     protected $table = 'book_indicators';
 
