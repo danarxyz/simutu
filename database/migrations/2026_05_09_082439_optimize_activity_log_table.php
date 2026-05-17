@@ -9,7 +9,9 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement('ALTER TABLE activity_log ALTER COLUMN properties TYPE jsonb USING properties::jsonb');
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE activity_log ALTER COLUMN properties TYPE jsonb USING properties::jsonb');
+        }
 
         Schema::table('activity_log', function (Blueprint $table) {
             $table->index('created_at');
@@ -24,6 +26,8 @@ return new class extends Migration
             $table->dropIndex(['created_at']);
         });
 
-        DB::statement('ALTER TABLE activity_log ALTER COLUMN properties TYPE json USING properties::json');
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE activity_log ALTER COLUMN properties TYPE json USING properties::json');
+        }
     }
 };

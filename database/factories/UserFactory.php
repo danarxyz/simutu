@@ -30,6 +30,7 @@ class UserFactory extends Factory
             'password' => static::$password ??= 'password',
             'phone_number' => fake()->phoneNumber(),
             'signature_path' => 'signatures/dummy.png',
+            'nip' => fake()->unique()->numerify('########'),
             'auth_provider' => 'local',
             'is_active' => true,
             'remember_token' => Str::random(10),
