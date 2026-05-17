@@ -52,7 +52,8 @@ class ExportLaporanPdfJob implements ShouldQueue
         $export  = Export::findOrFail($this->exportId);
         $tmpPath = storage_path('app/private/exports/tmp_' . uniqid() . '.pdf');
 
-        $laporanService->renderLaporanPdf($export, [], $tmpPath);
+        $this->createSignatureSlots();
+        $laporanService->renderLaporanPdf($export, $export->getSignersForPdf(), $tmpPath);
 
         $periodeType = $this->filters['tampilan_periode'] ?? 'bulanan';
         $filename    = sprintf('laporan-%s-%s-%s.pdf', $this->type, $periodeType, now()->format('YmdHis'));
@@ -69,9 +70,6 @@ class ExportLaporanPdfJob implements ShouldQueue
 
         // Supersede previous exports for same type + periode + unit
         $this->supersedePreviousExports($this->exportId);
-
-        // Auto-create signature slots
-        $this->createSignatureSlots();
 
         $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
 

@@ -60,6 +60,8 @@ Route::middleware(['web', 'auth'])->group(function () {
 
         return \Illuminate\Support\Facades\Storage::disk('local')->response($path);
     })->name('exports.preview');
+
+    Route::get('/exports/{export}/view', \App\Livewire\ExportPreview::class)->name('exports.view');
 });
 
 Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illuminate\Http\Request $request) {

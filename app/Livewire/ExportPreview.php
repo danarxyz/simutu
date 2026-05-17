@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Jobs\RenderSignedPdfJob;
+use App\Models\Export;
+use App\Models\ExportSignature;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+
+#[Layout('layouts.export-preview')]
+class ExportPreview extends Component
+{
+    #[Locked]
+    public int $exportId;
+
+    public bool $showModal       = false;
+    public ?int $signingSlotId   = null;
+    public string $password      = '';
+    public string $errorMsg      = '';
+    public string $lastStatus    = '';
+    public bool $waitingForRender = false;
+
+    public function mount(Export $export): void
+    {
+        if (! $export->canBeAccessedBy(auth()->user())) {
+            abort(403);
+        }
+
+        $this->exportId   = $export->id;
+        $this->lastStatus = $export->status;
+    }
+
+    #[Computed]
+    public function export(): Export
+    {
+        return Export::with(['signatures.user', 'user'])->findOrFail($this->exportId);
+    }
+
+    #[Computed]
+    public function signingSlot(): ?ExportSignature
+    {
+        return $this->signingSlotId
+            ? ExportSignature::with(['user', 'export'])->find($this->signingSlotId)
+            : null;
+    }
+
+    public function openModal(int $signatureId): void
+    {
+        $sig  = ExportSignature::find($signatureId);
+        $user = auth()->user();
+
+        // Manajemen: hanya bisa sign slot miliknya sendiri
+        if ($user->hasRole('manajemen') && ! $user->hasRole('admin')) {
+            if ($sig?->user_id !== $user->id) {
+                return;
+            }
+        }
+
+        $this->signingSlotId = $signatureId;
+        $this->password      = '';
+        $this->errorMsg      = '';
+        $this->showModal     = true;
+    }
+
+    public function closeModal(): void
+    {
+        $this->showModal     = false;
+        $this->signingSlotId = null;
+        $this->password      = '';
+        $this->errorMsg      = '';
+    }
+
+    public function confirmSign(): void
+    {
+        $this->errorMsg = '';
+
+        $sig  = ExportSignature::with(['user', 'export'])->find($this->signingSlotId);
+        $user = auth()->user();
+
+        if (! $sig) {
+            $this->errorMsg = 'Data tidak ditemukan.';
+            return;
+        }
+
+        // Manajemen: hanya bisa sign slot miliknya
+        if ($user->hasRole('manajemen') && ! $user->hasRole('admin')) {
+            if ($sig->user_id !== $user->id) {
+                $this->errorMsg = 'Anda tidak berhak menandatangani slot ini.';
+                return;
+            }
+        }
+
+        if (! Auth::validate(['username' => $user->username, 'password' => $this->password])) {
+            $this->errorMsg = 'Password salah.';
+            return;
+        }
+
+        $sig->update([
+            'signed_at'    => now(),
+            'signed_by_id' => $user->id,
+        ]);
+
+        activity('export')
+            ->causedBy($user)
+            ->performedOn($sig->export)
+            ->withProperties([
+                'slot'      => $sig->slot,
+                'signer_id' => $sig->user_id,
+                'on_behalf' => $user->id !== $sig->user_id,
+            ])
+            ->log('ttd_' . $sig->slot);
+
+        RenderSignedPdfJob::dispatch($sig->export_id);
+
+        $this->waitingForRender = true;
+        $this->closeModal();
+        unset($this->export);
+    }
+
+    public function checkRenderStatus(): void
+    {
+        $current = Export::find($this->exportId)?->status;
+
+        if ($this->waitingForRender && in_array($current, ['signed', 'ready'])) {
+            $this->waitingForRender = false;
+            unset($this->export);
+            $this->js("window.dispatchEvent(new CustomEvent('pdf-ready'))");
+        }
+
+        $this->lastStatus = $current ?? $this->lastStatus;
+    }
+
+    public function getBackUrl(): string
+    {
+        $user = auth()->user();
+
+        if ($user->hasAnyRole(['admin', 'manajemen'])) {
+            return url('/admin/export-history');
+        }
+
+        return url('/unit/export-history');
+    }
+
+    public function render()
+    {
+        $export = $this->export;
+
+        return view('livewire.export-preview', ['export' => $export])
+            ->layoutData(['title' => $export->getPeriodeLabel()]);
+    }
+}

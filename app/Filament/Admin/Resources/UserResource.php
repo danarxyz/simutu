@@ -50,17 +50,21 @@ class UserResource extends Resource
                 ->required()
                 ->unique(User::class, 'username', ignoreRecord: true)->maxLength(50),
             TextInput::make('nip')->label('NIP')
-                ->helperText('Nomor Induk Pegawai, 8 digit angka. Bisa digunakan sebagai alternatif login.')
+                ->helperText('Nomor Induk Pegawai, maksimal 10 digit angka. Bisa digunakan sebagai alternatif login.')
                 ->required()
                 ->numeric()
-                ->length(8)
+                ->minLength(1)
+                ->maxLength(10)
                 ->unique(User::class, 'nip', ignoreRecord: true),
             TextInput::make('email')->label('Email')->email()->nullable()
                 ->unique(User::class, 'email', ignoreRecord: true)->maxLength(255),
-            TextInput::make('password')->label('Password')->password()->nullable()
-                ->helperText('Kosongkan jika tidak ingin mengubah password.')
+            TextInput::make('password')->label('Password')->password()
+                ->helperText('Minimal 8 karakter. Catat dan sampaikan ke pengguna.')
+                ->required()
+                ->minLength(8)
                 ->dehydrated(fn ($state) => filled($state))
-                ->revealable(),
+                ->revealable()
+                ->visibleOn('create'),
             TextInput::make('phone_number')->label('Nomor WhatsApp')->tel()->required()->maxLength(20)
                 ->helperText('Format internasional tanpa +. Contoh: 628123456789. Digunakan untuk notifikasi WhatsApp.'),
             Select::make('roles')->label('Role')
@@ -71,8 +75,9 @@ class UserResource extends Resource
                     'unit_manager'   => 'Manajer Unit — laporan unit, PDSA, tindak lanjut',
                     'unit_operator'  => 'Operator Unit — input data harian',
                 ])
-                ->multiple()->dehydrated(false)
-                ->afterStateHydrated(fn (Select $component, $record) => $component->state($record?->roles->pluck('name')->toArray() ?? [])
+                ->required()
+                ->dehydrated(false)
+                ->afterStateHydrated(fn (Select $component, $record) => $component->state($record?->roles->first()?->name)
                 ),
             Select::make('units')->label('Unit')
                 ->helperText('Unit yang dapat diakses. Relevan untuk role unit_operator dan unit_manager.')

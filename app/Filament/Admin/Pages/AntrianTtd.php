@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Concerns\HasSignModalPreview;
 use App\Jobs\RenderSignedPdfJob;
 use App\Models\ExportSignature;
 use Filament\Actions\Action;
@@ -14,6 +15,7 @@ use Livewire\Attributes\Computed;
 
 class AntrianTtd extends Page
 {
+    use HasSignModalPreview;
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-pencil-square';
     protected static ?string $navigationLabel = 'Antrian TTD';
     protected static \UnitEnum|string|null $navigationGroup = 'Ekspor & TTD';
@@ -48,13 +50,12 @@ class AntrianTtd extends Page
         return Action::make('sign')
             ->label('Tanda Tangani')
             ->icon('heroicon-o-check-badge')
-            ->modalDescription(fn (array $arguments) =>
-                'Penanda tangan: ' . (ExportSignature::find($arguments['signatureId'] ?? null)?->user?->name ?? '—')
-            )
+            ->modalContent(fn (array $arguments) => $this->buildSignModalContentFromSignature($arguments))
             ->schema([
                 TextInput::make('password')
                     ->label('Konfirmasi Password Anda')
                     ->password()
+                    ->revealable()
                     ->required(),
             ])
             ->action(function (array $data, array $arguments): void {

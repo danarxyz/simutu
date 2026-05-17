@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources\UserResource\Pages;
 
 use App\Filament\Admin\Resources\UserResource;
+use App\Jobs\ProcessSignatureImageJob;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateUser extends CreateRecord
@@ -31,10 +32,13 @@ class CreateUser extends CreateRecord
     protected function afterCreate(): void
     {
         if (! empty($this->data['roles'])) {
-            $this->record->syncRoles($this->data['roles']);
+            $this->record->syncRoles([$this->data['roles']]);
         }
         if (! empty($this->data['units'])) {
             $this->record->units()->sync($this->data['units']);
+        }
+        if ($this->record->signature_path) {
+            ProcessSignatureImageJob::dispatch($this->record->id)->onQueue('default');
         }
     }
 }

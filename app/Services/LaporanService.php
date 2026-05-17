@@ -487,6 +487,9 @@ class LaporanService
     private function enrichSignersWithDataUris(array $signers): array
     {
         foreach ($signers as $sig) {
+            if (! $sig?->signed_at) {
+                continue;
+            }
             if (! $sig?->user?->signature_path) {
                 continue;
             }

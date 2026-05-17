@@ -15,7 +15,8 @@ RUN chmod +x /usr/local/bin/install-php-extensions \
         zip \
         intl \
         opcache \
-        redis
+        redis \
+        imagick
 
 # Install system tools
 RUN apk add --no-cache \

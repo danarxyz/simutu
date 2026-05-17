@@ -4,11 +4,8 @@ namespace App\Filament\Unit\Pages;
 
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
-use App\Jobs\RenderSignedPdfJob;
 use App\Models\Export;
-use App\Models\ExportSignature;
 use Filament\Actions\Action;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -16,7 +13,6 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\Auth;
 
 class ExportHistory extends Page implements HasTable
 {
@@ -165,11 +161,28 @@ class ExportHistory extends Page implements HasTable
             ])
             ->recordActions([
                 Action::make('preview')
-                    ->label('Preview')
-                    ->icon('heroicon-o-eye')
-                    ->tooltip('Buka dokumen di tab baru')
-                    ->url(fn (Export $record) => route('exports.preview', $record))
-                    ->openUrlInNewTab()
+                    ->label(function (Export $record): string {
+                        $hasPending = $record->signatures
+                            ->where('user_id', auth()->id())
+                            ->whereNull('signed_at')
+                            ->isNotEmpty();
+                        return $hasPending ? 'Tanda Tangani' : 'Lihat Dokumen';
+                    })
+                    ->icon(function (Export $record): string {
+                        $hasPending = $record->signatures
+                            ->where('user_id', auth()->id())
+                            ->whereNull('signed_at')
+                            ->isNotEmpty();
+                        return $hasPending ? 'heroicon-o-pencil-square' : 'heroicon-o-eye';
+                    })
+                    ->color(function (Export $record): string {
+                        $hasPending = $record->signatures
+                            ->where('user_id', auth()->id())
+                            ->whereNull('signed_at')
+                            ->isNotEmpty();
+                        return $hasPending ? 'success' : 'gray';
+                    })
+                    ->url(fn (Export $record) => route('exports.view', $record))
                     ->visible(fn (Export $record) => in_array($record->status, ['ready', 'signed'])
                         && str_ends_with($record->type, '_pdf')),
 
@@ -179,56 +192,6 @@ class ExportHistory extends Page implements HasTable
                     ->url(fn (Export $record) => route('exports.download', $record))
                     ->openUrlInNewTab()
                     ->visible(fn (Export $record) => in_array($record->status, ['ready', 'signed'])),
-
-                Action::make('sign')
-                    ->label('Tanda Tangani')
-                    ->icon('heroicon-o-check-badge')
-                    ->color('success')
-                    ->visible(function (Export $record): bool {
-                        return $record->status !== 'signed'
-                            && $record->signatures
-                                ->where('user_id', auth()->id())
-                                ->whereNull('signed_at')
-                                ->isNotEmpty();
-                    })
-                    ->modalDescription('Masukkan password Anda untuk mengkonfirmasi tanda tangan digital.')
-                    ->schema([
-                        TextInput::make('password')
-                            ->label('Password Anda')
-                            ->password()
-                            ->required(),
-                    ])
-                    ->action(function (array $data, Export $record): void {
-                        $sig  = ExportSignature::where('export_id', $record->id)
-                            ->where('user_id', auth()->id())
-                            ->whereNull('signed_at')
-                            ->first();
-
-                        if (! $sig) {
-                            Notification::make()->title('Slot TTD tidak ditemukan.')->danger()->send();
-                            return;
-                        }
-
-                        if (! Auth::validate(['username' => auth()->user()->username, 'password' => $data['password']])) {
-                            Notification::make()->title('Password salah.')->danger()->send();
-                            return;
-                        }
-
-                        $sig->update([
-                            'signed_at'    => now(),
-                            'signed_by_id' => auth()->id(),
-                        ]);
-
-                        activity('export')
-                            ->causedBy(auth()->user())
-                            ->performedOn($record)
-                            ->withProperties(['slot' => $sig->slot])
-                            ->log('ttd_' . $sig->slot);
-
-                        RenderSignedPdfJob::dispatch($record->id);
-
-                        Notification::make()->title('Tanda tangan berhasil diproses.')->success()->send();
-                    }),
 
                 Action::make('reExport')
                     ->label('Export Ulang')

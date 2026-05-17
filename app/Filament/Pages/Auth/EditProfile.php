@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Auth;
 
+use App\Jobs\ProcessSignatureImageJob;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\FileUpload;
 use Filament\Schemas\Components\Section;
@@ -11,6 +12,15 @@ use Filament\Schemas\Schema;
 
 class EditProfile extends BaseEditProfile
 {
+    protected function afterSave(): void
+    {
+        $user = $this->getRecord();
+
+        if ($user->wasChanged('signature_path') && $user->signature_path) {
+            ProcessSignatureImageJob::dispatch($user->id)->onQueue('default');
+        }
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema->components([

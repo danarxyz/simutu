@@ -129,7 +129,7 @@ class Export extends Model
      */
     public function getSignersForPdf(): array
     {
-        $sigs = $this->signatures()->with('user')->whereNotNull('signed_at')->get()->keyBy('slot');
+        $sigs = $this->signatures()->with('user')->get()->keyBy('slot');
 
         return [
             'verifikasi'   => $sigs->get('verifikasi'),

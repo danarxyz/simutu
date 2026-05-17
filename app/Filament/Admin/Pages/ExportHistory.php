@@ -185,10 +185,25 @@ class ExportHistory extends Page implements HasTable
             ])
             ->recordActions([
                 Action::make('preview')
-                    ->label('Preview')
-                    ->icon('heroicon-o-eye')
-                    ->url(fn (Export $record) => route('exports.preview', $record))
-                    ->openUrlInNewTab()
+                    ->label(function (Export $record): string {
+                        $hasPending = $record->signatures
+                            ->whereNull('signed_at')
+                            ->isNotEmpty();
+                        return $hasPending ? 'Tanda Tangani' : 'Lihat Dokumen';
+                    })
+                    ->icon(function (Export $record): string {
+                        $hasPending = $record->signatures
+                            ->whereNull('signed_at')
+                            ->isNotEmpty();
+                        return $hasPending ? 'heroicon-o-pencil-square' : 'heroicon-o-eye';
+                    })
+                    ->color(function (Export $record): string {
+                        $hasPending = $record->signatures
+                            ->whereNull('signed_at')
+                            ->isNotEmpty();
+                        return $hasPending ? 'success' : 'gray';
+                    })
+                    ->url(fn (Export $record) => route('exports.view', $record))
                     ->visible(fn (Export $record) => in_array($record->status, ['ready', 'signed'])
                         && str_ends_with($record->type, '_pdf')),
 
