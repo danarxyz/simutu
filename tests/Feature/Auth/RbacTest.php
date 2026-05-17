@@ -52,10 +52,10 @@ class RbacTest extends TestCase
         $this->actingAs($user)->get('/unit')->assertOk();
     }
 
-    public function test_direktur_can_access_panel(): void
+    public function test_manajemen_can_access_panel(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $user->assignRole('direktur');
+        $user->assignRole('manajemen');
 
         $this->actingAs($user)->get('/admin')->assertOk();
     }
@@ -65,8 +65,8 @@ class RbacTest extends TestCase
         $user = User::factory()->inactive()->create();
         $user->assignRole('admin');
 
-        // canAccessPanel() mengembalikan false → Filament abort(403)
-        $this->actingAs($user)->get('/admin')->assertForbidden();
+        // canAccessPanel() mengembalikan false → Filament redirect ke login (302)
+        $this->actingAs($user)->get('/admin')->assertRedirect();
     }
 
     // ── 3.5  Isolasi data: unit_operator hanya bisa lihat data unitnya sendiri ─

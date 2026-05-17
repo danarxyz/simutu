@@ -34,6 +34,7 @@ class UserResourceTest extends TestCase
     {
         Livewire::test(CreateUser::class)
             ->set('data.name', 'Suster Ana')
+            ->set('data.nip', '12345678')
             ->set('data.username', 'suster_ana')
             ->set('data.email', 'ana@rs.id')
             ->set('data.password', 'rahasia123')
@@ -54,6 +55,7 @@ class UserResourceTest extends TestCase
 
         Livewire::test(CreateUser::class)
             ->set('data.name', 'Perawat Budi')
+            ->set('data.nip', '87654321')
             ->set('data.username', 'budi123')
             ->set('data.email', 'budi@rs.id')
             ->set('data.password', 'pass1234')
