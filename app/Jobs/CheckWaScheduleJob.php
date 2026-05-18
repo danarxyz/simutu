@@ -49,7 +49,7 @@ class CheckWaScheduleJob implements ShouldQueue
         $today = Carbon::today();
 
         SubmissionPeriod::query()
-            ->where('is_open', true)
+            ->effectivelyOpen()
             ->with('unit.picUser')
             ->chunk(100, function ($periods) use ($rules, $graceDays, $today, $service) {
                 foreach ($periods as $period) {

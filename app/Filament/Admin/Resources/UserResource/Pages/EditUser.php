@@ -4,10 +4,13 @@ namespace App\Filament\Admin\Resources\UserResource\Pages;
 
 use App\Filament\Admin\Resources\UserResource;
 use App\Jobs\ProcessSignatureImageJob;
+use App\Jobs\SendWaMessageJob;
+use App\Models\WaSendLog;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -45,6 +48,62 @@ class EditUser extends EditRecord
                         ->success()
                         ->send();
                 }),
+            Action::make('deactivate')
+                ->label('Nonaktifkan')
+                ->icon('heroicon-o-no-symbol')
+                ->color('danger')
+                ->requiresConfirmation()
+                ->modalHeading('Nonaktifkan Pengguna')
+                ->modalDescription('User tidak akan bisa login. Notifikasi WA akan dikirim ke nomor terdaftar.')
+                ->schema([
+                    Textarea::make('reason')
+                        ->label('Alasan nonaktifkan')
+                        ->required()
+                        ->rows(3)
+                        ->placeholder('Contoh: Sudah tidak bertugas di unit IGD per Mei 2026.'),
+                ])
+                ->action(function (array $data): void {
+                    $this->record->update(['is_active' => false]);
+
+                    $message = "Halo {$this->record->name}, akun SIMUTU Anda telah dinonaktifkan.\n\nAlasan: {$data['reason']}\n\nHubungi admin jika ada pertanyaan.";
+
+                    $log = WaSendLog::create([
+                        'recipient_phone' => $this->record->phone_number,
+                        'recipient_name'  => $this->record->name,
+                        'message_sent'    => $message,
+                        'status'          => 'pending',
+                    ]);
+
+                    SendWaMessageJob::dispatch($log->id, $this->record->phone_number, $message);
+
+                    Notification::make()
+                        ->title('Pengguna dinonaktifkan. Notifikasi WA dikirim.')
+                        ->success()
+                        ->send();
+
+                    $this->refreshFormData(['is_active']);
+                })
+                ->visible(fn () => (bool) $this->record->is_active),
+
+            Action::make('activate')
+                ->label('Aktifkan')
+                ->icon('heroicon-o-check-circle')
+                ->color('success')
+                ->requiresConfirmation()
+                ->modalHeading('Aktifkan Pengguna')
+                ->modalDescription('User akan bisa login kembali.')
+                ->action(function (): void {
+                    $this->record->update(['is_active' => true]);
+
+                    Notification::make()
+                        ->title('Pengguna diaktifkan kembali.')
+                        ->success()
+                        ->send();
+
+                    $this->refreshFormData(['is_active']);
+                })
+                ->visible(fn () => ! (bool) $this->record->is_active),
+
             DeleteAction::make(),
             ForceDeleteAction::make(),
             RestoreAction::make(),

@@ -113,7 +113,7 @@ class ViewRevisionRequest extends ViewRecord
                     $this->redirect(RevisionRequestResource::getUrl('index'));
                 })
                 ->visible(fn () => $this->record->status === 'approved'
-                    && $this->record->submissionPeriod?->is_open),
+                    && $this->record->submissionPeriod?->is_effectively_open),
         ];
     }
 
@@ -177,9 +177,10 @@ class ViewRevisionRequest extends ViewRecord
 
             Section::make('Status Periode')
                 ->schema([
-                    TextEntry::make('submissionPeriod.is_open')
+                    TextEntry::make('kondisi_periode')
                         ->label('Kondisi Periode')
                         ->badge()
+                        ->state(fn ($record) => $record->submissionPeriod?->is_effectively_open ?? false)
                         ->formatStateUsing(fn ($state) => $state ? 'Sedang Dibuka' : 'Terkunci')
                         ->color(fn ($state) => $state ? 'success' : 'gray'),
 

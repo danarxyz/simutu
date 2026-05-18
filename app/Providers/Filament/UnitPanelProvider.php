@@ -8,13 +8,11 @@ use App\Http\Middleware\FilamentAuthenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
+use App\Filament\Unit\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\View\PanelsRenderHook;
-use Filament\Widgets\AccountWidget;
-use Filament\Widgets\FilamentInfoWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -47,10 +45,7 @@ class UnitPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Unit/Widgets'), for: 'App\Filament\Unit\Widgets')
-            ->widgets([
-                AccountWidget::class,
-                FilamentInfoWidget::class,
-            ])
+            ->widgets([])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -66,6 +61,10 @@ class UnitPanelProvider extends PanelProvider
                 FilamentAuthenticate::class,
             ])
             ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn () => view('components.session-timeout'),
+            )
+            ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
                 function (): string {
                     if (! auth()->check()) return '';
@@ -73,7 +72,7 @@ class UnitPanelProvider extends PanelProvider
                     $user = auth()->user();
                     $units = $user->units->pluck('name')->toArray();
                     $fullUnitsText = empty($units) ? 'Belum terhubung ke unit' : implode(', ', $units);
-                        
+
                     $roleName = str_replace('_', ' ', ucwords($user->roles->pluck('name')->first() ?? 'User', '_'));
 
                     return sprintf(

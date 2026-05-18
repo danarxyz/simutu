@@ -201,9 +201,9 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-7 border-b border-gray-100">
-                @foreach(['Sen','Sel','Rab','Kam','Jum','Sab','Min'] as $h)
-                    <div class="text-center text-xs font-medium text-gray-400 py-2">{{ $h }}</div>
+            <div class="grid grid-cols-7 mb-1 px-2 pt-2">
+                @foreach(['S','S','R','K','J','S','M'] as $h)
+                    <div class="text-center text-[10px] text-gray-300">{{ $h }}</div>
                 @endforeach
             </div>
 
@@ -219,10 +219,7 @@
                             class="{{ $day['cellClass'] }}"
                             @if($day['disabled']) disabled @endif
                         >
-                            {{ $day['day'] }}
-                            @if($day['dotColor'])
-                                <span class="mt-1 w-1.5 h-1.5 rounded-full {{ $day['dotColor'] }}"></span>
-                            @endif
+                            {{ $day['is_current_month'] ? $day['day'] : '' }}
                         </button>
                     @endif
                 @endforeach
@@ -234,10 +231,10 @@
                 $totalActiveDays = collect($calendarDays)->filter(fn($d) => $d['is_current_month'] && ! $d['disabled'])->count();
             @endphp
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Lengkap</span>
-                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Sebagian</span>
-                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-gray-300"></span> Kosong</span>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block"></span> Lengkap</span>
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></span> Sebagian</span>
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-gray-200 border border-gray-300 inline-block"></span> Belum</span>
                 </div>
                 @if($totalActiveDays > 0)
                     <span class="font-medium text-gray-600">{{ $filledDays }} / {{ $totalActiveDays }} hari terisi</span>

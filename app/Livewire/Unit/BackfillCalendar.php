@@ -83,7 +83,7 @@ class BackfillCalendar extends Component
     ): array {
         $key            = "{$start->year}-{$start->month}";
         $period         = $periods->get($key);
-        $isOpen         = $period?->is_open ?? false;
+        $isOpen         = $period?->is_effectively_open ?? false;
         $hasPeriod      = $period !== null;
         $pendingRequest = $period ? $pendingRequests->get($period->id) : null;
 

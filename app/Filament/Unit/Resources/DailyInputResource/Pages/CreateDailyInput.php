@@ -47,7 +47,7 @@ class CreateDailyInput extends CreateRecord
         $periodOpen = SubmissionPeriod::where('unit_id', $mapping->unit_id)
             ->where('period_month', $date->month)
             ->where('period_year', $date->year)
-            ->where('is_open', true)
+            ->effectivelyOpen()
             ->exists();
 
         if (! $periodOpen) {

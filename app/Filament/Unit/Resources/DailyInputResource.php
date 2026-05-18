@@ -49,7 +49,7 @@ class DailyInputResource extends Resource
         $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
 
         return SubmissionPeriod::whereIn('unit_id', $unitIds)
-            ->where('is_open', true)
+            ->effectivelyOpen()
             ->orderBy('period_year')
             ->orderBy('period_month')
             ->get()
@@ -71,7 +71,7 @@ class DailyInputResource extends Resource
                     $unitIds = Auth::user()->units->pluck('id');
 
                     $locked = SubmissionPeriod::whereIn('unit_id', $unitIds)
-                        ->where('is_open', false)
+                        ->effectivelyClosed()
                         ->orderBy('period_year', 'desc')
                         ->orderBy('period_month', 'desc')
                         ->with('unit')
@@ -98,7 +98,7 @@ class DailyInputResource extends Resource
                 ->visible(function () {
                     $unitIds = Auth::user()->units->pluck('id');
                     return SubmissionPeriod::whereIn('unit_id', $unitIds)
-                        ->where('is_open', true)
+                        ->effectivelyOpen()
                         ->doesntExist();
                 }),
 
@@ -182,7 +182,7 @@ class DailyInputResource extends Resource
                     $unitIds = Auth::user()->units->pluck('id');
 
                     $earliest = SubmissionPeriod::whereIn('unit_id', $unitIds)
-                        ->where('is_open', true)
+                        ->effectivelyOpen()
                         ->orderBy('period_year')
                         ->orderBy('period_month')
                         ->first();
@@ -198,7 +198,7 @@ class DailyInputResource extends Resource
                     $unitIds = Auth::user()->units->pluck('id');
 
                     $openPeriods = SubmissionPeriod::whereIn('unit_id', $unitIds)
-                        ->where('is_open', true)
+                        ->effectivelyOpen()
                         ->get()
                         ->map(fn ($p) => [
                             'year'  => $p->period_year,

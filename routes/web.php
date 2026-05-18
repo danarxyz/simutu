@@ -26,6 +26,8 @@ Route::get('/login', function () {
 });
 
 Route::middleware(['web', 'auth'])->group(function () {
+    Route::get('/ping-session', fn () => response()->json(['ok' => true]));
+
     Route::get('/exports/{export}/download', function (\App\Models\Export $export) {
         if (! $export->canBeAccessedBy(auth()->user())) {
             abort(403);

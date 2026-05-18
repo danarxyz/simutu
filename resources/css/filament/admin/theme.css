@@ -4,6 +4,8 @@
 @source '../../../../app/Livewire/*.php';
 @source '../../../../app/Filament/**/*.php';
 
+[x-cloak] { display: none !important; }
+
 /* Laporan Unit — force uppercase on unit select placeholder */
 .ts-wrapper .placeholder {
     text-transform: uppercase;

@@ -98,7 +98,6 @@ class Login extends BaseLogin
             ->components([
                 $this->getUsernameFormComponent(),
                 $this->getPasswordFormComponent(),
-                $this->getRememberFormComponent(),
             ]);
     }
 
@@ -181,7 +180,7 @@ class Login extends BaseLogin
             // Single login gateway — only check is_active here.
             // Panel routing handled by LoginResponse.
             return $user->is_active;
-        }, $data['remember'] ?? false)) {
+        }, false)) {
             $this->fireFailedEvent($authGuard, $user, $credentials);
             $this->throwFailureValidationException();
         }

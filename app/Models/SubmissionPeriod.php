@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Scopes\UnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -40,6 +41,27 @@ class SubmissionPeriod extends Model
             'locked_at'  => 'datetime',
             'open_until' => 'datetime',
         ];
+    }
+
+    public function scopeEffectivelyOpen(Builder $query): Builder
+    {
+        return $query->where('is_open', true)
+            ->where(fn ($q) => $q->whereNull('open_until')->orWhere('open_until', '>', now()));
+    }
+
+    public function scopeEffectivelyClosed(Builder $query): Builder
+    {
+        return $query->where(fn ($q) => $q
+            ->where('is_open', false)
+            ->orWhere(fn ($q2) => $q2->where('is_open', true)
+                ->whereNotNull('open_until')
+                ->where('open_until', '<=', now()))
+        );
+    }
+
+    public function getIsEffectivelyOpenAttribute(): bool
+    {
+        return $this->is_open && ($this->open_until === null || $this->open_until->isFuture());
     }
 
     public function book(): BelongsTo

@@ -48,7 +48,7 @@ class RevisionRequestResource extends Resource
             $pendingPeriodIds = RevisionRequest::where('status', 'pending')
                 ->pluck('submission_period_id');
             $lockedCount = SubmissionPeriod::whereIn('unit_id', $unitIds)
-                ->where('is_open', false)
+                ->effectivelyClosed()
                 ->whereNotIn('id', $pendingPeriodIds)
                 ->count();
             return $lockedCount === 0;

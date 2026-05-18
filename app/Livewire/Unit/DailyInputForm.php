@@ -39,7 +39,7 @@ class DailyInputForm extends Component
             ->where('period_year', $date->year)
             ->first();
 
-        $this->is_locked = $period ? !$period->is_open : true;
+        $this->is_locked = $period ? !$period->is_effectively_open : true;
 
         $input = DailyInput::where('mapping_id', $this->mapping_id)
             ->where('input_date', $this->input_date)
@@ -67,7 +67,7 @@ class DailyInputForm extends Component
         $periodOpen = SubmissionPeriod::where('unit_id', $unitId)
             ->where('period_month', $date->month)
             ->where('period_year', $date->year)
-            ->where('is_open', true)
+            ->effectivelyOpen()
             ->exists();
 
         if (! $periodOpen) {

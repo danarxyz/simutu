@@ -88,7 +88,8 @@ class UserResource extends Resource
                 ->visibility('private')
                 ->maxSize(2048),
             Toggle::make('is_active')->label('Aktif')->default(true)
-                ->helperText('Nonaktif = pengguna tidak dapat login ke sistem.'),
+                ->helperText('Nonaktif = pengguna tidak dapat login ke sistem.')
+                ->visibleOn('create'),
         ]);
     }
 

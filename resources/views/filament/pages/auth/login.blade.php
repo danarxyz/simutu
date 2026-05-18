@@ -48,17 +48,12 @@
                 @endphp
 
                 <a href="{{ $targetUrl }}" class="group flex items-center gap-2 text-sm font-bold text-gray-500 hover:text-amber-600 transition-colors">
-                    @if($currentPanel === 'admin')
-                        @svg('heroicon-m-users', 'w-4 h-4')
-                    @else
-                        @svg('heroicon-m-shield-check', 'w-4 h-4')
-                    @endif
                     {{ $targetLabel }}
                     @svg('heroicon-m-arrow-right', 'w-3 h-3 transition-transform group-hover:translate-x-1')
                 </a>
 
                 <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
-                    &copy; {{ date('Y') }} SIMUTU Enterprise
+                    &copy; {{ date('Y') }} RS Prima Medika
                 </p>
             </div>
         </div>

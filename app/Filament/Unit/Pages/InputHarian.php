@@ -109,14 +109,17 @@ class InputHarian extends Page
             if ($day['date'] !== $this->selectedDate) {
                 continue;
             }
-            $isToday  = $day['is_today'];
-            $dotColor = match ($status) {
-                'full'    => $isToday ? 'bg-white' : 'bg-emerald-500',
-                'partial' => $isToday ? 'bg-amber-200' : 'bg-amber-400',
-                default   => $isToday ? 'bg-gray-100' : 'bg-gray-300',
-            };
-            $this->calendarDays[$i]['status']   = $status;
-            $this->calendarDays[$i]['dotColor'] = $dotColor;
+            $isToday = $day['is_today'];
+            $base    = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square transition ';
+            $cellClass = $isToday
+                ? $base . 'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold'
+                : match ($status) {
+                    'full'    => $base . 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
+                    'partial' => $base . 'bg-amber-100 text-amber-600 hover:bg-amber-200',
+                    default   => $base . 'bg-gray-50 text-gray-400 border border-gray-200 hover:bg-gray-100',
+                };
+            $this->calendarDays[$i]['status']    = $status;
+            $this->calendarDays[$i]['cellClass'] = $cellClass;
             break;
         }
     }
@@ -128,7 +131,7 @@ class InputHarian extends Page
             ->where('period_month', (int) $month)
             ->where('period_year', (int) $year)
             ->first();
-        $this->currentPeriodOpen     = $period?->is_open ?? false;
+        $this->currentPeriodOpen     = $period?->is_effectively_open ?? false;
         $this->currentPeriodId       = $period?->id;
         $this->currentPeriodPendingRequestId = $period
             ? RevisionRequest::where('submission_period_id', $period->id)
@@ -228,19 +231,14 @@ class InputHarian extends Page
 
             $disabled = ! $isCurrentMonth || $isFuture;
 
-            $dotColor = match ($status) {
-                'full'    => $isToday ? 'bg-white' : 'bg-emerald-500',
-                'partial' => $isToday ? 'bg-amber-200' : 'bg-amber-400',
-                'empty'   => ($isCurrentMonth && ! $isFuture) ? ($isToday ? 'bg-gray-100' : 'bg-gray-300') : false,
-                default   => false,
-            };
-
-            $base = 'flex flex-col items-center justify-center text-sm rounded-lg h-10 transition ';
+            $base = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square transition ';
             $cellClass = match (true) {
-                ! $isCurrentMonth => $base . 'text-gray-200 cursor-default',
-                $isFuture         => $base . 'text-gray-300 cursor-default',
-                $isToday          => $base . 'bg-primary-500 text-white font-bold shadow hover:bg-primary-600',
-                default           => $base . 'hover:bg-gray-100 text-gray-700 font-medium',
+                ! $isCurrentMonth => $base . 'text-transparent cursor-default',
+                $isFuture         => $base . 'text-gray-200 cursor-default',
+                $isToday          => $base . 'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold',
+                $status === 'full'    => $base . 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
+                $status === 'partial' => $base . 'bg-amber-100 text-amber-600 hover:bg-amber-200',
+                default               => $base . 'bg-gray-50 text-gray-400 border border-gray-200 hover:bg-gray-100',
             };
 
             $days[] = [
@@ -251,7 +249,6 @@ class InputHarian extends Page
                 'status'           => $status,
                 'disabled'         => $disabled,
                 'cellClass'        => $cellClass,
-                'dotColor'         => $dotColor,
             ];
             $current->addDay();
         }
