@@ -99,10 +99,17 @@ class ExportPreview extends Component
             return;
         }
 
+        if ($sig->export->status === 'rendering') {
+            $this->errorMsg = 'Dokumen sedang diproses. Tunggu beberapa detik lalu coba lagi.';
+            return;
+        }
+
         $sig->update([
             'signed_at'    => now(),
             'signed_by_id' => $user->id,
         ]);
+
+        $sig->export->update(['status' => 'rendering']);
 
         activity('export')
             ->causedBy($user)
@@ -123,6 +130,7 @@ class ExportPreview extends Component
 
     public function checkRenderStatus(): void
     {
+        unset($this->export);
         $current = Export::find($this->exportId)?->status;
 
         if ($this->waitingForRender && in_array($current, ['signed', 'ready'])) {

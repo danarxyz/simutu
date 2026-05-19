@@ -15,14 +15,18 @@ use Livewire\Component;
 class BackfillCalendar extends Component
 {
     public ?int $mappingId = null;
+    public array $unitIds = [];
+
+    public function mount(): void
+    {
+        $this->unitIds = Auth::user()->units->pluck('id')->all();
+    }
 
     #[Computed]
     public function mappingOptions(): array
     {
-        $unitIds = Auth::user()->units->pluck('id');
-
         return IndicatorUnitMapping::with('bookIndicator.indicator', 'unit')
-            ->whereIn('unit_id', $unitIds)
+            ->whereIn('unit_id', $this->unitIds)
             ->get()
             ->mapWithKeys(fn ($m) => [
                 $m->id => $m->bookIndicator->indicator->judul_indikator . ' (' . $m->unit->code . ')',
@@ -33,7 +37,7 @@ class BackfillCalendar extends Component
     #[Computed]
     public function months(): array
     {
-        $unitIds    = Auth::user()->units->pluck('id');
+        $unitIds    = $this->unitIds;
         $today      = today();
         $thisMonth  = $today->copy()->startOfMonth();
         $prevMonth  = $today->copy()->subMonth()->startOfMonth();

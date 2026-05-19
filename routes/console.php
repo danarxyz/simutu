@@ -24,7 +24,8 @@ Schedule::job(new CheckWaScheduleJob())->dailyAt('08:00');
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 Schedule::command('activitylog:clean --days=365')->monthly();
 Schedule::command('model:prune', ['--model' => [DatabaseNotification::class]])->weekly();
-Schedule::job(new CleanupExpiredExportsJob())->dailyAt('02:00');
-Schedule::job(new ExpireRevisionRequestsJob())->dailyAt('01:00');
+// TODO: re-enable before production
+// Schedule::job(new CleanupExpiredExportsJob())->dailyAt('02:00');
+// Schedule::job(new ExpireRevisionRequestsJob())->dailyAt('01:00');
 Schedule::command('backup:clean')->dailyAt('02:30');
 Schedule::command('backup:run')->dailyAt('02:45');

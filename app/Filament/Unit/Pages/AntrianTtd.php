@@ -82,10 +82,21 @@ class AntrianTtd extends Page
                     return;
                 }
 
+                if ($sig->export->status === 'rendering') {
+                    Notification::make()
+                        ->title('Dokumen sedang diproses.')
+                        ->body('Tunggu beberapa detik lalu coba lagi.')
+                        ->warning()
+                        ->send();
+                    return;
+                }
+
                 $sig->update([
                     'signed_at'    => now(),
                     'signed_by_id' => $user->id,
                 ]);
+
+                $sig->export->update(['status' => 'rendering']);
 
                 activity('export')
                     ->causedBy($user)

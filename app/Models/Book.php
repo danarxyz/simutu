@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -23,6 +24,13 @@ class Book extends Model
     public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
     {
         $activity->properties = $activity->properties->put('subject_label', "{$this->title} ({$this->year})");
+    }
+
+    public static function availableYears(): array
+    {
+        return Cache::remember('books.available_years', 3600, fn () =>
+            static::orderByDesc('year')->pluck('year', 'year')->all()
+        );
     }
 
     public function indicators(): BelongsToMany

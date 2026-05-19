@@ -12,6 +12,7 @@ use Illuminate\Queue\Attributes\FailOnTimeout;
 use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 #[Tries(3)]
@@ -33,6 +34,23 @@ class RenderSignedPdfJob implements ShouldQueue
     }
 
     public function handle(LaporanService $laporanService): void
+    {
+        $lock = Cache::lock("render_signed_pdf_{$this->exportId}", 180);
+
+        if (! $lock->get()) {
+            // Another render in progress — re-queue so we pick up latest signatures after it finishes
+            static::dispatch($this->exportId)->delay(now()->addSeconds(20));
+            return;
+        }
+
+        try {
+            $this->doRender($laporanService);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function doRender(LaporanService $laporanService): void
     {
         $export = Export::with('signatures.user')->findOrFail($this->exportId);
 

@@ -1,5 +1,5 @@
 @php
-    $role      = $user->roles->first()?->name;
+    $role      = $user->getRoleNames()->first();
     $unitName  = $user->units->first()?->name;
     $panelSlug = strtoupper(str_replace('Panel ', '', $currentPanelLabel));
     $panelSub  = $panelSlug === 'ADMIN' ? 'Portal admin & manajemen' : 'Portal operator & manajer unit';

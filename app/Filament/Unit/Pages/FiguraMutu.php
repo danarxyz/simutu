@@ -78,8 +78,7 @@ class FiguraMutu extends Page implements HasForms
     public function form(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
     {
         $unitOptions = Auth::user()->units->sortBy('name')->pluck('name', 'id');
-        $yearOptions = Book::orderByDesc('year')->pluck('year', 'year')
-            ->mapWithKeys(fn ($y) => [$y => (string) $y]);
+        $yearOptions = collect(Book::availableYears())->map(fn ($y) => (string) $y);
 
         return $schema->statePath('data')->components([
             Grid::make(5)->schema([

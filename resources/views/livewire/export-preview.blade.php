@@ -1,6 +1,6 @@
 <div class="flex flex-col h-screen bg-gray-100"
      @if($waitingForRender) wire:poll.3s="checkRenderStatus" @endif
-     @pdf-ready.window="$refs.pdfFrame.src = $refs.pdfFrame.src + ''">
+     @pdf-ready.window="$refs.pdfFrame.src = $refs.pdfFrame.src.split('?')[0] + '?v=' + Date.now()">
 
     {{-- Header --}}
     <header class="shrink-0 bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between gap-4">
@@ -87,15 +87,8 @@
 
                             {{-- TTD preview thumbnail --}}
                             @if($sig->signed_at && $sig->user?->signature_path)
-                                @php
-                                    $sigPath = storage_path('app/private/' . $sig->user->signature_path);
-                                    $mime = str_ends_with($sigPath, '.png') ? 'image/png' : 'image/jpeg';
-                                    $b64 = file_exists($sigPath) ? base64_encode(file_get_contents($sigPath)) : null;
-                                @endphp
-                                @if($b64)
-                                    <img src="data:{{ $mime }};base64,{{ $b64 }}"
-                                         class="shrink-0 h-10 w-16 object-contain bg-gray-50 rounded border border-gray-100">
-                                @endif
+                                <img src="{{ route('private.signature', $sig->user) }}"
+                                     class="shrink-0 h-10 w-16 object-contain bg-gray-50 rounded border border-gray-100">
                             @endif
                         </div>
 
@@ -150,11 +143,8 @@
     {{-- Modal TTD --}}
     @if($showModal && $this->signingSlot)
         @php
-            $slot     = $this->signingSlot;
-            $signer   = $slot->user;
-            $sigPath  = $signer?->signature_path ? storage_path('app/private/' . $signer->signature_path) : null;
-            $mime     = $sigPath && str_ends_with($sigPath, '.png') ? 'image/png' : 'image/jpeg';
-            $b64      = $sigPath && file_exists($sigPath) ? base64_encode(file_get_contents($sigPath)) : null;
+            $slot   = $this->signingSlot;
+            $signer = $slot->user;
         @endphp
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
              wire:click.self="closeModal">
@@ -191,8 +181,8 @@
                         <p class="text-xs text-gray-500">{{ $slot->label_jabatan }}</p>
                     </div>
                     <div class="shrink-0 bg-gray-50 rounded-xl border border-gray-200 p-2 min-w-[72px] min-h-[48px] flex items-center justify-center">
-                        @if($b64)
-                            <img src="data:{{ $mime }};base64,{{ $b64 }}" class="max-h-12 max-w-[72px] object-contain">
+                        @if($signer?->signature_path)
+                            <img src="{{ route('private.signature', $signer) }}" class="max-h-12 max-w-[72px] object-contain">
                         @else
                             <span class="text-xs text-gray-400">Belum ada TTD</span>
                         @endif

@@ -56,11 +56,24 @@ Route::middleware(['web', 'auth'])->group(function () {
         }
 
         $path = $export->getDownloadPath();
-        if (! $path || ! \Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+
+        if (! $path || ! $disk->exists($path)) {
             abort(404);
         }
 
-        return \Illuminate\Support\Facades\Storage::disk('local')->response($path);
+        $lastModified = $disk->lastModified($path);
+        $etag         = md5($path . $lastModified);
+
+        if (request()->header('If-None-Match') === $etag) {
+            return response('', 304);
+        }
+
+        $response = $disk->response($path);
+        $response->headers->set('Cache-Control', 'private, no-cache');
+        $response->headers->set('ETag', $etag);
+        $response->headers->set('Last-Modified', gmdate('D, d M Y H:i:s', $lastModified) . ' GMT');
+        return $response;
     })->name('exports.preview');
 
     Route::get('/exports/{export}/view', \App\Livewire\ExportPreview::class)->name('exports.view');
@@ -154,8 +167,28 @@ Route::get('/private/signatures/{user}', function (\App\Models\User $user) {
     if ($authUser->id !== $user->id && ! $authUser->hasRole('admin')) {
         abort(403);
     }
-    if (! $user->signature_path || ! \Illuminate\Support\Facades\Storage::disk('local')->exists($user->signature_path)) {
+    $disk    = \Illuminate\Support\Facades\Storage::disk('local');
+    $sigPath = $user->signature_path;
+
+    if (! $sigPath || ! $disk->exists($sigPath)) {
         abort(404);
     }
-    return \Illuminate\Support\Facades\Storage::disk('local')->response($user->signature_path);
+
+    $fullPath     = $disk->path($sigPath);
+    $lastModified = $disk->lastModified($sigPath);
+    $etag         = md5($sigPath . $lastModified);
+
+    if (request()->header('If-None-Match') === $etag) {
+        return response('', 304);
+    }
+
+    $mime = str_ends_with($sigPath, '.png') ? 'image/png' : 'image/jpeg';
+
+    $response = response()->file($fullPath, [
+        'Content-Type'  => $mime,
+        'Cache-Control' => 'private, max-age=86400, immutable',
+        'ETag'          => $etag,
+        'Last-Modified' => gmdate('D, d M Y H:i:s', $lastModified) . ' GMT',
+    ]);
+    return $response;
 })->name('private.signature')->middleware(['web', 'auth']);

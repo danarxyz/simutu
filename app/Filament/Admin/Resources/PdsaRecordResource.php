@@ -127,12 +127,7 @@ class PdsaRecordResource extends Resource
                     ]),
                 SelectFilter::make('trigger_year_start')
                     ->label('Tahun')
-                    ->options(fn () => PdsaRecord::withoutGlobalScopes([UnitScope::class])
-                        ->distinct()
-                        ->orderByDesc('trigger_year_start')
-                        ->pluck('trigger_year_start', 'trigger_year_start')
-                        ->toArray()
-                    )
+                    ->options(fn () => PdsaRecord::availableYears())
                     ->default((string) (now()->month <= 3 ? now()->year - 1 : now()->year)),
                 SelectFilter::make('trigger_quarter')
                     ->label('Triwulan')

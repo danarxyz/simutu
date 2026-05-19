@@ -497,10 +497,68 @@ class LaporanService
             if (! file_exists($path)) {
                 continue;
             }
-            $mime = str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg';
-            $sig->signature_data_uri = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($path));
+            $cacheKey = 'sig_transparent_uri:' . md5($sig->user->signature_path . filemtime($path));
+            $sig->signature_data_uri = \Illuminate\Support\Facades\Cache::remember($cacheKey, 86400, fn () => $this->signatureToTransparentDataUri($path));
         }
         return $signers;
+    }
+
+    private function signatureToTransparentDataUri(string $path): string
+    {
+        if (extension_loaded('imagick')) {
+            try {
+                $imagick = new \Imagick($path);
+                $imagick->setImageColorspace(\Imagick::COLORSPACE_SRGB);
+                $imagick->setImageAlphaChannel(\Imagick::ALPHACHANNEL_SET);
+                $fuzz = 0.22 * $imagick->getQuantumRange()['quantumRangeLong'];
+                $imagick->transparentPaintImage('#ffffff', 0, $fuzz, false);
+                $imagick->trimImage(0);
+                $imagick->resetImagePage('');
+                $imagick->setImageFormat('png');
+                $png = $imagick->getImageBlob();
+                $imagick->clear();
+                return 'data:image/png;base64,' . base64_encode($png);
+            } catch (\Throwable) {
+                // fall through to GD
+            }
+        }
+
+        $mime = mime_content_type($path) ?: 'image/png';
+        $img  = match ($mime) {
+            'image/png'               => @imagecreatefrompng($path),
+            'image/jpeg', 'image/jpg' => @imagecreatefromjpeg($path),
+            'image/webp'              => @imagecreatefromwebp($path),
+            default                   => null,
+        };
+
+        if (! $img) {
+            return 'data:image/png;base64,' . base64_encode(file_get_contents($path));
+        }
+
+        $w   = imagesx($img);
+        $h   = imagesy($img);
+        $out = imagecreatetruecolor($w, $h);
+        imagealphablending($out, false);
+        imagesavealpha($out, true);
+        imagefill($out, 0, 0, imagecolorallocatealpha($out, 255, 255, 255, 127));
+
+        for ($x = 0; $x < $w; $x++) {
+            for ($y = 0; $y < $h; $y++) {
+                $c = imagecolorat($img, $x, $y);
+                $r = ($c >> 16) & 0xFF;
+                $g = ($c >> 8) & 0xFF;
+                $b = $c & 0xFF;
+                if ($r >= 220 && $g >= 220 && $b >= 220) {
+                    imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, 255, 255, 255, 127));
+                } else {
+                    imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, $r, $g, $b, 0));
+                }
+            }
+        }
+
+        ob_start();
+        imagepng($out);
+        return 'data:image/png;base64,' . base64_encode(ob_get_clean());
     }
 
     public function buildPeriodeHeaderData(array $filters): array

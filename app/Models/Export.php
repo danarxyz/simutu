@@ -98,7 +98,10 @@ class Export extends Model
         $parts   = [];
 
         if (! empty($filters['unit_id'])) {
-            $parts[] = Unit::find($filters['unit_id'])?->name ?? 'Unit #' . $filters['unit_id'];
+            static $unitNames = [];
+            $unitId = (int) $filters['unit_id'];
+            $unitNames[$unitId] ??= Unit::find($unitId)?->name ?? 'Unit #' . $unitId;
+            $parts[] = $unitNames[$unitId];
         }
 
         $periode = $filters['tampilan_periode'] ?? null;

@@ -164,7 +164,7 @@ class PdsaRecordResource extends Resource
                 SelectFilter::make('trigger_year_start')
                     ->label('Tahun')
                     ->options(function () {
-                        $years = \App\Models\PdsaRecord::query()->distinct()->pluck('trigger_year_start', 'trigger_year_start')->sortDesc()->toArray();
+                        $years = \App\Models\PdsaRecord::availableYears();
                         $currentYear = now()->year;
                         if (!isset($years[$currentYear])) $years[$currentYear] = $currentYear;
                         if (!isset($years[$currentYear - 1])) $years[$currentYear - 1] = $currentYear - 1;

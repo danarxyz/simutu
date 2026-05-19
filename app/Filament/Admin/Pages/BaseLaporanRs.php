@@ -153,9 +153,9 @@ abstract class BaseLaporanRs extends Page implements HasForms
                         Select::make('tahun')
                             ->label('Pilih Tahun')
                             ->options(function() {
-                                $years = \App\Models\Book::pluck('year')->unique()->sortDesc()->toArray();
-                                if (empty($years)) $years = [date('Y')];
-                                return array_combine($years, $years);
+                                $years = \App\Models\Book::availableYears();
+                                if (empty($years)) $years = [date('Y') => date('Y')];
+                                return $years;
                             })
                             ->default(date('Y'))
                             ->required(),

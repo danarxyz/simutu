@@ -194,9 +194,9 @@ class LaporanUnit extends Page implements HasForms
                         Select::make('tahun')
                             ->label('Pilih Tahun')
                             ->options(function() {
-                                $years = \App\Models\Book::pluck('year')->unique()->sortDesc()->toArray();
-                                if (empty($years)) $years = [date('Y')];
-                                return array_combine($years, $years);
+                                $years = \App\Models\Book::availableYears();
+                                if (empty($years)) $years = [date('Y') => date('Y')];
+                                return $years;
                             })
                             ->default(date('Y'))
                             ->required()
@@ -252,7 +252,7 @@ class LaporanUnit extends Page implements HasForms
         $key         = 'export:' . auth()->id();
         $maxAttempts = config('export.rate_limit');
         $decay       = config('export.rate_decay_seconds');
-        if (RateLimiter::tooManyAttempts($key, $maxAttempts)) {
+        if (! app()->isLocal() && RateLimiter::tooManyAttempts($key, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($key);
             $wait = $seconds >= 3600
                 ? ceil($seconds / 3600) . ' jam'

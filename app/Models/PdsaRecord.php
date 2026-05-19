@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -15,6 +16,16 @@ use Spatie\Activitylog\Traits\LogsActivity;
 class PdsaRecord extends Model
 {
     use LogsActivity;
+
+    public static function availableYears(): array
+    {
+        return Cache::remember('pdsa_records.available_years', 3600, fn () =>
+            static::withoutGlobalScopes()->distinct()
+                ->orderByDesc('trigger_year_start')
+                ->pluck('trigger_year_start', 'trigger_year_start')
+                ->all()
+        );
+    }
 
     public function getActivitylogOptions(): LogOptions
     {

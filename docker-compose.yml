@@ -17,8 +17,8 @@ services:
     networks:
       - simutu_network
     depends_on:
-      db:
-        condition: service_healthy
+      pgbouncer:
+        condition: service_started
       redis:
         condition: service_healthy
 
@@ -59,6 +59,29 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # ─── PgBouncer Connection Pooler ──────────────────────────────
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: simutu_pgbouncer
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgres://${POSTGRES_USER:-simutu}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-simutu}
+      - POOL_MODE=transaction
+      - MAX_CLIENT_CONN=100
+      - DEFAULT_POOL_SIZE=20
+      - SERVER_RESET_QUERY=DISCARD ALL
+      - AUTH_TYPE=scram-sha-256
+      - IGNORE_STARTUP_PARAMETERS=extra_float_digits,options
+      - LOG_CONNECTIONS=0
+      - LOG_DISCONNECTIONS=0
+    volumes:
+      - ./docker/pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt
+    networks:
+      - simutu_network
+    depends_on:
+      db:
+        condition: service_healthy
 
   # ─── Redis Cache & Queue ───────────────────────────────────────
   redis:
@@ -108,7 +131,7 @@ services:
       - simutu_network
     depends_on:
       - app
-      - db
+      - pgbouncer
 
   # ─── Gotenberg (PDF Rendering) ─────────────────────────────────
   gotenberg:

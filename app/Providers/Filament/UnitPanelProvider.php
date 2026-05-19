@@ -73,7 +73,7 @@ class UnitPanelProvider extends PanelProvider
                     $units = $user->units->pluck('name')->toArray();
                     $fullUnitsText = empty($units) ? 'Belum terhubung ke unit' : implode(', ', $units);
 
-                    $roleName = str_replace('_', ' ', ucwords($user->roles->pluck('name')->first() ?? 'User', '_'));
+                    $roleName = str_replace('_', ' ', ucwords($user->getRoleNames()->first() ?? 'User', '_'));
 
                     return sprintf(
                         '<div style="display:flex;flex-direction:column;align-items:flex-end;margin-right:12px;line-height:1.2">

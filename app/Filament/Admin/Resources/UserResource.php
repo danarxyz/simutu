@@ -77,7 +77,7 @@ class UserResource extends Resource
                 ])
                 ->required()
                 ->dehydrated(false)
-                ->afterStateHydrated(fn (Select $component, $record) => $component->state($record?->roles->first()?->name)
+                ->afterStateHydrated(fn (Select $component, $record) => $component->state($record?->getRoleNames()->first())
                 ),
             Select::make('units')->label('Unit')
                 ->helperText('Unit yang dapat diakses. Relevan untuk role unit_operator dan unit_manager.')
