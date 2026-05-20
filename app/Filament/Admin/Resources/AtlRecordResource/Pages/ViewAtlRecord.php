@@ -99,8 +99,8 @@ class ViewAtlRecord extends ViewRecord
                     }
 
                     \Filament\Notifications\Notification::make()
-                        ->title('Keputusan berhasil disimpan.')
-                        ->success()
+                        ->title('Keputusan berhasil disimpan')
+                        ->duration(3000)->success()
                         ->send();
                     $this->refreshFormData(['status']);
                 }),

@@ -158,8 +158,8 @@ class BookResource extends Resource
                         }
 
                         Notification::make()
-                            ->title("{$copied} indikator berhasil disalin dari Buku {$sourceBook->year}.")
-                            ->success()
+                            ->title("{$copied} indikator berhasil disalin dari Buku {$sourceBook->year}")
+                            ->duration(3000)->success()
                             ->send();
                     }),
                 Action::make('activate')
@@ -173,9 +173,9 @@ class BookResource extends Resource
 
                         if ($record->year !== $currentYear) {
                             Notification::make()
-                                ->title('Gagal mengaktifkan buku.')
+                                ->title('Buku tidak dapat diaktifkan')
                                 ->body("Hanya buku tahun berjalan ({$currentYear}) yang dapat diaktifkan.")
-                                ->danger()
+                                ->persistent()->danger()
                                 ->send();
 
                             return;
@@ -187,7 +187,7 @@ class BookResource extends Resource
                             ->update(['status' => 'archived']);
 
                         $record->update(['status' => 'active']);
-                        Notification::make()->title("Buku tahun {$record->year} diaktifkan dan buku lainnya telah diarsipkan.")->success()->send();
+                        Notification::make()->title("Buku tahun {$record->year} diaktifkan")->body('Buku lainnya telah diarsipkan otomatis.')->duration(3000)->success()->send();
                     }),
                 Action::make('archive')
                     ->label('Arsipkan')
@@ -197,7 +197,7 @@ class BookResource extends Resource
                     ->requiresConfirmation()
                     ->action(function (Book $record) {
                         $record->update(['status' => 'archived']);
-                        Notification::make()->title('Buku diarsipkan.')->success()->send();
+                        Notification::make()->title('Buku diarsipkan')->duration(3000)->success()->send();
                     }),
             ]);
     }

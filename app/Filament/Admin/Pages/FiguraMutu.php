@@ -211,7 +211,7 @@ class FiguraMutu extends Page implements HasForms
                         ]
                     );
 
-                    Notification::make()->title('Background berhasil disimpan')->success()->send();
+                    Notification::make()->title('Background Figura Mutu disimpan')->duration(3000)->success()->send();
                     $this->refresh();
                 }),
 
@@ -229,7 +229,7 @@ class FiguraMutu extends Page implements HasForms
                         Storage::disk('public')->delete($setting->value);
                         $setting->delete();
                     }
-                    Notification::make()->title('Background dihapus')->success()->send();
+                    Notification::make()->title('Background Figura Mutu dihapus')->duration(3000)->success()->send();
                     $this->refresh();
                 }),
         ];

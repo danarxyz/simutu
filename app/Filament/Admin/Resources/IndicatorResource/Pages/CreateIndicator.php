@@ -133,7 +133,10 @@ class CreateIndicator extends CreateRecord
             session([$sessionKey => $draft->id]);
         }
 
-        Notification::make()->title('Draft tersimpan.')->success()->send();
+        Notification::make()
+            ->title('Draft indikator tersimpan')
+            ->body('Lanjutkan pengisian kapan saja dari halaman ini.')
+            ->duration(3000)->success()->send();
     }
 
     public function mount(): void

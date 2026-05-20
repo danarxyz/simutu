@@ -235,7 +235,7 @@ class LaporanUnit extends Page implements HasForms
             \Filament\Notifications\Notification::make()
                 ->title('Filter Belum Lengkap')
                 ->body('Pilih unit dan periode, lalu tampilkan laporan terlebih dahulu.')
-                ->warning()
+                ->duration(5000)->warning()
                 ->send();
             return true;
         }
@@ -244,7 +244,7 @@ class LaporanUnit extends Page implements HasForms
             \Filament\Notifications\Notification::make()
                 ->title('Export Sedang Diproses')
                 ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
-                ->warning()
+                ->duration(5000)->warning()
                 ->send();
             return true;
         }
@@ -258,9 +258,9 @@ class LaporanUnit extends Page implements HasForms
                 ? ceil($seconds / 3600) . ' jam'
                 : ceil($seconds / 60) . ' menit';
             \Filament\Notifications\Notification::make()
-                ->title('Terlalu Banyak Export')
-                ->body("Batas {$maxAttempts} export per jam tercapai. Coba lagi dalam {$wait}.")
-                ->danger()
+                ->title('Batas export tercapai')
+                ->body("Maksimal {$maxAttempts} export per jam. Coba lagi dalam {$wait}.")
+                ->persistent()->danger()
                 ->send();
             return true;
         }

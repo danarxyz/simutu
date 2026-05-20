@@ -171,9 +171,9 @@ class PdsaRecordResource extends Resource
                             
                             if (empty($reviewedIds)) {
                                 \Filament\Notifications\Notification::make()
-                                    ->title('Export Gagal')
+                                    ->title('Tidak ada dokumen yang dapat dicetak')
                                     ->body('Pilih setidaknya satu dokumen berstatus "Diverifikasi". Dokumen dengan status lain tidak akan dicetak.')
-                                    ->warning()
+                                    ->duration(5000)->warning()
                                     ->send();
                                 return;
                             }
@@ -185,9 +185,9 @@ class PdsaRecordResource extends Resource
                             );
                             
                             \Filament\Notifications\Notification::make()
-                                ->title('Export Diproses')
-                                ->body(count($reviewedIds) . ' dokumen PDSA sedang di-generate menjadi satu PDF. Anda akan menerima notifikasi jika sudah selesai.')
-                                ->success()
+                                ->title('Export PDSA diproses')
+                                ->body(count($reviewedIds) . ' dokumen sedang di-generate. Notifikasi akan dikirim saat selesai.')
+                                ->duration(4000)->info()
                                 ->send();
                         })
                         ->deselectRecordsAfterCompletion(),

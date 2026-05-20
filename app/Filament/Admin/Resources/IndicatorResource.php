@@ -317,8 +317,8 @@ class IndicatorResource extends Resource
                     ->action(function (Indicator $record, array $data) {
                         $record->update($data);
                         Notification::make()
-                            ->title('Indikator diperbarui.')
-                            ->success()
+                            ->title('Indikator diperbarui')
+                            ->duration(3000)->success()
                             ->send();
                     })
                     ->visible(fn (Indicator $record) => ! $record->trashed()),

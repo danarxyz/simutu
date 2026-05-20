@@ -52,9 +52,12 @@ class ExportHistory extends Page implements HasTable
         foreach ($completed as $id) {
             $export = Export::find($id);
             if ($export && $export->status === 'ready') {
-                Notification::make()->title('Export Selesai')->body('Dokumen siap diunduh.')->success()->send();
+                Notification::make()->title('Export selesai')->body('Dokumen siap diunduh.')->duration(3000)->success()->send();
             } elseif ($export && $export->status === 'failed') {
-                Notification::make()->title('Export Gagal')->body('Terjadi kesalahan saat memproses export.')->danger()->send();
+                Notification::make()
+                    ->title('Export gagal diproses')
+                    ->body('Terjadi kesalahan saat memproses export. Coba lagi atau hubungi admin jika berlanjut.')
+                    ->persistent()->danger()->send();
             }
         }
 
@@ -311,7 +314,7 @@ class ExportHistory extends Page implements HasTable
                             }
                         }
 
-                        Notification::make()->title('Penanda tangan berhasil ditetapkan.')->success()->send();
+                        Notification::make()->title('Penanda tangan berhasil ditetapkan')->duration(3000)->success()->send();
                     }),
 
                 Action::make('reExport')
@@ -344,7 +347,7 @@ class ExportHistory extends Page implements HasTable
                             default              => null,
                         };
 
-                        Notification::make()->title('Export ulang dimulai.')->success()->send();
+                        Notification::make()->title('Export ulang dimulai')->duration(3000)->success()->send();
                     }),
             ])
             ->defaultSort('created_at', 'desc')

@@ -116,7 +116,7 @@ class EditIndicator extends EditRecord
                     $this->record->update(['is_active' => ! $this->record->is_active]);
                     Notification::make()
                         ->title($this->record->is_active ? 'Indikator diaktifkan' : 'Indikator dinonaktifkan')
-                        ->success()
+                        ->duration(3000)->success()
                         ->send();
                 }),
             DeleteAction::make(),

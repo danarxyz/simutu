@@ -158,8 +158,8 @@ class BookIndicatorsRelationManager extends RelationManager
                         }
 
                         Notification::make()
-                            ->title(count($data['indicator_ids']).' indikator ditambahkan ke buku.')
-                            ->success()
+                            ->title(count($data['indicator_ids']).' indikator ditambahkan ke buku')
+                            ->duration(3000)->success()
                             ->send();
                     }),
             ])
@@ -232,13 +232,14 @@ class BookIndicatorsRelationManager extends RelationManager
 
                         if ($blocked > 0) {
                             Notification::make()
-                                ->title("{$blocked} unit tidak bisa dihapus karena sudah ada data input.")
-                                ->warning()
+                                ->title("{$blocked} unit tidak bisa dilepas dari buku ini")
+                                ->body('Unit-unit tersebut sudah memiliki data input. Hapus data harian terlebih dahulu.')
+                                ->duration(5000)->warning()
                                 ->send();
                         } else {
                             Notification::make()
-                                ->title('Pemetaan unit diperbarui.')
-                                ->success()
+                                ->title('Pemetaan unit diperbarui')
+                                ->duration(3000)->success()
                                 ->send();
                         }
                     }),
@@ -252,8 +253,9 @@ class BookIndicatorsRelationManager extends RelationManager
 
                         if ($bookIndicator && $bookIndicator->mappings()->whereHas('dailyInputs')->exists()) {
                             Notification::make()
-                                ->title('Indikator tidak bisa dihapus dari buku karena sudah ada data input.')
-                                ->danger()->send();
+                                ->title('Indikator tidak dapat dihapus dari buku')
+                                ->body('Sudah ada data input untuk indikator ini. Hapus data harian terlebih dahulu.')
+                                ->persistent()->danger()->send();
                             $this->halt();
                         }
                     }),

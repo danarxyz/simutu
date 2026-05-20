@@ -63,7 +63,10 @@ class AntrianTtd extends Page
                 $signer = $sig?->user;
 
                 if (! $sig || ! $signer) {
-                    Notification::make()->title('Data tidak ditemukan.')->danger()->send();
+                    Notification::make()
+                        ->title('Data tanda tangan tidak ditemukan')
+                        ->body('Record mungkin sudah dihapus. Muat ulang halaman dan coba lagi.')
+                        ->persistent()->danger()->send();
                     return;
                 }
 
@@ -72,23 +75,29 @@ class AntrianTtd extends Page
                 // manajemen signs with their own password
                 // admin can sign on behalf of anyone — verify current user's password
                 if (! Auth::validate(['username' => $currentUser->username, 'password' => $data['password']])) {
-                    Notification::make()->title('Password salah.')->danger()->send();
+                    Notification::make()
+                        ->title('Password salah')
+                        ->body('Periksa kembali password Anda. Akun terkunci setelah 5 kali gagal.')
+                        ->persistent()->danger()->send();
                     return;
                 }
 
                 // manajemen can only sign their own slot
                 if ($currentUser->hasRole('manajemen') && ! $currentUser->hasRole('admin')) {
                     if ($sig->user_id !== $currentUser->id) {
-                        Notification::make()->title('Anda tidak berhak menandatangani slot ini.')->danger()->send();
+                        Notification::make()
+                            ->title('Tidak berhak menandatangani slot ini')
+                            ->body('Slot ini ditetapkan untuk pengguna lain. Hubungi admin jika ada kesalahan penugasan.')
+                            ->persistent()->danger()->send();
                         return;
                     }
                 }
 
                 if ($sig->export->status === 'rendering') {
                     Notification::make()
-                        ->title('Dokumen sedang diproses.')
+                        ->title('Dokumen sedang diproses')
                         ->body('Tunggu beberapa detik lalu coba lagi.')
-                        ->warning()
+                        ->duration(5000)->warning()
                         ->send();
                     return;
                 }
@@ -112,7 +121,7 @@ class AntrianTtd extends Page
 
                 RenderSignedPdfJob::dispatch($sig->export_id);
 
-                Notification::make()->title('Tanda tangan berhasil diproses.')->success()->send();
+                Notification::make()->title('Tanda tangan berhasil diproses')->duration(3000)->success()->send();
             });
     }
 }

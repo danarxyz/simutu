@@ -148,9 +148,9 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                     ->before(function (IndicatorUnitMapping $record, DeleteAction $action) {
                         if ($record->dailyInputs()->exists()) {
                             Notification::make()
-                                ->title('Tidak bisa dihapus')
-                                ->body('Unit ini sudah mengisi data harian untuk indikator ini.')
-                                ->danger()->send();
+                                ->title('Tidak dapat dihapus dari pemetaan')
+                                ->body('Unit ini sudah mengisi data harian untuk indikator ini. Hapus data harian terlebih dahulu jika ingin memisahkan.')
+                                ->persistent()->danger()->send();
                             $action->cancel();
                         }
                     })
@@ -194,8 +194,8 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                         }
 
                         Notification::make()
-                            ->title(count($data['indicator_ids']).' indikator berhasil dipetakan.')
-                            ->success()->send();
+                            ->title(count($data['indicator_ids']).' indikator berhasil dipetakan')
+                            ->duration(3000)->success()->send();
 
                         $this->resetTable();
                         $this->dispatch('$refresh');

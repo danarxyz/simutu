@@ -29,7 +29,7 @@ class EditUnit extends EditRecord
                     $this->record->update(['is_active' => ! $this->record->is_active]);
                     Notification::make()
                         ->title($this->record->is_active ? 'Unit diaktifkan' : 'Unit dinonaktifkan')
-                        ->success()
+                        ->duration(3000)->success()
                         ->send();
                 }),
             DeleteAction::make(),

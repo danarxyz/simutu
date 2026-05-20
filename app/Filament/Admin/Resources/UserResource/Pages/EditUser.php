@@ -44,8 +44,8 @@ class EditUser extends EditRecord
                     $this->record->update(['password' => $data['new_password']]);
 
                     Notification::make()
-                        ->title('Password berhasil direset.')
-                        ->success()
+                        ->title('Password berhasil direset')
+                        ->duration(3000)->success()
                         ->send();
                 }),
             Action::make('deactivate')
@@ -77,8 +77,9 @@ class EditUser extends EditRecord
                     SendWaMessageJob::dispatch($log->id, $this->record->phone_number, $message);
 
                     Notification::make()
-                        ->title('Pengguna dinonaktifkan. Notifikasi WA dikirim.')
-                        ->success()
+                        ->title('Pengguna dinonaktifkan')
+                        ->body('Notifikasi WA dikirim ke nomor terdaftar.')
+                        ->duration(3000)->success()
                         ->send();
 
                     $this->refreshFormData(['is_active']);
@@ -96,8 +97,8 @@ class EditUser extends EditRecord
                     $this->record->update(['is_active' => true]);
 
                     Notification::make()
-                        ->title('Pengguna diaktifkan kembali.')
-                        ->success()
+                        ->title('Pengguna diaktifkan kembali')
+                        ->duration(3000)->success()
                         ->send();
 
                     $this->refreshFormData(['is_active']);

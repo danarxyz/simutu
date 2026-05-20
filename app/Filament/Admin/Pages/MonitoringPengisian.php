@@ -181,7 +181,7 @@ class MonitoringPengisian extends Page
 
                     Notification::make()
                         ->title('Reminder WA dikirim ke ' . $units->count() . ' unit')
-                        ->success()
+                        ->duration(3000)->success()
                         ->send();
                 }),
         ];

@@ -150,8 +150,9 @@ class UnitResource extends Resource
                     ->before(function (DeleteAction $action, Unit $record) {
                         if ($record->mappings()->exists()) {
                             Notification::make()
-                                ->title('Unit tidak dapat dihapus karena masih memiliki pemetaan indikator aktif.')
-                                ->danger()
+                                ->title('Unit tidak dapat dihapus')
+                                ->body('Unit masih memiliki pemetaan indikator aktif. Hapus semua pemetaan terlebih dahulu.')
+                                ->persistent()->danger()
                                 ->send();
                             $action->halt();
                         }
@@ -172,7 +173,7 @@ class UnitResource extends Resource
                             if ($skipped > 0) {
                                 $body .= ($body ? ' ' : '')."{$skipped} unit sudah aktif, dilewati.";
                             }
-                            Notification::make()->title($body)->success()->send();
+                            Notification::make()->title($body)->duration(3000)->success()->send();
                         })
                         ->deselectRecordsAfterCompletion(),
                     BulkAction::make('deactivateSelected')
@@ -186,7 +187,7 @@ class UnitResource extends Resource
                             if ($skipped > 0) {
                                 $body .= ($body ? ' ' : '')."{$skipped} unit sudah nonaktif, dilewati.";
                             }
-                            Notification::make()->title($body)->warning()->send();
+                            Notification::make()->title($body)->duration(5000)->warning()->send();
                         })
                         ->deselectRecordsAfterCompletion(),
                     DeleteBulkAction::make(),

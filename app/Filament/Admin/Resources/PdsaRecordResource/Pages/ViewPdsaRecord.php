@@ -38,9 +38,9 @@ class ViewPdsaRecord extends ViewRecord
                         [$this->record->id],
                     );
                     Notification::make()
-                        ->title('Export Diproses')
-                        ->body('Dokumen PDSA sedang di-generate. Anda akan menerima notifikasi jika sudah selesai.')
-                        ->success()
+                        ->title('Export PDSA diproses')
+                        ->body('Dokumen sedang di-generate. Notifikasi akan dikirim saat selesai.')
+                        ->duration(4000)->info()
                         ->send();
                 }),
             Action::make('review')
@@ -103,7 +103,7 @@ class ViewPdsaRecord extends ViewRecord
 
                     \Filament\Notifications\Notification::make()
                         ->title('Tinjauan berhasil disimpan')
-                        ->success()
+                        ->duration(3000)->success()
                         ->send();
                     $this->refreshFormData(['status']);
                 }),
