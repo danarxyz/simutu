@@ -33,8 +33,9 @@ class UnitPanelProvider extends PanelProvider
             ->profile(EditProfile::class)
             ->viteTheme('resources/css/filament/unit/theme.css')
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => Color::hex('#F3900F'),
             ])
+            ->font('Inter')
             ->darkMode(false)
             ->spa()
             ->unsavedChangesAlerts()
