@@ -2,12 +2,15 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Models\AtlRecord;
 use App\Models\DailyInput;
 use App\Models\ExportSignature;
 use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
+use App\Models\RevisionRequest;
 use App\Models\Scopes\UnitScope;
 use App\Models\Setting;
+use Carbon\Carbon;
 use App\Models\Unit;
 use Filament\Pages\Page;
 use Livewire\Attributes\Computed;
@@ -97,10 +100,25 @@ class AdminHome extends Page
     #[Computed]
     public function triageItems(): array
     {
+        /*
+         * Priority order (lower = more urgent):
+         * 1 = TTD pending (personal, blocking dokumen)
+         * 2 = Unit belum isi, deadline ≤ 2 hari (critical)
+         * 3 = Revision request pending (unit menunggu admin)
+         * 4 = Unit belum isi, deadline 3–7 hari (attention)
+         * 5 = PDSA/ATL overdue > 2 bulan
+         * 6 = PDSA/ATL overdue 1–2 bulan
+         */
         $items    = [];
         $daysLeft = $this->monthProgress['days_remaining'];
+        $typeMap  = [
+            'laporan_unit_pdf'   => 'Lap. Unit PDF',
+            'laporan_rs_pdf'     => 'Lap. RS PDF',
+            'laporan_unit_excel' => 'Lap. Unit Excel',
+            'laporan_rs_excel'   => 'Lap. RS Excel',
+        ];
 
-        // TTD pending untuk auth user
+        // Priority 1 — TTD pending milik user login
         $ttdSigs = ExportSignature::where('user_id', auth()->id())
             ->whereNull('signed_at')
             ->where('slot', '!=', 'disusun_oleh')
@@ -109,17 +127,11 @@ class AdminHome extends Page
             ->get();
 
         if ($ttdSigs->isNotEmpty()) {
-            $typeMap  = [
-                'laporan_unit_pdf'   => 'Lap. Unit PDF',
-                'laporan_rs_pdf'     => 'Lap. RS PDF',
-                'laporan_unit_excel' => 'Lap. Unit Excel',
-                'laporan_rs_excel'   => 'Lap. RS Excel',
-            ];
-            $labels = $ttdSigs->take(3)
+            $labels  = $ttdSigs->take(3)
                 ->map(fn ($s) => $typeMap[$s->export->type] ?? ucfirst(str_replace('_', ' ', $s->export->type ?? '')))
                 ->join(' · ');
-
             $items[] = [
+                'priority'     => 1,
                 'type'         => 'urgent',
                 'title'        => $ttdSigs->count() . ' dokumen menunggu TTD kamu',
                 'subtitle'     => $labels,
@@ -130,37 +142,67 @@ class AdminHome extends Page
             ];
         }
 
-        // Unit belum isi hari ini
+        // Priority 2 — Unit belum isi, deadline ≤ 2 hari
+        // Priority 4 — Unit belum isi, deadline 3–7 hari
         foreach ($this->todayUnitStatus as $unit) {
             if ($unit['status'] !== 'empty' || $unit['total'] === 0) continue;
+            if ($daysLeft > 7) continue;
 
-            $type    = $daysLeft <= 2 ? 'urgent' : 'attention';
-            $items[] = [
-                'type'         => $type,
+            $isUrgent = $daysLeft <= 2;
+            $items[]  = [
+                'priority'     => $isUrgent ? 2 : 4,
+                'type'         => $isUrgent ? 'urgent' : 'attention',
                 'title'        => $unit['name'] . ' belum mengisi',
                 'subtitle'     => 'Deadline ' . $daysLeft . ' hari lagi · ' . $unit['total'] . ' indikator belum ada data hari ini',
-                'label'        => $daysLeft <= 2 ? 'Segera' : 'Hari ini',
+                'label'        => $isUrgent ? 'Segera' : 'Hari ini',
                 'action_type'  => 'wa',
                 'action_label' => 'Kirim WA',
                 'unit_id'      => $unit['id'],
             ];
         }
 
-        // PDSA overdue (pending > 30 hari)
+        // Priority 3 — Revision request pending
+        RevisionRequest::where('status', 'pending')
+            ->with(['submissionPeriod.unit', 'user'])
+            ->get()
+            ->each(function ($rev) use (&$items) {
+                $unitName  = $rev->submissionPeriod?->unit?->name ?? 'Unit';
+                $period    = $rev->submissionPeriod
+                    ? Carbon::create($rev->submissionPeriod->period_year, $rev->submissionPeriod->period_month, 1)
+                        ->translatedFormat('M Y')
+                    : '-';
+                $items[] = [
+                    'priority'     => 3,
+                    'type'         => 'urgent',
+                    'title'        => $unitName . ' mengajukan unlock periode',
+                    'subtitle'     => 'Periode ' . $period . ' · ' . ($rev->user?->name ?? '-') . ' · "' . str($rev->reason)->limit(60) . '"',
+                    'label'        => 'Segera',
+                    'action_type'  => 'link',
+                    'action_label' => 'Review →',
+                    'action_url'   => '/admin/revision-requests',
+                ];
+            });
+
+        // Priority 5 & 6 — PDSA overdue
         PdsaRecord::withoutGlobalScope(UnitScope::class)
-            ->where('status', 'pending')
-            ->where('created_at', '<', now()->subDays(30))
+            ->whereIn('status', ['pending', 'returned'])
             ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
             ->get()
             ->each(function ($pdsa) use (&$items) {
+                // End of the failed quarter
+                $endOfQuarter   = Carbon::create($pdsa->trigger_year_start, $pdsa->trigger_quarter * 3, 1)->endOfMonth();
+                $monthsOverdue  = (int) $endOfQuarter->diffInMonths(now(), false);
+                if ($monthsOverdue < 1) return;
+
                 $unitName      = $pdsa->mapping?->unit?->name ?? 'Unit';
                 $indicatorName = $pdsa->mapping?->bookIndicator?->indicator?->name ?? 'Indikator';
-                $daysOverdue   = (int) $pdsa->created_at->diffInDays(now());
+                $quarter       = 'TW ' . $pdsa->trigger_quarter . '/' . $pdsa->trigger_year_start;
 
                 $items[] = [
+                    'priority'     => $monthsOverdue > 2 ? 5 : 6,
                     'type'         => 'attention',
                     'title'        => $unitName . ' belum selesaikan PDSA',
-                    'subtitle'     => $indicatorName . ' · sudah ' . $daysOverdue . ' hari',
+                    'subtitle'     => $indicatorName . ' · ' . $quarter . ' · sudah ' . $monthsOverdue . ' bulan',
                     'label'        => 'Hari ini',
                     'action_type'  => 'wa',
                     'action_label' => 'Kirim Teguran',
@@ -168,8 +210,33 @@ class AdminHome extends Page
                 ];
             });
 
-        // Urgent first
-        usort($items, fn ($a, $b) => ($b['type'] === 'urgent') <=> ($a['type'] === 'urgent'));
+        // Priority 5 & 6 — ATL overdue
+        AtlRecord::withoutGlobalScope(UnitScope::class)
+            ->whereIn('status', ['pending', 'returned'])
+            ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
+            ->get()
+            ->each(function ($atl) use (&$items) {
+                $endOfPeriod   = Carbon::create($atl->period_year, $atl->period_month, 1)->endOfMonth();
+                $monthsOverdue = (int) $endOfPeriod->diffInMonths(now(), false);
+                if ($monthsOverdue < 1) return;
+
+                $unitName      = $atl->mapping?->unit?->name ?? 'Unit';
+                $indicatorName = $atl->mapping?->bookIndicator?->indicator?->name ?? 'Indikator';
+                $period        = Carbon::create($atl->period_year, $atl->period_month, 1)->translatedFormat('M Y');
+
+                $items[] = [
+                    'priority'     => $monthsOverdue > 2 ? 5 : 6,
+                    'type'         => 'attention',
+                    'title'        => $unitName . ' belum selesaikan ATL',
+                    'subtitle'     => $indicatorName . ' · ' . $period . ' · sudah ' . $monthsOverdue . ' bulan',
+                    'label'        => 'Hari ini',
+                    'action_type'  => 'wa',
+                    'action_label' => 'Kirim Teguran',
+                    'unit_id'      => $atl->mapping?->unit_id,
+                ];
+            });
+
+        usort($items, fn ($a, $b) => $a['priority'] <=> $b['priority']);
 
         return $items;
     }
