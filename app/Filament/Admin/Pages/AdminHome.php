@@ -189,7 +189,7 @@ class AdminHome extends Page
                     'label'        => 'Segera',
                     'action_type'  => 'link',
                     'action_label' => 'Review →',
-                    'action_url'   => '/admin/revision-requests',
+                    'action_url'   => '/admin/revision-requests/' . $rev->id,
                 ];
             });
 
@@ -217,6 +217,7 @@ class AdminHome extends Page
                     'action_type'  => 'wa',
                     'action_label' => 'Kirim Teguran',
                     'unit_id'      => $pdsa->mapping?->unit_id,
+                    'record_url'   => '/admin/pdsa-records/' . $pdsa->id,
                 ];
             });
 
@@ -244,6 +245,7 @@ class AdminHome extends Page
                     'action_type'  => 'wa',
                     'action_label' => 'Kirim Teguran',
                     'unit_id'      => $atl->mapping?->unit_id,
+                    'record_url'   => '/admin/atl-records/' . $atl->id,
                 ];
             });
 
