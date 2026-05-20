@@ -50,23 +50,36 @@ class ViewPdsaRecord extends ViewRecord
                 ->visible(fn () => $this->record->status === 'submitted')
                 ->modalHeading('Tinjau PDSA')
                 ->modalDescription(fn () => $this->record->mapping?->bookIndicator?->indicator?->judul_indikator)
-                ->schema([
-                    Select::make('status')
-                        ->label('Keputusan')
-                        ->options([
-                            'reviewed' => 'PDSA sudah baik — verifikasi',
-                            'returned' => 'Perlu diperbaiki — kembalikan ke unit',
-                        ])
-                        ->required()
-                        ->live(),
-                    Textarea::make('admin_note')
-                        ->label('Catatan untuk unit')
-                        ->placeholder('Contoh: "Di bagian Plan: tujuan perbaikan perlu lebih spesifik. Di bagian Study: cantumkan data sebelum dan sesudah."')
-                        ->hint('Sebutkan bagian mana (Plan/Do/Study/Act) yang perlu diperbaiki.')
-                        ->rows(4)
-                        ->required()
-                        ->visible(fn (Get $get) => $get('status') === 'returned'),
-                ])
+                ->modalWidth('2xl')
+                ->schema(function () {
+                    $r = $this->record;
+                    return [
+                        \Filament\Schemas\Components\View::make('filament.schemas.pdsa-preview')
+                            ->viewData([
+                                'steps' => [
+                                    ['label' => 'Plan (Rencana)',           'content' => $r->plan ?? ''],
+                                    ['label' => 'Do (Pelaksanaan)',         'content' => $r->do_description ?? ''],
+                                    ['label' => 'Study (Evaluasi)',         'content' => $r->study ?? ''],
+                                    ['label' => 'Act (Tindakan Lanjutan)', 'content' => $r->action_taken ?? ''],
+                                ],
+                            ]),
+                        Select::make('status')
+                            ->label('Keputusan')
+                            ->options([
+                                'reviewed' => 'PDSA sudah baik — verifikasi',
+                                'returned' => 'Perlu diperbaiki — kembalikan ke unit',
+                            ])
+                            ->required()
+                            ->live(),
+                        Textarea::make('admin_note')
+                            ->label('Catatan untuk unit')
+                            ->placeholder('Contoh: "Di bagian Plan: tujuan perbaikan perlu lebih spesifik. Di bagian Study: cantumkan data sebelum dan sesudah."')
+                            ->hint('Sebutkan bagian mana (Plan/Do/Study/Act) yang perlu diperbaiki.')
+                            ->rows(4)
+                            ->required()
+                            ->visible(fn (Get $get) => $get('status') === 'returned'),
+                    ];
+                })
                 ->action(function (array $data) {
                     $this->record->update([
                         'status'     => $data['status'],

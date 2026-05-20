@@ -124,9 +124,24 @@ class EditPdsaRecord extends EditRecord
                 ->label('Submit PDSA')
                 ->color('success')
                 ->icon('heroicon-o-paper-airplane')
-                ->requiresConfirmation()
                 ->modalHeading('Submit Dokumen PDSA?')
-                ->modalDescription('Setelah disubmit, dokumen tidak dapat diedit lagi.')
+                ->modalDescription('Periksa isian di bawah sebelum submit. Setelah disubmit, dokumen tidak dapat diedit lagi.')
+                ->modalWidth('2xl')
+                ->modalSubmitActionLabel('Ya, Submit Sekarang')
+                ->schema(function () {
+                    $state = $this->form->getState();
+                    return [
+                        \Filament\Schemas\Components\View::make('filament.schemas.pdsa-preview')
+                            ->viewData([
+                                'steps' => [
+                                    ['label' => 'Plan (Rencana)',           'content' => $state['plan'] ?? ''],
+                                    ['label' => 'Do (Pelaksanaan)',         'content' => $state['do_description'] ?? ''],
+                                    ['label' => 'Study (Evaluasi)',         'content' => $state['study'] ?? ''],
+                                    ['label' => 'Act (Tindakan Lanjutan)', 'content' => $state['action_taken'] ?? ''],
+                                ],
+                            ]),
+                    ];
+                })
                 ->disabled(fn () => $this->record->status === 'submitted')
                 ->action(function () {
                     $data = $this->form->getState();
