@@ -73,20 +73,26 @@ class AntrianTtd extends Page
                 $user = auth()->user();
 
                 if (! $sig || $sig->user_id !== $user->id) {
-                    Notification::make()->title('Data tidak ditemukan.')->danger()->send();
+                    Notification::make()
+                        ->title('Data tanda tangan tidak ditemukan')
+                        ->body('Record mungkin sudah dihapus. Muat ulang halaman dan coba lagi.')
+                        ->persistent()->danger()->send();
                     return;
                 }
 
                 if (! Auth::validate(['username' => $user->username, 'password' => $data['password']])) {
-                    Notification::make()->title('Password salah.')->danger()->send();
+                    Notification::make()
+                        ->title('Password salah')
+                        ->body('Periksa kembali password Anda. Akun terkunci setelah 5 kali gagal.')
+                        ->persistent()->danger()->send();
                     return;
                 }
 
                 if ($sig->export->status === 'rendering') {
                     Notification::make()
-                        ->title('Dokumen sedang diproses.')
+                        ->title('Dokumen sedang diproses')
                         ->body('Tunggu beberapa detik lalu coba lagi.')
-                        ->warning()
+                        ->duration(5000)->warning()
                         ->send();
                     return;
                 }
@@ -106,7 +112,7 @@ class AntrianTtd extends Page
 
                 RenderSignedPdfJob::dispatch($sig->export_id);
 
-                Notification::make()->title('Tanda tangan berhasil diproses.')->success()->send();
+                Notification::make()->title('Tanda tangan berhasil diproses')->duration(3000)->success()->send();
             });
     }
 }

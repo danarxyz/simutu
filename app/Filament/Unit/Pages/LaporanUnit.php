@@ -205,7 +205,7 @@ class LaporanUnit extends Page implements HasForms
             \Filament\Notifications\Notification::make()
                 ->title('Tampilkan laporan dulu')
                 ->body('Klik Tampilkan sebelum export.')
-                ->warning()
+                ->duration(5000)->warning()
                 ->send();
             return true;
         }
@@ -214,7 +214,7 @@ class LaporanUnit extends Page implements HasForms
             \Filament\Notifications\Notification::make()
                 ->title('Export Sedang Diproses')
                 ->body('Tunggu export sebelumnya selesai.')
-                ->warning()
+                ->duration(5000)->warning()
                 ->send();
             return true;
         }
@@ -226,9 +226,9 @@ class LaporanUnit extends Page implements HasForms
             $seconds = RateLimiter::availableIn($key);
             $wait    = $seconds >= 3600 ? ceil($seconds / 3600) . ' jam' : ceil($seconds / 60) . ' menit';
             \Filament\Notifications\Notification::make()
-                ->title('Terlalu Banyak Export')
-                ->body("Batas {$maxAttempts} export per jam tercapai. Coba lagi dalam {$wait}.")
-                ->danger()
+                ->title('Batas export tercapai')
+                ->body("Maksimal {$maxAttempts} export per jam. Coba lagi dalam {$wait}.")
+                ->persistent()->danger()
                 ->send();
             return true;
         }
@@ -431,9 +431,9 @@ class LaporanUnit extends Page implements HasForms
                 );
 
                 \Filament\Notifications\Notification::make()
-                    ->success()
-                    ->title('Analisa tersimpan.')
+                    ->title('Analisa tersimpan')
                     ->body('Analisa kamu sudah dikirim dan akan segera ditinjau oleh admin.')
+                    ->duration(3000)->success()
                     ->send();
             });
     }

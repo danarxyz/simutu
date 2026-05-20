@@ -109,7 +109,10 @@ class EditPdsaRecord extends EditRecord
     protected function beforeSave(): void
     {
         if ($this->record->status === 'submitted') {
-            Notification::make()->title('Dokumen sudah disubmit dan tidak dapat diubah.')->danger()->send();
+            Notification::make()
+                ->title('Dokumen tidak dapat diubah')
+                ->body('PDSA sudah disubmit. Hubungi admin jika perlu revisi.')
+                ->persistent()->danger()->send();
             $this->halt();
         }
     }
@@ -138,7 +141,7 @@ class EditPdsaRecord extends EditRecord
                         Notification::make()
                             ->title('Belum ada perubahan')
                             ->body('Perbaiki dokumen sesuai catatan admin sebelum submit ulang.')
-                            ->warning()
+                            ->duration(5000)->warning()
                             ->send();
                         return;
                     }
@@ -164,7 +167,7 @@ class EditPdsaRecord extends EditRecord
                         ])
                         ->sendToDatabase($admins);
 
-                    Notification::make()->title('PDSA berhasil disubmit.')->success()->send();
+                    Notification::make()->title('PDSA berhasil disubmit')->duration(3000)->success()->send();
                     $this->redirect(PdsaRecordResource::getUrl('index'));
                 }),
         ];

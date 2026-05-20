@@ -50,11 +50,14 @@ class ExportHistory extends Page implements HasTable
         foreach ($completed as $id) {
             $export = Export::find($id);
             if ($export && $export->status === 'ready') {
-                Notification::make()->title('Export Selesai')->body('Dokumen siap diunduh.')->success()->send();
+                Notification::make()->title('Export selesai')->body('Dokumen siap diunduh.')->duration(3000)->success()->send();
             } elseif ($export && $export->status === 'signed') {
-                Notification::make()->title('Dokumen Ditandatangani')->body('PDF telah diperbarui dengan tanda tangan.')->success()->send();
+                Notification::make()->title('Dokumen ditandatangani')->body('PDF telah diperbarui dengan tanda tangan.')->duration(3000)->success()->send();
             } elseif ($export && $export->status === 'failed') {
-                Notification::make()->title('Export Gagal')->body('Terjadi kesalahan saat memproses export.')->danger()->send();
+                Notification::make()
+                    ->title('Export gagal diproses')
+                    ->body('Terjadi kesalahan saat memproses export. Coba lagi atau hubungi admin jika berlanjut.')
+                    ->persistent()->danger()->send();
             }
         }
 
@@ -215,7 +218,7 @@ class ExportHistory extends Page implements HasTable
                             ExportLaporanExcelJob::dispatch(auth()->id(), $newExport->id, 'unit', $record->filters ?? []);
                         }
 
-                        Notification::make()->title('Export dimulai')->body('Dokumen baru sedang diproses.')->success()->send();
+                        Notification::make()->title('Export dimulai')->body('Dokumen baru sedang diproses.')->duration(3000)->success()->send();
                     }),
             ])
             ->defaultSort('created_at', 'desc')

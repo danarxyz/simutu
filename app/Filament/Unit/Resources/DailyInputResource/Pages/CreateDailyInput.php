@@ -68,9 +68,9 @@ class CreateDailyInput extends CreateRecord
             return DailyInput::create($data);
         } catch (UniqueConstraintViolationException) {
             Notification::make()
-                ->title('Data sudah ada')
-                ->body('Input untuk indikator dan tanggal ini sudah dimasukkan.')
-                ->warning()
+                ->title('Input sudah ada')
+                ->body('Data untuk indikator dan tanggal ini sudah dimasukkan. Edit data yang ada jika perlu koreksi.')
+                ->duration(5000)->warning()
                 ->send();
 
             $this->halt();

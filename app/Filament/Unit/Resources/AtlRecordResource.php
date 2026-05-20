@@ -137,7 +137,7 @@ class AtlRecordResource extends Resource
                             \Filament\Notifications\Notification::make()
                                 ->title('Belum ada perubahan')
                                 ->body('Perbaiki analisa sesuai catatan admin sebelum menyimpan ulang.')
-                                ->warning()
+                                ->duration(5000)->warning()
                                 ->send();
                             $action->halt();
                         }

@@ -373,7 +373,10 @@ class InputHarian extends Page
     public function requestConfirm(int $mappingId): void
     {
         if (! $this->currentPeriodOpen) {
-            Notification::make()->title('Periode terkunci')->danger()->send();
+            Notification::make()
+                ->title('Periode terkunci')
+                ->body('Periode input sudah ditutup. Ajukan permintaan buka periode jika perlu koreksi.')
+                ->persistent()->danger()->send();
             return;
         }
 
