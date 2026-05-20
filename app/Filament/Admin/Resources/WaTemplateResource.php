@@ -146,6 +146,16 @@ class WaTemplateResource extends Resource
                 TextColumn::make('rules_count')->label('Aturan')->counts('rules'),
                 TextColumn::make('updated_at')->label('Diperbarui')->since(),
             ])
+            ->emptyStateHeading('Belum ada template pesan')
+            ->emptyStateDescription('Tambahkan template WhatsApp untuk mengaktifkan notifikasi otomatis.')
+            ->emptyStateIcon('heroicon-o-chat-bubble-left-ellipsis')
+            ->emptyStateActions([
+                \Filament\Actions\Action::make('create')
+                    ->label('Tambah Template')
+                    ->url(static::getUrl('create'))
+                    ->icon('heroicon-m-plus')
+                    ->button(),
+            ])
             ->recordActions([
                 EditAction::make(),
                 DeleteAction::make()->requiresConfirmation(),

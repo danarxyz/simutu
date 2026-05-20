@@ -172,6 +172,16 @@ class WaNotificationRuleResource extends Resource
                     }),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
             ])
+            ->emptyStateHeading('Belum ada aturan notifikasi')
+            ->emptyStateDescription('Tambahkan aturan untuk menentukan kapan notifikasi dikirim ke unit.')
+            ->emptyStateIcon('heroicon-o-bell-alert')
+            ->emptyStateActions([
+                \Filament\Actions\Action::make('create')
+                    ->label('Tambah Aturan')
+                    ->url(static::getUrl('create'))
+                    ->icon('heroicon-m-plus')
+                    ->button(),
+            ])
             ->recordActions([
                 EditAction::make(),
                 DeleteAction::make()->requiresConfirmation(),

@@ -68,6 +68,9 @@ class RevisionRequestsTable
             ->filters([
                 //
             ])
+            ->emptyStateHeading('Tidak ada permintaan buka periode')
+            ->emptyStateDescription('Semua permintaan sudah ditangani.')
+            ->emptyStateIcon('heroicon-o-check-circle')
             ->recordActions([
                 ViewAction::make()->label('Review'),
             ])

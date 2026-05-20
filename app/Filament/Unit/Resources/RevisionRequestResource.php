@@ -157,6 +157,16 @@ class RevisionRequestResource extends Resource
                     ->sortable(),
             ])
             ->defaultSort('created_at', 'desc')
+            ->emptyStateHeading('Belum ada permintaan buka periode')
+            ->emptyStateDescription('Ajukan permintaan jika periode sudah terkunci dan kamu perlu menginput data.')
+            ->emptyStateIcon('heroicon-o-lock-open')
+            ->emptyStateActions([
+                \Filament\Actions\Action::make('create')
+                    ->label('Ajukan Permintaan')
+                    ->url(static::getUrl('create'))
+                    ->icon('heroicon-m-plus')
+                    ->button(),
+            ])
             ->recordActions([
                 Action::make('buka_periode')
                     ->label('Buka Periode')

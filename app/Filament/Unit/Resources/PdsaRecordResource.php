@@ -188,6 +188,9 @@ class PdsaRecordResource extends Resource
                         return $currentQuarter == 1 ? 4 : $currentQuarter - 1;
                     }),
             ])
+            ->emptyStateHeading('Tidak ada tugas PDSA')
+            ->emptyStateDescription('PDSA akan muncul otomatis saat indikator tidak tercapai 3 triwulan berturut-turut.')
+            ->emptyStateIcon('heroicon-o-document-check')
             ->recordActions([
                 EditAction::make()
                     ->label(fn (PdsaRecord $r) => $r->status === 'returned' ? 'Perbaiki' : 'Isi')

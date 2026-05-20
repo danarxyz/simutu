@@ -122,6 +122,16 @@ class UserResource extends Resource
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([TrashedFilter::make()])
+            ->emptyStateHeading('Belum ada pengguna')
+            ->emptyStateDescription('Tambahkan pengguna untuk memberikan akses ke sistem.')
+            ->emptyStateIcon('heroicon-o-users')
+            ->emptyStateActions([
+                \Filament\Actions\Action::make('create')
+                    ->label('Tambah Pengguna')
+                    ->url(static::getUrl('create'))
+                    ->icon('heroicon-m-plus')
+                    ->button(),
+            ])
             ->recordActions([
                 \Filament\Actions\ViewAction::make(),
                 EditAction::make(),

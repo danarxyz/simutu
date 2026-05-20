@@ -165,6 +165,9 @@ class AuditLogResource extends Resource
                     ->label('Model')
                     ->options(self::$modelLabels),
             ])
+            ->emptyStateHeading('Belum ada log aktivitas')
+            ->emptyStateDescription('Log akan muncul setelah ada aksi di unit ini.')
+            ->emptyStateIcon('heroicon-o-shield-check')
             ->recordActions([ViewAction::make()])
             ->toolbarActions([]);
     }

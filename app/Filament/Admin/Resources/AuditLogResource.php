@@ -190,6 +190,9 @@ class AuditLogResource extends Resource
                         'export' => 'Ekspor',
                     ]),
             ])
+            ->emptyStateHeading('Belum ada log aktivitas')
+            ->emptyStateDescription('Log akan muncul setelah ada aksi pengguna di sistem.')
+            ->emptyStateIcon('heroicon-o-shield-check')
             ->recordActions([ViewAction::make()])
             ->toolbarActions([]);
     }

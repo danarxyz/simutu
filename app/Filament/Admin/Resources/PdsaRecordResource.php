@@ -151,6 +151,9 @@ class PdsaRecordResource extends Resource
                         )
                     ),
             ])
+            ->emptyStateHeading('Tidak ada dokumen PDSA')
+            ->emptyStateDescription('PDSA muncul otomatis saat unit mencapai threshold tidak tercapai selama 3 bulan berturut-turut.')
+            ->emptyStateIcon('heroicon-o-document-check')
             ->recordActions([
                 ViewAction::make()->label('Baca & Tinjau')->slideOver(),
             ])

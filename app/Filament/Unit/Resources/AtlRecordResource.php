@@ -119,6 +119,9 @@ class AtlRecordResource extends Resource
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('—'),
             ])
+            ->emptyStateHeading('Tidak ada tugas analisa')
+            ->emptyStateDescription('Tugas analisa akan muncul otomatis saat indikator tidak tercapai pada bulan berjalan.')
+            ->emptyStateIcon('heroicon-o-exclamation-triangle')
             ->recordActions([
                 EditAction::make()
                     ->label(fn (AtlRecord $r) => $r->status === 'returned' ? 'Perbaiki' : 'Isi')

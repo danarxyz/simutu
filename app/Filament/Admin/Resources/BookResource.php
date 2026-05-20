@@ -101,6 +101,16 @@ class BookResource extends Resource
                     ->label('Status')
                     ->options(['active' => 'Aktif', 'draft' => 'Draft', 'archived' => 'Diarsipkan']),
             ])
+            ->emptyStateHeading('Belum ada buku tahunan')
+            ->emptyStateDescription('Buat buku tahunan untuk mulai menyusun indikator dan pemetaan unit.')
+            ->emptyStateIcon('heroicon-o-book-open')
+            ->emptyStateActions([
+                \Filament\Actions\Action::make('create')
+                    ->label('Buat Buku Tahunan')
+                    ->url(static::getUrl('create'))
+                    ->icon('heroicon-m-plus')
+                    ->button(),
+            ])
             ->recordActions([
                 EditAction::make(),
                 Action::make('salinDariBukuSebelumnya')

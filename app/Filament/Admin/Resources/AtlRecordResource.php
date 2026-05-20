@@ -146,6 +146,9 @@ class AtlRecordResource extends Resource
                     ->label('Filter Periode & Unit')
                     ->icon('heroicon-m-funnel')
             )
+            ->emptyStateHeading('Tidak ada catatan ATL')
+            ->emptyStateDescription('ATL muncul otomatis saat indikator unit tidak tercapai pada bulan berjalan.')
+            ->emptyStateIcon('heroicon-o-exclamation-triangle')
             ->recordActions([
                 ViewAction::make()->label('Baca & Tinjau'),
             ])

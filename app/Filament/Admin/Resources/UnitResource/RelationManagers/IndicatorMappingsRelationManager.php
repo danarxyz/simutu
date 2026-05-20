@@ -195,7 +195,8 @@ class IndicatorMappingsRelationManager extends RelationManager
                     }),
             ])
             ->emptyStateHeading('Belum ada indikator dipetakan')
-            ->emptyStateDescription('Klik "Tambah Indikator" untuk memilih dari kamus indikator aktif.');
+            ->emptyStateDescription('Klik "Tambah Indikator" untuk memilih dari kamus indikator aktif.')
+            ->emptyStateIcon('heroicon-o-squares-2x2');
     }
 
     private function getActiveBook(): ?Book

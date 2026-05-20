@@ -106,7 +106,15 @@ class SignatureRoleResource extends Resource
                 DeleteAction::make(),
             ])
             ->emptyStateHeading('Belum ada slot penanda tangan')
-            ->emptyStateDescription('Tambahkan slot untuk mengatur siapa yang menandatangani setiap laporan PDF.');
+            ->emptyStateDescription('Tambahkan slot untuk mengatur siapa yang menandatangani setiap laporan PDF.')
+            ->emptyStateIcon('heroicon-o-identification')
+            ->emptyStateActions([
+                \Filament\Actions\Action::make('create')
+                    ->label('Tambah Slot TTD')
+                    ->url(static::getUrl('create'))
+                    ->icon('heroicon-m-plus')
+                    ->button(),
+            ]);
     }
 
     public static function getPages(): array

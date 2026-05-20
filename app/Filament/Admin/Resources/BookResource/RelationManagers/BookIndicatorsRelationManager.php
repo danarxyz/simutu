@@ -103,6 +103,7 @@ class BookIndicatorsRelationManager extends RelationManager
             ])
             ->emptyStateHeading('Belum ada indikator di buku ini')
             ->emptyStateDescription('Klik "Tambah Indikator" untuk memilih indikator aktif dari kamus.')
+            ->emptyStateIcon('heroicon-o-clipboard-document-list')
             ->headerActions([
                 Action::make('tambahIndikator')
                     ->label('Tambah Indikator')

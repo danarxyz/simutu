@@ -132,6 +132,16 @@ class UnitResource extends Resource
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([TrashedFilter::make()])
+            ->emptyStateHeading('Belum ada unit terdaftar')
+            ->emptyStateDescription('Tambahkan unit untuk mulai memetakan indikator.')
+            ->emptyStateIcon('heroicon-o-building-office')
+            ->emptyStateActions([
+                \Filament\Actions\Action::make('create')
+                    ->label('Tambah Unit')
+                    ->url(static::getUrl('create'))
+                    ->icon('heroicon-m-plus')
+                    ->button(),
+            ])
             ->recordActions([
                 ViewAction::make()
                     ->extraModalFooterActions(fn (Unit $record): array => self::waUrl($record->picUser?->phone_number)

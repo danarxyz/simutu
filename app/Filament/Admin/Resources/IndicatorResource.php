@@ -286,6 +286,16 @@ class IndicatorResource extends Resource
                 TrashedFilter::make(),
             ])
             ->recordUrl(fn (Indicator $record) => Pages\ViewIndicator::getUrl(['record' => $record]))
+            ->emptyStateHeading('Belum ada indikator')
+            ->emptyStateDescription('Tambahkan indikator mutu untuk mulai memantau capaian.')
+            ->emptyStateIcon('heroicon-o-clipboard-document-list')
+            ->emptyStateActions([
+                \Filament\Actions\Action::make('create')
+                    ->label('Tambah Indikator')
+                    ->url(static::getUrl('create'))
+                    ->icon('heroicon-m-plus')
+                    ->button(),
+            ])
             ->recordActions([
                 Action::make('quickEdit')
                     ->label('Edit Cepat')
