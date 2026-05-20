@@ -83,6 +83,7 @@ class AtlRecordResource extends Resource
                 ->label('Langkah perbaikannya?')
                 ->required()
                 ->rows(4),
+            \Filament\Schemas\Components\View::make('filament.schemas.atl-submit-warning'),
         ]);
     }
 

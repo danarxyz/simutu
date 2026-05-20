@@ -28,11 +28,22 @@ class ViewRevisionRequest extends ViewRecord
                 ->label('Setujui')
                 ->color('success')
                 ->icon('heroicon-o-check-circle')
-                ->requiresConfirmation()
                 ->modalHeading('Setujui Pengajuan')
                 ->modalDescription('Periode akan langsung dibuka setelah disetujui.')
-                ->schema([
-                    DateTimePicker::make('open_until')
+                ->modalWidth('xl')
+                ->schema(function () {
+                    $r = $this->record;
+                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
+                        ->translatedFormat('F Y');
+                    return [
+                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                            ->viewData(['rows' => [
+                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
+                                ['label' => 'Periode', 'value' => $periode],
+                                ['label' => 'Diajukan', 'value' => $r->user?->name],
+                                ['label' => 'Alasan',  'value' => $r->reason],
+                            ]]),
+                        DateTimePicker::make('open_until')
                         ->label('Buka sampai')
                         ->hint('Esc / klik luar untuk tutup')
                         ->required()
@@ -44,7 +55,8 @@ class ViewRevisionRequest extends ViewRecord
                     Textarea::make('admin_note')
                         ->label('Catatan untuk pengaju (opsional)')
                         ->rows(3),
-                ])
+                    ];
+                })
                 ->action(function (array $data): void {
                     $this->record->update([
                         'status'     => 'approved',
@@ -59,14 +71,26 @@ class ViewRevisionRequest extends ViewRecord
                 ->label('Tolak')
                 ->color('danger')
                 ->icon('heroicon-o-x-circle')
-                ->requiresConfirmation()
                 ->modalHeading('Tolak Pengajuan')
-                ->schema([
-                    Textarea::make('admin_note')
-                        ->label('Alasan penolakan')
-                        ->required()
-                        ->rows(3),
-                ])
+                ->modalWidth('xl')
+                ->schema(function () {
+                    $r = $this->record;
+                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
+                        ->translatedFormat('F Y');
+                    return [
+                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                            ->viewData(['rows' => [
+                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
+                                ['label' => 'Periode', 'value' => $periode],
+                                ['label' => 'Diajukan', 'value' => $r->user?->name],
+                                ['label' => 'Alasan',  'value' => $r->reason],
+                            ]]),
+                        Textarea::make('admin_note')
+                            ->label('Alasan penolakan')
+                            ->required()
+                            ->rows(3),
+                    ];
+                })
                 ->action(function (array $data): void {
                     $this->record->update([
                         'status'     => 'rejected',
@@ -80,15 +104,25 @@ class ViewRevisionRequest extends ViewRecord
                 ->label('Kunci Kembali')
                 ->color('warning')
                 ->icon('heroicon-o-lock-closed')
-                ->requiresConfirmation()
                 ->modalHeading('Kunci Kembali Periode')
                 ->modalDescription('Periode akan dikunci segera dan unit tidak bisa input data lagi.')
-                ->schema([
-                    Textarea::make('lock_reason')
-                        ->label('Alasan penguncian')
-                        ->required()
-                        ->rows(3),
-                ])
+                ->modalWidth('xl')
+                ->schema(function () {
+                    $r = $this->record;
+                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
+                        ->translatedFormat('F Y');
+                    return [
+                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                            ->viewData(['rows' => [
+                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
+                                ['label' => 'Periode', 'value' => $periode],
+                            ]]),
+                        Textarea::make('lock_reason')
+                            ->label('Alasan penguncian')
+                            ->required()
+                            ->rows(3),
+                    ];
+                })
                 ->action(function (array $data): void {
                     $period = $this->record->submissionPeriod;
                     $period->update([

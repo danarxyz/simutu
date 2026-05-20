@@ -52,16 +52,29 @@ class EditUser extends EditRecord
                 ->label('Nonaktifkan')
                 ->icon('heroicon-o-no-symbol')
                 ->color('danger')
-                ->requiresConfirmation()
                 ->modalHeading('Nonaktifkan Pengguna')
                 ->modalDescription('User tidak akan bisa login. Notifikasi WA akan dikirim ke nomor terdaftar.')
-                ->schema([
-                    Textarea::make('reason')
-                        ->label('Alasan nonaktifkan')
-                        ->required()
-                        ->rows(3)
-                        ->placeholder('Contoh: Sudah tidak bertugas di unit IGD per Mei 2026.'),
-                ])
+                ->modalWidth('xl')
+                ->schema(function () {
+                    $u = $this->record;
+                    $role = $u->getRoleNames()->first() ?? '—';
+                    $units = $u->units->pluck('name')->join(', ') ?: '—';
+                    return [
+                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                            ->viewData(['rows' => [
+                                ['label' => 'Nama',     'value' => $u->name],
+                                ['label' => 'Username', 'value' => $u->username],
+                                ['label' => 'Role',     'value' => $role],
+                                ['label' => 'Unit',     'value' => $units],
+                                ['label' => 'Nomor WA', 'value' => $u->phone_number],
+                            ]]),
+                        Textarea::make('reason')
+                            ->label('Alasan nonaktifkan')
+                            ->required()
+                            ->rows(3)
+                            ->placeholder('Contoh: Sudah tidak bertugas di unit IGD per Mei 2026.'),
+                    ];
+                })
                 ->action(function (array $data): void {
                     $this->record->update(['is_active' => false]);
 
@@ -90,9 +103,23 @@ class EditUser extends EditRecord
                 ->label('Aktifkan')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
-                ->requiresConfirmation()
                 ->modalHeading('Aktifkan Pengguna')
                 ->modalDescription('User akan bisa login kembali.')
+                ->modalWidth('xl')
+                ->schema(function () {
+                    $u = $this->record;
+                    $role = $u->getRoleNames()->first() ?? '—';
+                    $units = $u->units->pluck('name')->join(', ') ?: '—';
+                    return [
+                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                            ->viewData(['rows' => [
+                                ['label' => 'Nama',     'value' => $u->name],
+                                ['label' => 'Username', 'value' => $u->username],
+                                ['label' => 'Role',     'value' => $role],
+                                ['label' => 'Unit',     'value' => $units],
+                            ]]),
+                    ];
+                })
                 ->action(function (): void {
                     $this->record->update(['is_active' => true]);
 
