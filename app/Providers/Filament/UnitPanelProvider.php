@@ -63,15 +63,7 @@ class UnitPanelProvider extends PanelProvider
             ])
             ->renderHook(
                 PanelsRenderHook::BODY_START,
-                fn () => new \Illuminate\Support\HtmlString('
-                    <a href="#main-content"
-                       class="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4
-                              focus:z-[9999] focus:bg-white focus:px-4 focus:py-2
-                              focus:rounded focus:border focus:border-orange-400
-                              focus:text-sm focus:font-medium focus:text-gray-900">
-                        Langsung ke konten utama
-                    </a>
-                ')
+                fn () => new \Illuminate\Support\HtmlString('<style>.fi-skip-link{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.fi-skip-link:focus{width:auto;height:auto;clip:auto;margin:0;padding:.5rem 1rem;top:1rem;left:1rem;z-index:9999;background:#fff;border:1px solid #f97316;border-radius:.25rem;font-size:.875rem;font-weight:500;color:#111827}</style><a href="#main-content" class="fi-skip-link">Langsung ke konten utama</a>')
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
