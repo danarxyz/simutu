@@ -163,7 +163,7 @@ class EditPdsaRecord extends EditRecord
                         ->actions([
                             \Filament\Actions\Action::make('lihat')
                                 ->label('Buka PDSA')
-                                ->url(\App\Filament\Admin\Resources\PdsaRecordResource::getUrl('view', ['record' => $this->record->id])),
+                                ->url(route('filament.admin.resources.pdsa-records.view', ['record' => $this->record->id])),
                         ])
                         ->sendToDatabase($admins);
 
