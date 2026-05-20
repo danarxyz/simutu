@@ -55,9 +55,11 @@
                                             <button
                                                 type="button"
                                                 @click="expanded = !expanded"
+                                                :aria-expanded="expanded.toString()"
+                                                aria-label="Lihat detail {{ $row['judul'] }}"
                                                 class="rounded-md p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-white/10"
                                             >
-                                                <x-heroicon-m-chevron-right class="w-4 h-4 transition duration-200" x-bind:class="{ 'rotate-90': expanded }" />
+                                                <x-heroicon-m-chevron-right class="w-4 h-4 transition duration-200" x-bind:class="{ 'rotate-90': expanded }" aria-hidden="true" />
                                             </button>
                                         </div>
                                     </td>
@@ -197,12 +199,12 @@
                                                     </x-filament::link>
                                                 @else
                                                     <span class="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 rounded-md cursor-help" title="Sistem baru akan men-generate form PDSA setelah triwulan terkait berakhir dan dievaluasi.">
-                                                        <x-heroicon-m-clock class="w-3.5 h-3.5" />
+                                                        <x-heroicon-m-clock class="w-3.5 h-3.5" aria-hidden="true" />
                                                         {{ $pdsaLabel }}
                                                     </span>
                                                 @endif
                                             @else
-                                                <x-heroicon-m-check-circle class="w-5 h-5 text-gray-200 dark:text-gray-700" />
+                                                <x-heroicon-m-check-circle class="w-5 h-5 text-gray-200 dark:text-gray-700" aria-hidden="true" />
                                             @endif
                                         </div>
                                     </td>
@@ -359,7 +361,7 @@
                                             >
                                                 <div class="flex items-center justify-between mb-4">
                                                     <p class="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider flex items-center gap-2">
-                                                        <x-heroicon-o-presentation-chart-line class="w-5 h-5 text-primary-500" />
+                                                        <x-heroicon-o-presentation-chart-line class="w-5 h-5 text-primary-500" aria-hidden="true" />
                                                         Tren Capaian Indikator
                                                     </p>
                                                 </div>
@@ -483,7 +485,7 @@
             </x-filament::section>
         @else
             <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-700 p-12 text-center">
-                <x-heroicon-o-document-chart-bar class="mx-auto mb-3 h-12 w-12 text-gray-300 dark:text-gray-600" />
+                <x-heroicon-o-document-chart-bar class="mx-auto mb-3 h-12 w-12 text-gray-300 dark:text-gray-600" aria-hidden="true" />
                 <p class="text-sm text-gray-500 dark:text-gray-400 italic">
                     Silakan tentukan filter dan tekan <span class="font-semibold not-italic">Tampilkan</span> untuk melihat laporan.
                 </p>

@@ -53,7 +53,7 @@
                                                 type="button"
                                                 class="rounded-md p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-white/10"
                                             >
-                                                <x-heroicon-m-chevron-right class="w-4 h-4 transition duration-200" x-bind:class="{ 'rotate-90': expanded }" />
+                                                <x-heroicon-m-chevron-right class="w-4 h-4 transition duration-200" x-bind:class="{ 'rotate-90': expanded }" aria-hidden="true" />
                                             </button>
                                         </div>
                                     </td>
@@ -158,7 +158,7 @@
                                                 {{-- Table Breakdown per Unit --}}
                                                 <div class="mb-8">
                                                     <p class="text-sm font-bold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                                                        <x-heroicon-o-users class="w-5 h-5 text-primary-500" />
+                                                        <x-heroicon-o-users class="w-5 h-5 text-primary-500" aria-hidden="true" />
                                                         Breakdown Capaian Per Unit - {{ $row['judul'] }}
                                                     </p>
                                                     <div class="border border-gray-200 dark:border-white/10 rounded-lg overflow-hidden">
@@ -385,7 +385,7 @@
                                                 >
                                                     <div class="flex items-center justify-between mb-4">
                                                         <p class="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider flex items-center gap-2">
-                                                            <x-heroicon-o-presentation-chart-line class="w-5 h-5 text-primary-500" />
+                                                            <x-heroicon-o-presentation-chart-line class="w-5 h-5 text-primary-500" aria-hidden="true" />
                                                             Tren Capaian RS - {{ $row['judul'] }}
                                                         </p>
                                                     </div>
@@ -522,7 +522,7 @@
             </x-filament::section>
         @else
             <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-700 p-12 text-center">
-                <x-heroicon-o-document-chart-bar class="mx-auto mb-3 h-12 w-12 text-gray-300 dark:text-gray-600" />
+                <x-heroicon-o-document-chart-bar class="mx-auto mb-3 h-12 w-12 text-gray-300 dark:text-gray-600" aria-hidden="true" />
                 <p class="text-sm text-gray-500 dark:text-gray-400 italic">
                     Silakan tentukan filter periode dan tekan <span class="font-semibold not-italic">Tampilkan</span> untuk melihat laporan tingkat RS.
                 </p>
