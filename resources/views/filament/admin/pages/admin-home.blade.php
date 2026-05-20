@@ -37,12 +37,6 @@
         </div>
     @endif
 
-    {{-- Greeting --}}
-    <p class="mb-4 text-sm text-gray-500">
-        Selamat {{ $today->hour < 11 ? 'pagi' : ($today->hour < 15 ? 'siang' : ($today->hour < 18 ? 'sore' : 'malam')) }},
-        {{ explode(' ', auth()->user()->name)[0] }}.
-    </p>
-
     {{-- Triage Section --}}
     <div class="mb-5">
         <div class="mb-2 flex items-center gap-2">

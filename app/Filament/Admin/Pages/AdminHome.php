@@ -32,6 +32,20 @@ class AdminHome extends Page
         return [];
     }
 
+    public function getHeading(): string
+    {
+        $hour = now()->hour;
+        $sapa = match(true) {
+            $hour < 11 => 'Selamat pagi',
+            $hour < 15 => 'Selamat siang',
+            $hour < 18 => 'Selamat sore',
+            default    => 'Selamat malam',
+        };
+        $firstName = explode(' ', auth()->user()->name)[0];
+
+        return "{$sapa}, {$firstName}.";
+    }
+
     #[Computed]
     public function graceDays(): int
     {
