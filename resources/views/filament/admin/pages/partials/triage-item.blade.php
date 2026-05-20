@@ -20,7 +20,6 @@
         {{-- Primary action --}}
         @if(($item['action_type'] ?? '') === 'link')
             <a href="{{ $item['action_url'] }}"
-               wire:navigate
                class="text-xs font-medium text-orange-600 hover:text-orange-700">
                 {{ $item['action_label'] }}
             </a>
@@ -34,7 +33,6 @@
         {{-- Secondary: link ke record (PDSA/ATL) --}}
         @if($hasRecord)
             <a href="{{ $item['record_url'] }}"
-               wire:navigate
                class="text-xs text-gray-400 hover:text-gray-600">
                 Lihat →
             </a>
