@@ -65,7 +65,16 @@
                                     {{-- Judul --}}
                                     <td class="px-4 py-4 align-middle border-r border-gray-200 dark:border-white/10">
                                         <div class="flex flex-col">
-                                            <span class="text-sm font-medium text-gray-950 dark:text-white leading-tight">{{ $row['judul'] }}</span>
+                                            <div class="flex items-center gap-1.5 leading-tight">
+                                                <span class="text-sm font-medium text-gray-950 dark:text-white">{{ $row['judul'] }}</span>
+                                                @if(($row['target_type'] ?? 'maximize') === 'minimize')
+                                                    <span class="shrink-0 text-[9px] text-gray-400 px-1 py-0.5 rounded
+                                                                 border border-gray-200 bg-gray-50 font-normal"
+                                                          title="Target: nilai serendah mungkin">
+                                                        ↓ min
+                                                    </span>
+                                                @endif
+                                            </div>
                                             <span class="text-[11px] text-gray-400 dark:text-gray-500 font-mono mt-0.5 tracking-tight">{{ $row['kode'] }}</span>
                                         </div>
                                     </td>
