@@ -37,7 +37,6 @@ class UnitPanelProvider extends PanelProvider
             ])
             ->font('Inter')
             ->darkMode(false)
-            ->htmlAttributes(['lang' => 'id'])
             ->spa()
             ->unsavedChangesAlerts()
             ->databaseNotifications()

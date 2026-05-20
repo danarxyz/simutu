@@ -40,7 +40,6 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->font('Inter')
             ->darkMode(false)
-            ->htmlAttributes(['lang' => 'id'])
             ->databaseNotifications()
             ->unsavedChangesAlerts()
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
