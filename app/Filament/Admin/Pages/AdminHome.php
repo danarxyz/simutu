@@ -39,6 +39,12 @@ class AdminHome extends Page
     }
 
     #[Computed]
+    public function triageOverdueExpiryMonths(): int
+    {
+        return (int) Setting::where('key', 'triage_overdue_expiry_months')->value('value') ?: 6;
+    }
+
+    #[Computed]
     public function monthProgress(): array
     {
         $today    = today();
@@ -109,9 +115,10 @@ class AdminHome extends Page
          * 5 = PDSA/ATL overdue > 2 bulan
          * 6 = PDSA/ATL overdue 1–2 bulan
          */
-        $items    = [];
-        $daysLeft = $this->monthProgress['days_remaining'];
-        $typeMap  = [
+        $items        = [];
+        $daysLeft     = $this->monthProgress['days_remaining'];
+        $expiryMonths = $this->triageOverdueExpiryMonths;
+        $typeMap      = [
             'laporan_unit_pdf'   => 'Lap. Unit PDF',
             'laporan_rs_pdf'     => 'Lap. RS PDF',
             'laporan_unit_excel' => 'Lap. Unit Excel',
@@ -132,6 +139,7 @@ class AdminHome extends Page
                 ->join(' · ');
             $items[] = [
                 'priority'     => 1,
+                'group'        => 'segera',
                 'type'         => 'urgent',
                 'title'        => $ttdSigs->count() . ' dokumen menunggu TTD kamu',
                 'subtitle'     => $labels,
@@ -151,6 +159,7 @@ class AdminHome extends Page
             $isUrgent = $daysLeft <= 2;
             $items[]  = [
                 'priority'     => $isUrgent ? 2 : 4,
+                'group'        => $isUrgent ? 'segera' : 'hari_ini',
                 'type'         => $isUrgent ? 'urgent' : 'attention',
                 'title'        => $unit['name'] . ' belum mengisi',
                 'subtitle'     => 'Deadline ' . $daysLeft . ' hari lagi · ' . $unit['total'] . ' indikator belum ada data hari ini',
@@ -173,6 +182,7 @@ class AdminHome extends Page
                     : '-';
                 $items[] = [
                     'priority'     => 3,
+                    'group'        => 'segera',
                     'type'         => 'urgent',
                     'title'        => $unitName . ' mengajukan unlock periode',
                     'subtitle'     => 'Periode ' . $period . ' · ' . ($rev->user?->name ?? '-') . ' · "' . str($rev->reason)->limit(60) . '"',
@@ -183,16 +193,15 @@ class AdminHome extends Page
                 ];
             });
 
-        // Priority 5 & 6 — PDSA overdue
+        // Priority 5 & 6 — PDSA overdue (expired bila >= triage_overdue_expiry_months)
         PdsaRecord::withoutGlobalScope(UnitScope::class)
             ->whereIn('status', ['pending', 'returned'])
             ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
             ->get()
-            ->each(function ($pdsa) use (&$items) {
-                // End of the failed quarter
-                $endOfQuarter   = Carbon::create($pdsa->trigger_year_start, $pdsa->trigger_quarter * 3, 1)->endOfMonth();
-                $monthsOverdue  = (int) $endOfQuarter->diffInMonths(now(), false);
-                if ($monthsOverdue < 1) return;
+            ->each(function ($pdsa) use (&$items, $expiryMonths) {
+                $endOfQuarter  = Carbon::create($pdsa->trigger_year_start, $pdsa->trigger_quarter * 3, 1)->endOfMonth();
+                $monthsOverdue = (int) $endOfQuarter->diffInMonths(now(), false);
+                if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) return;
 
                 $unitName      = $pdsa->mapping?->unit?->name ?? 'Unit';
                 $indicatorName = $pdsa->mapping?->bookIndicator?->indicator?->name ?? 'Indikator';
@@ -200,6 +209,7 @@ class AdminHome extends Page
 
                 $items[] = [
                     'priority'     => $monthsOverdue > 2 ? 5 : 6,
+                    'group'        => $monthsOverdue > 2 ? 'hari_ini' : 'lainnya',
                     'type'         => 'attention',
                     'title'        => $unitName . ' belum selesaikan PDSA',
                     'subtitle'     => $indicatorName . ' · ' . $quarter . ' · sudah ' . $monthsOverdue . ' bulan',
@@ -210,15 +220,15 @@ class AdminHome extends Page
                 ];
             });
 
-        // Priority 5 & 6 — ATL overdue
+        // Priority 5 & 6 — ATL overdue (expired bila >= triage_overdue_expiry_months)
         AtlRecord::withoutGlobalScope(UnitScope::class)
             ->whereIn('status', ['pending', 'returned'])
             ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
             ->get()
-            ->each(function ($atl) use (&$items) {
+            ->each(function ($atl) use (&$items, $expiryMonths) {
                 $endOfPeriod   = Carbon::create($atl->period_year, $atl->period_month, 1)->endOfMonth();
                 $monthsOverdue = (int) $endOfPeriod->diffInMonths(now(), false);
-                if ($monthsOverdue < 1) return;
+                if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) return;
 
                 $unitName      = $atl->mapping?->unit?->name ?? 'Unit';
                 $indicatorName = $atl->mapping?->bookIndicator?->indicator?->name ?? 'Indikator';
@@ -226,6 +236,7 @@ class AdminHome extends Page
 
                 $items[] = [
                     'priority'     => $monthsOverdue > 2 ? 5 : 6,
+                    'group'        => $monthsOverdue > 2 ? 'hari_ini' : 'lainnya',
                     'type'         => 'attention',
                     'title'        => $unitName . ' belum selesaikan ATL',
                     'subtitle'     => $indicatorName . ' · ' . $period . ' · sudah ' . $monthsOverdue . ' bulan',
