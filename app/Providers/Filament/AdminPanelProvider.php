@@ -79,6 +79,10 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::BODY_END,
                 fn () => view('components.session-timeout'),
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_START,
+                fn () => \Livewire\Livewire::mount('system-banner'),
             );
     }
 }

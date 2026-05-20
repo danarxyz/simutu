@@ -1,0 +1,74 @@
+<x-filament-panels::page>
+    <form wire:submit.prevent="save" class="space-y-6">
+
+        {{-- Banner Pengumuman --}}
+        <x-filament::section>
+            <x-slot name="heading">Banner Pengumuman Sistem</x-slot>
+            <x-slot name="description">Tampilkan pesan pengumuman di bagian atas semua panel. Dismissible per sesi pengguna.</x-slot>
+
+            <div class="space-y-4">
+                <div class="flex items-center gap-3">
+                    <x-filament::input.checkbox wire:model="banner_active" id="banner_active" />
+                    <label for="banner_active" class="text-sm font-medium text-gray-700 dark:text-gray-200">
+                        Aktifkan banner pengumuman
+                    </label>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Tipe Banner</label>
+                    <select wire:model="banner_type" class="fi-select-input block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200">
+                        <option value="info">Info (biru)</option>
+                        <option value="warning">Peringatan (kuning)</option>
+                        <option value="danger">Bahaya (merah)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Pesan Banner</label>
+                    <textarea
+                        wire:model="banner_message"
+                        rows="3"
+                        placeholder="Contoh: Sistem akan menjalani maintenance pada Sabtu 24 Mei 2026 pukul 22:00–00:00 WIB."
+                        class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+                    ></textarea>
+                </div>
+
+                @if ($banner_active && $banner_message)
+                    <div class="mt-2">
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Preview:</p>
+                        <livewire:system-banner key="preview" />
+                    </div>
+                @endif
+            </div>
+        </x-filament::section>
+
+        {{-- Pengaturan Umum --}}
+        <x-filament::section>
+            <x-slot name="heading">Pengaturan Umum</x-slot>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Grace Period (hari)</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Jumlah hari setelah akhir bulan sebelum periode input dikunci otomatis.</p>
+                    <input type="number" wire:model="grace_period_days" min="0" max="30"
+                        class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Nomor WhatsApp Admin</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Format: 628xxxxxxxxx (tanpa +). Digunakan untuk deep link wa.me.</p>
+                    <input type="text" wire:model="admin_wa_number" placeholder="628123456789"
+                        class="block w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Prefiks Nomor Form Laporan</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Nomor urut form pada header PDF laporan. Contoh: 02 → 02/IGD/2025.</p>
+                    <input type="text" wire:model="laporan_form_prefix" placeholder="02"
+                        class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                </div>
+            </div>
+        </x-filament::section>
+
+    </form>
+</x-filament-panels::page>

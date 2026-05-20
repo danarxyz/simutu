@@ -66,6 +66,10 @@ class UnitPanelProvider extends PanelProvider
                 fn () => view('components.session-timeout'),
             )
             ->renderHook(
+                PanelsRenderHook::BODY_START,
+                fn () => \Livewire\Livewire::mount('system-banner'),
+            )
+            ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
                 function (): string {
                     if (! auth()->check()) return '';
