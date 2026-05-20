@@ -158,7 +158,7 @@ class ExportLaporanExcelJob implements ShouldQueue
 
         Notification::make()
             ->title('Export Excel Gagal')
-            ->body('File tidak berhasil diproses. Silakan coba export ulang.')
+            ->body('Server gagal memproses file laporan. Coba export ulang — jika masih gagal, hubungi admin.')
             ->danger()
             ->actions([
                 NotificationAction::make('lihat')

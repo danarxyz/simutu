@@ -57,8 +57,8 @@ class ExportPdsaPdfJob implements ShouldQueue
             Export::where('id', $this->exportId)->update(['status' => 'failed']);
 
             Notification::make()
-                ->title('Export Gagal')
-                ->body('Tidak ada data PDSA yang dapat diekspor.')
+                ->title('Export Gagal — Tidak Ada Data')
+                ->body('Tidak ada dokumen PDSA yang cocok dengan pilihan kamu. Pastikan ada PDSA dengan status "Diverifikasi" sebelum export.')
                 ->danger()
                 ->sendToDatabase($user);
 
@@ -116,7 +116,7 @@ class ExportPdsaPdfJob implements ShouldQueue
 
         Notification::make()
             ->title('Export PDF PDSA Gagal')
-            ->body('File tidak berhasil diproses. Silakan coba export ulang.')
+            ->body('Server gagal memproses file dokumen. Coba export ulang — jika masih gagal, hubungi admin.')
             ->danger()
             ->actions([
                 NotificationAction::make('lihat')
