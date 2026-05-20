@@ -40,6 +40,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->font('Inter')
             ->darkMode(false)
+            ->htmlAttributes(['lang' => 'id'])
             ->databaseNotifications()
             ->unsavedChangesAlerts()
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
@@ -76,6 +77,18 @@ class AdminPanelProvider extends PanelProvider
             ->authMiddleware([
                 FilamentAuthenticate::class,
             ])
+            ->renderHook(
+                PanelsRenderHook::BODY_START,
+                fn () => new \Illuminate\Support\HtmlString('
+                    <a href="#main-content"
+                       class="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4
+                              focus:z-[9999] focus:bg-white focus:px-4 focus:py-2
+                              focus:rounded focus:border focus:border-orange-400
+                              focus:text-sm focus:font-medium focus:text-gray-900">
+                        Langsung ke konten utama
+                    </a>
+                ')
+            )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
                 fn () => view('components.session-timeout'),
