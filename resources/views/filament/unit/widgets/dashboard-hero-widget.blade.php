@@ -99,7 +99,7 @@
     };
 @endphp
 
-<div class="space-y-3">
+<div class="space-y-3" aria-live="polite" aria-atomic="true" aria-label="Status pengisian hari ini">
 
     @if($isManager)
         {{-- ══════════════════════════════════════════════════════════════
@@ -114,7 +114,7 @@
                 <div class="rounded-2xl border px-4 py-4 shadow-sm {{ $heroConfig['wrap'] }}">
                     <div class="flex items-start gap-3">
                         <div class="shrink-0 flex items-center justify-center w-10 h-10 rounded-xl {{ $heroConfig['iconBg'] }}">
-                            @svg($heroConfig['icon'], 'w-5 h-5')
+                            @svg($heroConfig['icon'], 'w-5 h-5', ['aria-hidden' => 'true'])
                         </div>
                         <div class="min-w-0 flex-1">
                             <p class="text-[11px] {{ $heroConfig['dateCl'] }} opacity-70 mb-0.5">
@@ -124,7 +124,7 @@
                             <p class="text-xs mt-1 leading-relaxed {{ $heroConfig['sCl'] }}">{{ $heroConfig['sub'] }}</p>
                             @if($periodOpen && $periodDeadlineLabel)
                                 <p class="text-[10px] mt-1.5 {{ $heroConfig['dateCl'] }} opacity-80">
-                                    @svg('heroicon-s-calendar', 'w-3 h-3 inline -mt-0.5 mr-0.5')
+                                    @svg('heroicon-s-calendar', 'w-3 h-3 inline -mt-0.5 mr-0.5', ['aria-hidden' => 'true'])
                                     Deadline input: {{ $periodDeadlineLabel }}
                                 </p>
                             @endif
@@ -133,11 +133,11 @@
                     @if(($heroConfig['btnType'] ?? '') === 'link')
                         <a href="{{ $heroConfig['btnUrl'] }}" wire:navigate
                            class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition {{ $heroConfig['btn'] }}">
-                            @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0') {{ $heroConfig['btnTxt'] }}
+                            @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
                         </a>
                     @elseif(($heroConfig['btnType'] ?? '') === 'done')
                         <div class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white bg-emerald-500 opacity-75 cursor-default select-none">
-                            @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0') {{ $heroConfig['btnTxt'] }}
+                            @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
                         </div>
                         <p class="text-center text-xs text-emerald-600 mt-1.5">Kembali besok untuk melanjutkan.</p>
                     @endif
@@ -146,7 +146,7 @@
                 {{-- End-of-month soft warning --}}
                 @if(!empty($graceHint) && !($graceHint['urgent'] ?? false) && ($graceHint['type'] ?? '') === 'endofmonth')
                     <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-3">
-                        @svg('heroicon-s-calendar-days', 'w-4 h-4 text-amber-500 shrink-0 mt-0.5')
+                        @svg('heroicon-s-calendar-days', 'w-4 h-4 text-amber-500 shrink-0 mt-0.5', ['aria-hidden' => 'true'])
                         <div>
                             <p class="text-xs font-semibold text-amber-800">{{ $graceHint['label'] }}</p>
                             <p class="text-xs text-amber-700 mt-0.5">{{ $graceHint['unfilledDays'] }} hari belum terisi di bulan ini.</p>
@@ -267,13 +267,13 @@
                 <a href="{{ url('/unit/antrian-ttd') }}" wire:navigate
                    class="flex items-center justify-between rounded-2xl border px-4 py-3 transition shadow-sm {{ $ttdCardWrap }}">
                     <div class="flex items-center gap-2">
-                        @svg('heroicon-s-pencil', "w-4 h-4 shrink-0 {$ttdIconColor}")
+                        @svg('heroicon-s-pencil', "w-4 h-4 shrink-0 {$ttdIconColor}", ['aria-hidden' => 'true'])
                         <div>
                             <p class="text-xs font-semibold {{ $ttdTitleCl }}">{{ $ttdTitle }}</p>
                             <p class="text-[10px] {{ $ttdSubCl }}">{{ $ttdSub }}</p>
                         </div>
                     </div>
-                    @svg('heroicon-s-arrow-right', "w-4 h-4 {$ttdArrowCl}")
+                    @svg('heroicon-s-arrow-right', "w-4 h-4 {$ttdArrowCl}", ['aria-hidden' => 'true'])
                 </a>
 
             </div>{{-- /kolom kiri --}}
@@ -369,7 +369,7 @@
                         ] as $ql)
                             <a href="{{ url($ql['url']) }}" wire:navigate
                                class="flex flex-col items-center gap-1 rounded-xl border border-gray-100 bg-gray-50 px-2 py-2.5 text-center transition hover:bg-primary-50 hover:border-primary-200">
-                                @svg($ql['icon'], 'w-4 h-4 text-gray-500')
+                                @svg($ql['icon'], 'w-4 h-4 text-gray-500', ['aria-hidden' => 'true'])
                                 <span class="text-[10px] text-gray-600">{{ $ql['label'] }}</span>
                             </a>
                         @endforeach
@@ -389,7 +389,7 @@
         <div class="rounded-2xl border px-4 py-4 shadow-sm {{ $heroConfig['wrap'] }}">
             <div class="flex items-start gap-3">
                 <div class="shrink-0 flex items-center justify-center w-10 h-10 rounded-xl {{ $heroConfig['iconBg'] }}">
-                    @svg($heroConfig['icon'], 'w-5 h-5')
+                    @svg($heroConfig['icon'], 'w-5 h-5', ['aria-hidden' => 'true'])
                 </div>
                 <div class="min-w-0 flex-1">
                     <p class="text-[11px] {{ $heroConfig['dateCl'] }} opacity-70 mb-0.5">
@@ -403,11 +403,11 @@
             @if(($heroConfig['btnType'] ?? '') === 'link')
                 <a href="{{ $heroConfig['btnUrl'] }}" wire:navigate
                    class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition {{ $heroConfig['btn'] }}">
-                    @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0') {{ $heroConfig['btnTxt'] }}
+                    @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
                 </a>
             @elseif(($heroConfig['btnType'] ?? '') === 'done')
                 <div class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white bg-emerald-500 opacity-75 cursor-default select-none">
-                    @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0') {{ $heroConfig['btnTxt'] }}
+                    @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
                 </div>
                 <p class="text-center text-xs text-emerald-600 mt-1.5">Kembali besok untuk melanjutkan.</p>
             @endif
@@ -416,7 +416,7 @@
         {{-- End-of-month soft warning --}}
         @if(!empty($graceHint) && !($graceHint['urgent'] ?? false) && ($graceHint['type'] ?? '') === 'endofmonth')
             <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-3">
-                @svg('heroicon-s-calendar-days', 'w-4 h-4 text-amber-500 shrink-0 mt-0.5')
+                @svg('heroicon-s-calendar-days', 'w-4 h-4 text-amber-500 shrink-0 mt-0.5', ['aria-hidden' => 'true'])
                 <div>
                     <p class="text-xs font-semibold text-amber-800">{{ $graceHint['label'] }}</p>
                     <p class="text-xs text-amber-700 mt-0.5">{{ $graceHint['unfilledDays'] }} hari belum terisi di bulan ini.</p>
