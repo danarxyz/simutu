@@ -226,26 +226,37 @@
             </div>
 
             {{-- Day headers --}}
-            <div class="grid grid-cols-7 border-b border-gray-100">
-                @foreach(['Sen','Sel','Rab','Kam','Jum','Sab','Min'] as $h)
-                    <div class="py-3 text-center text-sm font-semibold text-gray-500">{{ $h }}</div>
+            <div class="grid grid-cols-7 px-4 pt-4 mb-1">
+                @foreach(['S','S','R','K','J','S','M'] as $h)
+                    <div class="text-center text-[10px] text-gray-300 font-medium">{{ $h }}</div>
                 @endforeach
             </div>
 
             {{-- Calendar grid --}}
-            <div class="grid grid-cols-7 gap-1 p-4">
+            <div class="grid grid-cols-7 gap-1 px-4 pb-4">
                 @foreach($this->calendarDays as $day)
+                    @php
+                        $cl = 'flex items-center justify-center rounded-md text-xs font-medium aspect-square transition ';
+                        if (! $day['is_current_month']) {
+                            $cl .= 'text-transparent cursor-default';
+                        } elseif ($day['disabled']) {
+                            $cl .= 'text-gray-200 cursor-default';
+                        } elseif ($day['is_today']) {
+                            $cl .= 'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1';
+                        } else {
+                            $cl .= match($day['status']) {
+                                'full'    => 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 cursor-pointer',
+                                'partial' => 'bg-amber-100 text-amber-600 hover:bg-amber-200 cursor-pointer',
+                                default   => 'bg-gray-50 text-gray-400 border border-gray-200 hover:bg-gray-100 cursor-pointer',
+                            };
+                        }
+                    @endphp
                     @if($day['disabled'])
-                        <div class="{{ $day['cellClass'] }}">
-                            <span class="text-sm">{{ $day['is_current_month'] ? $day['day'] : '' }}</span>
-                        </div>
+                        <div class="{{ $cl }}">{{ $day['is_current_month'] ? $day['day'] : '' }}</div>
                     @else
                         <button wire:click="selectDate('{{ $day['date'] }}')"
-                                class="{{ $day['cellClass'] }} w-full">
-                            <span class="text-sm">{{ $day['day'] }}</span>
-                            @if($day['dotColor'])
-                                <span class="block w-2 h-2 rounded-full mx-auto mt-1 {{ $day['dotColor'] }}"></span>
-                            @endif
+                                class="{{ $cl }} w-full">
+                            {{ $day['day'] }}
                         </button>
                     @endif
                 @endforeach
