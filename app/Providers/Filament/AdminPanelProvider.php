@@ -36,8 +36,9 @@ class AdminPanelProvider extends PanelProvider
             ->profile(EditProfile::class)
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => Color::hex('#F3900F'),
             ])
+            ->font('Inter')
             ->darkMode(false)
             ->databaseNotifications()
             ->unsavedChangesAlerts()
