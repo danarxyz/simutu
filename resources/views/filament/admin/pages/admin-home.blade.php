@@ -18,7 +18,7 @@
     @if($daysLeft <= 7)
         <div class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5">
             <div class="flex min-w-0 items-center gap-2.5">
-                <x-heroicon-m-exclamation-triangle class="h-4 w-4 flex-shrink-0 text-amber-600" />
+                <x-heroicon-m-exclamation-triangle class="h-4 w-4 flex-shrink-0 text-amber-600" aria-hidden="true" />
                 <span class="text-sm text-amber-900">
                     <span class="font-semibold">Deadline input: {{ $daysLeft }} hari lagi</span>
                     <span class="text-amber-700"> · {{ $mp['deadline_date'] }}
@@ -30,7 +30,7 @@
             </div>
             @if($emptyUnits->isNotEmpty())
                 <button class="flex flex-shrink-0 items-center gap-1.5 text-xs font-medium text-amber-700 hover:text-amber-900">
-                    <x-heroicon-m-chat-bubble-left-ellipsis class="h-3.5 w-3.5" />
+                    <x-heroicon-m-chat-bubble-left-ellipsis class="h-3.5 w-3.5" aria-hidden="true" />
                     Kirim Reminder WA →
                 </button>
             @endif
@@ -51,7 +51,7 @@
                 Tidak ada item yang butuh tindakan saat ini.
             </div>
         @else
-            <div class="space-y-2">
+            <div class="space-y-2" aria-live="polite" aria-label="Daftar triage">
 
                 {{-- SEGERA group --}}
                 @if($segera->isNotEmpty())
@@ -86,11 +86,12 @@
                 @if($hariIni->isNotEmpty())
                     <div x-data="{ open: false }" class="overflow-hidden rounded-lg border border-amber-100">
                         <button @click="open = !open"
+                            :aria-expanded="open.toString()"
                             class="flex w-full items-center gap-2 bg-amber-50 px-4 py-2 text-left hover:bg-amber-100 transition-colors duration-100">
                             <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
                             <span class="text-xs font-semibold uppercase tracking-wide text-amber-700">Hari ini</span>
                             <span class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">{{ $hariIni->count() }}</span>
-                            <x-heroicon-m-chevron-right class="ml-auto h-3 w-3 text-amber-500 transition-transform duration-100" x-bind:class="open ? 'rotate-90' : ''" />
+                            <x-heroicon-m-chevron-right class="ml-auto h-3 w-3 text-amber-500 transition-transform duration-100" x-bind:class="open ? 'rotate-90' : ''" aria-hidden="true" />
                         </button>
                         <div x-show="open" x-collapse>
                             @foreach($hariIni as $item)
@@ -104,11 +105,12 @@
                 @if($lainnya->isNotEmpty())
                     <div x-data="{ open: false }" class="overflow-hidden rounded-lg border border-gray-100">
                         <button @click="open = !open"
+                            :aria-expanded="open.toString()"
                             class="flex w-full items-center gap-2 bg-gray-50 px-4 py-2 text-left hover:bg-gray-100 transition-colors duration-100">
                             <span class="h-1.5 w-1.5 rounded-full bg-gray-400"></span>
                             <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">Lainnya</span>
                             <span class="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500">{{ $lainnya->count() }}</span>
-                            <x-heroicon-m-chevron-right class="ml-auto h-3 w-3 text-gray-400 transition-transform duration-100" x-bind:class="open ? 'rotate-90' : ''" />
+                            <x-heroicon-m-chevron-right class="ml-auto h-3 w-3 text-gray-400 transition-transform duration-100" x-bind:class="open ? 'rotate-90' : ''" aria-hidden="true" />
                         </button>
                         <div x-show="open" x-collapse>
                             @foreach($lainnya as $item)
@@ -177,7 +179,7 @@
                 <span class="text-xs text-gray-400">{{ $mp['year_month'] }}</span>
             </div>
 
-            <div class="mb-4 grid grid-cols-3 gap-2">
+            <div class="mb-4 grid grid-cols-3 gap-2" aria-live="polite" aria-atomic="true" aria-label="Status indikator">
                 <div class="rounded-lg bg-green-50 px-2 py-3 text-center">
                     <div class="text-2xl font-medium leading-none tabular-nums text-green-600">{{ $summary['tercapai'] }}</div>
                     <div class="mt-1 text-[10px] text-green-800">Tercapai</div>

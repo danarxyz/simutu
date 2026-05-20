@@ -25,7 +25,7 @@
             </a>
         @elseif(($item['action_type'] ?? '') === 'wa')
             <button class="flex items-center gap-1 rounded-md border border-green-200 bg-green-50 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-100 transition-colors duration-100">
-                <x-heroicon-m-chat-bubble-left-ellipsis class="h-3 w-3" />
+                <x-heroicon-m-chat-bubble-left-ellipsis class="h-3 w-3" aria-hidden="true" />
                 {{ $item['action_label'] }}
             </button>
         @endif
