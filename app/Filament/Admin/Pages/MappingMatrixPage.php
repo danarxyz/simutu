@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Enums\BookStatus;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
@@ -53,7 +54,7 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
 
     public function mount(): void
     {
-        $book = Book::where('status', 'active')->first()
+        $book = Book::where('status', BookStatus::Active)->first()
             ?? Book::orderByDesc('year')->first();
 
         $this->selectedBookId = $book?->id;
@@ -303,9 +304,9 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                 ->label($book ? "Buku: {$book->title}" : 'Tidak ada buku aktif')
                 ->icon('heroicon-o-book-open')
                 ->color($book ? match ($book->status) {
-                    'active' => 'success',
-                    'draft' => 'gray',
-                    default => 'warning',
+                    BookStatus::Active   => 'success',
+                    BookStatus::Draft    => 'gray',
+                    default              => 'warning',
                 } : 'danger')
                 ->disabled(),
         ];

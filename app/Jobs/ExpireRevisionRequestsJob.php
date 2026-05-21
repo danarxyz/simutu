@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\RevisionStatus;
 use App\Models\RevisionRequest;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,13 +14,13 @@ class ExpireRevisionRequestsJob implements ShouldQueue
 
     public function handle(): void
     {
-        $expired = RevisionRequest::where('status', 'pending')
+        $expired = RevisionRequest::where('status', RevisionStatus::Pending)
             ->where('created_at', '<', now()->subDays(14))
             ->with('submissionPeriod.unit', 'user')
             ->get();
 
         foreach ($expired as $request) {
-            $request->update(['status' => 'expired']);
+            $request->update(['status' => RevisionStatus::Expired]);
 
             $period    = $request->submissionPeriod;
             $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month, 1)

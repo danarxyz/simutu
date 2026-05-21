@@ -120,12 +120,7 @@ class AtlRecordResource extends Resource
                     ->default((string) now()->subMonth()->year),
                 SelectFilter::make('period_month')
                     ->label('Bulan')
-                    ->options([
-                        1  => 'Januari',  2  => 'Februari', 3  => 'Maret',
-                        4  => 'April',    5  => 'Mei',       6  => 'Juni',
-                        7  => 'Juli',     8  => 'Agustus',   9  => 'September',
-                        10 => 'Oktober',  11 => 'November',  12 => 'Desember',
-                    ])
+                    ->options(collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all())
                     ->default((string) now()->subMonth()->month),
                 SelectFilter::make('unit')
                     ->label('Unit')

@@ -5,6 +5,7 @@ namespace App\Filament\Unit\Pages;
 use App\Models\DailyInput;
 use App\Models\RevisionRequest;
 use App\Models\IndicatorUnitMapping;
+use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
 use BackedEnum;
@@ -146,7 +147,7 @@ class InputHarian extends Page
     private function refreshDeadlineHints(): void
     {
         $today         = today();
-        $graceDays     = (int) cache()->remember('setting.grace_period_days', 3600, fn () => Setting::where('key', 'grace_period_days')->value('value') ?: 5);
+        $graceDays     = Setting::get(SettingKey::GracePeriodDays);
         $deadline      = $today->copy()->startOfMonth()->addDays($graceDays - 1);
         $daysRemaining = $today->diffInDays($deadline, false);
 

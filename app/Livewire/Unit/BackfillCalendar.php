@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Unit;
 
+use App\Enums\RevisionStatus;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\RevisionRequest;
@@ -55,7 +56,7 @@ class BackfillCalendar extends Component
 
         $periodIds = $periods->pluck('id');
         $pendingRequests = RevisionRequest::whereIn('submission_period_id', $periodIds)
-            ->where('status', 'pending')
+            ->where('status', RevisionStatus::Pending)
             ->get()
             ->keyBy('submission_period_id');
 

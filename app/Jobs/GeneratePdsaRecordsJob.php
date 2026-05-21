@@ -2,12 +2,15 @@
 
 namespace App\Jobs;
 
+use App\Enums\BookStatus;
+use App\Enums\RecordStatus;
 use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
 use App\Models\Scopes\UnitScope;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\LaporanService;
+use App\Enums\SettingKey;
 use App\Models\Setting;
 use Carbon\Carbon;
 use Filament\Actions\Action as NotificationAction;
@@ -65,7 +68,7 @@ class GeneratePdsaRecordsJob implements ShouldQueue
             4 => 12,
         };
 
-        $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        $graceDays = Setting::get(SettingKey::GracePeriodDays);
         $cutoffDate = Carbon::create($evalYear, $evalMonth, 1)
             ->addMonth()
             ->addDays($graceDays)
@@ -80,7 +83,7 @@ class GeneratePdsaRecordsJob implements ShouldQueue
         $affectedUnitIds = collect();
 
         IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-            ->whereHas('bookIndicator.book', fn ($q) => $q->where('status', 'active'))
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('status', BookStatus::Active))
             ->chunk(100, function ($mappings) use ($laporanService, $quarter, $evalYear, &$affectedUnitIds) {
                 foreach ($mappings as $mapping) {
                     $agregat = $laporanService->getAgregatTriwulan($mapping->id, $evalYear, $quarter);
@@ -97,7 +100,7 @@ class GeneratePdsaRecordsJob implements ShouldQueue
                                     'trigger_quarter'    => $quarter,
                                     'trigger_year_start' => $evalYear,
                                 ],
-                                ['status' => 'pending']
+                                ['status' => RecordStatus::Pending]
                             );
                         $affectedUnitIds->push($mapping->unit_id);
                     } catch (UniqueConstraintViolationException) {

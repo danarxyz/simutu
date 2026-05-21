@@ -2,6 +2,7 @@
 
 namespace App\Filament\Unit\Resources;
 
+use App\Enums\RecordStatus;
 use App\Filament\Unit\Resources\AtlRecordResource\Pages;
 use App\Models\AtlRecord;
 use Filament\Actions\EditAction;
@@ -48,7 +49,7 @@ class AtlRecordResource extends Resource
     public static function canEdit(Model $record): bool
     {
         return (Auth::user()?->hasRole('unit_manager') ?? false)
-            && in_array($record->status, ['pending', 'returned']);
+            && in_array($record->status, [RecordStatus::Pending, RecordStatus::Returned]);
     }
 
     public static function canDelete(Model $record): bool
@@ -73,7 +74,7 @@ class AtlRecordResource extends Resource
             Section::make('Ada masukan dari admin')
                 ->description(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('admin_note') ?: 'Admin mengembalikan analisa ini. Silakan perbaiki sebelum menyimpan kembali.')
                 ->icon('heroicon-m-exclamation-circle')
-                ->visible(fn (Get $get) => $get('status') === 'returned')
+                ->visible(fn (Get $get) => $get('status') === RecordStatus::Returned)
                 ->schema([]),
             Textarea::make('root_cause')
                 ->label('Menurut kamu, apa yang menyebabkan ini?')
@@ -125,16 +126,16 @@ class AtlRecordResource extends Resource
             ->emptyStateIcon('heroicon-o-exclamation-triangle')
             ->recordActions([
                 EditAction::make()
-                    ->label(fn (AtlRecord $r) => $r->status === 'returned' ? 'Perbaiki' : 'Isi')
-                    ->icon(fn (AtlRecord $r) => $r->status === 'returned' ? 'heroicon-m-exclamation-circle' : 'heroicon-m-pencil-square')
-                    ->color(fn (AtlRecord $r) => $r->status === 'returned' ? 'warning' : 'primary')
-                    ->modalHeading(fn (AtlRecord $r) => $r->status === 'returned'
+                    ->label(fn (AtlRecord $r) => $r->status === RecordStatus::Returned ? 'Perbaiki' : 'Isi')
+                    ->icon(fn (AtlRecord $r) => $r->status === RecordStatus::Returned ? 'heroicon-m-exclamation-circle' : 'heroicon-m-pencil-square')
+                    ->color(fn (AtlRecord $r) => $r->status === RecordStatus::Returned ? 'warning' : 'primary')
+                    ->modalHeading(fn (AtlRecord $r) => $r->status === RecordStatus::Returned
                         ? 'Perbaiki analisa — ada masukan dari admin'
                         : 'Isi analisa bulan ini')
-                    ->visible(fn (AtlRecord $r) => in_array($r->status, ['pending', 'returned']))
+                    ->visible(fn (AtlRecord $r) => in_array($r->status, [RecordStatus::Pending, RecordStatus::Returned]))
                     ->before(function (AtlRecord $record, array $data, \Filament\Actions\Action $action) {
                         if (
-                            $record->status === 'returned' &&
+                            $record->status === RecordStatus::Returned &&
                             $data['root_cause'] === $record->root_cause &&
                             $data['action_plan'] === $record->action_plan
                         ) {
@@ -147,7 +148,7 @@ class AtlRecordResource extends Resource
                         }
                     })
                     ->using(function (\Illuminate\Database\Eloquent\Model $record, array $data): \Illuminate\Database\Eloquent\Model {
-                        $data['status']       = 'submitted';
+                        $data['status']       = RecordStatus::Submitted;
                         $data['submitted_by'] = \Illuminate\Support\Facades\Auth::id();
                         $data['submitted_at'] = now();
                         $record->update($data);
@@ -247,7 +248,7 @@ class AtlRecordResource extends Resource
             Section::make('Catatan dari Admin')
                 ->icon('heroicon-m-exclamation-circle')
                 ->iconColor('warning')
-                ->visible(fn (AtlRecord $r) => $r->status === 'returned' && $r->admin_note)
+                ->visible(fn (AtlRecord $r) => $r->status === RecordStatus::Returned && $r->admin_note)
                 ->schema([
                     TextEntry::make('admin_note')->hiddenLabel()->columnSpanFull(),
                 ]),

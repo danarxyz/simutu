@@ -18,6 +18,8 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
+use App\Enums\ExportStatus;
+use App\Enums\RecordStatus;
 use App\Models\AtlRecord;
 use App\Models\Export;
 use Filament\Forms\Components\Textarea;
@@ -74,7 +76,7 @@ class LaporanUnit extends Page implements HasForms
                         $export  = Export::create([
                             'user_id' => auth()->id(),
                             'type'    => 'laporan_unit_pdf',
-                            'status'  => 'processing',
+                            'status'  => ExportStatus::Processing,
                             'filters' => $filters,
                         ]);
 
@@ -96,7 +98,7 @@ class LaporanUnit extends Page implements HasForms
                         $export  = Export::create([
                             'user_id' => auth()->id(),
                             'type'    => 'laporan_unit_excel',
-                            'status'  => 'processing',
+                            'status'  => ExportStatus::Processing,
                             'filters' => $filters,
                         ]);
 
@@ -148,11 +150,7 @@ class LaporanUnit extends Page implements HasForms
                                 default => 'Pilih'
                             })
                             ->options(fn (Get $get) => match ($get('tampilan_periode')) {
-                                'bulanan' => [
-                                    1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 
-                                    5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 
-                                    9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
-                                ],
+                                'bulanan' => collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all(),
                                 'triwulan' => [1 => 'TW 1', 2 => 'TW 2', 3 => 'TW 3', 4 => 'TW 4'],
                                 'semester' => [1 => 'Semester 1', 2 => 'Semester 2'],
                                 default => []
@@ -411,7 +409,7 @@ class LaporanUnit extends Page implements HasForms
             ->action(function (array $data) {
                 $record = $this->resolveAtlRecord($data);
 
-                if ($record && in_array($record->status, ['submitted', 'reviewed'])) {
+                if ($record && in_array($record->status, [RecordStatus::Submitted, RecordStatus::Reviewed])) {
                     return;
                 }
 
@@ -424,7 +422,7 @@ class LaporanUnit extends Page implements HasForms
                     [
                         'root_cause'   => $data['root_cause'],
                         'action_plan'  => $data['action_plan'],
-                        'status'       => 'submitted',
+                        'status'       => RecordStatus::Submitted,
                         'submitted_by' => auth()->id(),
                         'submitted_at' => now(),
                     ]

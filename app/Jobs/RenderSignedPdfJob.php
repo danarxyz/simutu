@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\ExportStatus;
 use App\Models\Export;
 use App\Services\LaporanService;
 use Filament\Notifications\Notification;
@@ -54,7 +55,7 @@ class RenderSignedPdfJob implements ShouldQueue
     {
         $export = Export::with('signatures.user')->findOrFail($this->exportId);
 
-        $export->update(['status' => 'rendering']);
+        $export->update(['status' => ExportStatus::Rendering]);
 
         $signers    = $export->getSignersForPdf();
         $tmpPath    = storage_path('app/private/exports/tmp_signed_' . uniqid() . '.pdf');
@@ -68,7 +69,7 @@ class RenderSignedPdfJob implements ShouldQueue
 
         $export->update([
             'signed_file_path' => $signedPath,
-            'status'           => $allAssignedSigned ? 'signed' : 'ready',
+            'status'           => $allAssignedSigned ? ExportStatus::Signed : ExportStatus::Ready,
         ]);
     }
 
@@ -79,8 +80,8 @@ class RenderSignedPdfJob implements ShouldQueue
             return;
         }
 
-        if ($export->status === 'rendering') {
-            $export->update(['status' => 'ready']);
+        if ($export->status === ExportStatus::Rendering) {
+            $export->update(['status' => ExportStatus::Ready]);
         }
 
         Notification::make()

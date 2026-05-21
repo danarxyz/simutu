@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\RevisionStatus;
 use App\Observers\RevisionRequestObserver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
@@ -17,6 +18,11 @@ class RevisionRequest extends Model
 {
     use HasFactory, LogsActivity;
 
+    protected function casts(): array
+    {
+        return ['status' => RevisionStatus::class];
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
@@ -24,8 +30,6 @@ class RevisionRequest extends Model
 
     public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
     {
-        $bulan  = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-                   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
         $period = $this->relationLoaded('submissionPeriod')
             ? $this->submissionPeriod
             : $this->submissionPeriod()->first();
@@ -35,7 +39,7 @@ class RevisionRequest extends Model
             return;
         }
 
-        $monthYear = ($bulan[$period->period_month] ?? $period->period_month) . ' ' . $period->period_year;
+        $monthYear = \Carbon\Carbon::create(2000, $period->period_month, 1)->locale('id')->translatedFormat('F') . ' ' . $period->period_year;
         $activity->properties = $activity->properties->put('subject_label', "Permintaan Buka Periode {$monthYear}");
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\ExportStatus;
 use App\Models\Export;
 use App\Models\PdsaRecord;
 use App\Models\User;
@@ -54,7 +55,7 @@ class ExportPdsaPdfJob implements ShouldQueue
             ->get();
 
         if ($records->isEmpty()) {
-            Export::where('id', $this->exportId)->update(['status' => 'failed']);
+            Export::where('id', $this->exportId)->update(['status' => ExportStatus::Failed]);
 
             Notification::make()
                 ->title('Export Gagal — Tidak Ada Data')
@@ -88,7 +89,7 @@ class ExportPdsaPdfJob implements ShouldQueue
         @unlink($tmpPath);
 
         Export::where('id', $this->exportId)->update([
-            'status'    => 'ready',
+            'status'    => ExportStatus::Ready,
             'file_path' => $path,
             'expires_at' => now()->addDays(30),
         ]);
@@ -107,7 +108,7 @@ class ExportPdsaPdfJob implements ShouldQueue
 
     public function failed(?\Throwable $exception): void
     {
-        Export::where('id', $this->exportId)->update(['status' => 'failed']);
+        Export::where('id', $this->exportId)->update(['status' => ExportStatus::Failed]);
 
         $user = User::find($this->userId);
         if (! $user) {

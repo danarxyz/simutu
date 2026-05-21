@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\RecordStatus;
 use App\Models\Scopes\MappingUnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
@@ -23,16 +24,17 @@ class AtlRecord extends Model
 
     public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
     {
-        $bulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-                  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
         $activity->properties = $activity->properties->put(
             'subject_label',
-            'Tindak Lanjut ' . ($bulan[$this->period_month] ?? $this->period_month) . ' ' . $this->period_year
+            'Tindak Lanjut ' . \Carbon\Carbon::create(2000, $this->period_month, 1)->locale('id')->translatedFormat('F') . ' ' . $this->period_year
         );
     }
     protected function casts(): array
     {
-        return ['submitted_at' => 'datetime'];
+        return [
+            'submitted_at' => 'datetime',
+            'status'       => RecordStatus::class,
+        ];
     }
 
     public function mapping(): BelongsTo

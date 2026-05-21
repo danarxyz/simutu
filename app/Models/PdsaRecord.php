@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\RecordStatus;
 use App\Models\Scopes\MappingUnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
@@ -19,7 +20,7 @@ class PdsaRecord extends Model
 
     public static function availableYears(): array
     {
-        return Cache::remember('pdsa_records.available_years', 3600, fn () =>
+        return Cache::remember('pdsa_records.available_years', now()->addHour(), fn () =>
             static::withoutGlobalScopes()->distinct()
                 ->orderByDesc('trigger_year_start')
                 ->pluck('trigger_year_start', 'trigger_year_start')
@@ -41,7 +42,10 @@ class PdsaRecord extends Model
     }
     protected function casts(): array
     {
-        return ['submitted_at' => 'datetime'];
+        return [
+            'submitted_at' => 'datetime',
+            'status'       => RecordStatus::class,
+        ];
     }
 
     public function getPeriodLabelAttribute(): string

@@ -6,6 +6,7 @@ use App\Filament\Unit\Resources\DailyInputResource\Pages;
 use App\Filament\Unit\Resources\RevisionRequestResource;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
+use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
 use Carbon\Carbon;
@@ -46,7 +47,7 @@ class DailyInputResource extends Resource
     private static function getOpenPeriodsWithDeadline(): \Illuminate\Support\Collection
     {
         $unitIds = Auth::user()->units->pluck('id');
-        $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        $graceDays = Setting::get(SettingKey::GracePeriodDays);
 
         return SubmissionPeriod::whereIn('unit_id', $unitIds)
             ->effectivelyOpen()

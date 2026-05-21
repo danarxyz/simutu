@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Enums\SettingKey;
 use App\Models\Setting;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -30,13 +31,13 @@ class SystemSettings extends Page
 
     public function mount(): void
     {
-        $this->banner_active  = Setting::where('key', 'system_banner_active')->value('value') === '1';
-        $this->banner_message = Setting::where('key', 'system_banner_message')->value('value') ?? '';
-        $this->banner_type    = Setting::where('key', 'system_banner_type')->value('value') ?? 'info';
+        $this->banner_active  = Setting::get(SettingKey::SystemBannerActive);
+        $this->banner_message = Setting::get(SettingKey::SystemBannerMessage);
+        $this->banner_type    = Setting::get(SettingKey::SystemBannerType);
 
-        $this->grace_period_days   = Setting::where('key', 'grace_period_days')->value('value') ?? '5';
-        $this->admin_wa_number     = Setting::where('key', 'admin_wa_number')->value('value') ?? '';
-        $this->laporan_form_prefix = Setting::where('key', 'laporan_form_prefix')->value('value') ?? '02';
+        $this->grace_period_days   = (string) Setting::get(SettingKey::GracePeriodDays);
+        $this->admin_wa_number     = Setting::get(SettingKey::AdminWaNumber);
+        $this->laporan_form_prefix = Setting::get(SettingKey::LaporanFormPrefix);
     }
 
     public function save(): void
@@ -53,7 +54,7 @@ class SystemSettings extends Page
         ];
 
         foreach ($updates as $key => $value) {
-            Setting::where('key', $key)->update(['value' => $value, 'updated_by' => $userId]);
+            Setting::firstWhere('key', $key)?->update(['value' => $value, 'updated_by' => $userId]);
         }
 
         Notification::make()

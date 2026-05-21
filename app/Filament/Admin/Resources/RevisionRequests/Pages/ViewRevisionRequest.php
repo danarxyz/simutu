@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\RevisionRequests\Pages;
 
+use App\Enums\RevisionStatus;
 use App\Filament\Admin\Resources\RevisionRequests\RevisionRequestResource;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -59,13 +60,13 @@ class ViewRevisionRequest extends ViewRecord
                 })
                 ->action(function (array $data): void {
                     $this->record->update([
-                        'status'     => 'approved',
+                        'status'     => RevisionStatus::Approved,
                         'admin_note' => $data['admin_note'] ?? null,
                         'open_until' => $data['open_until'],
                     ]);
                     $this->redirect(RevisionRequestResource::getUrl('index'));
                 })
-                ->visible(fn () => $this->record->status === 'pending'),
+                ->visible(fn () => $this->record->status === RevisionStatus::Pending),
 
             Action::make('reject')
                 ->label('Tolak')
@@ -93,12 +94,12 @@ class ViewRevisionRequest extends ViewRecord
                 })
                 ->action(function (array $data): void {
                     $this->record->update([
-                        'status'     => 'rejected',
+                        'status'     => RevisionStatus::Rejected,
                         'admin_note' => $data['admin_note'],
                     ]);
                     $this->redirect(RevisionRequestResource::getUrl('index'));
                 })
-                ->visible(fn () => $this->record->status === 'pending'),
+                ->visible(fn () => $this->record->status === RevisionStatus::Pending),
 
             Action::make('force_lock')
                 ->label('Kunci Kembali')
@@ -146,7 +147,7 @@ class ViewRevisionRequest extends ViewRecord
 
                     $this->redirect(RevisionRequestResource::getUrl('index'));
                 })
-                ->visible(fn () => $this->record->status === 'approved'
+                ->visible(fn () => $this->record->status === RevisionStatus::Approved
                     && $this->record->submissionPeriod?->is_effectively_open),
         ];
     }
@@ -206,7 +207,7 @@ class ViewRevisionRequest extends ViewRecord
                         ->label('Dibuka Sampai')
                         ->dateTime('d M Y, H:i')
                         ->placeholder('—')
-                        ->visible(fn () => $this->record->status === 'approved'),
+                        ->visible(fn () => $this->record->status === RevisionStatus::Approved),
                 ])->columns(2),
 
             Section::make('Status Periode')
@@ -233,7 +234,7 @@ class ViewRevisionRequest extends ViewRecord
                         ->dateTime('d M Y, H:i')
                         ->placeholder('—'),
                 ])->columns(2)
-                ->visible(fn () => $this->record->status === 'approved'),
+                ->visible(fn () => $this->record->status === RevisionStatus::Approved),
         ]);
     }
 }

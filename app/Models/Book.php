@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BookStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,11 @@ class Book extends Model
 {
     use HasFactory, LogsActivity;
 
+    protected function casts(): array
+    {
+        return ['status' => BookStatus::class];
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
@@ -28,7 +34,7 @@ class Book extends Model
 
     public static function availableYears(): array
     {
-        return Cache::remember('books.available_years', 3600, fn () =>
+        return Cache::remember('books.available_years', now()->addHour(), fn () =>
             static::orderByDesc('year')->pluck('year', 'year')->all()
         );
     }

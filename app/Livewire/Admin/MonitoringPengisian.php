@@ -7,6 +7,7 @@ use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
+use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Services\WaNotificationService;
@@ -46,7 +47,7 @@ class MonitoringPengisian extends Component
         return (int) \Illuminate\Support\Facades\Cache::remember(
             'setting:grace_period_days',
             now()->addHour(),
-            fn () => \App\Models\Setting::where('key', 'grace_period_days')->value('value') ?: 5
+            fn () => Setting::get(SettingKey::GracePeriodDays)
         );
     }
 

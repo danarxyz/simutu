@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Enums\BookStatus;
 use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\BookResource\Pages;
 use App\Filament\Admin\Resources\BookResource\RelationManagers\BookIndicatorsRelationManager;
@@ -117,7 +118,7 @@ class BookResource extends Resource
                     ->label('Salin dari Buku Lain')
                     ->icon('heroicon-o-document-duplicate')
                     ->color('gray')
-                    ->visible(fn (Book $record) => $record->status === 'draft')
+                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft)
                     ->modalHeading('Salin Indikator & Pemetaan dari Buku Lain')
                     ->form([
                         Select::make('source_book_id')
@@ -176,7 +177,7 @@ class BookResource extends Resource
                     ->label('Aktifkan')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (Book $record) => $record->status === 'draft')
+                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft)
                     ->requiresConfirmation()
                     ->action(function (Book $record) {
                         $currentYear = (int) date('Y');
@@ -192,21 +193,21 @@ class BookResource extends Resource
                         }
 
                         // Archive all other active books first
-                        Book::where('status', 'active')
+                        Book::where('status', BookStatus::Active)
                             ->where('id', '!=', $record->id)
-                            ->update(['status' => 'archived']);
+                            ->update(['status' => BookStatus::Archived]);
 
-                        $record->update(['status' => 'active']);
+                        $record->update(['status' => BookStatus::Active]);
                         Notification::make()->title("Buku tahun {$record->year} diaktifkan")->body('Buku lainnya telah diarsipkan otomatis.')->duration(3000)->success()->send();
                     }),
                 Action::make('archive')
                     ->label('Arsipkan')
                     ->icon('heroicon-o-archive-box')
                     ->color('warning')
-                    ->visible(fn (Book $record) => $record->status === 'active')
+                    ->visible(fn (Book $record) => $record->status === BookStatus::Active)
                     ->requiresConfirmation()
                     ->action(function (Book $record) {
-                        $record->update(['status' => 'archived']);
+                        $record->update(['status' => BookStatus::Archived]);
                         Notification::make()->title('Buku diarsipkan')->duration(3000)->success()->send();
                     }),
             ]);

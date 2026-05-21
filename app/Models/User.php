@@ -73,7 +73,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function enteredInputs(): HasMany
     {
-        return $this->hasMany(DailyInput::class, 'entered_by')->withTrashed();
+        return $this->hasMany(DailyInput::class, 'entered_by');
     }
 
     public function signatureRole(): HasOne

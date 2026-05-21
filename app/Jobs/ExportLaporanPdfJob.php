@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\ExportStatus;
 use App\Models\Export;
 use App\Models\ExportSignature;
 use App\Models\SignatureRole;
@@ -63,7 +64,7 @@ class ExportLaporanPdfJob implements ShouldQueue
         @unlink($tmpPath);
 
         $export->update([
-            'status'     => 'ready',
+            'status'     => ExportStatus::Ready,
             'file_path'  => $path,
             'expires_at' => now()->addDays(30),
         ]);
@@ -140,17 +141,17 @@ class ExportLaporanPdfJob implements ShouldQueue
 
         Export::where('id', '!=', $currentExportId)
             ->where('type', $this->type === 'unit' ? 'laporan_unit_pdf' : 'laporan_rs_pdf')
-            ->whereNotIn('status', ['superseded', 'failed', 'expired'])
+            ->whereNotIn('status', [ExportStatus::Superseded, ExportStatus::Failed, ExportStatus::Expired])
             ->when($unitId, fn ($q) => $q->whereRaw("filters->>'unit_id' = ?", [(string) $unitId]))
             ->when($periode, fn ($q) => $q->whereRaw("filters->>'tampilan_periode' = ?", [$periode]))
             ->when($dinamis, fn ($q) => $q->whereRaw("filters->>'dinamis' = ?", [(string) $dinamis]))
             ->when($tahun, fn ($q) => $q->whereRaw("filters->>'tahun' = ?", [(string) $tahun]))
-            ->update(['status' => 'superseded']);
+            ->update(['status' => ExportStatus::Superseded]);
     }
 
     public function failed(?\Throwable $e): void
     {
-        Export::where('id', $this->exportId)->update(['status' => 'failed']);
+        Export::where('id', $this->exportId)->update(['status' => ExportStatus::Failed]);
 
         $user      = User::find($this->userId);
         $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';

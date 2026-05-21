@@ -2,6 +2,7 @@
 
 namespace App\Filament\Unit\Pages;
 
+use App\Enums\ExportStatus;
 use App\Filament\Concerns\HasSignModalPreview;
 use App\Jobs\RenderSignedPdfJob;
 use App\Models\ExportSignature;
@@ -88,7 +89,7 @@ class AntrianTtd extends Page
                     return;
                 }
 
-                if ($sig->export->status === 'rendering') {
+                if ($sig->export->status === ExportStatus::Rendering) {
                     Notification::make()
                         ->title('Dokumen sedang diproses')
                         ->body('Tunggu beberapa detik lalu coba lagi.')
@@ -102,7 +103,7 @@ class AntrianTtd extends Page
                     'signed_by_id' => $user->id,
                 ]);
 
-                $sig->export->update(['status' => 'rendering']);
+                $sig->export->update(['status' => ExportStatus::Rendering]);
 
                 activity('export')
                     ->causedBy($user)

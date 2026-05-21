@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\ExportStatus;
 use App\Exports\LaporanRsExport;
 use App\Exports\LaporanUnitExport;
 use App\Models\Export;
@@ -82,7 +83,7 @@ class ExportLaporanExcelJob implements ShouldQueue
         $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
 
         Export::where('id', $this->exportId)->update([
-            'status'    => 'ready',
+            'status'    => ExportStatus::Ready,
             'file_path' => $path,
             'expires_at' => now()->addDays(30),
         ]);
@@ -123,14 +124,8 @@ class ExportLaporanExcelJob implements ShouldQueue
         $val         = (int) ($this->filters['dinamis'] ?? 1);
 
         $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
-        $bulan = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-
         $periodeLabel = match ($periodeType) {
-            'bulanan'  => $bulan[$val] . ' ' . $tahun,
+            'bulanan'  => \Carbon\Carbon::create(2000, $val, 1)->locale('id')->translatedFormat('F') . ' ' . $tahun,
             'triwulan' => 'Triwulan ' . $roman[$val] . ' - Tahun ' . $tahun,
             'semester' => 'Semester ' . $roman[$val] . ' - Tahun ' . $tahun,
             'tahunan'  => 'Tahun ' . $tahun,
@@ -147,7 +142,7 @@ class ExportLaporanExcelJob implements ShouldQueue
 
     public function failed(?\Throwable $exception): void
     {
-        Export::where('id', $this->exportId)->update(['status' => 'failed']);
+        Export::where('id', $this->exportId)->update(['status' => ExportStatus::Failed]);
 
         $user = User::find($this->userId);
         if (! $user) {

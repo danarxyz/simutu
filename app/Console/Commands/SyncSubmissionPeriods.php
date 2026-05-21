@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\BookStatus;
 use App\Models\Book;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
@@ -28,7 +29,7 @@ class SyncSubmissionPeriods extends Command
      */
     public function handle()
     {
-        $book = Book::where('status', 'active')->first();
+        $book = Book::where('status', BookStatus::Active)->first();
         if (!$book) {
             $this->warn('No active book found.');
             return;
@@ -38,10 +39,8 @@ class SyncSubmissionPeriods extends Command
         $year = now()->year;
 
         // Find units that have mappings in this book
-        $units = Unit::whereHas('mappings', function ($query) use ($book) {
-            $query->whereHas('bookIndicator', function ($q) use ($book) {
-                $q->where('book_id', $book->id);
-            });
+        $units = Unit::whereHas('mappings.bookIndicator', function ($query) use ($book) {
+            $query->where('book_id', $book->id);
         })->get();
 
         if ($units->isEmpty()) {

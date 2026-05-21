@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\AtlRecordResource\Pages;
 
+use App\Enums\RecordStatus;
 use App\Filament\Admin\Resources\AtlRecordResource;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -21,7 +22,7 @@ class ViewAtlRecord extends ViewRecord
                 ->label('Beri Keputusan')
                 ->icon('heroicon-m-check-badge')
                 ->color('primary')
-                ->visible(fn () => $this->record->status === 'submitted')
+                ->visible(fn () => $this->record->status === RecordStatus::Submitted)
                 ->modalHeading('Tinjau Analisa')
                 ->modalDescription(fn () => $this->record->mapping?->bookIndicator?->indicator?->judul_indikator)
                 ->modalWidth('2xl')

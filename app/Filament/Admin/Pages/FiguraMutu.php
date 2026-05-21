@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Pages;
 use App\Models\Book;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
+use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\Unit;
 use BackedEnum;
@@ -150,7 +151,7 @@ class FiguraMutu extends Page implements HasForms
 
     protected function getHeaderActions(): array
     {
-        $hasBg = Setting::where('key', 'figura_mutu_bg')->exists();
+        $hasBg = Setting::get(SettingKey::FiguraMutuBg) !== null;
 
         return [
             Action::make('refresh')
@@ -178,7 +179,7 @@ class FiguraMutu extends Page implements HasForms
                     $fields = [];
 
                     if ($hasBg) {
-                        $bgPath = Setting::where('key', 'figura_mutu_bg')->value('value');
+                        $bgPath = Setting::get(SettingKey::FiguraMutuBg);
                         $url    = Storage::disk('public')->url($bgPath);
                         $fields[] = View::make('filament.schemas.figura-bg-image')
                             ->viewData(['url' => $url]);
@@ -198,12 +199,12 @@ class FiguraMutu extends Page implements HasForms
                 })
                 ->action(function (array $data) use ($hasBg) {
                     if ($hasBg) {
-                        $old = Setting::where('key', 'figura_mutu_bg')->value('value');
+                        $old = Setting::get(SettingKey::FiguraMutuBg);
                         if ($old) Storage::disk('public')->delete($old);
                     }
 
                     Setting::updateOrCreate(
-                        ['key' => 'figura_mutu_bg'],
+                        ['key' => SettingKey::FiguraMutuBg->value],
                         [
                             'value'       => $data['bg_image'],
                             'description' => 'Background image untuk Figura Mutu PDF',
@@ -224,7 +225,7 @@ class FiguraMutu extends Page implements HasForms
                 ->modalHeading('Hapus Background?')
                 ->modalDescription('Background akan dihapus dari semua PDF figura mutu.')
                 ->action(function () {
-                    $setting = Setting::where('key', 'figura_mutu_bg')->first();
+                    $setting = Setting::where('key', SettingKey::FiguraMutuBg->value)->first();
                     if ($setting) {
                         Storage::disk('public')->delete($setting->value);
                         $setting->delete();

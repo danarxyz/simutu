@@ -2,6 +2,8 @@
 
 namespace App\Filament\Admin\Resources\PdsaRecordResource\Pages;
 
+use App\Enums\ExportStatus;
+use App\Enums\RecordStatus;
 use App\Filament\Admin\Resources\PdsaRecordResource;
 use App\Jobs\ExportPdsaPdfJob;
 use App\Models\Export;
@@ -23,12 +25,12 @@ class ViewPdsaRecord extends ViewRecord
                 ->label('Cetak PDF')
                 ->icon('heroicon-m-printer')
                 ->color('gray')
-                ->visible(fn () => $this->record->status === 'reviewed')
+                ->visible(fn () => $this->record->status === RecordStatus::Reviewed)
                 ->action(function () {
                     $export = Export::create([
                         'user_id' => auth()->id(),
                         'type'    => 'pdsa_pdf',
-                        'status'  => 'processing',
+                        'status'  => ExportStatus::Processing,
                         'filters' => ['pdsa_record_id' => $this->record->id],
                     ]);
 
@@ -47,7 +49,7 @@ class ViewPdsaRecord extends ViewRecord
                 ->label('Beri Keputusan')
                 ->icon('heroicon-m-check-badge')
                 ->color('primary')
-                ->visible(fn () => $this->record->status === 'submitted')
+                ->visible(fn () => $this->record->status === RecordStatus::Submitted)
                 ->modalHeading('Tinjau PDSA')
                 ->modalDescription(fn () => $this->record->mapping?->bookIndicator?->indicator?->judul_indikator)
                 ->modalWidth('2xl')

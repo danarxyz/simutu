@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\SettingKey;
 use App\Enums\WaEventType;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
@@ -31,7 +32,7 @@ class CheckWaScheduleJob implements ShouldQueue
 
     public function handle(WaNotificationService $service): void
     {
-        $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        $graceDays = Setting::get(SettingKey::GracePeriodDays);
 
         $rules = WaNotificationRule::query()
             ->where('is_active', true)

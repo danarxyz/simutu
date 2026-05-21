@@ -9,6 +9,7 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
 use App\Models\RevisionRequest;
 use App\Models\Scopes\UnitScope;
+use App\Enums\SettingKey;
 use App\Models\Setting;
 use Carbon\Carbon;
 use App\Models\Unit;
@@ -49,13 +50,13 @@ class AdminHome extends Page
     #[Computed]
     public function graceDays(): int
     {
-        return (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        return Setting::get(SettingKey::GracePeriodDays);
     }
 
     #[Computed]
     public function triageOverdueExpiryMonths(): int
     {
-        return (int) Setting::where('key', 'triage_overdue_expiry_months')->value('value') ?: 6;
+        return Setting::get(SettingKey::TriageOverdueExpiryMonths);
     }
 
     #[Computed]

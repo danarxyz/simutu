@@ -2,6 +2,7 @@
 
 namespace App\Services\Calculations;
 
+use App\Enums\TargetType;
 use App\Services\Contracts\CalculationStrategy;
 use Illuminate\Support\Collection;
 
@@ -23,8 +24,8 @@ class RateCalculation implements CalculationStrategy
         return round($totalN / $totalD * 100, 2);
     }
 
-    public function isAchieved(float $result, float $target, string $targetType): bool
+    public function isAchieved(float $result, float $target, TargetType $targetType): bool
     {
-        return $targetType === 'maximize' ? $result >= $target : $result <= $target;
+        return $targetType->isAchieved($result, $target);
     }
 }

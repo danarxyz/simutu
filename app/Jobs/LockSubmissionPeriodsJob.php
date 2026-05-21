@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\SettingKey;
 use App\Enums\WaEventType;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
@@ -35,7 +36,7 @@ class LockSubmissionPeriodsJob implements ShouldQueue
      */
     public function handle()
     {
-        $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+        $graceDays = Setting::get(SettingKey::GracePeriodDays);
 
         $now = now();
 

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\ExportStatus;
 use App\Models\Export;
 use App\Models\User;
 use Filament\Actions\Action as NotificationAction;
@@ -38,7 +39,7 @@ class CleanupExpiredExportsJob implements ShouldQueue
     {
         Export::whereNotNull('expires_at')
             ->where('expires_at', '<', now())
-            ->where('status', '!=', 'expired')
+            ->where('status', '!=', ExportStatus::Expired)
             ->chunkById(100, function ($exports) {
                 foreach ($exports as $export) {
                     foreach ([$export->file_path, $export->signed_file_path] as $path) {
@@ -48,7 +49,7 @@ class CleanupExpiredExportsJob implements ShouldQueue
                     }
 
                     $export->update([
-                        'status'           => 'expired',
+                        'status'           => ExportStatus::Expired,
                         'file_path'        => null,
                         'signed_file_path' => null,
                     ]);
@@ -60,12 +61,12 @@ class CleanupExpiredExportsJob implements ShouldQueue
     {
         // Exports stuck at processing for > 30 min — job was lost (queue flush, worker SIGKILL, Redis restart)
         // Max legitimate runtime: 60s timeout × 3 tries + 120s max backoff ≈ 5 min. 30 min is conservative.
-        Export::where('status', 'processing')
+        Export::where('status', ExportStatus::Processing)
             ->where('created_at', '<', now()->subMinutes(30))
             ->with('user')
             ->chunkById(100, function ($exports) {
                 foreach ($exports as $export) {
-                    $export->update(['status' => 'failed']);
+                    $export->update(['status' => ExportStatus::Failed]);
 
                     $user = $export->user;
                     if (! $user instanceof User) {

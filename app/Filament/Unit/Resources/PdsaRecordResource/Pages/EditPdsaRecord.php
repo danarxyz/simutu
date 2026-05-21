@@ -2,6 +2,7 @@
 
 namespace App\Filament\Unit\Resources\PdsaRecordResource\Pages;
 
+use App\Enums\RecordStatus;
 use App\Filament\Unit\Resources\PdsaRecordResource;
 use Filament\Actions\Action;
 use Illuminate\Support\Facades\Auth;
@@ -46,14 +47,14 @@ class EditPdsaRecord extends EditRecord
                     Section::make('Ada masukan dari admin')
                         ->description(fn () => $this->record->admin_note ?? '')
                         ->icon('heroicon-m-exclamation-circle')
-                        ->visible(fn () => $this->record->status === 'returned' && $this->record->admin_note)
+                        ->visible(fn () => $this->record->status === RecordStatus::Returned && $this->record->admin_note)
                         ->schema([]),
                     Textarea::make('plan')
                         ->label('Plan (Rencana)')
                         ->required()
                         ->rows(6)
                         ->columnSpanFull()
-                        ->disabled(fn () => $this->record->status === 'submitted'),
+                        ->disabled(fn () => $this->record->status === RecordStatus::Submitted),
                 ]),
             Step::make('Do')
                 ->description('Pelaksanaan rencana')
@@ -62,14 +63,14 @@ class EditPdsaRecord extends EditRecord
                     Section::make('Ada masukan dari admin')
                         ->description(fn () => $this->record->admin_note ?? '')
                         ->icon('heroicon-m-exclamation-circle')
-                        ->visible(fn () => $this->record->status === 'returned' && $this->record->admin_note)
+                        ->visible(fn () => $this->record->status === RecordStatus::Returned && $this->record->admin_note)
                         ->schema([]),
                     Textarea::make('do_description')
                         ->label('Do (Pelaksanaan)')
                         ->required()
                         ->rows(6)
                         ->columnSpanFull()
-                        ->disabled(fn () => $this->record->status === 'submitted'),
+                        ->disabled(fn () => $this->record->status === RecordStatus::Submitted),
                 ]),
             Step::make('Study')
                 ->description('Evaluasi hasil')
@@ -78,14 +79,14 @@ class EditPdsaRecord extends EditRecord
                     Section::make('Ada masukan dari admin')
                         ->description(fn () => $this->record->admin_note ?? '')
                         ->icon('heroicon-m-exclamation-circle')
-                        ->visible(fn () => $this->record->status === 'returned' && $this->record->admin_note)
+                        ->visible(fn () => $this->record->status === RecordStatus::Returned && $this->record->admin_note)
                         ->schema([]),
                     Textarea::make('study')
                         ->label('Study (Evaluasi)')
                         ->required()
                         ->rows(6)
                         ->columnSpanFull()
-                        ->disabled(fn () => $this->record->status === 'submitted'),
+                        ->disabled(fn () => $this->record->status === RecordStatus::Submitted),
                 ]),
             Step::make('Act')
                 ->description('Tindakan lanjutan')
@@ -94,21 +95,21 @@ class EditPdsaRecord extends EditRecord
                     Section::make('Ada masukan dari admin')
                         ->description(fn () => $this->record->admin_note ?? '')
                         ->icon('heroicon-m-exclamation-circle')
-                        ->visible(fn () => $this->record->status === 'returned' && $this->record->admin_note)
+                        ->visible(fn () => $this->record->status === RecordStatus::Returned && $this->record->admin_note)
                         ->schema([]),
                     Textarea::make('action_taken')
                         ->label('Act (Tindakan Lanjutan)')
                         ->required()
                         ->rows(6)
                         ->columnSpanFull()
-                        ->disabled(fn () => $this->record->status === 'submitted'),
+                        ->disabled(fn () => $this->record->status === RecordStatus::Submitted),
                 ]),
         ];
     }
 
     protected function beforeSave(): void
     {
-        if ($this->record->status === 'submitted') {
+        if ($this->record->status === RecordStatus::Submitted) {
             Notification::make()
                 ->title('Dokumen tidak dapat diubah')
                 ->body('PDSA sudah disubmit. Hubungi admin jika perlu revisi.')
@@ -142,12 +143,12 @@ class EditPdsaRecord extends EditRecord
                             ]),
                     ];
                 })
-                ->disabled(fn () => $this->record->status === 'submitted')
+                ->disabled(fn () => $this->record->status === RecordStatus::Submitted)
                 ->action(function () {
                     $data = $this->form->getState();
 
                     if (
-                        $this->record->status === 'returned' &&
+                        $this->record->status === RecordStatus::Returned &&
                         $data['plan']         === $this->record->plan &&
                         $data['do_description'] === $this->record->do_description &&
                         $data['study']        === $this->record->study &&
@@ -166,7 +167,7 @@ class EditPdsaRecord extends EditRecord
                         'do_description' => $data['do_description'],
                         'study'          => $data['study'],
                         'action_taken'   => $data['action_taken'],
-                        'status'         => 'submitted',
+                        'status'         => RecordStatus::Submitted,
                         'submitted_by'   => Auth::id(),
                         'submitted_at'   => now(),
                     ]);

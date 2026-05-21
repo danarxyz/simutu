@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ExportStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -55,6 +56,7 @@ class Export extends Model
         return [
             'filters'    => 'array',
             'expires_at' => 'datetime',
+            'status'     => ExportStatus::class,
         ];
     }
 
@@ -108,11 +110,8 @@ class Export extends Model
         $dinamis = (int) ($filters['dinamis'] ?? 1);
         $tahun   = $filters['tahun'] ?? null;
         $roman   = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
-        $bulan   = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
-                    7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember'];
-
         $parts[] = match ($periode) {
-            'bulanan'  => ($bulan[$dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
+            'bulanan'  => ($dinamis >= 1 && $dinamis <= 12 ? \Carbon\Carbon::create(2000, $dinamis, 1)->locale('id')->translatedFormat('F') : '') . ($tahun ? ', ' . $tahun : ''),
             'triwulan' => 'Triwulan ' . ($roman[$dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
             'semester' => 'Semester ' . ($roman[$dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
             'tahunan'  => 'Tahunan ' . ($tahun ?? ''),

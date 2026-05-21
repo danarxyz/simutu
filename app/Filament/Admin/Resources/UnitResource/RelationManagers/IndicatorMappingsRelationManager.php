@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\UnitResource\RelationManagers;
 
+use App\Enums\BookStatus;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
@@ -201,7 +202,7 @@ class IndicatorMappingsRelationManager extends RelationManager
 
     private function getActiveBook(): ?Book
     {
-        return Book::where('status', 'active')->first()
+        return Book::where('status', BookStatus::Active)->first()
             ?? Book::orderByDesc('year')->first();
     }
 

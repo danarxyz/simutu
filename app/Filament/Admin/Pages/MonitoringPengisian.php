@@ -7,6 +7,7 @@ use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
+use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\WaTemplate;
@@ -143,7 +144,7 @@ class MonitoringPengisian extends Page
                     $units     = Unit::with('picUser')->whereIn('id', $data['unit_ids'])->get();
                     $service   = app(WaNotificationService::class);
                     $today     = today();
-                    $graceDays = (int) Setting::where('key', 'grace_period_days')->value('value') ?: 5;
+                    $graceDays = Setting::get(SettingKey::GracePeriodDays);
 
                     $targetMonth = Carbon::createFromFormat('Y-m', $data['target_month'])->startOfMonth();
                     $deadline    = $today->copy()->startOfMonth()->addDays($graceDays - 1)->translatedFormat('d F Y');

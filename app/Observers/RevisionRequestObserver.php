@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Enums\RevisionStatus;
 use App\Enums\WaEventType;
 use App\Models\RevisionRequest;
 use App\Models\User;
@@ -49,9 +50,9 @@ class RevisionRequestObserver
         $monthYear = Carbon::create($period->period_year, $period->period_month, 1)->translatedFormat('F Y');
 
         match ($revisionRequest->status) {
-            'approved' => $this->handleApproved($revisionRequest, $period, $unit, $monthYear),
-            'rejected' => $this->handleRejected($revisionRequest, $unit, $monthYear),
-            default    => null,
+            RevisionStatus::Approved => $this->handleApproved($revisionRequest, $period, $unit, $monthYear),
+            RevisionStatus::Rejected => $this->handleRejected($revisionRequest, $unit, $monthYear),
+            default                  => null,
         };
     }
 

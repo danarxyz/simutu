@@ -2,6 +2,7 @@
 
 namespace App\Filament\Unit\Resources;
 
+use App\Enums\RevisionStatus;
 use App\Filament\Unit\Resources\RevisionRequestResource\Pages;
 use App\Models\RevisionRequest;
 use App\Models\SubmissionPeriod;
@@ -45,7 +46,7 @@ class RevisionRequestResource extends Resource
         $allLockedCoveredByPending = function (Get $get) {
             $unitId           = $get('unit_id');
             $unitIds          = $unitId ? [$unitId] : Auth::user()->units->pluck('id')->toArray();
-            $pendingPeriodIds = RevisionRequest::where('status', 'pending')
+            $pendingPeriodIds = RevisionRequest::where('status', RevisionStatus::Pending)
                 ->pluck('submission_period_id');
             $lockedCount = SubmissionPeriod::whereIn('unit_id', $unitIds)
                 ->effectivelyClosed()
@@ -70,7 +71,7 @@ class RevisionRequestResource extends Resource
                 ->label('Periode yang Ingin Dibuka')
                 ->options(function (Get $get) {
                     $unitId           = $get('unit_id');
-                    $pendingPeriodIds = RevisionRequest::where('status', 'pending')
+                    $pendingPeriodIds = RevisionRequest::where('status', RevisionStatus::Pending)
                         ->pluck('submission_period_id');
 
                     $query = SubmissionPeriod::where('is_open', false)
@@ -178,7 +179,7 @@ class RevisionRequestResource extends Resource
                         return url('/unit/input-harian') . '?month=' . $month;
                     })
                     ->openUrlInNewTab(false)
-                    ->visible(fn (RevisionRequest $record): bool => $record->status === 'approved'),
+                    ->visible(fn (RevisionRequest $record): bool => $record->status === RevisionStatus::Approved),
             ])
             ->toolbarActions([]);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Enums\ExportStatus;
 use App\Jobs\RenderSignedPdfJob;
 use App\Models\Export;
 use App\Models\ExportSignature;
@@ -99,7 +100,7 @@ class ExportPreview extends Component
             return;
         }
 
-        if ($sig->export->status === 'rendering') {
+        if ($sig->export->status === ExportStatus::Rendering) {
             $this->errorMsg = 'Dokumen sedang diproses. Tunggu beberapa detik lalu coba lagi.';
             return;
         }
@@ -109,7 +110,7 @@ class ExportPreview extends Component
             'signed_by_id' => $user->id,
         ]);
 
-        $sig->export->update(['status' => 'rendering']);
+        $sig->export->update(['status' => ExportStatus::Rendering]);
 
         activity('export')
             ->causedBy($user)

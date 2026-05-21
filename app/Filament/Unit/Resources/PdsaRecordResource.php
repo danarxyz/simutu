@@ -2,6 +2,7 @@
 
 namespace App\Filament\Unit\Resources;
 
+use App\Enums\RecordStatus;
 use App\Filament\Unit\Resources\PdsaRecordResource\Pages;
 use App\Models\PdsaRecord;
 use Filament\Actions\EditAction;
@@ -47,7 +48,7 @@ class PdsaRecordResource extends Resource
     public static function canEdit(Model $record): bool
     {
         return (Auth::user()?->hasRole('unit_manager') ?? false)
-            && in_array($record->status, ['pending', 'returned']);
+            && in_array($record->status, [RecordStatus::Pending, RecordStatus::Returned]);
     }
 
     public static function getEloquentQuery(): Builder
@@ -64,7 +65,7 @@ class PdsaRecordResource extends Resource
             \Filament\Schemas\Components\Section::make('Ada masukan dari admin')
                 ->description(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('admin_note') ?: 'Admin mengembalikan PDSA ini. Silakan perbaiki sebelum menyimpan kembali.')
                 ->icon('heroicon-m-exclamation-circle')
-                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('status') === 'returned')
+                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('status') === RecordStatus::Returned)
                 ->schema([]),
             Textarea::make('plan')
                 ->label('Plan (Rencana)')
@@ -136,8 +137,8 @@ class PdsaRecordResource extends Resource
                         'returned'  => 'Ada masukan',
                         default     => $state,
                     })
-                    ->description(fn (PdsaRecord $record): ?string => $record->status === 'returned' && $record->admin_note ? str($record->admin_note)->limit(30) : null)
-                    ->tooltip(fn (PdsaRecord $record): ?string => $record->status === 'returned' && $record->admin_note ? $record->admin_note : null),
+                    ->description(fn (PdsaRecord $record): ?string => $record->status === RecordStatus::Returned && $record->admin_note ? str($record->admin_note)->limit(30) : null)
+                    ->tooltip(fn (PdsaRecord $record): ?string => $record->status === RecordStatus::Returned && $record->admin_note ? $record->admin_note : null),
                 TextColumn::make('submittedBy.name')
                     ->label('Oleh')
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -193,10 +194,10 @@ class PdsaRecordResource extends Resource
             ->emptyStateIcon('heroicon-o-document-check')
             ->recordActions([
                 EditAction::make()
-                    ->label(fn (PdsaRecord $r) => $r->status === 'returned' ? 'Perbaiki' : 'Isi')
-                    ->icon(fn (PdsaRecord $r) => $r->status === 'returned' ? 'heroicon-m-exclamation-circle' : 'heroicon-m-pencil-square')
-                    ->color(fn (PdsaRecord $r) => $r->status === 'returned' ? 'warning' : 'primary')
-                    ->visible(fn (PdsaRecord $r) => in_array($r->status, ['pending', 'returned'])),
+                    ->label(fn (PdsaRecord $r) => $r->status === RecordStatus::Returned ? 'Perbaiki' : 'Isi')
+                    ->icon(fn (PdsaRecord $r) => $r->status === RecordStatus::Returned ? 'heroicon-m-exclamation-circle' : 'heroicon-m-pencil-square')
+                    ->color(fn (PdsaRecord $r) => $r->status === RecordStatus::Returned ? 'warning' : 'primary')
+                    ->visible(fn (PdsaRecord $r) => in_array($r->status, [RecordStatus::Pending, RecordStatus::Returned])),
                 ViewAction::make()
                     ->modalHeading(fn (PdsaRecord $r) => "{$r->mapping->bookIndicator->indicator->judul_indikator} — TW {$r->trigger_quarter} / {$r->trigger_year_start}")
                     ->slideOver(),
@@ -240,7 +241,7 @@ class PdsaRecordResource extends Resource
                         }),
                     \Filament\Infolists\Components\TextEntry::make('admin_note')
                         ->label('Catatan Admin')
-                        ->visible(fn (PdsaRecord $record) => $record->status === 'returned' && filled($record->admin_note))
+                        ->visible(fn (PdsaRecord $record) => $record->status === RecordStatus::Returned && filled($record->admin_note))
                         ->columnSpanFull()
                         ->color('danger'),
                     \Filament\Infolists\Components\TextEntry::make('submittedBy.name')->label('Disubmit Oleh')->placeholder('—'),

@@ -5,12 +5,19 @@ namespace App\Services;
 use App\Exceptions\DenominatorZeroException;
 use App\Models\BookIndicator;
 use App\Models\DailyInput;
+use App\Models\Export;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
+use App\Enums\SettingKey;
+use App\Enums\TargetType;
+use App\Models\Setting;
+use App\Models\Unit;
 use App\Services\Contracts\CalculationStrategy;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Spatie\LaravelPdf\Drivers\GotenbergDriver;
+use Spatie\LaravelPdf\Facades\Pdf;
 
 class LaporanService
 {
@@ -46,16 +53,16 @@ class LaporanService
                 return $this->emptyResult();
             }
 
-            $snapshot = $this->getMappingSnapshot($mappingId);
-            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $snapshot   = $this->getMappingSnapshot($mappingId);
+            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
 
             return [
-                'total_n' => (float) $inputs->sum('numerator_value'),
-                'total_d' => (float) $inputs->sum('denominator_value'),
+                'total_n'       => (float) $inputs->sum('numerator_value'),
+                'total_d'       => (float) $inputs->sum('denominator_value'),
                 'capaian_persen' => $capaian,
-                'status' => $target !== null
-                    ? ($this->strategy->isAchieved($capaian, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
+                'status'        => $target !== null
+                    ? ($targetType->isAchieved($capaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
             ];
         });
@@ -140,14 +147,14 @@ class LaporanService
 
             $avg = round($capaians->avg(), 2);
 
-            $snapshot = $this->getMappingSnapshot($mappingId);
-            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $snapshot   = $this->getMappingSnapshot($mappingId);
+            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
 
             return [
-                'capaian_persen' => $avg,
-                'status' => $target !== null
-                    ? ($this->strategy->isAchieved($avg, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
+                'capaian_persen'    => $avg,
+                'status'            => $target !== null
+                    ? ($targetType->isAchieved($avg, $target) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
                 'bulan_dengan_data' => $capaians->count(),
             ];
@@ -178,23 +185,22 @@ class LaporanService
 
         foreach ($mappings as $mapping) {
             $indicator = $mapping->bookIndicator->indicator;
-            $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
-            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $snapshot       = $mapping->bookIndicator->snapshot_data ?? [];
+            $target         = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType     = TargetType::from($snapshot['target_type'] ?? 'maximize');
             $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
-            $symbol = $targetType === 'maximize' ? '≥' : '≤';
 
             $row = [
-                'kode' => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
-                'judul' => $indicator->judul_indikator,
-                'numerator_desc' => $snapshot['numerator'] ?? $indicator->numerator ?? '',
+                'kode'             => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
+                'judul'            => $indicator->judul_indikator,
+                'numerator_desc'   => $snapshot['numerator'] ?? $indicator->numerator ?? '',
                 'denominator_desc' => $snapshot['denominator'] ?? $indicator->denominator ?? '',
-                'target_label' => $target !== null ? $symbol . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
-                'target_value' => $target,
-                'target_type' => $targetType,
-                'data_bulanan' => [],
-                'total_n' => 0,
-                'total_d' => 0,
+                'target_label'     => $target !== null ? $targetType->symbol() . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_value'     => $target,
+                'target_type'      => $targetType->value,
+                'data_bulanan'     => [],
+                'total_n'          => 0,
+                'total_d'          => 0,
             ];
 
             foreach ($monthsToFetch as $m) {
@@ -206,13 +212,10 @@ class LaporanService
 
             if ($row['total_d'] > 0) {
                 $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
-                $isAchieved = $targetType === 'maximize'
-                    ? $row['akumulasi_capaian'] >= $target
-                    : $row['akumulasi_capaian'] <= $target;
-                $row['akumulasi_status'] = $isAchieved ? 'Tercapai' : 'Tidak Tercapai';
+                $row['akumulasi_status']  = $targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
             } else {
                 $row['akumulasi_capaian'] = null;
-                $row['akumulasi_status'] = null;
+                $row['akumulasi_status']  = null;
             }
 
             $tableData[] = $row;
@@ -242,19 +245,18 @@ class LaporanService
 
         foreach ($bookIndicators as $bi) {
             $indicator = $bi->indicator;
-            $snapshot = $bi->snapshot_data ?? [];
-            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $snapshot       = $bi->snapshot_data ?? [];
+            $target         = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType     = TargetType::from($snapshot['target_type'] ?? 'maximize');
             $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
-            $symbol = $targetType === 'maximize' ? '≥' : '≤';
 
             $row = [
-                'kode' => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
-                'judul' => $indicator->judul_indikator,
-                'kategori' => $indicator->layer,
-                'target_label' => $target !== null ? $symbol . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'kode'         => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
+                'judul'        => $indicator->judul_indikator,
+                'kategori'     => $indicator->layer,
+                'target_label' => $target !== null ? $targetType->symbol() . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
                 'target_value' => $target,
-                'target_type' => $targetType,
+                'target_type'  => $targetType->value,
                 'data_bulanan' => [],
                 'total_n' => 0,
                 'total_d' => 0,
@@ -279,9 +281,7 @@ class LaporanService
 
                 if ($unitRow['total_d'] > 0) {
                     $unitRow['akumulasi_capaian'] = round(($unitRow['total_n'] / $unitRow['total_d']) * 100, 2);
-                    $unitRow['akumulasi_status'] = ($targetType === 'maximize'
-                        ? $unitRow['akumulasi_capaian'] >= $target
-                        : $unitRow['akumulasi_capaian'] <= $target) ? 'Tercapai' : 'Tidak Tercapai';
+                    $unitRow['akumulasi_status'] = $targetType->isAchieved($unitRow['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
                 } else {
                     $unitRow['akumulasi_capaian'] = null;
                     $unitRow['akumulasi_status'] = null;
@@ -296,7 +296,7 @@ class LaporanService
                 if ($d > 0) {
                     $p = round(($n / $d) * 100, 2);
                     $row['data_bulanan'][$m]['capaian_persen'] = $p;
-                    $row['data_bulanan'][$m]['status'] = ($targetType === 'maximize' ? $p >= $target : $p <= $target) ? 'Tercapai' : 'Tidak Tercapai';
+                    $row['data_bulanan'][$m]['status'] = $targetType->isAchieved($p, $target) ? 'Tercapai' : 'Tidak Tercapai';
                 }
                 $row['total_n'] += $n;
                 $row['total_d'] += $d;
@@ -304,13 +304,10 @@ class LaporanService
 
             if ($row['total_d'] > 0) {
                 $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
-                $isAchieved = $targetType === 'maximize'
-                    ? $row['akumulasi_capaian'] >= $target
-                    : $row['akumulasi_capaian'] <= $target;
-                $row['akumulasi_status'] = $isAchieved ? 'Tercapai' : 'Tidak Tercapai';
+                $row['akumulasi_status']  = $targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
             } else {
                 $row['akumulasi_capaian'] = null;
-                $row['akumulasi_status'] = null;
+                $row['akumulasi_status']  = null;
             }
 
             $tableData[] = $row;
@@ -390,14 +387,14 @@ class LaporanService
                     $capaianVal = round($this->strategy->calculate($inputs), 2);
                     $snapshot   = $this->getMappingSnapshot($id);
                     $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-                    $targetType = $snapshot['target_type'] ?? 'maximize';
+                    $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
 
                     $capaian = [
-                        'total_n'       => (float) $inputs->sum('numerator_value'),
-                        'total_d'       => (float) $inputs->sum('denominator_value'),
+                        'total_n'        => (float) $inputs->sum('numerator_value'),
+                        'total_d'        => (float) $inputs->sum('denominator_value'),
                         'capaian_persen' => $capaianVal,
-                        'status'        => $target !== null
-                            ? ($this->strategy->isAchieved($capaianVal, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
+                        'status'         => $target !== null
+                            ? ($targetType->isAchieved($capaianVal, $target) ? 'Tercapai' : 'Tidak Tercapai')
                             : null,
                     ];
                 } catch (DenominatorZeroException) {
@@ -433,7 +430,7 @@ class LaporanService
      *
      * @param array $signers Keyed by slot: 'verifikasi', 'mengetahui', 'disusun_oleh' — ExportSignature|null
      */
-    public function renderLaporanPdf(\App\Models\Export $export, array $signers, string $tmpPath): void
+    public function renderLaporanPdf(Export $export, array $signers, string $tmpPath): void
     {
         $filters     = $export->filters ?? [];
         $type        = str_contains($export->type, 'unit') ? 'unit' : 'rs';
@@ -449,19 +446,19 @@ class LaporanService
         $unitName = null;
         $unitCode = null;
         if ($type === 'unit' && isset($filters['unit_id'])) {
-            $unit     = \App\Models\Unit::find($filters['unit_id']);
+            $unit     = Unit::find($filters['unit_id']);
             $unitName = $unit?->name;
             $unitCode = $unit?->code;
         }
 
-        $formPrefix = \App\Models\Setting::where('key', 'laporan_form_prefix')->value('value') ?? '02';
+        $formPrefix = Setting::get(SettingKey::LaporanFormPrefix);
 
-        $driver = new \Spatie\LaravelPdf\Drivers\GotenbergDriver(config('laravel-pdf.gotenberg'));
+        $driver = new GotenbergDriver(config('laravel-pdf.gotenberg'));
         $view   = $type === 'unit' ? 'exports.laporan-unit-pdf' : 'exports.laporan-rs-pdf';
 
         @mkdir(dirname($tmpPath), 0755, true);
 
-        \Spatie\LaravelPdf\Facades\Pdf::view($view, [
+        Pdf::view($view, [
             'columns'           => $columns,
             'tableData'         => $tableData,
             'periodeLabel'      => $this->buildPeriodeLabel($filters),
@@ -498,7 +495,7 @@ class LaporanService
                 continue;
             }
             $cacheKey = 'sig_transparent_uri:' . md5($sig->user->signature_path . filemtime($path));
-            $sig->signature_data_uri = \Illuminate\Support\Facades\Cache::remember($cacheKey, 86400, fn () => $this->signatureToTransparentDataUri($path));
+            $sig->signature_data_uri = \Illuminate\Support\Facades\Cache::remember($cacheKey, now()->addDay(), fn () => $this->signatureToTransparentDataUri($path));
         }
         return $signers;
     }
@@ -568,14 +565,9 @@ class LaporanService
         $tahun       = (int) ($filters['tahun'] ?? date('Y'));
 
         $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
-        $bulan = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
 
         return match ($periodeType) {
-            'bulanan'  => [['label' => 'BULAN', 'value' => $bulan[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
+            'bulanan'  => [['label' => 'BULAN', 'value' => \Carbon\Carbon::create(2000, $val, 1)->locale('id')->translatedFormat('F')], ['label' => 'TAHUN', 'value' => $tahun]],
             'triwulan' => [['label' => 'TRIWULAN', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
             'semester' => [['label' => 'SEMESTER', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
             'tahunan'  => [['label' => 'TAHUN', 'value' => $tahun]],
@@ -590,14 +582,9 @@ class LaporanService
         $tahun       = (int) ($filters['tahun'] ?? date('Y'));
 
         $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
-        $bulan = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
 
         $prefix = match ($periodeType) {
-            'bulanan'  => $bulan[$val],
+            'bulanan'  => \Carbon\Carbon::create(2000, $val, 1)->locale('id')->translatedFormat('F'),
             'triwulan' => 'Triwulan ' . $roman[$val],
             'semester' => 'Semester ' . $roman[$val],
             'tahunan'  => 'Tahunan',

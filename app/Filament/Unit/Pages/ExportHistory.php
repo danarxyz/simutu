@@ -2,6 +2,7 @@
 
 namespace App\Filament\Unit\Pages;
 
+use App\Enums\ExportStatus;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Export;
@@ -49,11 +50,11 @@ class ExportHistory extends Page implements HasTable
 
         foreach ($completed as $id) {
             $export = Export::find($id);
-            if ($export && $export->status === 'ready') {
+            if ($export && $export->status === ExportStatus::Ready) {
                 Notification::make()->title('Export selesai')->body('Dokumen siap diunduh.')->duration(3000)->success()->send();
-            } elseif ($export && $export->status === 'signed') {
+            } elseif ($export && $export->status === ExportStatus::Signed) {
                 Notification::make()->title('Dokumen ditandatangani')->body('PDF telah diperbarui dengan tanda tangan.')->duration(3000)->success()->send();
-            } elseif ($export && $export->status === 'failed') {
+            } elseif ($export && $export->status === ExportStatus::Failed) {
                 Notification::make()
                     ->title('Export gagal diproses')
                     ->body('Terjadi kesalahan saat memproses export. Coba lagi atau hubungi admin jika berlanjut.')
@@ -133,7 +134,7 @@ class ExportHistory extends Page implements HasTable
                 TextColumn::make('created_at')
                     ->label('Dibuat')
                     ->formatStateUsing(fn ($state) => $state?->format('d/m/Y H:i'))
-                    ->description(fn (Export $record) => $record->status === 'processing'
+                    ->description(fn (Export $record) => $record->status === ExportStatus::Processing
                         ? 'Diproses ' . $record->created_at->diffForHumans()
                         : null
                     )
@@ -186,7 +187,7 @@ class ExportHistory extends Page implements HasTable
                         return $hasPending ? 'success' : 'gray';
                     })
                     ->url(fn (Export $record) => route('exports.view', $record))
-                    ->visible(fn (Export $record) => in_array($record->status, ['ready', 'signed'])
+                    ->visible(fn (Export $record) => in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed])
                         && str_ends_with($record->type, '_pdf')),
 
                 Action::make('download')
@@ -194,13 +195,13 @@ class ExportHistory extends Page implements HasTable
                     ->icon('heroicon-o-arrow-down-tray')
                     ->url(fn (Export $record) => route('exports.download', $record))
                     ->openUrlInNewTab()
-                    ->visible(fn (Export $record) => in_array($record->status, ['ready', 'signed'])),
+                    ->visible(fn (Export $record) => in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed])),
 
                 Action::make('reExport')
                     ->label('Export Ulang')
                     ->icon('heroicon-o-arrow-path')
                     ->color('gray')
-                    ->visible(fn (Export $record) => in_array($record->status, ['ready', 'failed', 'expired', 'signed']))
+                    ->visible(fn (Export $record) => in_array($record->status, [ExportStatus::Ready, ExportStatus::Failed, ExportStatus::Expired, ExportStatus::Signed]))
                     ->requiresConfirmation()
                     ->modalHeading('Export Ulang')
                     ->modalDescription('Akan membuat dokumen baru dengan filter yang sama. Dokumen lama tetap ada.')
@@ -208,7 +209,7 @@ class ExportHistory extends Page implements HasTable
                         $newExport = Export::create([
                             'user_id' => auth()->id(),
                             'type'    => $record->type,
-                            'status'  => 'processing',
+                            'status'  => ExportStatus::Processing,
                             'filters' => $record->filters,
                         ]);
 

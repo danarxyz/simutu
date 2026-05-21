@@ -8,6 +8,7 @@ use App\Models\AtlRecord;
 use App\Models\ExportSignature;
 use App\Models\PdsaRecord;
 use App\Models\RevisionRequest;
+use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
 use App\Services\LaporanService;
@@ -184,11 +185,7 @@ class DashboardHeroWidget extends Widget
     private function refreshGraceHint(): void
     {
         $today     = today();
-        $graceDays = (int) cache()->remember(
-            'setting.grace_period_days',
-            3600,
-            fn () => Setting::where('key', 'grace_period_days')->value('value') ?: 5
-        );
+        $graceDays = Setting::get(SettingKey::GracePeriodDays);
 
         $this->periodDeadlineLabel = $today->copy()
             ->addMonthNoOverflow()
