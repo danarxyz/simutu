@@ -62,6 +62,11 @@
                     <span class="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-700">
                         <x-heroicon-s-lock-open class="size-3" /> Terbuka
                     </span>
+                    @if ($month['period']?->open_until)
+                        <span class="text-xs text-green-600">
+                            s/d {{ \Carbon\Carbon::parse($month['period']->open_until)->translatedFormat('d M Y, H:i') }}
+                        </span>
+                    @endif
                 @endif
             </div>
 
