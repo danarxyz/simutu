@@ -85,7 +85,7 @@ services:
 
   # ─── Redis Cache & Queue ───────────────────────────────────────
   redis:
-    image: redis:7-alpine
+    image: redis:8.8-alpine
     container_name: simutu_redis
     restart: unless-stopped
     command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
