@@ -113,8 +113,10 @@ services:
     networks:
       - simutu_network
     depends_on:
-      - app
-      - redis
+      app:
+        condition: service_started
+      redis:
+        condition: service_healthy
 
   # ─── Laravel Scheduler ────────────────────────────────────────
   scheduler:

@@ -1,11 +1,47 @@
 <?php
 
+use App\Livewire\ExportPreview;
+use App\Models\Export;
+use App\Models\IndicatorUnitMapping;
+use App\Models\Scopes\UnitScope;
+use App\Models\Setting;
+use App\Models\Unit;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Spatie\LaravelPdf\Facades\Pdf;
+
+// Health check — unauthenticated, untuk external uptime monitor (Uptime Robot, dll)
+Route::get('/health', function () {
+    $status = ['redis' => 'ok', 'db' => 'ok'];
+    $code   = 200;
+
+    try {
+        Redis::ping();
+    } catch (\Throwable) {
+        $status['redis'] = 'fail';
+        $code = 503;
+    }
+
+    try {
+        DB::select('SELECT 1');
+    } catch (\Throwable) {
+        $status['db'] = 'fail';
+        $code = 503;
+    }
+
+    return response()->json($status, $code);
+})->name('health');
 
 // Root + /login: redirect ke panel sesuai role, atau ke admin/login sebagai default
 Route::get('/', function () {
-    if (auth()->check()) {
-        $user = auth()->user();
+    if (Auth::check()) {
+        $user = Auth::user();
         if ($user->hasAnyRole(['unit_operator', 'unit_manager'])) {
             return redirect('/unit');
         }
@@ -15,8 +51,8 @@ Route::get('/', function () {
 });
 
 Route::get('/login', function () {
-    if (auth()->check()) {
-        $user = auth()->user();
+    if (Auth::check()) {
+        $user = Auth::user();
         if ($user->hasAnyRole(['unit_operator', 'unit_manager'])) {
             return redirect('/unit');
         }
@@ -28,18 +64,18 @@ Route::get('/login', function () {
 Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/ping-session', fn () => response()->json(['ok' => true]));
 
-    Route::get('/exports/{export}/download', function (\App\Models\Export $export) {
-        if (! $export->canBeAccessedBy(auth()->user())) {
+    Route::get('/exports/{export}/download', function (Export $export) {
+        if (! $export->canBeAccessedBy(Auth::user())) {
             abort(403);
         }
 
         $path = $export->getDownloadPath();
-        if (! $path || ! \Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
+        if (! $path || ! Storage::disk('local')->exists($path)) {
             abort(404);
         }
 
         activity('export')
-            ->causedBy(auth()->user())
+            ->causedBy(Auth::user())
             ->performedOn($export)
             ->withProperties([
                 'export_type' => $export->type,
@@ -47,16 +83,16 @@ Route::middleware(['web', 'auth'])->group(function () {
             ])
             ->log('downloaded');
 
-        return \Illuminate\Support\Facades\Storage::disk('local')->download($path, basename($path));
+        return Storage::disk('local')->download($path, basename($path));
     })->name('exports.download');
 
-    Route::get('/exports/{export}/preview', function (\App\Models\Export $export) {
-        if (! $export->canBeAccessedBy(auth()->user())) {
+    Route::get('/exports/{export}/preview', function (Export $export) {
+        if (! $export->canBeAccessedBy(Auth::user())) {
             abort(403);
         }
 
         $path = $export->getDownloadPath();
-        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $disk = Storage::disk('local');
 
         if (! $path || ! $disk->exists($path)) {
             abort(404);
@@ -76,11 +112,11 @@ Route::middleware(['web', 'auth'])->group(function () {
         return $response;
     })->name('exports.preview');
 
-    Route::get('/exports/{export}/view', \App\Livewire\ExportPreview::class)->name('exports.view');
+    Route::get('/exports/{export}/view', ExportPreview::class)->name('exports.view');
 });
 
-Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illuminate\Http\Request $request) {
-    $user = auth()->user();
+Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
+    $user = Auth::user();
 
     $hasAccess = $user->hasAnyRole(['admin', 'direktur'])
         || $user->units->contains($unit->id);
@@ -91,7 +127,7 @@ Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illumin
 
     $year = (int) ($request->query('year') ?: now()->year);
 
-    $mappings = \App\Models\IndicatorUnitMapping::withoutGlobalScope(\App\Models\Scopes\UnitScope::class)
+    $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
         ->where('unit_id', $unit->id)
         ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
         ->with(['bookIndicator.indicator'])
@@ -127,7 +163,7 @@ Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illumin
     @mkdir(dirname($tmpPath), 0755, true);
 
     $bgDataUri = null;
-    $bgPath = \App\Models\Setting::where('key', 'figura_mutu_bg')->value('value');
+    $bgPath = Setting::where('key', 'figura_mutu_bg')->value('value');
     if ($bgPath) {
         $fullPath = storage_path('app/public/' . $bgPath);
         if (file_exists($fullPath)) {
@@ -136,7 +172,7 @@ Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illumin
         }
     }
 
-    \Spatie\LaravelPdf\Facades\Pdf::view('exports.figura-mutu-pdf', [
+    Pdf::view('exports.figura-mutu-pdf', [
         'unitName'    => $unit->name,
         'tahun'       => $year,
         'rows'        => $rows,
@@ -147,7 +183,7 @@ Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illumin
         ->margins(0, 0, 0, 0)
         ->save($tmpPath);
 
-    $filename = 'figura-mutu-' . \Illuminate\Support\Str::slug($unit->name) . '-' . $year . '.pdf';
+    $filename = 'figura-mutu-' . Str::slug($unit->name) . '-' . $year . '.pdf';
     $pdf = file_get_contents($tmpPath);
     @unlink($tmpPath);
 
@@ -159,15 +195,15 @@ Route::get('/figura-mutu/{unit}/pdf', function (\App\Models\Unit $unit, \Illumin
     ]);
 })->name('figura-mutu.pdf')->middleware(['web', 'auth']);
 
-Route::get('/private/signatures/{user}', function (\App\Models\User $user) {
-    $authUser = auth()->user();
+Route::get('/private/signatures/{user}', function (User $user) {
+    $authUser = Auth::user();
     if (! $authUser) {
         abort(403);
     }
     if ($authUser->id !== $user->id && ! $authUser->hasRole('admin')) {
         abort(403);
     }
-    $disk    = \Illuminate\Support\Facades\Storage::disk('local');
+    $disk    = Storage::disk('local');
     $sigPath = $user->signature_path;
 
     if (! $sigPath || ! $disk->exists($sigPath)) {
@@ -192,3 +228,4 @@ Route::get('/private/signatures/{user}', function (\App\Models\User $user) {
     ]);
     return $response;
 })->name('private.signature')->middleware(['web', 'auth']);
+

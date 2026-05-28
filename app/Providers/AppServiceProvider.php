@@ -21,8 +21,12 @@ use App\Observers\UserObserver;
 use App\Services\Calculations\RateCalculation;
 use App\Services\Contracts\CalculationStrategy;
 use Filament\Forms\Components\Select;
+use Illuminate\Cache\Console\ClearCommand as CacheClearCommand;
+use Illuminate\Foundation\Console\KeyGenerateCommand;
+use Illuminate\Queue\Worker;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use Spatie\Activitylog\Models\Activity;
 
 class AppServiceProvider extends ServiceProvider
@@ -37,6 +41,16 @@ class AppServiceProvider extends ServiceProvider
         Select::configureUsing(function (Select $select) {
             $select->native(false);
         });
+
+        Password::defaults(fn () => Password::min(8));
+
+        if ($this->app->isProduction()) {
+            KeyGenerateCommand::prohibit();
+            CacheClearCommand::prohibit();
+            // Worker tetap alive saat Redis putus sesaat — Docker restart Redis otomatis.
+            // BAHAYA: jika Redis mati permanen, queue stuck tanpa alert. Pasang external monitoring.
+            Worker::$stopOnLostConnection = false;
+        }
 
         DailyInput::observe(DailyInputObserver::class);
         IndicatorUnitMapping::observe(IndicatorUnitMappingObserver::class);

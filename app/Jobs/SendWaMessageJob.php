@@ -3,15 +3,18 @@
 namespace App\Jobs;
 
 use App\Models\WaSendLog;
+use App\Exceptions\FonnteRateLimitException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\PreparesForDispatch;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\ThrottlesExceptions;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Http;
 
-class SendWaMessageJob implements ShouldQueue
+class SendWaMessageJob implements ShouldQueue, PreparesForDispatch
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -23,6 +26,15 @@ class SendWaMessageJob implements ShouldQueue
         public readonly string $message,
     ) {
         $this->onQueue('wa');
+    }
+
+    public function prepareForDispatch(): bool
+    {
+        if (empty($this->phone) || empty($this->message)) {
+            return false;
+        }
+
+        return WaSendLog::where('id', $this->logId)->exists();
     }
 
     public function handle(): void
@@ -46,6 +58,12 @@ class SendWaMessageJob implements ShouldQueue
             throw $e;
         }
 
+        if ($response->status() === 429) {
+            $retryAfter = (int) $response->header('Retry-After') ?: 60;
+            $log->update(['status' => 'failed', 'error_message' => 'rate_limit_exceeded']);
+            throw new FonnteRateLimitException("Fonnte API rate limit exceeded", $retryAfter);
+        }
+
         if ($response->successful() && ($response->json('status') === true)) {
             $log->update(['status' => 'sent', 'sent_at' => now()]);
         } else {
@@ -55,8 +73,14 @@ class SendWaMessageJob implements ShouldQueue
         }
     }
 
-    public function backoff(): array
+    public function middleware(): array
     {
-        return [10, 60, 300]; // seconds: 10s, 1min, 5min
+        return [
+            (new ThrottlesExceptions(maxAttempts: 3, decaySeconds: 60))
+                ->backoff(fn (\Throwable $e) => $e instanceof FonnteRateLimitException
+                    ? $e->retryAfter()
+                    : 10
+                )
+        ];
     }
 }
