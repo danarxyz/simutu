@@ -145,23 +145,27 @@ class AdminHome extends Page
             ->whereNull('signed_at')
             ->where('slot', '!=', 'disusun_oleh')
             ->whereHas('export', fn ($q) => $q->whereNotIn('status', ['failed', 'expired']))
-            ->with('export')
+            ->with(['export.user'])
             ->get();
 
         if ($ttdSigs->isNotEmpty()) {
-            $labels  = $ttdSigs->take(3)
-                ->map(fn ($s) => $typeMap[$s->export->type] ?? ucfirst(str_replace('_', ' ', $s->export->type ?? '')))
-                ->join(' · ');
+            $children = $ttdSigs->take(3)
+                ->map(fn ($s) => [
+                    'type_label'    => $typeMap[$s->export->type] ?? ucfirst(str_replace('_', ' ', $s->export->type ?? '')),
+                    'periode_label' => $s->export->getPeriodeLabel(),
+                ])
+                ->toArray();
             $items[] = [
-                'priority'     => 1,
-                'group'        => 'segera',
-                'type'         => 'urgent',
-                'title'        => $ttdSigs->count() . ' dokumen menunggu TTD kamu',
-                'subtitle'     => $labels,
-                'label'        => 'Segera',
-                'action_type'  => 'link',
-                'action_label' => 'Lihat antrian →',
-                'action_url'   => '/admin/antrian-ttd',
+                'priority'      => 1,
+                'group'         => 'segera',
+                'type'          => 'urgent',
+                'title'         => $ttdSigs->count() . ' dokumen menunggu TTD kamu',
+                'children'      => $children,
+                'children_more' => max(0, $ttdSigs->count() - 3),
+                'label'         => 'Segera',
+                'action_type'   => 'link',
+                'action_label'  => 'Lihat antrian →',
+                'action_url'    => '/admin/antrian-ttd',
             ];
         }
 
@@ -219,7 +223,9 @@ class AdminHome extends Page
                 if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) return;
 
                 $unitName      = $pdsa->mapping?->unit?->name ?? 'Unit';
-                $indicatorName = $pdsa->mapping?->bookIndicator?->indicator?->name ?? 'Indikator';
+                $indicatorName = $pdsa->mapping?->bookIndicator?->snapshot_data['judul_indikator']
+                    ?? $pdsa->mapping?->bookIndicator?->indicator?->judul_indikator
+                    ?? 'Indikator';
                 $quarter       = 'TW ' . $pdsa->trigger_quarter . '/' . $pdsa->trigger_year_start;
 
                 $items[] = [
@@ -228,7 +234,7 @@ class AdminHome extends Page
                     'type'         => 'attention',
                     'title'        => $unitName . ' belum selesaikan PDSA',
                     'subtitle'     => $indicatorName . ' · ' . $quarter . ' · sudah ' . $monthsOverdue . ' bulan',
-                    'label'        => 'Hari ini',
+                    'label'        => $monthsOverdue > 2 ? 'Hari ini' : 'Pantau',
                     'action_type'  => 'wa',
                     'action_label' => 'Kirim Teguran',
                     'unit_id'      => $pdsa->mapping?->unit_id,
@@ -247,7 +253,9 @@ class AdminHome extends Page
                 if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) return;
 
                 $unitName      = $atl->mapping?->unit?->name ?? 'Unit';
-                $indicatorName = $atl->mapping?->bookIndicator?->indicator?->name ?? 'Indikator';
+                $indicatorName = $atl->mapping?->bookIndicator?->snapshot_data['judul_indikator']
+                    ?? $atl->mapping?->bookIndicator?->indicator?->judul_indikator
+                    ?? 'Indikator';
                 $period        = Carbon::create($atl->period_year, $atl->period_month, 1)->translatedFormat('M Y');
 
                 $items[] = [
@@ -256,7 +264,7 @@ class AdminHome extends Page
                     'type'         => 'attention',
                     'title'        => $unitName . ' belum selesaikan ATL',
                     'subtitle'     => $indicatorName . ' · ' . $period . ' · sudah ' . $monthsOverdue . ' bulan',
-                    'label'        => 'Hari ini',
+                    'label'        => $monthsOverdue > 2 ? 'Hari ini' : 'Pantau',
                     'action_type'  => 'wa',
                     'action_label' => 'Kirim Teguran',
                     'unit_id'      => $atl->mapping?->unit_id,
