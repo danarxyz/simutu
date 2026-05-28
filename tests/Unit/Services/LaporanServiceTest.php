@@ -93,18 +93,18 @@ class LaporanServiceTest extends TestCase
     {
         $calc = new RateCalculation;
 
-        $this->assertTrue($calc->isAchieved(80.0, 80.0, 'maximize'));
-        $this->assertTrue($calc->isAchieved(90.0, 80.0, 'maximize'));
-        $this->assertFalse($calc->isAchieved(79.9, 80.0, 'maximize'));
+        $this->assertTrue($calc->isAchieved(80.0, 80.0, \App\Enums\TargetType::Maximize));
+        $this->assertTrue($calc->isAchieved(90.0, 80.0, \App\Enums\TargetType::Maximize));
+        $this->assertFalse($calc->isAchieved(79.9, 80.0, \App\Enums\TargetType::Maximize));
     }
 
     public function test_is_achieved_minimize(): void
     {
         $calc = new RateCalculation;
 
-        $this->assertTrue($calc->isAchieved(5.0, 5.0, 'minimize'));
-        $this->assertTrue($calc->isAchieved(4.9, 5.0, 'minimize'));
-        $this->assertFalse($calc->isAchieved(5.1, 5.0, 'minimize'));
+        $this->assertTrue($calc->isAchieved(5.0, 5.0, \App\Enums\TargetType::Minimize));
+        $this->assertTrue($calc->isAchieved(4.9, 5.0, \App\Enums\TargetType::Minimize));
+        $this->assertFalse($calc->isAchieved(5.1, 5.0, \App\Enums\TargetType::Minimize));
     }
 
     // ─── LaporanService::getCapaianBulanan ───────────────────────────────────
@@ -338,5 +338,183 @@ class LaporanServiceTest extends TestCase
         $this->assertEquals(80.0, $result['capaian_persen']);
         $this->assertEquals(3, $result['bulan_dengan_data']);
         $this->assertEquals('Tercapai', $result['status']);
+    }
+
+    // ─── LaporanService::getCapaianBulananBulk ───────────────────────────────
+
+    public function test_bulk_fetch_returns_hasil_untuk_semua_mapping(): void
+    {
+        $unit2      = Unit::create(['name' => 'Lab', 'code' => 'LAB01']);
+        $indicator2 = Indicator::create([
+            'judul_indikator'   => 'Indikator 2',
+            'layer'             => 'unit',
+            'target_pencapaian' => 90.0,
+            'target_type'       => 'maximize',
+            'is_active'         => true,
+        ]);
+        $book2         = Book::create(['year' => 2026, 'title' => 'Buku 2026 B', 'status' => 'active']);
+        $bookIndicator2 = BookIndicator::create([
+            'book_id'       => $book2->id,
+            'indicator_id'  => $indicator2->id,
+            'snapshot_data' => ['target_pencapaian' => 90.0, 'target_type' => 'maximize'],
+        ]);
+        $mapping2 = IndicatorUnitMapping::create([
+            'book_indicator_id' => $bookIndicator2->id,
+            'unit_id'           => $unit2->id,
+        ]);
+
+        DailyInput::create([
+            'mapping_id'        => $this->mapping->id,
+            'entered_by'        => $this->user->id,
+            'input_date'        => '2026-01-05',
+            'numerator_value'   => 80,
+            'denominator_value' => 100,
+        ]);
+        DailyInput::create([
+            'mapping_id'        => $mapping2->id,
+            'entered_by'        => $this->user->id,
+            'input_date'        => '2026-01-05',
+            'numerator_value'   => 50,
+            'denominator_value' => 100,
+        ]);
+
+        $results = $this->service->getCapaianBulananBulk(
+            [$this->mapping->id, $mapping2->id],
+            2026,
+            1
+        );
+
+        $this->assertCount(2, $results);
+        $this->assertEquals(80.0, $results->get($this->mapping->id)['capaian_persen']);
+        $this->assertEquals(50.0, $results->get($mapping2->id)['capaian_persen']);
+    }
+
+    public function test_bulk_gunakan_cache_jika_tersedia(): void
+    {
+        $appKey = config('app.name', 'simutu');
+        $cached = ['total_n' => 70.0, 'total_d' => 100.0, 'capaian_persen' => 70.0, 'status' => 'Tidak Tercapai'];
+        Cache::put("{$appKey}:capaian:{$this->mapping->id}:2026:1", $cached, now()->addMinutes(15));
+
+        // DB kosong — kalau bulk pakai cache, tidak ada query DB
+        $results = $this->service->getCapaianBulananBulk([$this->mapping->id], 2026, 1);
+
+        $this->assertEquals(70.0, $results->get($this->mapping->id)['capaian_persen']);
+    }
+
+    // ─── LaporanService::buildUnitData ───────────────────────────────────────
+
+    public function test_build_unit_data_bulanan_satu_kolom(): void
+    {
+        DailyInput::create([
+            'mapping_id'        => $this->mapping->id,
+            'entered_by'        => $this->user->id,
+            'input_date'        => '2026-03-05',
+            'numerator_value'   => 80,
+            'denominator_value' => 100,
+        ]);
+
+        [$columns, $tableData] = $this->service->buildUnitData([
+            'unit_id'           => $this->mapping->unit_id,
+            'tampilan_periode'  => 'bulanan',
+            'dinamis'           => 3,
+            'tahun'             => 2026,
+        ]);
+
+        $this->assertEquals(['Mar'], $columns);
+        $this->assertCount(1, $tableData);
+        $this->assertEquals(80.0, $tableData[0]['akumulasi_capaian']);
+        $this->assertEquals('Tercapai', $tableData[0]['akumulasi_status']);
+    }
+
+    public function test_build_unit_data_akumulasi_sum_n_dibagi_sum_d(): void
+    {
+        // Jan: 10/20, Feb: 90/100 → SUM(N)/SUM(D) = 100/120 = 83.33%
+        DailyInput::create([
+            'mapping_id'        => $this->mapping->id,
+            'entered_by'        => $this->user->id,
+            'input_date'        => '2026-01-05',
+            'numerator_value'   => 10,
+            'denominator_value' => 20,
+        ]);
+        DailyInput::create([
+            'mapping_id'        => $this->mapping->id,
+            'entered_by'        => $this->user->id,
+            'input_date'        => '2026-02-05',
+            'numerator_value'   => 90,
+            'denominator_value' => 100,
+        ]);
+
+        [, $tableData] = $this->service->buildUnitData([
+            'unit_id'          => $this->mapping->unit_id,
+            'tampilan_periode' => 'triwulan',
+            'dinamis'          => 1,
+            'tahun'            => 2026,
+        ]);
+
+        $this->assertEquals(83.33, $tableData[0]['akumulasi_capaian']);
+        $this->assertEquals('Tercapai', $tableData[0]['akumulasi_status']);
+    }
+
+    public function test_build_unit_data_tahunan_12_kolom(): void
+    {
+        [$columns] = $this->service->buildUnitData([
+            'unit_id'          => $this->mapping->unit_id,
+            'tampilan_periode' => 'tahunan',
+            'dinamis'          => null,
+            'tahun'            => 2026,
+        ]);
+
+        $this->assertCount(12, $columns);
+        $this->assertEquals('Jan', $columns[0]);
+        $this->assertEquals('Des', $columns[11]);
+    }
+
+    // ─── LaporanService::buildPeriodeLabel & buildPeriodeHeaderData ──────────
+
+    public function test_build_periode_label_bulanan(): void
+    {
+        $label = $this->service->buildPeriodeLabel([
+            'tampilan_periode' => 'bulanan',
+            'dinamis'          => 3,
+            'tahun'            => 2026,
+        ]);
+
+        $this->assertStringContainsString('2026', $label);
+        $this->assertStringContainsStringIgnoringCase('maret', $label);
+    }
+
+    public function test_build_periode_label_triwulan(): void
+    {
+        $label = $this->service->buildPeriodeLabel([
+            'tampilan_periode' => 'triwulan',
+            'dinamis'          => 2,
+            'tahun'            => 2026,
+        ]);
+
+        $this->assertEquals('Triwulan II 2026', $label);
+    }
+
+    public function test_build_periode_label_tahunan(): void
+    {
+        $label = $this->service->buildPeriodeLabel([
+            'tampilan_periode' => 'tahunan',
+            'dinamis'          => null,
+            'tahun'            => 2026,
+        ]);
+
+        $this->assertEquals('Tahunan 2026', $label);
+    }
+
+    public function test_build_periode_header_data_triwulan(): void
+    {
+        $header = $this->service->buildPeriodeHeaderData([
+            'tampilan_periode' => 'triwulan',
+            'dinamis'          => 3,
+            'tahun'            => 2026,
+        ]);
+
+        $this->assertEquals('TRIWULAN', $header[0]['label']);
+        $this->assertEquals('III', $header[0]['value']);
+        $this->assertEquals(2026, $header[1]['value']);
     }
 }

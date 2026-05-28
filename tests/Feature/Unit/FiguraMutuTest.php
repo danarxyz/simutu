@@ -1,0 +1,112 @@
+<?php
+
+namespace Tests\Feature\Unit;
+
+use App\Filament\Admin\Pages\FiguraMutu as AdminFiguraMutu;
+use App\Filament\Unit\Pages\FiguraMutu as UnitFiguraMutu;
+use App\Models\Unit;
+use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class FiguraMutuTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected bool $seed = true;
+    protected string $seeder = RolesAndPermissionsSeeder::class;
+
+    // ─── Unit panel RBAC ─────────────────────────────────────────────────────
+
+    public function test_unit_manager_bisa_akses_figura_mutu(): void
+    {
+        $unit    = Unit::factory()->create();
+        $manager = User::factory()->create(['is_active' => true]);
+        $manager->assignRole('unit_manager');
+        $manager->units()->attach($unit);
+
+        $this->actingAs($manager);
+        Filament::setCurrentPanel('unit');
+
+        $this->assertTrue(UnitFiguraMutu::canAccess());
+    }
+
+    public function test_unit_operator_tidak_bisa_akses_figura_mutu(): void
+    {
+        $unit     = Unit::factory()->create();
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('unit_operator');
+        $operator->units()->attach($unit);
+
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('unit');
+
+        $this->assertFalse(UnitFiguraMutu::canAccess());
+    }
+
+    public function test_figura_mutu_render_tanpa_crash(): void
+    {
+        $unit    = Unit::factory()->create();
+        $manager = User::factory()->create(['is_active' => true]);
+        $manager->assignRole('unit_manager');
+        $manager->units()->attach($unit);
+
+        $this->actingAs($manager);
+        Filament::setCurrentPanel('unit');
+
+        Livewire::test(UnitFiguraMutu::class)->assertSuccessful();
+    }
+
+    // ─── Admin panel RBAC ────────────────────────────────────────────────────
+
+    public function test_admin_bisa_akses_figura_mutu(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel('admin');
+
+        $this->assertTrue(AdminFiguraMutu::canAccess());
+    }
+
+    // ─── PDF route ───────────────────────────────────────────────────────────
+
+    public function test_pdf_route_redirect_jika_tidak_login(): void
+    {
+        $unit = Unit::factory()->create();
+
+        $this->get(route('figura-mutu.pdf', ['unit' => $unit->id]))
+            ->assertRedirect();
+    }
+
+    public function test_pdf_route_403_jika_unit_bukan_milik_user(): void
+    {
+        $myUnit    = Unit::factory()->create();
+        $otherUnit = Unit::factory()->create();
+        $manager   = User::factory()->create(['is_active' => true]);
+        $manager->assignRole('unit_manager');
+        $manager->units()->attach($myUnit);
+
+        $this->actingAs($manager)
+            ->get(route('figura-mutu.pdf', ['unit' => $otherUnit->id]))
+            ->assertForbidden();
+    }
+
+    public function test_admin_bisa_akses_pdf_semua_unit(): void
+    {
+        $unit  = Unit::factory()->create();
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+
+        // Admin tidak punya unit tapi tetap bisa akses route
+        $response = $this->actingAs($admin)
+            ->get(route('figura-mutu.pdf', ['unit' => $unit->id]));
+
+        // 200 (PDF generated) atau 500 jika Gotenberg tidak jalan — bukan 403
+        $this->assertNotEquals(403, $response->status());
+    }
+}
