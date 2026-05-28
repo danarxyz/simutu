@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Filament\Admin\Pages\SystemSettings;
+use App\Models\Setting;
+use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Database\Seeders\SettingsSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class SystemSettingsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected bool $seed = true;
+    protected string $seeder = RolesAndPermissionsSeeder::class;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Seed settings records so Setting::get() finds real rows
+        (new SettingsSeeder())->run();
+
+        $this->admin = User::factory()->create(['is_active' => true]);
+        $this->admin->assignRole('admin');
+
+        Filament::setCurrentPanel('admin');
+    }
+
+    public function test_render_tanpa_crash(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)->assertSuccessful();
+    }
+
+    public function test_mount_load_grace_period_dari_settings(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Set grace_period_days to a known value
+        Setting::firstWhere('key', 'grace_period_days')?->update(['value' => '7']);
+        // Flush cache so Setting::get() reads fresh value
+        cache()->forget('setting.grace_period_days');
+
+        $component = Livewire::test(SystemSettings::class);
+
+        $this->assertEquals('7', $component->get('grace_period_days'));
+    }
+
+    public function test_save_persist_grace_period_ke_database(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->set('grace_period_days', '10')
+            ->call('save');
+
+        $this->assertEquals('10', Setting::firstWhere('key', 'grace_period_days')?->value);
+    }
+
+    public function test_save_persist_banner_active_ke_database(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->set('banner_active', true)
+            ->set('banner_message', 'Sistem dalam pemeliharaan')
+            ->call('save');
+
+        $this->assertEquals('1', Setting::firstWhere('key', 'system_banner_active')?->value);
+        $this->assertEquals('Sistem dalam pemeliharaan', Setting::firstWhere('key', 'system_banner_message')?->value);
+    }
+
+    public function test_save_kirim_notifikasi_sukses(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->call('save')
+            ->assertNotified('Pengaturan disimpan');
+    }
+
+    public function test_unit_operator_tidak_dapat_akses(): void
+    {
+        $unitOperator = User::factory()->create(['is_active' => true]);
+        $unitOperator->assignRole('unit_operator');
+        $this->actingAs($unitOperator);
+
+        $this->assertFalse(SystemSettings::canAccess());
+    }
+}

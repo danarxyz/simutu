@@ -21,6 +21,11 @@ class SystemSettings extends Page
 
     protected string $view = 'filament.admin.pages.system-settings';
 
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
     public bool $banner_active = false;
     public string $banner_message = '';
     public string $banner_type = 'info';
