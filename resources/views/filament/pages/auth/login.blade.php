@@ -1,4 +1,7 @@
 <div class="min-h-screen flex items-center justify-center relative overflow-hidden bg-gray-950">
+    <script>
+        document.title = '{{ filament()->getCurrentPanel()?->getId() === 'unit' ? 'Login Portal Unit — SIMUTU' : 'Login Portal Admin — SIMUTU' }}';
+    </script>
     {{-- BACKGROUND IMAGE WITH OVERLAY --}}
     <div class="absolute inset-0 z-0">
         <div class="absolute inset-0 bg-cover bg-center opacity-40" style="background-image: url('https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&q=80&w=2000');"></div>
@@ -10,15 +13,11 @@
         <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/20 p-8 lg:p-10">
             {{-- BRANDING --}}
             <div class="text-center mb-10">
-                <div class="flex flex-col items-center justify-center">
-                    <div class="flex items-center gap-3">
-                        <h1 class="text-5xl font-black text-gray-900 tracking-tighter">
-                            SI<span class="text-amber-600">MUTU</span>
-                        </h1>
-                        <span class="text-sm font-black text-gray-400 uppercase tracking-widest leading-none">
-                            {{ str_replace('SIMUTU ', '', $this->getHeading()) }}
-                        </span>
-                    </div>
+                <div class="flex flex-col items-center gap-2">
+                    <img src="{{ asset('images/logo.png') }}" alt="SIMUTU" class="w-56 h-auto drop-shadow-lg">
+                    <p class="text-lg font-semibold text-gray-800">
+                        Portal <span class="text-amber-600">{{ str_replace('SIMUTU ', '', $this->getHeading()) }}</span>
+                    </p>
                 </div>
             </div>
 
@@ -33,8 +32,26 @@
                         size="xl"
                         class="w-full py-3 bg-amber-600 hover:bg-amber-500 shadow-md font-bold text-white transition-all"
                     >
-                        Masuk ke Sistem
+                        Masuk ke Portal {{ str_replace('SIMUTU ', '', $this->getHeading()) }}
                     </x-filament::button>
+                </div>
+
+                @php $adminWa = \App\Models\Setting::get(\App\Enums\SettingKey::AdminWaNumber); @endphp
+                <div class="text-center" x-data="{ open: false }">
+                    <button type="button" @click="open = !open"
+                        class="text-sm text-gray-400 hover:text-amber-600 transition-colors underline underline-offset-2">
+                        Lupa password?
+                    </button>
+                    <div x-show="open" x-transition class="mt-2 text-sm text-gray-500">
+                        Hubungi admin untuk reset password.
+                        @if($adminWa)
+                            <a href="https://wa.me/{{ preg_replace('/\D/', '', $adminWa) }}"
+                                target="_blank"
+                                class="font-semibold text-amber-600 hover:underline">
+                                {{ $adminWa }}
+                            </a>
+                        @endif
+                    </div>
                 </div>
             </form>
 
@@ -43,14 +60,18 @@
                 @php
                     $currentPanel = filament()->getCurrentPanel()?->getId() ?? 'admin';
                     $targetPanel = $currentPanel === 'admin' ? 'unit' : 'admin';
-                    $targetLabel = $currentPanel === 'admin' ? 'Masuk ke Portal Unit' : 'Masuk ke Portal Admin';
+                    $contextPrefix = $currentPanel === 'admin' ? 'Bukan admin?' : 'Bukan staf unit?';
+                    $targetLabel = $currentPanel === 'admin' ? 'Masuk lewat Portal Unit' : 'Masuk lewat Portal Admin';
                     $targetUrl = url($targetPanel);
                 @endphp
 
-                <a href="{{ $targetUrl }}" class="group flex items-center gap-2 text-sm font-bold text-gray-500 hover:text-amber-600 transition-colors">
-                    {{ $targetLabel }}
-                    @svg('heroicon-m-arrow-right', 'w-3 h-3 transition-transform group-hover:translate-x-1')
-                </a>
+                <p class="text-sm text-gray-400">
+                    {{ $contextPrefix }}
+                    <a href="{{ $targetUrl }}" class="group inline-flex items-center gap-1 font-bold text-gray-700 underline underline-offset-2 hover:text-amber-600 transition-colors">
+                        {{ $targetLabel }}
+                        @svg('heroicon-m-arrow-right', 'w-3 h-3 transition-transform group-hover:translate-x-1')
+                    </a>
+                </p>
 
                 <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
                     &copy; {{ date('Y') }} RS Prima Medika
