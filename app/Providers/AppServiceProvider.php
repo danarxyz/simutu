@@ -18,8 +18,10 @@ use App\Observers\IndicatorUnitMappingObserver;
 use App\Observers\SubmissionPeriodObserver;
 use App\Observers\UnitObserver;
 use App\Observers\UserObserver;
+use App\Http\Responses\LoginResponse;
 use App\Services\Calculations\RateCalculation;
 use App\Services\Contracts\CalculationStrategy;
+use Filament\Auth\Http\Responses\Contracts\LoginResponse as LoginResponseContract;
 use Filament\Forms\Components\Select;
 use Illuminate\Cache\Console\ClearCommand as CacheClearCommand;
 use Illuminate\Foundation\Console\KeyGenerateCommand;
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(CalculationStrategy::class, RateCalculation::class);
+        $this->app->bind(LoginResponseContract::class, LoginResponse::class);
     }
 
     public function boot(): void

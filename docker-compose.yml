@@ -5,6 +5,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: development
     container_name: simutu_app
     restart: unless-stopped
     working_dir: /var/www
@@ -104,6 +105,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: development
     container_name: simutu_horizon
     restart: unless-stopped
     working_dir: /var/www
@@ -123,6 +125,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: development
     container_name: simutu_scheduler
     restart: unless-stopped
     working_dir: /var/www

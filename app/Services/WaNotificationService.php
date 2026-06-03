@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Enums\WaEventType;
@@ -139,7 +141,11 @@ class WaNotificationService
             'status'                  => 'pending',
         ]);
 
-        SendWaMessageJob::dispatch($log->id, $phone, $message);
+        SendWaMessageJob::dispatch($log->id, $phone, $message)
+            ->when(
+                $rule->template->event_type === WaEventType::ManualReminder->value,
+                fn ($job) => $job->delay(now()->addMinutes(10))
+            );
     }
 
     private function renderTemplate(string $body, array $context): string

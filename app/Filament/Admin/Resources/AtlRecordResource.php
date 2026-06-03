@@ -81,14 +81,14 @@ class AtlRecordResource extends Resource
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $state) => match ($state) {
+                    ->color(fn ($state) => match ($state?->value ?? $state) {
                         'pending'   => 'warning',
                         'submitted' => 'info',
                         'reviewed'  => 'success',
                         'returned'  => 'danger',
                         default     => 'gray',
                     })
-                    ->formatStateUsing(fn (string $state) => match ($state) {
+                    ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                         'pending'   => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
                         'reviewed'  => 'Diverifikasi',
@@ -167,14 +167,14 @@ class AtlRecordResource extends Resource
                     TextEntry::make('status')
                         ->label('Status ATL')
                         ->badge()
-                        ->color(fn (string $state) => match ($state) {
+                        ->color(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'warning',
                             'submitted' => 'success',
                             'reviewed'  => 'info',
                             'returned'  => 'danger',
                             default     => 'gray',
                         })
-                        ->formatStateUsing(fn (string $state) => match ($state) {
+                        ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'Belum diisi',
                             'submitted' => 'Menunggu tinjauan',
                             'reviewed'  => 'Diverifikasi',

@@ -76,6 +76,7 @@ Hal berikut **sudah tersedia** — gunakan langsung, jangan implementasi dari no
 | Kirim WA notif | `WaNotificationService::dispatchForUnit($unitId, $event, $vars)` — JANGAN panggil Fonnte API langsung |
 | Auto-assign signer pada export PDF | `SignatureRole::forExportType($type)` di `ExportLaporanPdfJob` — slot statis (verifikasi/mengetahui), orang dinamis via tabel `signature_roles` |
 | Audit log subject label | Implement `tapActivity()` di Model — `$activity->properties->put('subject_label', ...)` untuk display di AuditLogResource |
+| Seed data demo lengkap (semua fitur) | `php artisan db:seed --class="Database\Seeders\DemoDataSeeder"` — orkestrator idempotent, tidak terikat `isLocal()`, aman di VPS staging. Memanggil foundation + DevSeeder + FullDataSeeder + 5 seeder gap (SignatureRole, ExportHistory, WaSendLog, ActivityLog, Notification) |
 
 ---
 

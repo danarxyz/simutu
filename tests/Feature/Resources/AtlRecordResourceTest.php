@@ -161,7 +161,7 @@ class AtlRecordResourceTest extends TestCase
     public function test_direktur_can_view_atl_list(): void
     {
         $direktur = User::factory()->create(['is_active' => true]);
-        $direktur->assignRole('direktur');
+        $direktur->assignRole('manajemen');
         $this->actingAs($direktur);
         Filament::setCurrentPanel('admin');
 

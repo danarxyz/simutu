@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Database\Factories\UserFactory;
@@ -14,9 +16,15 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Permission\Traits\HasRoles;
 
+/**
+ * @method bool hasRole(string|array $roles, ?string $guard = null)
+ * @method bool hasAnyRole(string|array $roles)
+ * @method bool hasAllRoles(string|array $roles)
+ */
 #[Fillable(['name', 'username', 'nip', 'email', 'email_verified_at', 'password', 'auth_provider', 'phone_number', 'signature_path', 'is_active'])]
 class User extends Authenticatable implements FilamentUser
 {
@@ -32,7 +40,7 @@ class User extends Authenticatable implements FilamentUser
             ->dontLogIfAttributesChangedOnly(['remember_token', 'updated_at']);
     }
 
-    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    public function tapActivity(Activity $activity, string $_eventName): void
     {
         $activity->properties = $activity->properties->put('subject_label', "{$this->name} ({$this->nip})");
     }

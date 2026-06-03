@@ -27,7 +27,7 @@ class ExportPreview extends Component
 
     public function mount(Export $export): void
     {
-        if (! $export->canBeAccessedBy(auth()->user())) {
+        if (! $export->canBeAccessedBy(Auth::user())) {
             abort(403);
         }
 
@@ -52,7 +52,8 @@ class ExportPreview extends Component
     public function openModal(int $signatureId): void
     {
         $sig  = ExportSignature::find($signatureId);
-        $user = auth()->user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
 
         // Manajemen: hanya bisa sign slot miliknya sendiri
         if ($user->hasRole('manajemen') && ! $user->hasRole('admin')) {
@@ -80,7 +81,8 @@ class ExportPreview extends Component
         $this->errorMsg = '';
 
         $sig  = ExportSignature::with(['user', 'export'])->find($this->signingSlotId);
-        $user = auth()->user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
 
         if (! $sig) {
             $this->errorMsg = 'Data tidak ditemukan.';
@@ -145,7 +147,8 @@ class ExportPreview extends Component
 
     public function getBackUrl(): string
     {
-        $user = auth()->user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
 
         if ($user->hasAnyRole(['admin', 'manajemen'])) {
             return url('/admin/export-history');
@@ -158,7 +161,9 @@ class ExportPreview extends Component
     {
         $export = $this->export;
 
-        return view('livewire.export-preview', ['export' => $export])
-            ->layoutData(['title' => $export->getPeriodeLabel()]);
+        /** @var mixed $view */
+        $view = view('livewire.export-preview', ['export' => $export]);
+
+        return $view->layoutData(['title' => $export->getPeriodeLabel()]);
     }
 }

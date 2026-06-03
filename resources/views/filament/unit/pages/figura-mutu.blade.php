@@ -1,9 +1,13 @@
 <x-filament-panels::page>
-    <form wire:submit="load">
-        <div class="mb-3" wire:loading.class="pointer-events-none opacity-60 select-none" wire:target="load">
-            {{ $this->form }}
-        </div>
-    </form>
+    <div class="space-y-6">
+    <x-filament::section collapsible>
+        <x-slot name="heading">Filter</x-slot>
+        <form wire:submit="load">
+            <div wire:loading.class="pointer-events-none opacity-60 select-none" wire:target="load">
+                {{ $this->form }}
+            </div>
+        </form>
+    </x-filament::section>
 
     @if(! $selectedUnitId || count($this->indicatorRows) === 0)
         <div class="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center text-gray-400 text-sm shadow-sm">
@@ -37,4 +41,5 @@
             </iframe>
         </div>
     @endif
+    </div>
 </x-filament-panels::page>

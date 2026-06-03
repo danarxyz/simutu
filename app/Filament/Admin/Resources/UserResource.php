@@ -22,6 +22,7 @@ use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Validation\Rules\Password;
 
 class UserResource extends Resource
 {
@@ -46,8 +47,9 @@ class UserResource extends Resource
         return $schema->components([
             TextInput::make('name')->label('Nama Lengkap')->required()->maxLength(255),
             TextInput::make('username')->label('Username')
-                ->helperText('Digunakan untuk login. Huruf kecil, tanpa spasi.')
+                ->helperText('Digunakan untuk login. Huruf/angka/underscore, harus diawali huruf.')
                 ->required()
+                ->regex('/^[a-zA-Z][a-zA-Z0-9_]*$/')
                 ->unique(User::class, 'username', ignoreRecord: true)->maxLength(50),
             TextInput::make('nip')->label('NIP')
                 ->helperText('Nomor Induk Pegawai, maksimal 10 digit angka. Bisa digunakan sebagai alternatif login.')
@@ -59,12 +61,14 @@ class UserResource extends Resource
             TextInput::make('email')->label('Email')->email()->nullable()
                 ->unique(User::class, 'email', ignoreRecord: true)->maxLength(255),
             TextInput::make('password')->label('Password')->password()
-                ->helperText('Minimal 8 karakter. Catat dan sampaikan ke pengguna.')
-                ->required()
+                ->helperText('Minimal 8 karakter. Kosongkan jika tidak ingin mengubah password.')
+                ->required(fn (string $operation): bool => $operation === 'create')
                 ->minLength(8)
+                ->extraInputAttributes([
+                    'passwordrules' => Password::defaults()->toPasswordRulesString(),
+                ])
                 ->dehydrated(fn ($state) => filled($state))
-                ->revealable()
-                ->visibleOn('create'),
+                ->revealable(),
             TextInput::make('phone_number')->label('Nomor WhatsApp')->tel()->required()->maxLength(20)
                 ->helperText('Format internasional tanpa +. Contoh: 628123456789. Digunakan untuk notifikasi WhatsApp.'),
             Select::make('roles')->label('Role')

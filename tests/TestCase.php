@@ -11,6 +11,7 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+        \Illuminate\Support\Facades\Cache::store('redis')->flush();
     }
 
     // Called by RefreshDatabase after each DB refresh + seed

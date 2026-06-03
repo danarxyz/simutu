@@ -43,12 +43,15 @@ class AtlRecordResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return Auth::user()?->hasRole('unit_manager') ?? false;
+        $user = Auth::user();
+        return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
     }
 
     public static function canEdit(Model $record): bool
     {
-        return (Auth::user()?->hasRole('unit_manager') ?? false)
+        $user = Auth::user();
+        return $user instanceof \App\Models\User
+            && $user->hasRole('unit_manager')
             && in_array($record->status, [RecordStatus::Pending, RecordStatus::Returned]);
     }
 
@@ -102,14 +105,14 @@ class AtlRecordResource extends Resource
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $state) => match ($state) {
+                    ->color(fn ($state) => match ($state?->value ?? $state) {
                         'pending'   => 'warning',
                         'submitted' => 'info',
                         'reviewed'  => 'success',
                         'returned'  => 'danger',
                         default     => 'gray',
                     })
-                    ->formatStateUsing(fn (string $state) => match ($state) {
+                    ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                         'pending'   => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
                         'reviewed'  => 'Diverifikasi',
@@ -189,28 +192,28 @@ class AtlRecordResource extends Resource
                         ->state(fn (AtlRecord $r) => \Carbon\Carbon::createFromDate($r->period_year, $r->period_month, 1)->locale('id')->isoFormat('MMMM YYYY')),
                     TextEntry::make('status')
                         ->label('Status')
-                        ->icon(fn (string $state) => match ($state) {
+                        ->icon(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'heroicon-m-clock',
                             'submitted' => 'heroicon-m-paper-airplane',
                             'reviewed'  => 'heroicon-m-shield-check',
                             'returned'  => 'heroicon-m-exclamation-circle',
                             default     => null,
                         })
-                        ->iconColor(fn (string $state) => match ($state) {
+                        ->iconColor(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'warning',
                             'submitted' => 'info',
                             'reviewed'  => 'success',
                             'returned'  => 'danger',
                             default     => 'gray',
                         })
-                        ->color(fn (string $state) => match ($state) {
+                        ->color(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'warning',
                             'submitted' => 'info',
                             'reviewed'  => 'success',
                             'returned'  => 'danger',
                             default     => 'gray',
                         })
-                        ->formatStateUsing(fn (string $state) => match ($state) {
+                        ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'Belum diisi',
                             'submitted' => 'Menunggu tinjauan',
                             'reviewed'  => 'Diverifikasi',

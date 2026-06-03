@@ -20,14 +20,15 @@ class ExportHistory extends Page implements HasTable
     use InteractsWithTable;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-document-arrow-down';
-    protected static ?string $navigationLabel = 'Export History';
+    protected static ?string $navigationLabel = 'Riwayat Ekspor';
     protected static \UnitEnum|string|null $navigationGroup = 'Pelaporan & Dokumen';
     protected static ?int $navigationSort = 21;
     protected string $view = 'filament.unit.pages.export-history';
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasRole('unit_manager') ?? false;
+        $user = auth()->user();
+        return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
     }
 
     public array $trackedProcessingIds = [];
@@ -93,7 +94,7 @@ class ExportHistory extends Page implements HasTable
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(fn (string $state) => match ($state) {
+                    ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                         'processing' => 'Sedang Diproses...',
                         'rendering'  => 'Render TTD...',
                         'ready'      => 'Siap Unduh',
@@ -103,7 +104,7 @@ class ExportHistory extends Page implements HasTable
                         'superseded' => 'Digantikan',
                         default      => $state,
                     })
-                    ->icon(fn (string $state) => match ($state) {
+                    ->icon(fn ($state) => match ($state?->value ?? $state) {
                         'processing' => 'heroicon-o-arrow-path',
                         'rendering'  => 'heroicon-o-arrow-path',
                         'ready'      => 'heroicon-o-check-circle',
@@ -113,7 +114,7 @@ class ExportHistory extends Page implements HasTable
                         'superseded' => 'heroicon-o-archive-box',
                         default      => null,
                     })
-                    ->color(fn (string $state) => match ($state) {
+                    ->color(fn ($state) => match ($state?->value ?? $state) {
                         'processing' => 'warning',
                         'rendering'  => 'warning',
                         'ready'      => 'success',

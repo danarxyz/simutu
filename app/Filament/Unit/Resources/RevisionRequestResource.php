@@ -132,14 +132,14 @@ class RevisionRequestResource extends Resource
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
+                    ->color(fn ($state): string => match ($state?->value ?? $state) {
                         'pending'  => 'warning',
                         'approved' => 'success',
                         'rejected' => 'danger',
                         'expired'  => 'gray',
                         default    => 'gray',
                     })
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                    ->formatStateUsing(fn ($state): string => match ($state?->value ?? $state) {
                         'pending'  => 'Menunggu',
                         'approved' => 'Disetujui',
                         'rejected' => 'Ditolak',

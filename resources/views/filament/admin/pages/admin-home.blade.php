@@ -29,10 +29,11 @@
                 </span>
             </div>
             @if($emptyUnits->isNotEmpty())
-                <button class="flex flex-shrink-0 items-center gap-1.5 text-xs font-medium text-amber-700 hover:text-amber-900">
+                <a href="{{ \App\Filament\Admin\Pages\MonitoringPengisian::getUrl() }}"
+                   class="flex flex-shrink-0 items-center gap-1.5 text-xs font-medium text-amber-700 hover:text-amber-900">
                     <x-heroicon-m-chat-bubble-left-ellipsis class="h-3.5 w-3.5" aria-hidden="true" />
                     Kirim Reminder WA →
-                </button>
+                </a>
             @endif
         </div>
     @endif

@@ -104,7 +104,7 @@ class Login extends BaseLogin
     protected function getUsernameFormComponent(): Component
     {
         return TextInput::make('username')
-            ->label('Username / NIP')
+            ->label('Username atau NIP')
             ->required()
             ->autocomplete('username')
             ->autofocus();
@@ -119,7 +119,7 @@ class Login extends BaseLogin
      */
     protected function getCredentialsFromFormData(array $data): array
     {
-        $login = $data['username'];
+        $login = trim($data['username']);
 
         // Resolve NIP to username — allows login via either identifier
         $resolvedUsername = User::where('username', $login)

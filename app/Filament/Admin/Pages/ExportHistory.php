@@ -12,7 +12,7 @@ use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Section;
+use Filament\Forms\Components\Section;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -20,13 +20,15 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
+use Carbon\Carbon;
 
 class ExportHistory extends Page implements HasTable
 {
     use InteractsWithTable;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-document-arrow-down';
-    protected static ?string $navigationLabel = 'Export History';
+    protected static ?string $navigationLabel = 'Riwayat Ekspor';
     protected static \UnitEnum|string|null $navigationGroup = 'Ekspor & TTD';
     protected static ?int $navigationSort = 1;
     protected string $view = 'filament.admin.pages.export-history';
@@ -67,14 +69,17 @@ class ExportHistory extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'manajemen']) ?? false;
+        /** @var User|null $user */
+        $user = Auth::user();
+        return $user?->hasAnyRole(['admin', 'manajemen']) ?? false;
     }
 
     public function table(Table $table): Table
     {
-        $user = auth()->user();
+        /** @var User|null $user */
+        $user = Auth::user();
 
-        $query = $user->hasRole('manajemen') && ! $user->hasRole('admin')
+        $query = $user && $user->hasRole('manajemen') && ! $user->hasRole('admin')
             ? Export::query()->whereHas('signatures', fn ($q) => $q->where('user_id', $user->id))
             : Export::query();
 
@@ -98,7 +103,7 @@ class ExportHistory extends Page implements HasTable
                         $format = str_ends_with($record->type, '_pdf') ? 'PDF' : 'Excel';
                         return "{$jenis} · {$format}";
                     })
-                    ->formatStateUsing(fn (Export $record) => self::buildPeriodeLabel($record))
+                    ->state(fn (Export $record) => self::buildPeriodeLabel($record))
                     ->sortable(),
 
                 TextColumn::make('user.name')
@@ -110,36 +115,18 @@ class ExportHistory extends Page implements HasTable
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(fn (string $state) => match ($state) {
-                        'processing' => 'Sedang Diproses...',
-                        'rendering'  => 'Render TTD...',
-                        'ready'      => 'Siap Unduh',
-                        'signed'     => 'Ditandatangani',
-                        'failed'     => 'Gagal',
-                        'expired'    => 'Kadaluarsa',
-                        'superseded' => 'Digantikan',
-                        default      => $state,
+                    ->formatStateUsing(fn (ExportStatus $state): string => $state->getLabel())
+                    ->icon(fn (ExportStatus $state): ?string => match ($state) {
+                        ExportStatus::Processing => 'heroicon-o-arrow-path',
+                        ExportStatus::Rendering  => 'heroicon-o-arrow-path',
+                        ExportStatus::Ready      => 'heroicon-o-check-circle',
+                        ExportStatus::Signed     => 'heroicon-o-check-badge',
+                        ExportStatus::Failed     => 'heroicon-o-x-circle',
+                        ExportStatus::Expired    => 'heroicon-o-clock',
+                        ExportStatus::Superseded => 'heroicon-o-archive-box',
+                        default                  => null,
                     })
-                    ->icon(fn (string $state) => match ($state) {
-                        'processing' => 'heroicon-o-arrow-path',
-                        'rendering'  => 'heroicon-o-arrow-path',
-                        'ready'      => 'heroicon-o-check-circle',
-                        'signed'     => 'heroicon-o-check-badge',
-                        'failed'     => 'heroicon-o-x-circle',
-                        'expired'    => 'heroicon-o-clock',
-                        'superseded' => 'heroicon-o-archive-box',
-                        default      => null,
-                    })
-                    ->color(fn (string $state) => match ($state) {
-                        'processing' => 'warning',
-                        'rendering'  => 'warning',
-                        'ready'      => 'success',
-                        'signed'     => 'primary',
-                        'failed'     => 'danger',
-                        'expired'    => 'gray',
-                        'superseded' => 'gray',
-                        default      => 'gray',
-                    })
+                    ->color(fn (ExportStatus $state): string => $state->getColor())
                     ->sortable(),
 
                 TextColumn::make('ttd_progress')
@@ -162,7 +149,7 @@ class ExportHistory extends Page implements HasTable
                     ->label('Kadaluarsa')
                     ->dateTime('d/m/Y')
                     ->placeholder('—')
-                    ->color(fn ($record) => $record?->expires_at?->isPast() ? 'danger' : null),
+                    ->color(fn (Export $record) => $record?->expires_at?->isPast() ? 'danger' : null),
             ])
             ->filters([
                 \Filament\Tables\Filters\TernaryFilter::make('show_superseded')
@@ -223,7 +210,7 @@ class ExportHistory extends Page implements HasTable
                     ->icon('heroicon-o-user-plus')
                     ->color('warning')
                     ->tooltip('Untuk keperluan darurat — penanda tangan otomatis diatur di halaman Manajemen Penanda Tangan')
-                    ->visible(fn (Export $record) => auth()->user()->hasRole('admin')
+                    ->visible(fn (Export $record) => Auth::user()?->hasRole('admin')
                         && in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed])
                         && str_ends_with($record->type, '_pdf'))
                     ->schema(function (Export $record): array {
@@ -322,7 +309,7 @@ class ExportHistory extends Page implements HasTable
                     ->label('Export Ulang')
                     ->icon('heroicon-o-arrow-path')
                     ->color('gray')
-                    ->visible(fn (Export $record) => auth()->user()->hasRole('admin')
+                    ->visible(fn (Export $record) => Auth::user()?->hasRole('admin')
                         && in_array($record->status, [ExportStatus::Failed, ExportStatus::Expired]))
                     ->requiresConfirmation()
                     ->modalHeading('Export Ulang')

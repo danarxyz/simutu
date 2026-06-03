@@ -41,13 +41,22 @@ class CreateDailyInput extends CreateRecord
         }
 
         // Check period is open for this mapping's unit + month/year
+        /** @var \App\Models\IndicatorUnitMapping|null $mapping */
         $mapping = \App\Models\IndicatorUnitMapping::find($data['mapping_id']);
+
+        if (! $mapping) {
+            throw ValidationException::withMessages([
+                'data.mapping_id' => 'Mapping tidak ditemukan.',
+            ]);
+        }
+
         $date = \Illuminate\Support\Carbon::parse($data['input_date']);
 
         $periodOpen = SubmissionPeriod::where('unit_id', $mapping->unit_id)
             ->where('period_month', $date->month)
             ->where('period_year', $date->year)
-            ->effectivelyOpen()
+            ->where('is_open', true)
+            ->where(fn ($q) => $q->whereNull('open_until')->orWhere('open_until', '>', now()))
             ->exists();
 
         if (! $periodOpen) {
@@ -74,6 +83,8 @@ class CreateDailyInput extends CreateRecord
                 ->send();
 
             $this->halt();
+
+            throw new \RuntimeException('Failed to create daily input due to unique constraint.');
         }
     }
 

@@ -19,7 +19,7 @@ use Livewire\Attributes\Computed;
 class AdminHome extends Page
 {
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-home';
-    protected static ?string $navigationLabel = 'Home';
+    protected static ?string $navigationLabel = 'Beranda';
     protected static ?int    $navigationSort  = -10;
     protected string $view = 'filament.admin.pages.admin-home';
 

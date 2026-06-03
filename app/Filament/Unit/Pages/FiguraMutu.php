@@ -32,7 +32,8 @@ class FiguraMutu extends Page implements HasForms
 
     public static function canAccess(): bool
     {
-        return Auth::user()?->hasRole('unit_manager') ?? false;
+        $user = Auth::user();
+        return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
     }
 
     #[Url(as: 'unit', except: '')]

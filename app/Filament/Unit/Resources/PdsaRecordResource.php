@@ -5,13 +5,16 @@ namespace App\Filament\Unit\Resources;
 use App\Enums\RecordStatus;
 use App\Filament\Unit\Resources\PdsaRecordResource\Pages;
 use App\Models\PdsaRecord;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Get;
-use Filament\Resources\Resource;
-use Filament\Schemas\Schema;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -42,12 +45,15 @@ class PdsaRecordResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return Auth::user()?->hasRole('unit_manager') ?? false;
+        $user = Auth::user();
+        return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
     }
 
     public static function canEdit(Model $record): bool
     {
-        return (Auth::user()?->hasRole('unit_manager') ?? false)
+        $user = Auth::user();
+        return $user instanceof \App\Models\User
+            && $user->hasRole('unit_manager')
             && in_array($record->status, [RecordStatus::Pending, RecordStatus::Returned]);
     }
 
@@ -62,10 +68,10 @@ class PdsaRecordResource extends Resource
         return $schema->components([
             Hidden::make('status')->dehydrated(false),
             Hidden::make('admin_note')->dehydrated(false),
-            \Filament\Schemas\Components\Section::make('Ada masukan dari admin')
-                ->description(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('admin_note') ?: 'Admin mengembalikan PDSA ini. Silakan perbaiki sebelum menyimpan kembali.')
+            Section::make('Ada masukan dari admin')
+                ->description(fn (Get $get) => $get('admin_note') ?: 'Admin mengembalikan PDSA ini. Silakan perbaiki sebelum menyimpan kembali.')
                 ->icon('heroicon-m-exclamation-circle')
-                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('status') === RecordStatus::Returned)
+                ->visible(fn (Get $get) => $get('status') === RecordStatus::Returned)
                 ->schema([]),
             Textarea::make('plan')
                 ->label('Plan (Rencana)')
@@ -123,14 +129,14 @@ class PdsaRecordResource extends Resource
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $state) => match ($state) {
+                    ->color(fn ($state) => match ($state?->value ?? $state) {
                         'pending'   => 'warning',
                         'submitted' => 'success',
                         'reviewed'  => 'info',
                         'returned'  => 'danger',
                         default     => 'gray',
                     })
-                    ->formatStateUsing(fn (string $state) => match ($state) {
+                    ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                         'pending'   => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
                         'reviewed'  => 'Diverifikasi',
@@ -165,7 +171,7 @@ class PdsaRecordResource extends Resource
                 SelectFilter::make('trigger_year_start')
                     ->label('Tahun')
                     ->options(function () {
-                        $years = \App\Models\PdsaRecord::availableYears();
+                        $years = PdsaRecord::availableYears();
                         $currentYear = now()->year;
                         if (!isset($years[$currentYear])) $years[$currentYear] = $currentYear;
                         if (!isset($years[$currentYear - 1])) $years[$currentYear - 1] = $currentYear - 1;
@@ -203,7 +209,7 @@ class PdsaRecordResource extends Resource
                     ->slideOver(),
             ])
             ->filtersTriggerAction(
-                fn (\Filament\Actions\Action $action) => $action
+                fn (Action $action) => $action
                     ->button()
                     ->label('Filter Periode & Unit')
                     ->icon('heroicon-m-funnel')
@@ -215,53 +221,53 @@ class PdsaRecordResource extends Resource
     public static function infolist(Schema $schema): Schema
     {
         return $schema->components([
-            \Filament\Schemas\Components\Section::make('Informasi')
+            Section::make('Informasi')
                 ->schema([
-                    \Filament\Infolists\Components\TextEntry::make('mapping.unit.name')->label('Unit'),
-                    \Filament\Infolists\Components\TextEntry::make('mapping.bookIndicator.indicator.judul_indikator')->label('Indikator'),
-                    \Filament\Infolists\Components\TextEntry::make('period_label')
+                    TextEntry::make('mapping.unit.name')->label('Unit'),
+                    TextEntry::make('mapping.bookIndicator.indicator.judul_indikator')->label('Indikator'),
+                    TextEntry::make('period_label')
                         ->label('Periode')
                         ->state(fn (PdsaRecord $r) => "TW {$r->trigger_quarter} / {$r->trigger_year_start}"),
-                    \Filament\Infolists\Components\TextEntry::make('status')
+                    TextEntry::make('status')
                         ->label('Status')
                         ->badge()
-                        ->color(fn (string $state) => match ($state) {
+                        ->color(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'warning',
                             'submitted' => 'success',
                             'reviewed'  => 'info',
                             'returned'  => 'danger',
                             default     => 'gray',
                         })
-                        ->formatStateUsing(fn (string $state) => match ($state) {
+                        ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'Belum diisi',
                             'submitted' => 'Menunggu tinjauan',
                             'reviewed'  => 'Diverifikasi',
                             'returned'  => 'Ada masukan',
                             default     => $state,
                         }),
-                    \Filament\Infolists\Components\TextEntry::make('admin_note')
+                    TextEntry::make('admin_note')
                         ->label('Catatan Admin')
                         ->visible(fn (PdsaRecord $record) => $record->status === RecordStatus::Returned && filled($record->admin_note))
                         ->columnSpanFull()
                         ->color('danger'),
-                    \Filament\Infolists\Components\TextEntry::make('submittedBy.name')->label('Disubmit Oleh')->placeholder('—'),
-                    \Filament\Infolists\Components\TextEntry::make('submitted_at')->label('Waktu Submit')->dateTime('d/m/Y H:i')->placeholder('—'),
+                    TextEntry::make('submittedBy.name')->label('Disubmit Oleh')->placeholder('—'),
+                    TextEntry::make('submitted_at')->label('Waktu Submit')->dateTime('d/m/Y H:i')->placeholder('—'),
                 ])->columns(3)->columnSpanFull(),
-            \Filament\Schemas\Components\Section::make('Plan — Perencanaan')
+            Section::make('Plan — Perencanaan')
                 ->schema([
-                    \Filament\Infolists\Components\TextEntry::make('plan')->hiddenLabel()->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('plan')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ])->columnSpanFull(),
-            \Filament\Schemas\Components\Section::make('Do — Pelaksanaan')
+            Section::make('Do — Pelaksanaan')
                 ->schema([
-                    \Filament\Infolists\Components\TextEntry::make('do_description')->hiddenLabel()->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('do_description')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ])->columnSpanFull(),
-            \Filament\Schemas\Components\Section::make('Study — Evaluasi')
+            Section::make('Study — Evaluasi')
                 ->schema([
-                    \Filament\Infolists\Components\TextEntry::make('study')->hiddenLabel()->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('study')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ])->columnSpanFull(),
-            \Filament\Schemas\Components\Section::make('Act — Tindakan Lanjutan')
+            Section::make('Act — Tindakan Lanjutan')
                 ->schema([
-                    \Filament\Infolists\Components\TextEntry::make('action_taken')->hiddenLabel()->columnSpanFull()->placeholder('—'),
+                    TextEntry::make('action_taken')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ])->columnSpanFull(),
         ]);
     }

@@ -13,6 +13,7 @@ use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\PreparesForDispatch;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\Attributes\FailOnTimeout;
 use Illuminate\Queue\Attributes\Tries;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Storage;
 
 #[Tries(3)]
 #[FailOnTimeout]
-class ExportLaporanPdfJob implements ShouldQueue
+class ExportLaporanPdfJob implements ShouldQueue, PreparesForDispatch
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -36,6 +37,11 @@ class ExportLaporanPdfJob implements ShouldQueue
         private string $layerFilter = 'nasional',
     ) {
         $this->onQueue('exports');
+    }
+
+    public function prepareForDispatch(): bool
+    {
+        return Export::where('id', $this->exportId)->exists();
     }
 
     public function backoff(): array

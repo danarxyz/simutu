@@ -39,7 +39,7 @@ class UserResourceTest extends TestCase
             ->set('data.email', 'ana@rs.id')
             ->set('data.password', 'rahasia123')
             ->set('data.phone_number', '081234567890')
-            ->set('data.roles', ['unit_operator'])
+            ->set('data.roles', 'unit_operator')
             ->call('create')
             ->assertHasNoFormErrors();
 
@@ -60,7 +60,7 @@ class UserResourceTest extends TestCase
             ->set('data.email', 'budi@rs.id')
             ->set('data.password', 'pass1234')
             ->set('data.phone_number', '082345678901')
-            ->set('data.roles', ['unit_operator'])
+            ->set('data.roles', 'unit_operator')
             ->set('data.units', [$unit1->id, $unit2->id])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -95,6 +95,7 @@ class UserResourceTest extends TestCase
     public function test_password_is_nullable_for_existing_user(): void
     {
         $user = User::factory()->create();
+        $user->assignRole('unit_operator');
 
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
             ->set('data.name', 'Nama Baru')

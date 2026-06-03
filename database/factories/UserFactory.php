@@ -25,10 +25,10 @@ class UserFactory extends Factory
     {
         return [
             'name' => fake()->name(),
-            'username' => fake()->unique()->userName(),
+            'username' => fake()->unique()->lexify('user_??????????'),
             'email' => fake()->unique()->safeEmail(),
             'password' => static::$password ??= 'password',
-            'phone_number' => fake()->phoneNumber(),
+            'phone_number' => '628' . fake()->numerify('#########'),
             'signature_path' => 'signatures/dummy.png',
             'nip' => fake()->unique()->numerify('########'),
             'auth_provider' => 'local',

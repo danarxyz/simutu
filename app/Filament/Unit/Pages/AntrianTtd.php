@@ -27,7 +27,8 @@ class AntrianTtd extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasRole('unit_manager') ?? false;
+        $user = auth()->user();
+        return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
     }
 
     #[Computed]

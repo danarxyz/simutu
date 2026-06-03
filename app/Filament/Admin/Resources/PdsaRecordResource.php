@@ -3,12 +3,17 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\PdsaRecordResource\Pages;
+use App\Jobs\ExportPdsaPdfJob;
 use App\Models\PdsaRecord;
 use App\Models\Scopes\UnitScope;
 use App\Models\Unit;
+use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -16,19 +21,21 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
 
 class PdsaRecordResource extends Resource
 {
     protected static ?string $model = PdsaRecord::class;
 
-    protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-arrow-path';
+    protected static BackedEnum|string|null $navigationIcon = 'heroicon-o-arrow-path';
 
     protected static ?string $modelLabel = 'PDSA';
 
     protected static ?string $pluralModelLabel = 'Pantau PDSA';
 
-    protected static \UnitEnum|string|null $navigationGroup = 'Tindak Lanjut Unit';
+    protected static UnitEnum|string|null $navigationGroup = 'Tindak Lanjut Unit';
 
     protected static ?int $navigationSort = 11;
 
@@ -97,14 +104,14 @@ class PdsaRecordResource extends Resource
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $state) => match ($state) {
+                    ->color(fn ($state) => match ($state?->value ?? $state) {
                         'pending'   => 'warning',
                         'submitted' => 'success',
                         'reviewed'  => 'info',
                         'returned'  => 'danger',
                         default     => 'gray',
                     })
-                    ->formatStateUsing(fn (string $state) => match ($state) {
+                    ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                         'pending'   => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
                         'reviewed'  => 'Diverifikasi',
@@ -164,16 +171,16 @@ class PdsaRecordResource extends Resource
                     ->icon('heroicon-m-funnel')
             )
             ->toolbarActions([
-                \Filament\Actions\BulkActionGroup::make([
-                    \Filament\Actions\BulkAction::make('export_pdf_bulk')
+                BulkActionGroup::make([
+                    BulkAction::make('export_pdf_bulk')
                         ->label('Cetak PDF Terpilih')
                         ->icon('heroicon-m-printer')
                         ->color('gray')
-                        ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
+                        ->action(function (Collection $records) {
                             $reviewedIds = $records->where('status', 'reviewed')->pluck('id')->toArray();
                             
                             if (empty($reviewedIds)) {
-                                \Filament\Notifications\Notification::make()
+                                Notification::make()
                                     ->title('Tidak ada dokumen yang dapat dicetak')
                                     ->body('Pilih setidaknya satu dokumen berstatus "Diverifikasi". Dokumen dengan status lain tidak akan dicetak.')
                                     ->duration(5000)->warning()
@@ -181,13 +188,13 @@ class PdsaRecordResource extends Resource
                                 return;
                             }
                             
-                            \App\Jobs\ExportPdsaPdfJob::dispatch(
+                            ExportPdsaPdfJob::dispatch(
                                 auth()->id(),
                                 $reviewedIds,
                                 auth()->id()
                             );
                             
-                            \Filament\Notifications\Notification::make()
+                            Notification::make()
                                 ->title('Export PDSA diproses')
                                 ->body(count($reviewedIds) . ' dokumen sedang di-generate. Notifikasi akan dikirim saat selesai.')
                                 ->duration(4000)->info()
@@ -215,14 +222,14 @@ class PdsaRecordResource extends Resource
                     TextEntry::make('status')
                         ->label('Status')
                         ->badge()
-                        ->color(fn (string $state) => match ($state) {
+                        ->color(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'warning',
                             'submitted' => 'success',
                             'reviewed'  => 'info',
                             'returned'  => 'danger',
                             default     => 'gray',
                         })
-                        ->formatStateUsing(fn (string $state) => match ($state) {
+                        ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                             'pending'   => 'Belum diisi',
                             'submitted' => 'Menunggu tinjauan',
                             'reviewed'  => 'Diverifikasi',
