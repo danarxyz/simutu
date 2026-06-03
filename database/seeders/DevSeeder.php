@@ -293,7 +293,7 @@ class DevSeeder extends Seeder
             BookIndicator::firstOrCreate([
                 'book_id' => $book2025->id,
                 'indicator_id' => $indicator->id,
-            ], ['snapshot_data' => []]);
+            ], ['snapshot_data' => $indicator->toArray()]);
         }
 
         // Sebagian indikator di buku 2024
@@ -301,7 +301,7 @@ class DevSeeder extends Seeder
             BookIndicator::firstOrCreate([
                 'book_id' => $book2024->id,
                 'indicator_id' => $indicator->id,
-            ], ['snapshot_data' => []]);
+            ], ['snapshot_data' => $indicator->toArray()]);
         }
     }
 }

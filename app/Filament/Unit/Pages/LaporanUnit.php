@@ -45,7 +45,8 @@ class LaporanUnit extends Page implements HasForms
 
     public static function canAccess(): bool
     {
-        return auth()->user()->hasRole('unit_manager');
+        $user = auth()->user();
+        return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
     }
 
     public function mount(): void
@@ -131,7 +132,7 @@ class LaporanUnit extends Page implements HasForms
                             ->live(),
 
                         Select::make('tampilan_periode')
-                            ->label('Tampilan Periode')
+                            ->label('1. Tampilan Periode')
                             ->options([
                                 'bulanan' => 'Bulanan',
                                 'triwulan' => 'Triwulan',
@@ -143,12 +144,13 @@ class LaporanUnit extends Page implements HasForms
                             ->afterStateUpdated(fn (callable $set) => $set('dinamis', null)),
 
                         Select::make('dinamis')
-                            ->label(fn (Get $get) => match ($get('tampilan_periode')) {
+                            ->label(fn (Get $get) => '2. ' . match ($get('tampilan_periode')) {
                                 'bulanan' => 'Pilih Bulan',
                                 'triwulan' => 'Pilih Triwulan',
                                 'semester' => 'Pilih Semester',
-                                default => 'Pilih'
+                                default => 'Pilih Periode'
                             })
+                            ->placeholder(fn (Get $get) => blank($get('tampilan_periode')) ? 'Pilih periode dulu' : '-')
                             ->options(fn (Get $get) => match ($get('tampilan_periode')) {
                                 'bulanan' => collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all(),
                                 'triwulan' => [1 => 'TW 1', 2 => 'TW 2', 3 => 'TW 3', 4 => 'TW 4'],
@@ -157,17 +159,20 @@ class LaporanUnit extends Page implements HasForms
                             })
                             ->required(fn (Get $get) => $get('tampilan_periode') !== 'tahunan')
                             ->visible(fn (Get $get) => $get('tampilan_periode') !== 'tahunan')
+                            ->disabled(fn (Get $get) => blank($get('tampilan_periode')))
                             ->live(),
 
                         Select::make('tahun')
-                            ->label('Pilih Tahun')
+                            ->label('3. Pilih Tahun')
                             ->options(function() {
                                 $years = \App\Models\Book::availableYears();
                                 if (empty($years)) $years = [date('Y') => date('Y')];
                                 return $years;
                             })
+                            ->placeholder(fn (Get $get) => blank($get('tampilan_periode')) ? 'Pilih periode dulu' : null)
                             ->default(date('Y'))
                             ->required()
+                            ->disabled(fn (Get $get) => blank($get('tampilan_periode')))
                             ->live(),
 
                         // Baris ke-5: Tombol Tampilkan
@@ -279,7 +284,7 @@ class LaporanUnit extends Page implements HasForms
 
             $row = [
                 'mapping_id' => $mapping->id,
-                'kode' => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
+                'kode' => 'IND-' . str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul' => $indicator->judul_indikator,
                 'target_label' => $target !== null ? $symbol . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
                 'target_value' => $target,

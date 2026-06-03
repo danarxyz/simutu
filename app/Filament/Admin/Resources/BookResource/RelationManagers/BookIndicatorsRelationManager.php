@@ -154,7 +154,7 @@ class BookIndicatorsRelationManager extends RelationManager
 
                             BookIndicator::firstOrCreate(
                                 ['book_id' => $book->id, 'indicator_id' => $id],
-                                ['snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR)],
+                                ['snapshot_data' => $indicator->toArray()],
                             );
                         }
 

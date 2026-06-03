@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Exceptions\DenominatorZeroException;
@@ -14,14 +16,24 @@ use App\Enums\TargetType;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Services\Contracts\CalculationStrategy;
+use App\Enums\CacheStore;
+use Carbon\Carbon;
+use Illuminate\Container\Attributes\Cache;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Spatie\LaravelPdf\Drivers\GotenbergDriver;
 use Spatie\LaravelPdf\Facades\Pdf;
 
 class LaporanService
 {
-    public function __construct(private readonly CalculationStrategy $strategy) {}
+    private readonly CacheRepository $cache;
+
+    public function __construct(
+        private readonly CalculationStrategy $strategy,
+        #[Cache(CacheStore::Redis)] ?CacheRepository $cache = null,
+    ) {
+        $this->cache = $cache ?? app(CacheRepository::class);
+    }
 
     /**
      * Hitung capaian satu mapping untuk satu bulan.
@@ -34,12 +46,12 @@ class LaporanService
         $appKey = config('app.name', 'simutu');
         $key = "{$appKey}:capaian:{$mappingId}:{$tahun}:{$bulan}";
 
-        return Cache::remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $bulan) {
+        return $this->cache->remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $bulan) {
             // ADR-011: N=0 D=0 dikecualikan dari kalkulasi — filter denominator > 0
             $inputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
                 ->where('mapping_id', $mappingId)
-                ->where('input_date', '>=', \Carbon\Carbon::create($tahun, $bulan, 1)->startOfMonth())
-                ->where('input_date', '<', \Carbon\Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
+                ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
+                ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
                 ->where('denominator_value', '>', 0)
                 ->get();
 
@@ -78,7 +90,7 @@ class LaporanService
         $appKey = config('app.name', 'simutu');
         $key = "{$appKey}:capaian:unit:{$unitId}:{$tahun}:{$bulan}";
 
-        return Cache::remember($key, now()->addMinutes(15), function () use ($unitId, $tahun, $bulan) {
+        return $this->cache->remember($key, now()->addMinutes(15), function () use ($unitId, $tahun, $bulan) {
             $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
                 ->where('unit_id', $unitId)
                 ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $tahun))
@@ -101,7 +113,7 @@ class LaporanService
         $appKey = config('app.name', 'simutu');
         $key = "{$appKey}:capaian:rs:{$bookId}:{$tahun}:{$bulan}";
 
-        return Cache::remember($key, now()->addMinutes(15), function () use ($bookId, $tahun, $bulan) {
+        return $this->cache->remember($key, now()->addMinutes(15), function () use ($bookId, $tahun, $bulan) {
             $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
                 ->whereHas('bookIndicator', fn ($q) => $q->where('book_id', $bookId))
                 ->pluck('id');
@@ -133,7 +145,7 @@ class LaporanService
         $appKey = config('app.name', 'simutu');
         $key = "{$appKey}:capaian:triwulan:{$mappingId}:{$tahun}:{$triwulan}";
 
-        return Cache::remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $triwulan) {
+        return $this->cache->remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $triwulan) {
             $bulanAwal = ($triwulan - 1) * 3 + 1;
 
             $capaians = collect(range($bulanAwal, $bulanAwal + 2))
@@ -185,13 +197,13 @@ class LaporanService
 
         foreach ($mappings as $mapping) {
             $indicator = $mapping->bookIndicator->indicator;
-            $snapshot       = $mapping->bookIndicator->snapshot_data ?? [];
+            $snapshot       = $mapping->bookIndicator->snapshot_data ?: $indicator->toArray();
             $target         = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType     = TargetType::from($snapshot['target_type'] ?? 'maximize');
             $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
 
             $row = [
-                'kode'             => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
+                'kode'             => 'IND-' . str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul'            => $indicator->judul_indikator,
                 'numerator_desc'   => $snapshot['numerator'] ?? $indicator->numerator ?? '',
                 'denominator_desc' => $snapshot['denominator'] ?? $indicator->denominator ?? '',
@@ -245,13 +257,13 @@ class LaporanService
 
         foreach ($bookIndicators as $bi) {
             $indicator = $bi->indicator;
-            $snapshot       = $bi->snapshot_data ?? [];
+            $snapshot       = $bi->snapshot_data ?: $indicator->toArray();
             $target         = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType     = TargetType::from($snapshot['target_type'] ?? 'maximize');
             $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
 
             $row = [
-                'kode'         => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
+                'kode'         => 'IND-' . str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul'        => $indicator->judul_indikator,
                 'kategori'     => $indicator->layer,
                 'target_label' => $target !== null ? $targetType->symbol() . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
@@ -357,7 +369,7 @@ class LaporanService
         $missing = [];
 
         foreach ($mappingIds as $id) {
-            $cached = Cache::get("{$appKey}:capaian:{$id}:{$tahun}:{$bulan}");
+            $cached = $this->cache->get("{$appKey}:capaian:{$id}:{$tahun}:{$bulan}");
             if ($cached !== null) {
                 $results->put($id, $cached);
             } else {
@@ -371,8 +383,8 @@ class LaporanService
 
         $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
             ->whereIn('mapping_id', $missing)
-            ->where('input_date', '>=', \Carbon\Carbon::create($tahun, $bulan, 1)->startOfMonth())
-            ->where('input_date', '<', \Carbon\Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
+            ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
+            ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
             ->where('denominator_value', '>', 0)
             ->get()
             ->groupBy('mapping_id');
@@ -402,7 +414,7 @@ class LaporanService
                 }
             }
 
-            Cache::put("{$appKey}:capaian:{$id}:{$tahun}:{$bulan}", $capaian, now()->addMinutes(15));
+            $this->cache->put("{$appKey}:capaian:{$id}:{$tahun}:{$bulan}", $capaian, now()->addMinutes(15));
             $results->put($id, $capaian);
         }
 
@@ -413,14 +425,23 @@ class LaporanService
     {
         $appKey = config('app.name', 'simutu');
 
-        return Cache::remember(
+        return $this->cache->remember(
             "{$appKey}:mapping:snapshot:{$mappingId}",
             now()->addHour(),
-            fn () => IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-                ->with('bookIndicator')
-                ->findOrFail($mappingId)
-                ->bookIndicator
-                ->snapshot_data ?? []
+            function () use ($mappingId) {
+                $bookIndicator = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                    ->with('bookIndicator.indicator')
+                    ->findOrFail($mappingId)
+                    ->bookIndicator;
+
+                // Snapshot capture historical indicator values (ADR-008). Bila kosong
+                // — mis. ditambahkan via seeder lama — fall back ke nilai indikator live
+                // agar target tetap tampil di laporan, konsisten dgn numerator/denominator.
+                return array_merge(
+                    $bookIndicator->indicator?->toArray() ?? [],
+                    $bookIndicator->snapshot_data ?: []
+                );
+            }
         );
     }
 
@@ -495,7 +516,7 @@ class LaporanService
                 continue;
             }
             $cacheKey = 'sig_transparent_uri:' . md5($sig->user->signature_path . filemtime($path));
-            $sig->signature_data_uri = \Illuminate\Support\Facades\Cache::remember($cacheKey, now()->addDay(), fn () => $this->signatureToTransparentDataUri($path));
+            $sig->signature_data_uri = $this->cache->remember($cacheKey, now()->addDay(), fn () => $this->signatureToTransparentDataUri($path));
         }
         return $signers;
     }
@@ -567,7 +588,7 @@ class LaporanService
         $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
 
         return match ($periodeType) {
-            'bulanan'  => [['label' => 'BULAN', 'value' => \Carbon\Carbon::create(2000, $val, 1)->locale('id')->translatedFormat('F')], ['label' => 'TAHUN', 'value' => $tahun]],
+            'bulanan'  => [['label' => 'BULAN', 'value' => Carbon::create(2000, $val, 1)->locale('id')->translatedFormat('F')], ['label' => 'TAHUN', 'value' => $tahun]],
             'triwulan' => [['label' => 'TRIWULAN', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
             'semester' => [['label' => 'SEMESTER', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
             'tahunan'  => [['label' => 'TAHUN', 'value' => $tahun]],
@@ -584,7 +605,7 @@ class LaporanService
         $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
 
         $prefix = match ($periodeType) {
-            'bulanan'  => \Carbon\Carbon::create(2000, $val, 1)->locale('id')->translatedFormat('F'),
+            'bulanan'  => Carbon::create(2000, $val, 1)->locale('id')->translatedFormat('F'),
             'triwulan' => 'Triwulan ' . $roman[$val],
             'semester' => 'Semester ' . $roman[$val],
             'tahunan'  => 'Tahunan',

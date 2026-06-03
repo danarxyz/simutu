@@ -142,9 +142,8 @@ class LaporanUnit extends Page implements HasForms
                 Grid::make(5)
                     ->schema([
                         Select::make('unit_id')
-                            ->label('Unit Kerja')
-                            ->placeholder('PILIH UNIT')
-                            ->extraAttributes(['class' => 'fi-select-input'])
+                            ->label('1. Unit Kerja')
+                            ->placeholder('Pilih Unit')
                             ->searchable()
                             ->getSearchResultsUsing(fn (string $search): array =>
                                 Unit::query()
@@ -160,7 +159,7 @@ class LaporanUnit extends Page implements HasForms
                             ->live(),
 
                         Select::make('tampilan_periode')
-                            ->label('Tampilan Periode')
+                            ->label('2. Tampilan Periode')
                             ->options([
                                 'bulanan' => 'Bulanan',
                                 'triwulan' => 'Triwulan',
@@ -172,12 +171,13 @@ class LaporanUnit extends Page implements HasForms
                             ->afterStateUpdated(fn (callable $set) => $set('dinamis', null)),
 
                         Select::make('dinamis')
-                            ->label(fn (Get $get) => match ($get('tampilan_periode')) {
+                            ->label(fn (Get $get) => '3. ' . match ($get('tampilan_periode')) {
                                 'bulanan' => 'Pilih Bulan',
                                 'triwulan' => 'Pilih Triwulan',
                                 'semester' => 'Pilih Semester',
-                                default => 'Pilih'
+                                default => 'Pilih Periode'
                             })
+                            ->placeholder(fn (Get $get) => blank($get('tampilan_periode')) ? 'Pilih periode dulu' : '-')
                             ->options(fn (Get $get) => match ($get('tampilan_periode')) {
                                 'bulanan' => collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all(),
                                 'triwulan' => [1 => 'TW 1', 2 => 'TW 2', 3 => 'TW 3', 4 => 'TW 4'],
@@ -186,17 +186,20 @@ class LaporanUnit extends Page implements HasForms
                             })
                             ->required(fn (Get $get) => $get('tampilan_periode') !== 'tahunan')
                             ->visible(fn (Get $get) => $get('tampilan_periode') !== 'tahunan')
+                            ->disabled(fn (Get $get) => blank($get('tampilan_periode')))
                             ->live(),
 
                         Select::make('tahun')
-                            ->label('Pilih Tahun')
+                            ->label('4. Pilih Tahun')
                             ->options(function() {
                                 $years = \App\Models\Book::availableYears();
                                 if (empty($years)) $years = [date('Y') => date('Y')];
                                 return $years;
                             })
+                            ->placeholder(fn (Get $get) => blank($get('tampilan_periode')) ? 'Pilih periode dulu' : null)
                             ->default(date('Y'))
                             ->required()
+                            ->disabled(fn (Get $get) => blank($get('tampilan_periode')))
                             ->live(),
 
                         // Baris ke-4: Tombol Tampilkan
@@ -308,7 +311,7 @@ class LaporanUnit extends Page implements HasForms
 
             $row = [
                 'mapping_id' => $mapping->id,
-                'kode' => 'IND-' . str_pad($indicator->id, 3, '0', STR_PAD_LEFT),
+                'kode' => 'IND-' . str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul' => $indicator->judul_indikator,
                 'target_label' => $target !== null ? $symbol . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
                 'target_value' => $target,

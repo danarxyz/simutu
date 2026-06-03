@@ -152,7 +152,7 @@ class IndicatorMappingsRelationManager extends RelationManager
 
                             $bookIndicator = BookIndicator::firstOrCreate(
                                 ['book_id' => $activeBook->id, 'indicator_id' => $indicatorId],
-                                ['snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR)],
+                                ['snapshot_data' => $indicator->toArray()],
                             );
 
                             IndicatorUnitMapping::firstOrCreate([

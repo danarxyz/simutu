@@ -158,7 +158,7 @@ class FullDataSeeder extends Seeder
         foreach (Indicator::where('is_active', true)->get() as $indicator) {
             BookIndicator::firstOrCreate(
                 ['book_id' => $book->id, 'indicator_id' => $indicator->id],
-                ['snapshot_data' => []]
+                ['snapshot_data' => $indicator->toArray()]
             );
         }
     }
@@ -451,12 +451,15 @@ class FullDataSeeder extends Seeder
         if ($isMinimize && $targetPct > 0) {
             $incidents = (int) round($targetPct * $daysInMonth * $avgDen / 100);
             if ($incidents > 0) {
-                $incidentDay = rand((int) ($daysInMonth * 0.4), (int) ($daysInMonth * 0.8));
-                DailyInput::where('mapping_id', $mappingId)
+                // Pilih hari yang denominator-nya cukup (hindari hari tanpa pasien D=0)
+                // agar tidak melanggar CHECK constraint N ≤ D.
+                $target = DailyInput::where('mapping_id', $mappingId)
                     ->whereYear('input_date', $year)
                     ->whereMonth('input_date', $month)
-                    ->whereDay('input_date', $incidentDay)
-                    ->update(['numerator_value' => $incidents]);
+                    ->where('denominator_value', '>=', $incidents)
+                    ->inRandomOrder()
+                    ->first();
+                $target?->update(['numerator_value' => $incidents]);
             }
         }
     }

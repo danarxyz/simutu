@@ -291,6 +291,19 @@
                                                         },
                                                         renderChart() {
                                                             const { labels, data, target } = this.getChartData();
+
+                                                            // Skala Y adaptif: zoom ke rentang data, tapi target tetap tampak.
+                                                            const points = data.filter(v => v !== null && v !== undefined);
+                                                            if (target !== null && target !== undefined) points.push(target);
+                                                            let yMin, yMax;
+                                                            if (points.length) {
+                                                                const lo = Math.min(...points);
+                                                                const hi = Math.max(...points);
+                                                                const pad = Math.max((hi - lo) * 0.15, 2); // min padding 2% agar tak terlalu sempit
+                                                                yMin = Math.max(0, Math.floor(lo - pad));
+                                                                yMax = Math.ceil(hi + pad);
+                                                            }
+
                                                             const isDark = document.documentElement.classList.contains('dark');
                                                             const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
                                                             const labelColor = isDark ? '#9ca3af' : '#4b5563';
@@ -345,8 +358,8 @@
                                                                             ticks: { color: labelColor, font: { family: sysFont, size: 12 } },
                                                                         },
                                                                         y: {
-                                                                            beginAtZero: true,
-                                                                            grace: '5%',
+                                                                            min: yMin,
+                                                                            max: yMax,
                                                                             grid: { color: gridColor, drawBorder: false },
                                                                             ticks: {
                                                                                 color: labelColor,
