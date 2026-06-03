@@ -18,7 +18,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
-use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class UnitPanelProvider extends PanelProvider
@@ -29,6 +29,8 @@ class UnitPanelProvider extends PanelProvider
             ->id('unit')
             ->path('unit')
             ->brandName('SIMUTU')
+            ->brandLogo(new HtmlString(view('filament.brand.unit')->render()))
+            ->favicon(asset('images/favicon-32.png'))
             ->login(Login::class)
             ->profile(EditProfile::class)
             ->viteTheme('resources/css/filament/unit/theme.css')
@@ -68,6 +70,10 @@ class UnitPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::BODY_END,
                 fn () => view('components.session-timeout'),
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn () => view('components.drag-scroll'),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_START,
