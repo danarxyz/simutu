@@ -287,3 +287,25 @@ a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
   background: transparent;
 }
 
+/* ============================================================
+   Sticky action bar pada form create/edit panjang (Layer 4)
+   ============================================================ */
+
+/* Target Actions component dalam create/edit pages */
+.fi-resource-create-record-page .fi-sc-actions,
+.fi-resource-edit-record-page .fi-sc-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin-top: 1rem;
+  padding: 1rem 0;
+  background: var(--color-surface, rgb(255 255 255));
+  border-top: 1px solid rgb(0 0 0 / 0.08);
+}
+
+.dark .fi-resource-create-record-page .fi-sc-actions,
+.dark .fi-resource-edit-record-page .fi-sc-actions {
+  background: rgb(17 24 39);
+  border-top-color: rgb(255 255 255 / 0.08);
+}
+
