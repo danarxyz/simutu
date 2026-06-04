@@ -41,9 +41,10 @@ class EditIndicator extends EditRecord
                 ->color('gray')
                 ->icon(fn () => $this->record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-eye')
                 ->action(function () {
-                    $this->record->update(['is_active' => ! $this->record->is_active]);
+                    $newState = ! $this->record->is_active;
+                    $this->record->update(['is_active' => $newState]);
                     Notification::make()
-                        ->title($this->record->is_active ? 'Indikator diaktifkan' : 'Indikator dinonaktifkan')
+                        ->title($newState ? 'Indikator diaktifkan' : 'Indikator dinonaktifkan')
                         ->duration(3000)->success()
                         ->send();
                 }),
