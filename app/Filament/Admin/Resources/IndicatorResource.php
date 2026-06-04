@@ -264,7 +264,19 @@ class IndicatorResource extends Resource
                 ])->columns(2),
 
             Section::make('Metodologi Pengumpulan Data')
-                ->description('Kriteria, metode, sampel, dan instrumen — opsional, sebagian besar indikator boleh dilengkapi kemudian')
+                ->description(function ($get) {
+                    $fields = [
+                        'kriteria_inklusi', 'kriteria_eksklusi', 'metode_pengumpulan_data',
+                        'sumber_data', 'instrumen_pengambilan_data', 'besar_sample',
+                        'cara_pengambilan_sample', 'periode_pengumpulan_data', 'penyajian_data',
+                    ];
+                    $filled = collect($fields)->filter(fn ($f) => filled($get($f)))->count();
+                    $total = count($fields);
+
+                    return $filled > 0
+                        ? "Opsional · {$filled}/{$total} field terisi — klik untuk lengkapi"
+                        : 'Opsional · kriteria, metode, sampel & instrumen. Klik untuk mengisi.';
+                })
                 ->icon('heroicon-o-circle-stack')
                 ->collapsible()->collapsed()
                 ->schema([
