@@ -308,20 +308,16 @@ class IndicatorResource extends Resource
                         'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan',
                     ])->nullable()
                         ->helperText('Seberapa sering capaian dianalisa & dilaporkan ke manajemen.'),
-                    Select::make('penanggung_jawab')->label('Penanggung Jawab')->nullable()
-                        ->options(function () {
-                            $users = User::orderBy('name')->pluck('name', 'name');
+                    TextInput::make('penanggung_jawab')->label('Penanggung Jawab')->nullable()->maxLength(255)
+                        ->placeholder('Nama atau tim')
+                        ->datalist(function () {
+                            $users = User::orderBy('name')->pluck('name');
                             $existing = Indicator::whereNotNull('penanggung_jawab')
-                                ->distinct()->pluck('penanggung_jawab', 'penanggung_jawab');
+                                ->distinct()->pluck('penanggung_jawab');
 
-                            return $users->union($existing);
+                            return $users->concat($existing)->unique()->values()->all();
                         })
-                        ->searchable()
-                        ->createOptionForm([
-                            TextInput::make('name')->label('Nama Penanggung Jawab')->required()->maxLength(255),
-                        ])
-                        ->createOptionUsing(fn (array $data): string => $data['name'])
-                        ->helperText('Pilih pengguna/nama yang pernah dipakai, atau ketik & buat nama PJ baru (mis. tim/komite).'),
+                        ->helperText('Ketik nama pengguna, atau PJ baru (mis. tim, komite, departemen).'),
                     Toggle::make('is_active')->label('Aktif')->default(true)
                         ->helperText('Nonaktif = indikator tidak bisa dipetakan ke unit baru.'),
                 ])->columns(2),

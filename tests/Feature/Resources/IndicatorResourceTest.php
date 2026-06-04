@@ -141,4 +141,21 @@ class IndicatorResourceTest extends TestCase
             ->set('data.layer', 'nasional')
             ->assertSet('data.satuan_pengukur', 'rasio');
     }
+
+    public function test_can_create_indicator_with_new_penanggung_jawab_name(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Indikator PJ Baru')
+            ->set('data.definisi_operasional', 'Definisi')
+            ->set('data.layer', 'unit')
+            ->set('data.target_type', 'maximize')
+            ->set('data.penanggung_jawab', 'Tim Mutu IGD')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('indicators', [
+            'judul_indikator' => 'Indikator PJ Baru',
+            'penanggung_jawab' => 'Tim Mutu IGD',
+        ]);
+    }
 }
