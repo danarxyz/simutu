@@ -31,7 +31,7 @@ class IndicatorResourceTest extends TestCase
         $this->actingAs($this->admin);
     }
 
-    public function test_admin_can_create_indicator_via_wizard(): void
+    public function test_admin_can_create_indicator(): void
     {
         Livewire::test(CreateIndicator::class)
             ->set('data.judul_indikator', 'Kepatuhan Identifikasi Pasien')
