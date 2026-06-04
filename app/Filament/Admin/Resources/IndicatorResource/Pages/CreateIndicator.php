@@ -79,6 +79,20 @@ class CreateIndicator extends CreateRecord
         session()->flash('highlight_indicator_id', $this->record->getKey());
     }
 
+    protected function getFormActions(): array
+    {
+        return [
+            $this->getCreateFormAction(),
+            Action::make('saveDraftForm')
+                ->label('Simpan Draft')
+                ->tooltip('Simpan progress tanpa harus mengisi seluruh form')
+                ->color('gray')
+                ->icon('heroicon-o-bookmark')
+                ->action('saveDraft'),
+            $this->getCancelFormAction(),
+        ];
+    }
+
     protected function getRedirectUrl(): string
     {
         return $this->getResource()::getUrl('index');

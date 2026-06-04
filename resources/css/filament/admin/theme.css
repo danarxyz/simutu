@@ -293,20 +293,28 @@ a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
 
 /* Target Actions component dalam create/edit pages */
 .fi-resource-create-record-page .fi-sc-actions,
-.fi-resource-edit-record-page .fi-sc-actions {
+.fi-resource-edit-record-page .fi-sc-actions,
+.fi-resource-create-record-page .fi-form-actions,
+.fi-resource-edit-record-page .fi-form-actions {
   position: sticky;
   bottom: 0;
   z-index: 10;
-  margin-top: 1rem;
-  padding: 1rem 0;
-  background: var(--color-surface, rgb(255 255 255));
-  border-top: 1px solid rgb(0 0 0 / 0.08);
+  margin-top: 1.5rem;
+  padding: 1rem 1.5rem;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 -4px 12px -4px rgba(0, 0, 0, 0.05);
 }
 
 .dark .fi-resource-create-record-page .fi-sc-actions,
-.dark .fi-resource-edit-record-page .fi-sc-actions {
-  background: rgb(17 24 39);
-  border-top-color: rgb(255 255 255 / 0.08);
+.dark .fi-resource-edit-record-page .fi-sc-actions,
+.dark .fi-resource-create-record-page .fi-form-actions,
+.dark .fi-resource-edit-record-page .fi-form-actions {
+  background: rgba(17, 24, 39, 0.85);
+  border-top-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 -4px 12px -4px rgba(0, 0, 0, 0.3);
 }
 
 /* ============================================================
