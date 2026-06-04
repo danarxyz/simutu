@@ -3,6 +3,7 @@
 namespace Tests\Feature\Resources;
 
 use App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator;
+use App\Filament\Admin\Resources\IndicatorResource\Pages\EditIndicator;
 use App\Filament\Admin\Resources\IndicatorResource\Pages\ListIndicators;
 use App\Models\Book;
 use App\Models\BookIndicator;
@@ -99,6 +100,17 @@ class IndicatorResourceTest extends TestCase
 
         Livewire::test(ListIndicators::class)
             ->assertCanSeeTableRecords([$indicator]);
+    }
+
+    public function test_edit_page_shows_dynamic_title_and_renders(): void
+    {
+        $indicator = Indicator::factory()->create(['judul_indikator' => 'Kepatuhan Cuci Tangan']);
+
+        Livewire::test(EditIndicator::class, [
+            'record' => $indicator->getRouteKey(),
+        ])
+            ->assertSee('Ubah Indikator: Kepatuhan Cuci Tangan')
+            ->assertSet('data.judul_indikator', 'Kepatuhan Cuci Tangan');
     }
 
     public function test_draft_can_be_saved(): void
