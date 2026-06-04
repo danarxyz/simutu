@@ -142,6 +142,16 @@ class IndicatorResourceTest extends TestCase
             ->assertSet('data.satuan_pengukur', 'rasio');
     }
 
+    public function test_error_callout_visible_after_invalid_submit(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', '')
+            ->set('data.definisi_operasional', '')
+            ->call('create')
+            ->assertHasFormErrors(['judul_indikator', 'definisi_operasional'])
+            ->assertSee('Lengkapi field bertanda merah');
+    }
+
     public function test_can_create_indicator_with_new_penanggung_jawab_name(): void
     {
         Livewire::test(CreateIndicator::class)

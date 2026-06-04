@@ -18,6 +18,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Set;
@@ -187,6 +188,12 @@ class IndicatorResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
+            Callout::make('Lengkapi field bertanda merah')
+                ->description('Beberapa isian wajib belum lengkap atau tidak valid. Periksa field yang ditandai di bawah, lalu simpan kembali.')
+                ->danger()
+                ->visible(fn ($livewire) => method_exists($livewire, 'getErrorBag')
+                    && collect($livewire->getErrorBag()->messages())->keys()->contains(fn ($k) => str_starts_with($k, 'data.'))),
+
             Section::make('Identitas & Klasifikasi')
                 ->description('Judul resmi dan klasifikasi indikator sesuai hierarki mutu RS')
                 ->icon('heroicon-o-tag')

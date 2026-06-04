@@ -309,3 +309,13 @@ a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
   border-top-color: rgb(255 255 255 / 0.08);
 }
 
+/* ============================================================
+   Error field scroll offset — kompensasi sticky header (Layer 4)
+   Filament v5 auto-scroll ke field invalid via scrollIntoView,
+   offset ini mencegah field tertutup header/action bar.
+   ============================================================ */
+
+.fi-fo-field-wrp:has(.fi-fo-field-wrp-error-message) {
+  scroll-margin-top: 6rem;
+}
+
