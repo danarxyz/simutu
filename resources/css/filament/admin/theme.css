@@ -319,3 +319,16 @@ a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
   scroll-margin-top: 6rem;
 }
 
+/* ============================================================
+   Highlight sementara baris indikator yang baru dibuat/diubah (Layer 5)
+   ============================================================ */
+
+@keyframes indicator-row-flash {
+    0%   { background-color: rgb(252 211 77 / 0.45); }
+    100% { background-color: transparent; }
+}
+.indicator-row-highlight {
+    animation: indicator-row-flash 4s ease-out forwards;
+}
+.indicator-row-highlight td:first-child { scroll-margin-top: 6rem; }
+

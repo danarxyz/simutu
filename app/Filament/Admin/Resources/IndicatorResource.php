@@ -377,6 +377,9 @@ class IndicatorResource extends Resource
                 ]),
                 TrashedFilter::make(),
             ])
+            ->recordClasses(fn (Indicator $record) => session('highlight_indicator_id') == $record->getKey()
+                ? 'indicator-row-highlight'
+                : null)
             ->recordUrl(fn (Indicator $record) => Pages\ViewIndicator::getUrl(['record' => $record]))
             ->emptyStateHeading('Belum ada indikator')
             ->emptyStateDescription('Tambahkan indikator mutu untuk mulai memantau capaian.')

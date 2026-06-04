@@ -152,6 +152,16 @@ class IndicatorResourceTest extends TestCase
             ->assertSee('Lengkapi field bertanda merah');
     }
 
+    public function test_recently_saved_row_is_marked_for_highlight(): void
+    {
+        $indicator = Indicator::factory()->create();
+        session()->flash('highlight_indicator_id', $indicator->id);
+
+        Livewire::test(ListIndicators::class)
+            ->assertCanSeeTableRecords([$indicator])
+            ->assertSeeHtml('indicator-row-highlight');
+    }
+
     public function test_can_create_indicator_with_new_penanggung_jawab_name(): void
     {
         Livewire::test(CreateIndicator::class)
