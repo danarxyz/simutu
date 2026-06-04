@@ -9,9 +9,11 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Grid;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class EditProfile extends BaseEditProfile
 {
+    use HasOrderedFormActions;
     protected function afterSave(): void
     {
         $user = $this->getRecord();
@@ -39,8 +41,16 @@ class EditProfile extends BaseEditProfile
                             ->label('Nomor WhatsApp')
                             ->tel()
                             ->nullable()
-                            ->maxLength(20)
-                            ->columnSpanFull(),
+                            ->maxLength(15)
+                            ->columnSpanFull()
+                            ->dehydrateStateUsing(function (?string $state): ?string {
+                                if (blank($state)) {
+                                    return $state;
+                                }
+                                $digits = preg_replace('/\D/', '', $state);
+
+                                return preg_replace('/^0/', '62', $digits);
+                            }),
                     ]),
                 ]),
 

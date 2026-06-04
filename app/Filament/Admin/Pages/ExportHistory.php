@@ -188,12 +188,7 @@ class ExportHistory extends Page implements HasTable
                             ->isNotEmpty();
                         return $hasPending ? 'heroicon-o-pencil-square' : 'heroicon-o-eye';
                     })
-                    ->color(function (Export $record): string {
-                        $hasPending = $record->signatures
-                            ->whereNull('signed_at')
-                            ->isNotEmpty();
-                        return $hasPending ? 'success' : 'gray';
-                    })
+                    ->color('gray')
                     ->url(fn (Export $record) => route('exports.view', $record))
                     ->visible(fn (Export $record) => in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed])
                         && str_ends_with($record->type, '_pdf')),
@@ -206,9 +201,13 @@ class ExportHistory extends Page implements HasTable
                     ->visible(fn (Export $record) => in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed])),
 
                 Action::make('assignSigners')
-                    ->label('Override Penanda Tangan')
+                    ->label('Atur Penanda Tangan')
                     ->icon('heroicon-o-user-plus')
-                    ->color('warning')
+                    ->color('gray')
+                    ->modalHeading('Override Penanda Tangan Dokumen')
+                    ->modalDescription('Gunakan hanya untuk keperluan darurat. Penanda tangan otomatis diatur melalui halaman Manajemen Penanda Tangan.')
+                    ->modalSubmitActionLabel('Ya, Tetapkan Penanda Tangan')
+                    ->modalCancelActionLabel('Tidak, Batal')
                     ->tooltip('Untuk keperluan darurat — penanda tangan otomatis diatur di halaman Manajemen Penanda Tangan')
                     ->visible(fn (Export $record) => Auth::user()?->hasRole('admin')
                         && in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed])
@@ -306,14 +305,16 @@ class ExportHistory extends Page implements HasTable
                     }),
 
                 Action::make('reExport')
-                    ->label('Export Ulang')
+                    ->label('Ekspor Ulang')
                     ->icon('heroicon-o-arrow-path')
                     ->color('gray')
                     ->visible(fn (Export $record) => Auth::user()?->hasRole('admin')
                         && in_array($record->status, [ExportStatus::Failed, ExportStatus::Expired]))
                     ->requiresConfirmation()
-                    ->modalHeading('Export Ulang')
-                    ->modalDescription('Akan membuat dokumen baru dengan filter yang sama.')
+                    ->modalHeading('Ekspor Ulang Dokumen Ini?')
+                    ->modalDescription('Dokumen baru akan dibuat dengan filter yang sama. Dokumen lama tetap tersimpan di riwayat.')
+                    ->modalSubmitActionLabel('Ya, Ekspor Ulang')
+                    ->modalCancelActionLabel('Tidak, Batal')
                     ->action(function (Export $record): void {
                         $newExport = Export::create([
                             'user_id' => $record->user_id,

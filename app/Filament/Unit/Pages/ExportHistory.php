@@ -199,13 +199,15 @@ class ExportHistory extends Page implements HasTable
                     ->visible(fn (Export $record) => in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed])),
 
                 Action::make('reExport')
-                    ->label('Export Ulang')
+                    ->label('Ekspor Ulang')
                     ->icon('heroicon-o-arrow-path')
                     ->color('gray')
                     ->visible(fn (Export $record) => in_array($record->status, [ExportStatus::Ready, ExportStatus::Failed, ExportStatus::Expired, ExportStatus::Signed]))
                     ->requiresConfirmation()
-                    ->modalHeading('Export Ulang')
-                    ->modalDescription('Akan membuat dokumen baru dengan filter yang sama. Dokumen lama tetap ada.')
+                    ->modalHeading('Ekspor Ulang Dokumen Ini?')
+                    ->modalDescription('Dokumen baru akan dibuat dengan filter yang sama. Dokumen lama tetap tersimpan di riwayat.')
+                    ->modalSubmitActionLabel('Ya, Ekspor Ulang')
+                    ->modalCancelActionLabel('Tidak, Batal')
                     ->action(function (Export $record): void {
                         $newExport = Export::create([
                             'user_id' => auth()->id(),

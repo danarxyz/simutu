@@ -34,9 +34,9 @@ class UserResource extends Resource
 
     protected static ?string $modelLabel = 'Pengguna';
 
-    protected static ?string $pluralModelLabel = 'Pengguna';
+    protected static ?string $pluralModelLabel = 'Daftar Pengguna';
 
-    protected static ?string $navigationLabel = 'Pengguna';
+    protected static ?string $navigationLabel = 'Daftar Pengguna';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
 
@@ -54,9 +54,9 @@ class UserResource extends Resource
             TextInput::make('nip')->label('NIP')
                 ->helperText('Nomor Induk Pegawai, maksimal 10 digit angka. Bisa digunakan sebagai alternatif login.')
                 ->required()
-                ->numeric()
-                ->minLength(1)
+                ->rule('digits_between:1,10')
                 ->maxLength(10)
+                ->extraInputAttributes(['inputmode' => 'numeric'])
                 ->unique(User::class, 'nip', ignoreRecord: true),
             TextInput::make('email')->label('Email')->email()->nullable()
                 ->unique(User::class, 'email', ignoreRecord: true)->maxLength(255),
@@ -69,8 +69,16 @@ class UserResource extends Resource
                 ])
                 ->dehydrated(fn ($state) => filled($state))
                 ->revealable(),
-            TextInput::make('phone_number')->label('Nomor WhatsApp')->tel()->required()->maxLength(20)
-                ->helperText('Format internasional tanpa +. Contoh: 628123456789. Digunakan untuk notifikasi WhatsApp.'),
+            TextInput::make('phone_number')->label('Nomor WhatsApp')->tel()->required()->maxLength(15)
+                ->helperText('Awalan 0 atau +62 otomatis dikonversi ke 62. Contoh: 628123456789. Digunakan untuk notifikasi WhatsApp.')
+                ->dehydrateStateUsing(function (?string $state): ?string {
+                    if (blank($state)) {
+                        return $state;
+                    }
+                    $digits = preg_replace('/\D/', '', $state);
+
+                    return preg_replace('/^0/', '62', $digits);
+                }),
             Select::make('roles')->label('Role')
                 ->helperText('Menentukan panel dan hak akses pengguna.')
                 ->options([

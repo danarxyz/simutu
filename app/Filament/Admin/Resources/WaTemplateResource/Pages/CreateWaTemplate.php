@@ -4,9 +4,11 @@ namespace App\Filament\Admin\Resources\WaTemplateResource\Pages;
 
 use App\Filament\Admin\Resources\WaTemplateResource;
 use Filament\Resources\Pages\CreateRecord;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class CreateWaTemplate extends CreateRecord
 {
+    use HasOrderedFormActions;
     protected static string $resource = WaTemplateResource::class;
 
     protected static bool $canCreateAnother = false;

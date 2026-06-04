@@ -17,14 +17,16 @@ class EditUnit extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('save')
-                ->label('Save changes')
-                ->color('primary')
-                ->action(fn () => $this->save()),
+            $this->getCancelFormAction(),
             Action::make('toggleActive')
-                ->label(fn () => $this->record->is_active ? 'Nonaktifkan' : 'Aktifkan')
-                ->color(fn () => $this->record->is_active ? 'gray' : 'warning')
+                ->label(fn () => $this->record->is_active ? 'Nonaktifkan Unit' : 'Aktifkan Unit')
+                ->color('gray')
                 ->icon(fn () => $this->record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-check-circle')
+                ->requiresConfirmation()
+                ->modalHeading(fn () => $this->record->is_active ? 'Nonaktifkan Unit Ini?' : 'Aktifkan Kembali Unit Ini?')
+                ->modalDescription(fn () => $this->record->is_active ? 'Unit ini akan dinonaktifkan. Operator tidak dapat menginput data baru untuk unit ini, namun data yang sudah ada tetap tersimpan.' : 'Unit ini akan diaktifkan kembali. Operator dapat melakukan input data seperti biasa.')
+                ->modalSubmitActionLabel(fn () => $this->record->is_active ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan')
+                ->modalCancelActionLabel('Tidak, Batal')
                 ->action(function () {
                     $this->record->update(['is_active' => ! $this->record->is_active]);
                     Notification::make()
@@ -35,6 +37,10 @@ class EditUnit extends EditRecord
             DeleteAction::make(),
             ForceDeleteAction::make(),
             RestoreAction::make(),
+            Action::make('save')
+                ->label('Simpan Perubahan')
+                ->color('primary')
+                ->action(fn () => $this->save()),
         ];
     }
 

@@ -45,6 +45,35 @@ class AppServiceProvider extends ServiceProvider
             $select->native(false);
         });
 
+        \Filament\Actions\Action::configureUsing(function (\Filament\Actions\Action $action) {
+            $name = $action->getName();
+            if ($name === 'create') {
+                $action->color('primary')->icon('heroicon-m-plus');
+            } elseif ($name === 'save') {
+                $action->color('primary')->icon('heroicon-m-check')->label('Simpan Perubahan');
+            } elseif ($name === 'cancel') {
+                $action->color('gray')->icon('heroicon-m-arrow-left')->label('Batal');
+            } elseif ($name === 'saveDraftForm' || $name === 'saveDraft') {
+                $action->color('gray')->icon('heroicon-m-bookmark')->label('Simpan Draft');
+            }
+        });
+
+        \Filament\Actions\DeleteAction::configureUsing(function (\Filament\Actions\DeleteAction $action) {
+            $action
+                ->modalHeading('Hapus Data Ini?')
+                ->modalDescription('Data yang dihapus tidak dapat dikembalikan. Pastikan ini adalah tindakan yang tepat sebelum melanjutkan.')
+                ->modalSubmitActionLabel('Ya, Hapus')
+                ->modalCancelActionLabel('Tidak, Batal');
+        });
+
+        \Filament\Actions\ForceDeleteAction::configureUsing(function (\Filament\Actions\ForceDeleteAction $action) {
+            $action
+                ->modalHeading('Hapus Permanen?')
+                ->modalDescription('Data akan dihapus secara permanen dari sistem dan tidak dapat dipulihkan sama sekali.')
+                ->modalSubmitActionLabel('Ya, Hapus Permanen')
+                ->modalCancelActionLabel('Tidak, Batal');
+        });
+
         Password::defaults(fn () => Password::min(8));
 
         if ($this->app->isProduction()) {

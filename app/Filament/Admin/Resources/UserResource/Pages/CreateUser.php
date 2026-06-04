@@ -5,9 +5,11 @@ namespace App\Filament\Admin\Resources\UserResource\Pages;
 use App\Filament\Admin\Resources\UserResource;
 use App\Jobs\ProcessSignatureImageJob;
 use Filament\Resources\Pages\CreateRecord;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class CreateUser extends CreateRecord
 {
+    use HasOrderedFormActions;
     protected static string $resource = UserResource::class;
 
     protected function mutateFormDataBeforeCreate(array $data): array

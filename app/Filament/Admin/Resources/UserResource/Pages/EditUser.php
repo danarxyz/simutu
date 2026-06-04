@@ -14,18 +14,21 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class EditUser extends EditRecord
 {
+    use HasOrderedFormActions;
     protected static string $resource = UserResource::class;
 
     protected function getHeaderActions(): array
     {
         return [
+            $this->getCancelFormAction(),
             Action::make('resetPassword')
                 ->label('Reset Password')
                 ->icon('heroicon-o-key')
-                ->color('warning')
+                ->color('gray')
                 ->schema([
                     TextInput::make('new_password')
                         ->label('Password Baru')
@@ -40,6 +43,9 @@ class EditUser extends EditRecord
                         ->required()
                         ->same('new_password'),
                 ])
+                ->modalWidth('xl')
+                ->modalSubmitActionLabel('Ya, Reset Password')
+                ->modalCancelActionLabel('Tidak, Batal')
                 ->action(function (array $data): void {
                     $this->record->update(['password' => $data['new_password']]);
 
@@ -49,12 +55,14 @@ class EditUser extends EditRecord
                         ->send();
                 }),
             Action::make('deactivate')
-                ->label('Nonaktifkan')
+                ->label('Nonaktifkan Pengguna')
                 ->icon('heroicon-o-no-symbol')
                 ->color('danger')
                 ->modalHeading('Nonaktifkan Pengguna')
-                ->modalDescription('User tidak akan bisa login. Notifikasi WA akan dikirim ke nomor terdaftar.')
+                ->modalDescription('Pengguna tidak akan bisa login setelah dinonaktifkan. Notifikasi WhatsApp akan dikirim ke nomor yang terdaftar sebagai pemberitahuan.')
                 ->modalWidth('xl')
+                ->modalSubmitActionLabel('Ya, Nonaktifkan')
+                ->modalCancelActionLabel('Tidak, Batal')
                 ->schema(function () {
                     $u = $this->record;
                     $role = $u->getRoleNames()->first() ?? '—';
@@ -100,12 +108,14 @@ class EditUser extends EditRecord
                 ->visible(fn () => (bool) $this->record->is_active),
 
             Action::make('activate')
-                ->label('Aktifkan')
+                ->label('Aktifkan Pengguna')
                 ->icon('heroicon-o-check-circle')
-                ->color('success')
-                ->modalHeading('Aktifkan Pengguna')
-                ->modalDescription('User akan bisa login kembali.')
+                ->color('gray')
+                ->modalHeading('Aktifkan Kembali Akun Pengguna?')
+                ->modalDescription('Pengguna akan dapat login kembali dan menjalankan tugasnya sesuai peran yang diberikan.')
                 ->modalWidth('xl')
+                ->modalSubmitActionLabel('Ya, Aktifkan')
+                ->modalCancelActionLabel('Tidak, Batal')
                 ->schema(function () {
                     $u = $this->record;
                     $role = $u->getRoleNames()->first() ?? '—';

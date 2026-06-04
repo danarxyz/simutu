@@ -77,9 +77,9 @@ class LaporanUnit extends Page implements HasForms
         return [
             ActionGroup::make([
                 Action::make('export_pdf')
-                    ->label('Export PDF')
+                    ->label('Ekspor PDF')
                     ->icon('heroicon-m-document-arrow-down')
-                    ->color('danger')
+                    ->color('gray')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
@@ -102,9 +102,9 @@ class LaporanUnit extends Page implements HasForms
                         $this->redirect(url('/admin/export-history'));
                     }),
                 Action::make('export_excel')
-                    ->label('Export Excel')
+                    ->label('Ekspor Excel')
                     ->icon('heroicon-m-table-cells')
-                    ->color('success')
+                    ->color('gray')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
@@ -127,7 +127,7 @@ class LaporanUnit extends Page implements HasForms
                         $this->redirect(url('/admin/export-history'));
                     }),
             ])
-            ->label('Export')
+            ->label('Ekspor Laporan')
             ->icon('heroicon-m-chevron-down')
             ->color('gray')
             ->button(),

@@ -4,9 +4,11 @@ namespace App\Filament\Admin\Resources\WaNotificationRuleResource\Pages;
 
 use App\Filament\Admin\Resources\WaNotificationRuleResource;
 use Filament\Resources\Pages\CreateRecord;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class CreateWaNotificationRule extends CreateRecord
 {
+    use HasOrderedFormActions;
     protected static string $resource = WaNotificationRuleResource::class;
 
     protected static bool $canCreateAnother = false;

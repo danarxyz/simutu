@@ -25,89 +25,15 @@ class ViewRevisionRequest extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('approve')
-                ->label('Setujui')
-                ->color('success')
-                ->icon('heroicon-o-check-circle')
-                ->modalHeading('Setujui Pengajuan')
-                ->modalDescription('Periode akan langsung dibuka setelah disetujui.')
-                ->modalWidth('xl')
-                ->schema(function () {
-                    $r = $this->record;
-                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
-                        ->translatedFormat('F Y');
-                    return [
-                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
-                            ->viewData(['rows' => [
-                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
-                                ['label' => 'Periode', 'value' => $periode],
-                                ['label' => 'Diajukan', 'value' => $r->user?->name],
-                                ['label' => 'Alasan',  'value' => $r->reason],
-                            ]]),
-                        DateTimePicker::make('open_until')
-                        ->label('Buka sampai')
-                        ->hint('Esc / klik luar untuk tutup')
-                        ->required()
-                        ->native(false)
-                        ->minDate(now()->addHour())
-                        ->default(now()->addDays(3)->setTime(23, 59))
-                        ->seconds(false)
-                        ->helperText('Periode akan dikunci otomatis setelah waktu ini.'),
-                    Textarea::make('admin_note')
-                        ->label('Catatan untuk pengaju (opsional)')
-                        ->rows(3),
-                    ];
-                })
-                ->action(function (array $data): void {
-                    $this->record->update([
-                        'status'     => RevisionStatus::Approved,
-                        'admin_note' => $data['admin_note'] ?? null,
-                        'open_until' => $data['open_until'],
-                    ]);
-                    $this->redirect(RevisionRequestResource::getUrl('index'));
-                })
-                ->visible(fn () => $this->record->status === RevisionStatus::Pending),
-
-            Action::make('reject')
-                ->label('Tolak')
-                ->color('danger')
-                ->icon('heroicon-o-x-circle')
-                ->modalHeading('Tolak Pengajuan')
-                ->modalWidth('xl')
-                ->schema(function () {
-                    $r = $this->record;
-                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
-                        ->translatedFormat('F Y');
-                    return [
-                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
-                            ->viewData(['rows' => [
-                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
-                                ['label' => 'Periode', 'value' => $periode],
-                                ['label' => 'Diajukan', 'value' => $r->user?->name],
-                                ['label' => 'Alasan',  'value' => $r->reason],
-                            ]]),
-                        Textarea::make('admin_note')
-                            ->label('Alasan penolakan')
-                            ->required()
-                            ->rows(3),
-                    ];
-                })
-                ->action(function (array $data): void {
-                    $this->record->update([
-                        'status'     => RevisionStatus::Rejected,
-                        'admin_note' => $data['admin_note'],
-                    ]);
-                    $this->redirect(RevisionRequestResource::getUrl('index'));
-                })
-                ->visible(fn () => $this->record->status === RevisionStatus::Pending),
-
             Action::make('force_lock')
                 ->label('Kunci Kembali')
-                ->color('warning')
+                ->color('gray')
                 ->icon('heroicon-o-lock-closed')
                 ->modalHeading('Kunci Kembali Periode')
                 ->modalDescription('Periode akan dikunci segera dan unit tidak bisa input data lagi.')
                 ->modalWidth('xl')
+                ->modalSubmitActionLabel('Ya, Kunci Periode')
+                ->modalCancelActionLabel('Tidak, Batal')
                 ->schema(function () {
                     $r = $this->record;
                     $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
@@ -149,6 +75,86 @@ class ViewRevisionRequest extends ViewRecord
                 })
                 ->visible(fn () => $this->record->status === RevisionStatus::Approved
                     && $this->record->submissionPeriod?->is_effectively_open),
+
+            Action::make('reject')
+                ->label('Tolak')
+                ->color('danger')
+                ->icon('heroicon-o-x-circle')
+                ->modalHeading('Tolak Pengajuan')
+                ->modalWidth('xl')
+                ->modalSubmitActionLabel('Ya, Tolak Pengajuan')
+                ->modalCancelActionLabel('Tidak, Batal')
+                ->schema(function () {
+                    $r = $this->record;
+                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
+                        ->translatedFormat('F Y');
+                    return [
+                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                            ->viewData(['rows' => [
+                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
+                                ['label' => 'Periode', 'value' => $periode],
+                                ['label' => 'Diajukan', 'value' => $r->user?->name],
+                                ['label' => 'Alasan',  'value' => $r->reason],
+                            ]]),
+                        Textarea::make('admin_note')
+                            ->label('Alasan penolakan')
+                            ->required()
+                            ->rows(3),
+                    ];
+                })
+                ->action(function (array $data): void {
+                    $this->record->update([
+                        'status'     => RevisionStatus::Rejected,
+                        'admin_note' => $data['admin_note'],
+                    ]);
+                    $this->redirect(RevisionRequestResource::getUrl('index'));
+                })
+                ->visible(fn () => $this->record->status === RevisionStatus::Pending),
+
+            Action::make('approve')
+                ->label('Setujui')
+                ->color('success')
+                ->icon('heroicon-o-check-circle')
+                ->modalHeading('Setujui Pengajuan')
+                ->modalDescription('Periode akan langsung dibuka setelah disetujui.')
+                ->modalWidth('xl')
+                ->modalSubmitActionLabel('Ya, Setujui Pengajuan')
+                ->modalCancelActionLabel('Tidak, Batal')
+                ->schema(function () {
+                    $r = $this->record;
+                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
+                        ->translatedFormat('F Y');
+                    return [
+                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                            ->viewData(['rows' => [
+                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
+                                ['label' => 'Periode', 'value' => $periode],
+                                ['label' => 'Diajukan', 'value' => $r->user?->name],
+                                ['label' => 'Alasan',  'value' => $r->reason],
+                            ]]),
+                        DateTimePicker::make('open_until')
+                        ->label('Buka sampai')
+                        ->hint('Esc / klik luar untuk tutup')
+                        ->required()
+                        ->native(false)
+                        ->minDate(now()->addHour())
+                        ->default(now()->addDays(3)->setTime(23, 59))
+                        ->seconds(false)
+                        ->helperText('Periode akan dikunci otomatis setelah waktu ini.'),
+                    Textarea::make('admin_note')
+                        ->label('Catatan untuk pengaju (opsional)')
+                        ->rows(3),
+                    ];
+                })
+                ->action(function (array $data): void {
+                    $this->record->update([
+                        'status'     => RevisionStatus::Approved,
+                        'admin_note' => $data['admin_note'] ?? null,
+                        'open_until' => $data['open_until'],
+                    ]);
+                    $this->redirect(RevisionRequestResource::getUrl('index'));
+                })
+                ->visible(fn () => $this->record->status === RevisionStatus::Pending),
         ];
     }
 

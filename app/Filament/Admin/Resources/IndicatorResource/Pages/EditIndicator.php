@@ -9,9 +9,11 @@ use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class EditIndicator extends EditRecord
 {
+    use HasOrderedFormActions;
     protected static string $resource = IndicatorResource::class;
 
     public function getTitle(): string
@@ -36,10 +38,18 @@ class EditIndicator extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            $this->getCancelFormAction(),
             Action::make('toggleActive')
-                ->label(fn () => $this->record->is_active ? 'Nonaktifkan' : 'Aktifkan')
+                ->label(fn () => $this->record->is_active ? 'Nonaktifkan Indikator' : 'Aktifkan Indikator')
                 ->color('gray')
-                ->icon(fn () => $this->record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-eye')
+                ->icon(fn () => $this->record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-check-circle')
+                ->requiresConfirmation()
+                ->modalHeading(fn () => $this->record->is_active ? 'Nonaktifkan Indikator Ini?' : 'Aktifkan Kembali Indikator Ini?')
+                ->modalDescription(fn () => $this->record->is_active
+                    ? 'Indikator ini akan dinonaktifkan dan tidak akan muncul sebagai pilihan input di unit. Data yang sudah diinput tetap tersimpan.'
+                    : 'Indikator ini akan diaktifkan kembali dan dapat digunakan untuk input data di unit.')
+                ->modalSubmitActionLabel(fn () => $this->record->is_active ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan')
+                ->modalCancelActionLabel('Tidak, Batal')
                 ->action(function () {
                     $newState = ! $this->record->is_active;
                     $this->record->update(['is_active' => $newState]);

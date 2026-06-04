@@ -5,9 +5,11 @@ namespace App\Filament\Admin\Resources\BookResource\Pages;
 use App\Filament\Admin\Resources\BookResource;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Support\Enums\Width;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class CreateBook extends CreateRecord
 {
+    use HasOrderedFormActions;
     protected static string $resource = BookResource::class;
 
     protected static bool $canCreateAnother = false;

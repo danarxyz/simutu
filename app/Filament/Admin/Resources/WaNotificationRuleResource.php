@@ -30,9 +30,9 @@ class WaNotificationRuleResource extends Resource
 
     protected static ?string $modelLabel = 'Aturan Pengiriman';
 
-    protected static ?string $pluralModelLabel = 'Aturan Pengiriman';
+    protected static ?string $pluralModelLabel = 'Daftar Aturan Notifikasi WA';
 
-    protected static ?string $navigationLabel = 'Aturan Pengiriman';
+    protected static ?string $navigationLabel = 'Daftar Aturan Notifikasi WA';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Notifikasi WA';
 

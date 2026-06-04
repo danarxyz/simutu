@@ -12,9 +12,11 @@ use Filament\Resources\Pages\EditRecord;
 use Filament\Resources\Pages\EditRecord\Concerns\HasWizard;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Wizard\Step;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class EditPdsaRecord extends EditRecord
 {
+    use HasOrderedFormActions;
     use HasWizard;
 
     protected static string $resource = PdsaRecordResource::class;
@@ -121,14 +123,16 @@ class EditPdsaRecord extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            $this->getCancelFormAction(),
             Action::make('submit_pdsa')
                 ->label('Submit PDSA')
                 ->color('success')
                 ->icon('heroicon-o-paper-airplane')
                 ->modalHeading('Submit Dokumen PDSA?')
-                ->modalDescription('Periksa isian di bawah sebelum submit. Setelah disubmit, dokumen tidak dapat diedit lagi.')
+                ->modalDescription('Setelah disubmit, dokumen tidak dapat diedit kembali. Pastikan seluruh isian sudah benar sebelum melanjutkan.')
                 ->modalWidth('2xl')
-                ->modalSubmitActionLabel('Ya, Submit Sekarang')
+                ->modalSubmitActionLabel('Ya, Submit PDSA')
+                ->modalCancelActionLabel('Tidak, Periksa Lagi')
                 ->schema(function () {
                     $state = $this->form->getState();
                     return [

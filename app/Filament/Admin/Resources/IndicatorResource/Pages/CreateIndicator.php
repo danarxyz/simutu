@@ -26,7 +26,7 @@ class CreateIndicator extends CreateRecord
                 ->label('Simpan Draft')
                 ->tooltip('Simpan progress tanpa harus mengisi seluruh form')
                 ->color('gray')
-                ->icon('heroicon-o-bookmark')
+                ->icon('heroicon-m-bookmark')
                 ->action('saveDraft'),
         ];
     }
@@ -82,14 +82,14 @@ class CreateIndicator extends CreateRecord
     protected function getFormActions(): array
     {
         return [
-            $this->getCreateFormAction(),
+            $this->getCancelFormAction(),
             Action::make('saveDraftForm')
                 ->label('Simpan Draft')
                 ->tooltip('Simpan progress tanpa harus mengisi seluruh form')
                 ->color('gray')
-                ->icon('heroicon-o-bookmark')
+                ->icon('heroicon-m-bookmark')
                 ->action('saveDraft'),
-            $this->getCancelFormAction(),
+            $this->getCreateFormAction(),
         ];
     }
 

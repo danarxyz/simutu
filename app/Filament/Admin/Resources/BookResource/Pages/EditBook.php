@@ -18,8 +18,8 @@ class EditBook extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            $this->getSaveFormAction()->formId('form'),
-            $this->getCancelFormAction(),
+            $this->getCancelFormAction()->label('Batal Edit'),
+            $this->getSaveFormAction()->label('Simpan Perubahan')->formId('form'),
         ];
     }
 

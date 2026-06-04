@@ -16,9 +16,9 @@ class RevisionRequestResource extends Resource
     protected static ?string $model = RevisionRequest::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
-    protected static ?string $navigationLabel = 'Permintaan Revisi';
+    protected static ?string $navigationLabel = 'Daftar Permintaan Revisi';
     protected static ?string $modelLabel = 'Permintaan Revisi';
-    protected static ?string $pluralModelLabel = 'Permintaan Revisi';
+    protected static ?string $pluralModelLabel = 'Daftar Permintaan Revisi';
     protected static \UnitEnum|string|null $navigationGroup = 'Tindak Lanjut Unit';
     protected static ?int $navigationSort = 9;
 

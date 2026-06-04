@@ -5,9 +5,11 @@ namespace App\Filament\Unit\Resources\RevisionRequestResource\Pages;
 use App\Filament\Unit\Resources\RevisionRequestResource;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class CreateRevisionRequest extends CreateRecord
 {
+    use HasOrderedFormActions;
     protected static string $resource = RevisionRequestResource::class;
 
     public function getTitle(): string

@@ -44,9 +44,9 @@ class UnitResource extends Resource
 
     protected static ?string $modelLabel = 'Unit';
 
-    protected static ?string $pluralModelLabel = 'Unit';
+    protected static ?string $pluralModelLabel = 'Daftar Unit';
 
-    protected static ?string $navigationLabel = 'Unit';
+    protected static ?string $navigationLabel = 'Daftar Unit';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
 
@@ -62,13 +62,13 @@ class UnitResource extends Resource
                 ->label('Nama Unit')
                 ->helperText('Nama lengkap unit kerja. Contoh: Instalasi Gawat Darurat, Ruang ICU.')
                 ->required()
-                ->maxLength(255),
+                ->maxLength(100),
             TextInput::make('code')
                 ->label('Kode Unit')
                 ->helperText('Singkatan unik unit, tampil di tabel & laporan. Contoh: IGD, ICU, POLI-UM.')
                 ->required()
                 ->unique(Unit::class, 'code', ignoreRecord: true)
-                ->maxLength(50),
+                ->maxLength(10),
             Select::make('pic_user_id')
                 ->label('PIC Unit')
                 ->helperText('Person In Charge — manajer yang bertanggung jawab atas unit ini. Opsional.')
@@ -176,6 +176,11 @@ class UnitResource extends Resource
                         ->label('Aktifkan')
                         ->icon('heroicon-o-check-circle')
                         ->color('success')
+                        ->requiresConfirmation()
+                        ->modalHeading('Aktifkan Unit Terpilih?')
+                        ->modalDescription('Unit yang dipilih akan diaktifkan dan operator dapat melakukan input data kembali.')
+                        ->modalSubmitActionLabel('Ya, Aktifkan')
+                        ->modalCancelActionLabel('Tidak, Batal')
                         ->action(function (Collection $records) {
                             $changed = $records->filter(fn ($r) => ! $r->is_active)->each->update(['is_active' => true])->count();
                             $skipped = $records->count() - $changed;
@@ -190,6 +195,11 @@ class UnitResource extends Resource
                         ->label('Nonaktifkan')
                         ->icon('heroicon-o-eye-slash')
                         ->color('warning')
+                        ->requiresConfirmation()
+                        ->modalHeading('Nonaktifkan Unit Terpilih?')
+                        ->modalDescription('Unit yang dipilih akan dinonaktifkan. Operator tidak dapat menginput data baru, namun data yang sudah ada tetap tersimpan.')
+                        ->modalSubmitActionLabel('Ya, Nonaktifkan')
+                        ->modalCancelActionLabel('Tidak, Batal')
                         ->action(function (Collection $records) {
                             $changed = $records->filter(fn ($r) => $r->is_active)->each->update(['is_active' => false])->count();
                             $skipped = $records->count() - $changed;

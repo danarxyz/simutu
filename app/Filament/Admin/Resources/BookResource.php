@@ -35,9 +35,9 @@ class BookResource extends Resource
 
     protected static ?string $modelLabel = 'Buku Tahunan';
 
-    protected static ?string $pluralModelLabel = 'Buku Tahunan';
+    protected static ?string $pluralModelLabel = 'Daftar Buku Tahunan';
 
-    protected static ?string $navigationLabel = 'Buku Tahunan';
+    protected static ?string $navigationLabel = 'Daftar Buku Tahunan';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
 
@@ -59,7 +59,7 @@ class BookResource extends Resource
                     TextInput::make('title')
                         ->label('Judul Buku')
                         ->required()
-                        ->maxLength(255)
+                        ->maxLength(100)
                         ->placeholder('Contoh: Buku Indikator Mutu 2026'),
                 ])
                 ->columns(2),

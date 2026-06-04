@@ -18,11 +18,11 @@ class SignatureRoleResource extends Resource
 {
     protected static ?string $model = SignatureRole::class;
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-identification';
-    protected static ?string $navigationLabel = 'Penanda Tangan';
+    protected static ?string $navigationLabel = 'Daftar Penanda Tangan';
     protected static \UnitEnum|string|null $navigationGroup = 'Ekspor & TTD';
     protected static ?int $navigationSort = 3;
     protected static ?string $modelLabel = 'Slot Penanda Tangan';
-    protected static ?string $pluralModelLabel = 'Manajemen Penanda Tangan';
+    protected static ?string $pluralModelLabel = 'Daftar Penanda Tangan';
 
     public static function canAccess(): bool
     {
@@ -36,7 +36,7 @@ class SignatureRoleResource extends Resource
                 ->label('Kode Slot')
                 ->helperText('Identifier unik, huruf kecil + underscore. Contoh: verifikasi, mengetahui, direktur')
                 ->required()
-                ->maxLength(50)
+                ->maxLength(20)
                 ->regex('/^[a-z_]+$/')
                 ->unique(ignoreRecord: true, modifyRuleUsing: fn ($rule, $get) =>
                     $rule->where('applies_to', $get('applies_to'))
@@ -46,7 +46,7 @@ class SignatureRoleResource extends Resource
                 ->label('Label Jabatan')
                 ->helperText('Teks yang muncul di dokumen PDF. Contoh: Ka. Komite Mutu')
                 ->required()
-                ->maxLength(100),
+                ->maxLength(50),
 
             Select::make('user_id')
                 ->label('Pejabat Saat Ini')

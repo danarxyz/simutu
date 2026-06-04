@@ -11,9 +11,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class CreateDailyInput extends CreateRecord
 {
+    use HasOrderedFormActions;
     protected static string $resource = DailyInputResource::class;
 
     protected static bool $canCreateAnother = false;

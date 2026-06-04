@@ -31,9 +31,9 @@ class WaTemplateResource extends Resource
 
     protected static ?string $modelLabel = 'Template Pesan';
 
-    protected static ?string $pluralModelLabel = 'Template Pesan';
+    protected static ?string $pluralModelLabel = 'Daftar Template Pesan';
 
-    protected static ?string $navigationLabel = 'Template Pesan';
+    protected static ?string $navigationLabel = 'Daftar Template Pesan';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Notifikasi WA';
 
@@ -62,7 +62,7 @@ class WaTemplateResource extends Resource
                 TextInput::make('name')
                     ->label('Nama Template')
                     ->required()
-                    ->maxLength(255)
+                    ->maxLength(100)
                     ->helperText('Nama internal untuk identifikasi — tidak tampil ke penerima.')
                     ->rules(fn ($record, $get) => [
                         \Illuminate\Validation\Rule::unique('wa_templates', 'name')

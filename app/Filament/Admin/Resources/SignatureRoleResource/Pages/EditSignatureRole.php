@@ -5,9 +5,11 @@ namespace App\Filament\Admin\Resources\SignatureRoleResource\Pages;
 use App\Filament\Admin\Resources\SignatureRoleResource;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
+use App\Filament\Concerns\HasOrderedFormActions;
 
 class EditSignatureRole extends EditRecord
 {
+    use HasOrderedFormActions;
     protected static string $resource = SignatureRoleResource::class;
 
     protected function getHeaderActions(): array

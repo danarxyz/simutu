@@ -172,9 +172,12 @@ class FiguraMutu extends Page implements HasForms
                 ->openUrlInNewTab(),
 
             Action::make('uploadBg')
-                ->label($hasBg ? 'Ganti Background' : 'Upload Background')
+                ->label($hasBg ? 'Ganti Background' : 'Unggah Background')
                 ->icon('heroicon-o-photo')
                 ->color('gray')
+                ->modalHeading($hasBg ? 'Ganti Background Figura Mutu' : 'Unggah Background Figura Mutu')
+                ->modalSubmitActionLabel($hasBg ? 'Ya, Ganti Background' : 'Ya, Unggah')
+                ->modalCancelActionLabel('Tidak, Batal')
                 ->form(function () use ($hasBg): array {
                     $fields = [];
 
@@ -222,8 +225,10 @@ class FiguraMutu extends Page implements HasForms
                 ->color('danger')
                 ->visible($hasBg)
                 ->requiresConfirmation()
-                ->modalHeading('Hapus Background?')
-                ->modalDescription('Background akan dihapus dari semua PDF figura mutu.')
+                ->modalHeading('Hapus Background Figura Mutu?')
+                ->modalDescription('Background akan dihapus dari semua PDF figura mutu. Tindakan ini tidak dapat dibatalkan.')
+                ->modalSubmitActionLabel('Ya, Hapus Background')
+                ->modalCancelActionLabel('Tidak, Batal')
                 ->action(function () {
                     $setting = Setting::where('key', SettingKey::FiguraMutuBg->value)->first();
                     if ($setting) {
