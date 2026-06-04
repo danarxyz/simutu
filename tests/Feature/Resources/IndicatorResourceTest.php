@@ -125,4 +125,20 @@ class IndicatorResourceTest extends TestCase
         $this->assertNotNull($draft);
         $this->assertEquals('Draft Indikator', $draft->draft_data['judul_indikator'] ?? null);
     }
+
+    public function test_selecting_inm_layer_autofills_satuan_when_empty(): void
+    {
+        Livewire::test(\App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator::class)
+            ->set('data.satuan_pengukur', null)
+            ->set('data.layer', 'nasional')
+            ->assertSet('data.satuan_pengukur', 'persentase');
+    }
+
+    public function test_inm_layer_does_not_override_existing_satuan(): void
+    {
+        Livewire::test(\App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator::class)
+            ->set('data.satuan_pengukur', 'rasio')
+            ->set('data.layer', 'nasional')
+            ->assertSet('data.satuan_pengukur', 'rasio');
+    }
 }

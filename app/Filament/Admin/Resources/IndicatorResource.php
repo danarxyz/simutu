@@ -20,6 +20,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\FontWeight;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
@@ -199,7 +200,14 @@ class IndicatorResource extends Resource
                         'prioritas_unit' => 'Prioritas Unit (IMP-Unit)',
                         'unit' => 'Unit (IM-Unit)',
                     ])->required()->live()
-                        ->helperText('Menentukan klasifikasi indikator sesuai hierarki mutu RS.'),
+                        ->afterStateUpdated(function ($state, $get, Set $set) {
+                            if ($state === 'nasional' && blank($get('satuan_pengukur'))) {
+                                $set('satuan_pengukur', 'persentase');
+                            }
+                        })
+                        ->helperText(fn ($state) => $state === 'nasional'
+                            ? 'Indikator Nasional (INM). Satuan disetel otomatis ke Persentase — masih bisa diubah.'
+                            : 'Menentukan klasifikasi indikator sesuai hierarki mutu RS.'),
                     Select::make('dimensi_mutu')->label('Dimensi Mutu')->options([
                         'keselamatan' => 'Keselamatan', 'efektivitas' => 'Efektivitas',
                         'berorientasi_pasien' => 'Berorientasi Pasien', 'ketepatan_waktu' => 'Ketepatan Waktu',
