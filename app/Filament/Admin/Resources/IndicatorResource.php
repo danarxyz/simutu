@@ -195,11 +195,12 @@ class IndicatorResource extends Resource
                     && collect($livewire->getErrorBag()->messages())->keys()->contains(fn ($k) => str_starts_with($k, 'data.'))),
 
             Section::make('Identitas & Klasifikasi')
-                ->description('Judul resmi dan klasifikasi indikator sesuai hierarki mutu RS')
+                ->description('Judul resmi, klasifikasi, pelaporan, dan penanggung jawab indikator')
                 ->icon('heroicon-o-tag')
                 ->schema([
                     TextInput::make('judul_indikator')->label('Judul Indikator')->required()->maxLength(255)
                         ->columnSpanFull()
+                        ->placeholder('Contoh: Kepatuhan Kebersihan Tangan')
                         ->helperText('Judul resmi indikator sesuai kamus mutu.'),
                     Select::make('layer')->label('Kategori')->options([
                         'nasional' => 'Nasional (INM)',
@@ -207,6 +208,7 @@ class IndicatorResource extends Resource
                         'prioritas_unit' => 'Prioritas Unit (IMP-Unit)',
                         'unit' => 'Unit (IM-Unit)',
                     ])->required()->live()
+                        ->placeholder('Pilih Kategori Indikator...')
                         ->afterStateUpdated(function ($state, $get, Set $set) {
                             if ($state === 'nasional' && blank($get('satuan_pengukur'))) {
                                 $set('satuan_pengukur', 'persentase');
@@ -220,16 +222,36 @@ class IndicatorResource extends Resource
                         'berorientasi_pasien' => 'Berorientasi Pasien', 'ketepatan_waktu' => 'Ketepatan Waktu',
                         'efisiensi' => 'Efisiensi', 'keadilan' => 'Keadilan',
                     ])->nullable()
+                        ->placeholder('Pilih Dimensi Mutu...')
                         ->helperText('Aspek mutu yang diukur (6 dimensi WHO). Mis. kepatuhan APD → Keselamatan.'),
                     Select::make('jenis_indikator')->label('Jenis Indikator')->options([
                         'input' => 'Input', 'proses' => 'Proses', 'output' => 'Output', 'outcome' => 'Outcome',
                     ])->nullable()
+                        ->placeholder('Pilih Jenis Indikator...')
                         ->helperText('Posisi indikator pada rantai mutu: struktur (input), aktivitas (proses), hasil (output/outcome).'),
                     Select::make('satuan_pengukur')->label('Satuan Pengukur')->options([
                         'persentase' => 'Persentase', 'permil' => 'Permil', 'rasio' => 'Rasio',
                         'jumlah_hari' => 'Jumlah Hari', 'jumlah_kejadian' => 'Jumlah Kejadian',
                     ])->nullable()
+                        ->placeholder('Pilih Satuan Pengukur...')
                         ->helperText('Satuan hasil akhir capaian. Mayoritas indikator mutu memakai Persentase.'),
+                    Select::make('periode_analisa_dan_pelaporan')->label('Periode Analisa & Pelaporan')->options([
+                        'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan',
+                    ])->nullable()
+                        ->placeholder('Pilih Periode Analisa/Laporan...')
+                        ->helperText('Seberapa sering capaian dianalisa & dilaporkan ke manajemen.'),
+                    TextInput::make('penanggung_jawab')->label('Penanggung Jawab')->nullable()->maxLength(255)
+                        ->placeholder('Contoh: Komite Mutu / dr. Jane Doe')
+                        ->datalist(function () {
+                            $users = User::orderBy('name')->pluck('name');
+                            $existing = Indicator::whereNotNull('penanggung_jawab')
+                                ->distinct()->pluck('penanggung_jawab');
+
+                            return $users->concat($existing)->unique()->values()->all();
+                        })
+                        ->helperText('Ketik nama pengguna, atau PJ baru (mis. tim, komite, departemen).'),
+                    Toggle::make('is_active')->label('Aktif')->default(true)
+                        ->helperText('Nonaktif = indikator tidak bisa dipetakan ke unit baru.'),
                 ])->columns(2),
 
             Section::make('Definisi & Tujuan')
@@ -238,10 +260,13 @@ class IndicatorResource extends Resource
                 ->schema([
                     Textarea::make('definisi_operasional')->label('Definisi Operasional')->required()
                         ->columnSpanFull()
+                        ->placeholder('Contoh: Kebersihan tangan adalah tindakan membersihkan tangan menggunakan handrub berbasis alkohol atau handwash dengan air mengalir sesuai dengan 5 momen menurut WHO...')
                         ->helperText('Batasan operasional yang membuat indikator dapat diukur konsisten antar petugas.'),
                     Textarea::make('tujuan_peningkatan_mutu')->label('Tujuan')->nullable()->columnSpanFull()
+                        ->placeholder('Contoh: Meminimalkan risiko terjadinya Healthcare Associated Infections (HAIs) pada pasien dan petugas medis...')
                         ->helperText('Sasaran mutu yang ingin dicapai dari pemantauan indikator ini.'),
                     Textarea::make('dasar_pemikiran')->label('Dasar Pemikiran')->nullable()->columnSpanFull()
+                        ->placeholder('Contoh: Peraturan Menteri Kesehatan tentang Keselamatan Pasien dan Standar Akreditasi Rumah Sakit Kemenkes (STARKES)...')
                         ->helperText('Alasan/landasan (regulasi, risiko, standar akreditasi) indikator ini dipilih.'),
                 ])->columns(1),
 
@@ -257,20 +282,25 @@ class IndicatorResource extends Resource
                         ->helperText('Deskripsi APA yang dihitung di penyebut — bukan angka. Angka harian diinput petugas di menu Input Harian.'),
                     TextInput::make('formula')->label('Formula')->default('Numerator / Denominator × 100%')
                         ->maxLength(255)
+                        ->placeholder('Contoh: Numerator / Denominator × 100%')
                         ->helperText('Formula kalkulasi capaian. Sistem selalu menghitung SUM(N)/SUM(D)×100 dari data harian.'),
                     TextInput::make('target_pencapaian')->label('Target (%)')->numeric()->nullable()
                         ->minValue(0)->maxValue(100)
+                        ->placeholder('Contoh: 85')
                         ->helperText('Angka target 0–100. Kosongkan jika belum ditentukan.'),
                     Select::make('target_type')->label('Tipe Target')->options([
                         'maximize' => 'Maksimalkan (≥ target = Tercapai)',
                         'minimize' => 'Minimalkan (≤ target = Tercapai)',
                     ])->default('maximize')->required()->live()
+                        ->placeholder('Pilih Tipe Target...')
                         ->helperText(fn ($state) => $state === 'minimize'
                             ? 'Indikator negatif: makin rendah makin baik (mis. angka infeksi, kejadian jatuh).'
                             : 'Indikator positif: makin tinggi makin baik (mis. kepatuhan, kelengkapan).'),
                 ])->columns(2),
 
-            Section::make('Metodologi Pengumpulan Data')
+
+
+            Section::make('Metodologi Pengumpulan Data (Opsional)')
                 ->description(function ($get) {
                     $fields = [
                         'kriteria_inklusi', 'kriteria_eksklusi', 'metode_pengumpulan_data',
@@ -281,64 +311,48 @@ class IndicatorResource extends Resource
                     $total = count($fields);
 
                     return $filled > 0
-                        ? "Opsional · {$filled}/{$total} field terisi — klik untuk lengkapi"
-                        : 'Opsional · kriteria, metode, sampel & instrumen. Klik untuk mengisi.';
+                        ? "{$filled}/{$total} field terisi — lengkapi kriteria, metode, sampel & instrumen di bawah jika diperlukan."
+                        : 'Lengkapi kriteria, metode, sampel & instrumen di bawah jika diperlukan.';
                 })
                 ->icon('heroicon-o-circle-stack')
-                ->collapsible()->collapsed()
                 ->schema([
                     Textarea::make('kriteria_inklusi')->label('Kriteria Inklusi')->nullable()->columnSpanFull()
-                        ->placeholder('Contoh: Seluruh pasien rawat inap dewasa')
+                        ->placeholder('Contoh: Seluruh pasien rawat inap dewasa yang terpasang kateter urine...')
                         ->helperText('Subjek/kasus yang DIIKUTKAN dalam pengukuran.'),
                     Textarea::make('kriteria_eksklusi')->label('Kriteria Eksklusi')->nullable()->columnSpanFull()
-                        ->placeholder('Contoh: Pasien meninggal < 24 jam')
+                        ->placeholder('Contoh: Pasien rujukan dengan infeksi saluran kemih yang sudah ada sejak masuk...')
                         ->helperText('Subjek/kasus yang DIKECUALIKAN dari pengukuran.'),
                     Select::make('metode_pengumpulan_data')->label('Metode Pengumpulan')->options([
                         'retrospektif' => 'Retrospektif', 'prospektif' => 'Prospektif', 'concurrent' => 'Concurrent',
                     ])->nullable()
+                        ->placeholder('Pilih Metode Pengumpulan...')
                         ->helperText('Retrospektif: data lampau. Prospektif: direncanakan ke depan. Concurrent: bersamaan kejadian.'),
                     TextInput::make('sumber_data')->label('Sumber Data')->nullable()->maxLength(255)
+                        ->placeholder('Contoh: Rekam Medis Elektronik, Sensus Harian Ruangan')
                         ->helperText('Asal data, mis. rekam medis, sensus harian, register.'),
                     TextInput::make('instrumen_pengambilan_data')->label('Instrumen')->nullable()->maxLength(255)
+                        ->placeholder('Contoh: Lembar Observasi Kepatuhan APD, Checklist Audit')
                         ->helperText('Alat pencatatan, mis. formulir observasi, checklist.'),
                     TextInput::make('besar_sample')->label('Besar Sample')->nullable()->maxLength(255)
+                        ->placeholder('Contoh: n=30 per bulan atau total populasi')
                         ->helperText('Jumlah/aturan sampel, mis. total populasi atau n=30 per bulan.'),
                     Select::make('cara_pengambilan_sample')->label('Cara Pengambilan Sample')->options([
                         'total' => 'Total', 'random' => 'Simple Random',
                         'stratified' => 'Stratified', 'systematic' => 'Systematic',
                     ])->nullable()
+                        ->placeholder('Pilih Cara Pengambilan Sampel...')
                         ->helperText('Total: semua populasi. Lainnya: teknik sampling bila populasi besar.'),
                     Select::make('periode_pengumpulan_data')->label('Periode Pengumpulan')->options([
                         'harian' => 'Harian', 'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan',
                         'semesteran' => 'Semesteran', 'tahunan' => 'Tahunan',
                     ])->nullable()
+                        ->placeholder('Pilih Periode Pengumpulan...')
                         ->helperText('Seberapa sering data dikumpulkan petugas. SIMUTU mengandalkan input harian.'),
                     Select::make('penyajian_data')->label('Penyajian Data')->options([
                         'tabel' => 'Tabel', 'run_chart' => 'Run Chart', 'bar_chart' => 'Bar Chart', 'pie_chart' => 'Pie Chart',
                     ])->nullable()
+                        ->placeholder('Pilih Penyajian Data...')
                         ->helperText('Bentuk visual default saat ditampilkan di laporan.'),
-                ])->columns(2),
-
-            Section::make('Pelaporan')
-                ->description('Frekuensi pelaporan, penanggung jawab, dan status aktif')
-                ->icon('heroicon-o-clipboard-document-check')
-                ->schema([
-                    Select::make('periode_analisa_dan_pelaporan')->label('Periode Analisa & Pelaporan')->options([
-                        'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan',
-                    ])->nullable()
-                        ->helperText('Seberapa sering capaian dianalisa & dilaporkan ke manajemen.'),
-                    TextInput::make('penanggung_jawab')->label('Penanggung Jawab')->nullable()->maxLength(255)
-                        ->placeholder('Nama atau tim')
-                        ->datalist(function () {
-                            $users = User::orderBy('name')->pluck('name');
-                            $existing = Indicator::whereNotNull('penanggung_jawab')
-                                ->distinct()->pluck('penanggung_jawab');
-
-                            return $users->concat($existing)->unique()->values()->all();
-                        })
-                        ->helperText('Ketik nama pengguna, atau PJ baru (mis. tim, komite, departemen).'),
-                    Toggle::make('is_active')->label('Aktif')->default(true)
-                        ->helperText('Nonaktif = indikator tidak bisa dipetakan ke unit baru.'),
                 ])->columns(2),
         ]);
     }
