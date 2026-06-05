@@ -51,7 +51,7 @@ class GenerateAtlRecordsJob implements ShouldQueue
         $evalMonth = $now->month === 1 ? 12 : $now->month - 1;
         $evalYear = $now->month === 1 ? $now->year - 1 : $now->year;
 
-        $graceDays = Setting::get(SettingKey::GracePeriodDays);
+        $graceDays = (int) Setting::get(SettingKey::GracePeriodDays);
         $cutoffDate = Carbon::create($evalYear, $evalMonth, 1)
             ->addMonth()
             ->addDays($graceDays)

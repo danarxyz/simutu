@@ -20,6 +20,7 @@ use App\Jobs\ExportLaporanPdfJob;
 use App\Enums\ExportStatus;
 use App\Models\Export;
 use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Attributes\Url;
 
 abstract class BaseLaporanRs extends Page implements HasForms
 {
@@ -32,6 +33,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
     // Child classes must override this:
     protected string $layerFilter = 'nasional';
 
+    #[Url]
     public ?array $data = [];
     public array $columns = [];
     public array $tableData = [];
@@ -39,12 +41,16 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->form->fill([
+        $this->form->fill(array_merge([
             'tampilan_periode' => null,
             'dinamis' => null,
             'tahun' => (int)date('Y'),
-        ]);
+        ], $this->data ?? []));
         $this->updateColumns();
+
+        if (!empty($this->data['tampilan_periode'])) {
+            $this->submit(app(LaporanService::class));
+        }
     }
 
     protected function getHeaderActions(): array
@@ -54,7 +60,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                 Action::make('export_pdf')
                     ->label('Ekspor PDF')
                     ->icon('heroicon-m-document-arrow-down')
-                    ->color('gray')
+                    ->color('danger')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
@@ -74,13 +80,19 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             $this->layerFilter,
                         );
 
+                        \Filament\Notifications\Notification::make()
+                            ->title('Ekspor Sedang Diproses')
+                            ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
+                            ->success()
+                            ->send();
+
                         session()->flash('export_started', $export->id);
                         $this->redirect(url('/admin/export-history'));
                     }),
                 Action::make('export_excel')
                     ->label('Ekspor Excel')
                     ->icon('heroicon-m-table-cells')
-                    ->color('gray')
+                    ->color('success')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
@@ -100,14 +112,24 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             $this->layerFilter,
                         );
 
+                        \Filament\Notifications\Notification::make()
+                            ->title('Ekspor Sedang Diproses')
+                            ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
+                            ->success()
+                            ->send();
+
                         session()->flash('export_started', $export->id);
                         $this->redirect(url('/admin/export-history'));
                     }),
             ])
             ->label('Ekspor Laporan')
             ->icon('heroicon-m-chevron-down')
-            ->color('gray')
-            ->button(),
+            ->color(fn () => empty($this->tableData) ? 'gray' : 'primary')
+            ->button()
+            ->extraAttributes(fn () => empty($this->tableData) ? [
+                'disabled' => 'disabled',
+                'style' => 'pointer-events: none; cursor: not-allowed;',
+            ] : []),
         ];
     }
 
@@ -230,6 +252,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
     public function submit(LaporanService $laporanService)
     {
+        $this->form->getState();
         $this->filtersDirty = false;
         $this->updateColumns();
         $periodeType = $this->data['tampilan_periode'] ?? null;

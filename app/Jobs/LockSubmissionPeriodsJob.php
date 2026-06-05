@@ -36,7 +36,7 @@ class LockSubmissionPeriodsJob implements ShouldQueue
      */
     public function handle()
     {
-        $graceDays = Setting::get(SettingKey::GracePeriodDays);
+        $graceDays = (int) Setting::get(SettingKey::GracePeriodDays);
 
         $now = now();
 
