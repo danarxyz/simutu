@@ -126,6 +126,7 @@ class PdsaRecordResource extends Resource
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')
+                    ->indicator('Status')
                     ->options([
                         'pending'   => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
@@ -134,10 +135,12 @@ class PdsaRecordResource extends Resource
                     ]),
                 SelectFilter::make('trigger_year_start')
                     ->label('Tahun')
+                    ->indicator('Tahun')
                     ->options(fn () => PdsaRecord::availableYears())
                     ->default((string) (now()->month <= 3 ? now()->year - 1 : now()->year)),
                 SelectFilter::make('trigger_quarter')
                     ->label('Triwulan')
+                    ->indicator('Triwulan')
                     ->options([
                         1 => 'TW 1 (Jan–Mar)',
                         2 => 'TW 2 (Apr–Jun)',
@@ -147,6 +150,7 @@ class PdsaRecordResource extends Resource
                     ->default((string) (((int) ceil(now()->month / 3) - 1) ?: 4)),
                 SelectFilter::make('unit')
                     ->label('Unit')
+                    ->indicator('Unit')
                     ->options(fn () => Unit::orderBy('name')->pluck('name', 'id')->toArray())
                     ->query(fn (Builder $query, array $data) =>
                         $query->when(

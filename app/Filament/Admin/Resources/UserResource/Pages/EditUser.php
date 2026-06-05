@@ -89,6 +89,7 @@ class EditUser extends EditRecord
                     $message = "Halo {$this->record->name}, akun SIMUTU Anda telah dinonaktifkan.\n\nAlasan: {$data['reason']}\n\nHubungi admin jika ada pertanyaan.";
 
                     $log = WaSendLog::create([
+                        'unit_id'         => $this->record->units->first()?->id,
                         'recipient_phone' => $this->record->phone_number,
                         'recipient_name'  => $this->record->name,
                         'message_sent'    => $message,

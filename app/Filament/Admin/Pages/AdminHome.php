@@ -69,6 +69,7 @@ class AdminHome extends Page
             'day'            => $today->day,
             'total_days'     => $today->daysInMonth,
             'deadline_date'  => $deadline->translatedFormat('l, j M Y'),
+            'deadline_month' => $today->translatedFormat('F Y'),
             'days_remaining' => max(0, (int) $today->diffInDays($deadline, false)),
             'year_month'     => $today->translatedFormat('F Y'),
             'progress_pct'   => (int) ($today->day / $today->daysInMonth * 100),

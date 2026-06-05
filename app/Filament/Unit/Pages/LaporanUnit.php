@@ -26,6 +26,8 @@ use Filament\Forms\Components\Textarea;
 use Illuminate\Support\Facades\RateLimiter;
 use Filament\Forms\Components\Hidden;
 
+use Livewire\Attributes\Url;
+
 class LaporanUnit extends Page implements HasForms
 {
     use InteractsWithForms;
@@ -38,6 +40,7 @@ class LaporanUnit extends Page implements HasForms
     protected static \UnitEnum|string|null $navigationGroup = 'Pelaporan & Dokumen';
     protected static ?int $navigationSort = 20;
 
+    #[Url]
     public ?array $data = [];
     public array $columns = [];
     public array $tableData = [];
@@ -51,13 +54,17 @@ class LaporanUnit extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->form->fill([
+        $this->form->fill(array_merge([
             'unit_id' => auth()->user()->units->first()?->id,
             'tampilan_periode' => null,
             'dinamis' => null,
             'tahun' => (int)date('Y'),
-        ]);
+        ], $this->data ?? []));
         $this->updateColumns();
+
+        if (!empty($this->data['unit_id']) && !empty($this->data['tampilan_periode'])) {
+            $this->submit(app(LaporanService::class));
+        }
     }
 
     protected function getHeaderActions(): array
@@ -67,7 +74,7 @@ class LaporanUnit extends Page implements HasForms
                 Action::make('export_pdf')
                     ->label('Ekspor PDF')
                     ->icon('heroicon-m-document-arrow-down')
-                    ->color('gray')
+                    ->color('danger')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
@@ -82,6 +89,13 @@ class LaporanUnit extends Page implements HasForms
                         ]);
 
                         ExportLaporanPdfJob::dispatch(auth()->id(), $export->id, 'unit', $filters);
+
+                        \Filament\Notifications\Notification::make()
+                            ->title('Ekspor Sedang Diproses')
+                            ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
+                            ->success()
+                            ->send();
+
                         session()->flash('export_started', $export->id);
                         $this->redirect(url('/unit/export-history'));
                     }),
@@ -89,7 +103,7 @@ class LaporanUnit extends Page implements HasForms
                 Action::make('export_excel')
                     ->label('Ekspor Excel')
                     ->icon('heroicon-m-table-cells')
-                    ->color('gray')
+                    ->color('success')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
@@ -104,14 +118,25 @@ class LaporanUnit extends Page implements HasForms
                         ]);
 
                         ExportLaporanExcelJob::dispatch(auth()->id(), $export->id, 'unit', $filters);
+
+                        \Filament\Notifications\Notification::make()
+                            ->title('Ekspor Sedang Diproses')
+                            ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
+                            ->success()
+                            ->send();
+
                         session()->flash('export_started', $export->id);
                         $this->redirect(url('/unit/export-history'));
                     }),
             ])
             ->label('Ekspor Laporan')
             ->icon('heroicon-m-chevron-down')
-            ->color('gray')
-            ->button(),
+            ->color(fn () => empty($this->tableData) ? 'gray' : 'primary')
+            ->button()
+            ->extraAttributes(fn () => empty($this->tableData) ? [
+                'disabled' => 'disabled',
+                'style' => 'pointer-events: none; cursor: not-allowed;',
+            ] : []),
 
         ];
     }
@@ -242,6 +267,7 @@ class LaporanUnit extends Page implements HasForms
 
     public function submit(LaporanService $laporanService)
     {
+        $this->form->getState();
         $this->filtersDirty = false;
         $this->updateColumns();
 

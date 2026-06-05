@@ -54,13 +54,22 @@ class WaNotificationLog extends Page implements HasTable
                         default   => 'gray',
                     }),
                 TextColumn::make('error_message')->label('Keterangan Error')->default('-')->wrap(),
-                TextColumn::make('sent_at')->label('Terkirim')->dateTime('d/m/Y H:i')->default('-'),
+                TextColumn::make('sent_at')->label('Terkirim')->dateTime('d/m/Y H:i')->placeholder('-'),
             ])
+            ->filtersTriggerAction(
+                fn (\Filament\Actions\Action $action) => $action
+                    ->button()
+                    ->label('Filter Status & Unit')
+                    ->icon('heroicon-m-funnel')
+            )
             ->filters([
                 SelectFilter::make('status')
+                    ->label('Status')
+                    ->indicator('Status')
                     ->options(['pending' => 'Pending', 'sent' => 'Terkirim', 'failed' => 'Gagal']),
                 SelectFilter::make('unit_id')
                     ->label('Unit')
+                    ->indicator('Unit')
                     ->options(Unit::pluck('name', 'id')),
             ])
             ->defaultSort('created_at', 'desc');

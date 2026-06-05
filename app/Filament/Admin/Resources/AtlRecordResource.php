@@ -103,6 +103,7 @@ class AtlRecordResource extends Resource
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')
+                    ->indicator('Status')
                     ->options([
                         'pending'   => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
@@ -111,6 +112,7 @@ class AtlRecordResource extends Resource
                     ]),
                 SelectFilter::make('period_year')
                     ->label('Tahun')
+                    ->indicator('Tahun')
                     ->options(fn () => AtlRecord::withoutGlobalScopes([MappingUnitScope::class])
                         ->distinct()
                         ->orderByDesc('period_year')
@@ -120,10 +122,12 @@ class AtlRecordResource extends Resource
                     ->default((string) now()->subMonth()->year),
                 SelectFilter::make('period_month')
                     ->label('Bulan')
+                    ->indicator('Bulan')
                     ->options(collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all())
                     ->default((string) now()->subMonth()->month),
                 SelectFilter::make('unit')
                     ->label('Unit')
+                    ->indicator('Unit')
                     ->options(fn () => Unit::orderBy('name')->pluck('name', 'id')->toArray())
                     ->query(fn (Builder $query, array $data) =>
                         $query->when(

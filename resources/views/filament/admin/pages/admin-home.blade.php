@@ -209,7 +209,7 @@
                 <div class="mb-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100">
                     <div class="h-full rounded-full bg-orange-500" style="width: {{ $mp['progress_pct'] }}%"></div>
                 </div>
-                <div class="text-[10px] text-gray-400">Deadline: {{ $mp['deadline_date'] }}</div>
+                <div class="text-[10px] text-gray-400">Deadline pengisian {{ $mp['deadline_month'] }}: {{ $mp['deadline_date'] }}</div>
             </div>
         </div>
 

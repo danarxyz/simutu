@@ -5,10 +5,12 @@ namespace Tests\Feature\Resources;
 use App\Filament\Admin\Resources\UserResource\Pages\CreateUser;
 use App\Filament\Admin\Resources\UserResource\Pages\EditUser;
 use App\Filament\Admin\Resources\UserResource\Pages\ListUsers;
+use App\Jobs\SendWaMessageJob;
 use App\Models\Unit;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -90,6 +92,59 @@ class UserResourceTest extends TestCase
             ->set('data.password', 'pass1234')
             ->call('create')
             ->assertHasFormErrors(['username']);
+    }
+
+    public function test_deactivate_user_without_unit_does_not_crash(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create(['is_active' => true, 'phone_number' => '6281234567890']);
+        $user->assignRole('unit_operator');
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->mountAction('deactivate')
+            ->set('mountedActions.0.data.reason', 'Sudah tidak bertugas.')
+            ->callMountedAction()
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'is_active' => false]);
+        Queue::assertPushed(SendWaMessageJob::class);
+    }
+
+    public function test_deactivate_user_with_unit_does_not_crash(): void
+    {
+        Queue::fake();
+        $unit = Unit::factory()->create();
+        $user = User::factory()->create(['is_active' => true, 'phone_number' => '6281234567890']);
+        $user->assignRole('unit_operator');
+        $user->units()->attach($unit);
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->mountAction('deactivate')
+            ->set('mountedActions.0.data.reason', 'Rotasi unit.')
+            ->callMountedAction()
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'is_active' => false]);
+        Queue::assertPushed(SendWaMessageJob::class);
+    }
+
+    public function test_nip_must_be_unique(): void
+    {
+        User::factory()->create(['nip' => '12345678']);
+
+        $component = Livewire::test(CreateUser::class)
+            ->set('data.name', 'Pegawai Lain')
+            ->set('data.username', 'pegawai_lain')
+            ->set('data.nip', '12345678')
+            ->set('data.password', 'pass1234')
+            ->set('data.phone_number', '081234567891')
+            ->call('create')
+            ->assertHasFormErrors(['nip']);
+
+        // Pastikan label "NIP" (bukan "nIP") muncul di error message
+        $errors = $component->errors()->toArray();
+        $nipError = is_array($errors['data.nip'] ?? '') ? ($errors['data.nip'][0] ?? '') : ($errors['data.nip'] ?? '');
+        $this->assertStringContainsStringIgnoringCase('NIP', $nipError);
     }
 
     public function test_password_is_nullable_for_existing_user(): void

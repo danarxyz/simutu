@@ -99,7 +99,7 @@
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50">
                     <tr>
-                        <th class="px-4 py-3 text-left font-semibold text-gray-600">Unit</th>
+                        <th class="sticky left-0 z-10 bg-gray-50 px-4 py-3 text-left font-semibold text-gray-600 shadow-[1px_0_0_0_#e5e7eb]">Unit</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Status Bulan Ini</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Hari Terisi</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Input Terakhir</th>
@@ -136,8 +136,8 @@
                                 default    => 'bg-gray-200',
                             };
                         @endphp
-                        <tr class="hover:bg-gray-50 transition">
-                            <td class="px-4 py-3">
+                        <tr class="group hover:bg-gray-50 transition">
+                            <td class="sticky left-0 z-10 bg-white group-hover:bg-gray-50 px-4 py-3 shadow-[1px_0_0_0_#e5e7eb]">
                                 <div class="font-medium text-gray-800">{{ $stat['unit']->name }}</div>
                                 <div class="text-xs text-gray-400">{{ $stat['unit']->code }}</div>
                             </td>
@@ -149,7 +149,13 @@
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if ($stat['status'] !== 'no_indicator')
-                                    <div x-data x-tooltip="'Lengkap = semua {{ $stat['total_mappings'] }} indikator terisi pada hari itu'" class="cursor-help">
+                                    @php
+                                        $isCurrentMonthStat = $currentMonth === today()->format('Y-m');
+                                        $tooltipHari = $isCurrentMonthStat
+                                            ? 'Dari ' . $stat['days_elapsed'] . ' hari yang sudah berlalu bulan ini, ' . $stat['days_filled'] . ' hari semua ' . $stat['total_mappings'] . ' indikator terisi lengkap'
+                                            : $stat['days_filled'] . ' dari ' . $stat['days_elapsed'] . ' hari di bulan ini semua ' . $stat['total_mappings'] . ' indikator terisi lengkap';
+                                    @endphp
+                                    <div x-data x-tooltip="'{{ $tooltipHari }}'" class="cursor-help">
                                         <span class="text-sm text-gray-700">{{ $stat['days_filled'] }} / {{ $stat['days_elapsed'] }} hari</span>
                                         <div class="mt-1.5 h-1 bg-gray-100 rounded-full overflow-hidden w-16 mx-auto">
                                             <div class="h-full rounded-full {{ $barColor }}" style="width: {{ $fillPct }}%"></div>
@@ -166,9 +172,17 @@
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if ($stat['pic'])
-                                    <div class="text-gray-700">{{ $stat['pic']->name }}</div>
-                                    @if ($stat['pic']->phone_number)
-                                        <div class="text-xs text-gray-400 mt-0.5">{{ $stat['pic']->phone_number }}</div>
+                                    @php
+                                        $phone = $stat['pic']->phone_number;
+                                        $maskedPhone = $phone
+                                            ? substr($phone, 0, 4) . str_repeat('*', max(0, strlen($phone) - 7)) . substr($phone, -3)
+                                            : null;
+                                    @endphp
+                                    <div x-data="{ phone: @js($phone) }"
+                                         x-tooltip="phone ? 'WA: ' + phone : 'Nomor WA belum diisi'"
+                                         class="text-gray-700 cursor-help">{{ $stat['pic']->name }}</div>
+                                    @if ($maskedPhone)
+                                        <div class="text-xs text-gray-400 mt-0.5 font-mono">{{ $maskedPhone }}</div>
                                     @endif
                                 @else
                                     <span class="text-gray-400">—</span>
@@ -187,6 +201,19 @@
                                             @svg('heroicon-o-chart-bar', 'w-4 h-4')
                                             Laporan
                                         </a>
+                                        @if ($stat['pic']?->phone_number)
+                                            <button wire:click="openWaModal({{ $stat['unit']->id }})"
+                                                    class="inline-flex items-center gap-1 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 px-3 py-1.5 text-xs font-medium transition">
+                                                @svg('heroicon-o-chat-bubble-left-ellipsis', 'w-4 h-4')
+                                                WA
+                                            </button>
+                                        @else
+                                            <span x-data x-tooltip="'PIC belum punya nomor WA'"
+                                                  class="inline-flex items-center gap-1 rounded-lg bg-gray-50 text-gray-300 border border-gray-200 px-3 py-1.5 text-xs font-medium cursor-not-allowed select-none">
+                                                @svg('heroicon-o-chat-bubble-left-ellipsis', 'w-4 h-4')
+                                                WA
+                                            </span>
+                                        @endif
                                     </div>
                                 @endif
                             </td>
@@ -488,6 +515,148 @@
                 @endif
             </div>
         @endif
+    @endif
+
+    {{-- ─── WA Reminder Modal ─────────────────────────────────────────────── --}}
+    @if ($showWaModal)
+        @php $wad = $this->waModalData; @endphp
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+                {{-- Header --}}
+                <h3 class="font-semibold text-gray-900 text-base mb-1">Kirim WA Reminder</h3>
+                <p class="text-sm text-gray-500 mb-4">
+                    ke <span class="font-medium text-gray-700">{{ $wad['unit']->name ?? '—' }}</span>
+                </p>
+
+                <div class="space-y-4">
+                    {{-- Recipient info --}}
+                    <div class="text-sm text-gray-600">
+                        <span class="font-medium text-gray-800">{{ $wad['pic']?->name ?? '—' }}</span>
+                        @if ($wad['pic']?->phone_number)
+                            @php $p = $wad['pic']->phone_number; @endphp
+                            <span class="text-gray-400 font-mono ml-2">
+                                {{ substr($p, 0, 4) . str_repeat('*', max(0, strlen($p) - 7)) . substr($p, -3) }}
+                            </span>
+                        @else
+                            <span class="text-red-500 ml-2">— nomor WA belum diisi</span>
+                        @endif
+                    </div>
+
+                    {{-- Editable message textarea --}}
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="block text-sm font-medium text-gray-700" for="wa-message-input">
+                                Pesan
+                            </label>
+                            @if ($wad['template'])
+                                <span class="text-xs text-gray-400">
+                                    dari template: <em>{{ $wad['template']->name }}</em>
+                                    &middot;
+                                    <button type="button" wire:click="$set('waMessage', '')"
+                                            class="text-primary-500 hover:text-primary-700 transition">hapus</button>
+                                </span>
+                            @else
+                                <a href="{{ \App\Filament\Admin\Resources\WaTemplateResource::getUrl('create') }}"
+                                   target="_blank"
+                                   class="inline-flex items-center gap-1 text-xs text-amber-600 hover:text-amber-800 font-medium">
+                                    @svg('heroicon-o-plus-circle', 'w-3.5 h-3.5')
+                                    Buat template
+                                </a>
+                            @endif
+                        </div>
+                        <div class="flex flex-wrap gap-1.5 mb-2">
+                            @foreach($wad['context'] as $ctx)
+                                <button type="button"
+                                        data-val="{{ $ctx['value'] }}"
+                                        onclick="
+                                            const ta  = document.getElementById('wa-message-input');
+                                            const ins = this.dataset.val;
+                                            const s   = ta.selectionStart ?? ta.value.length;
+                                            const e   = ta.selectionEnd   ?? ta.value.length;
+                                            ta.focus();
+                                            document.execCommand('insertText', false, ins) ||
+                                                (ta.value = ta.value.slice(0, s) + ins + ta.value.slice(e),
+                                                 ta.setSelectionRange(s + ins.length, s + ins.length));
+                                            ta.dispatchEvent(new Event('input',  { bubbles: true }));
+                                            ta.dispatchEvent(new Event('change', { bubbles: true }));
+                                        "
+                                        x-tooltip="@js($ctx['value'])"
+                                        class="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 hover:bg-primary-50 hover:border-primary-300 hover:text-primary-700 px-2.5 py-1 text-xs font-medium text-gray-600 transition">
+                                    <span class="text-gray-400">+</span>{{ $ctx['label'] }}
+                                </button>
+                            @endforeach
+                        </div>
+                        <div x-data="{
+                                count: {{ mb_strlen($waMessage) }},
+                                wrapWa(mark) {
+                                    const ta  = document.getElementById('wa-message-input');
+                                    const s   = ta.selectionStart;
+                                    const e   = ta.selectionEnd;
+                                    const sel = ta.value.slice(s, e);
+                                    const ins = sel.length ? mark + sel + mark : mark + mark;
+                                    document.execCommand('insertText', false, ins) ||
+                                        (ta.value = ta.value.slice(0, s) + ins + ta.value.slice(e));
+                                    const cur = sel.length ? s + ins.length : s + mark.length;
+                                    ta.setSelectionRange(cur, cur);
+                                    ta.focus();
+                                    ta.dispatchEvent(new Event('input',  { bubbles: true }));
+                                    ta.dispatchEvent(new Event('change', { bubbles: true }));
+                                    this.count = ta.value.length;
+                                }
+                             }">
+                            {{-- Toolbar + textarea sebagai satu unit --}}
+                            <div class="rounded-lg border border-gray-300 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 overflow-hidden">
+                                @include('filament.schemas.wa-format-toolbar', ['targetId' => 'wa-message-input'])
+                                <textarea id="wa-message-input"
+                                          wire:model="waMessage"
+                                          @input="count = $event.target.value.length"
+                                          rows="7"
+                                          placeholder="Ketik pesan WA di sini..."
+                                          class="w-full px-3 py-2 text-sm font-mono leading-relaxed outline-none resize-none bg-white"></textarea>
+                            </div>
+                            <div class="flex items-center justify-between mt-1">
+                                @error('waMessage')
+                                    <p class="text-xs text-red-500">{{ $message }}</p>
+                                @else
+                                    <p class="text-xs text-gray-400">
+                                        @if ($wad['template'])
+                                            Bisa diedit sebelum dikirim.
+                                        @else
+                                            Tidak ada template aktif — tulis pesan manual.
+                                        @endif
+                                    </p>
+                                @enderror
+                                <span x-text="count + ' karakter'" class="text-xs text-gray-300 shrink-0 ml-2"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Footer --}}
+                <div class="flex justify-end gap-2 mt-6">
+                    <button wire:click="$set('showWaModal', false)"
+                            class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 transition">
+                        Batal
+                    </button>
+                    <button wire:click="sendWaReminder"
+                            wire:loading.attr="disabled"
+                            wire:loading.class="opacity-60 cursor-wait"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition">
+                        <span wire:loading.remove wire:target="sendWaReminder" class="inline-flex items-center gap-1.5">
+                            @svg('heroicon-o-paper-airplane', 'w-4 h-4')
+                            Kirim Sekarang
+                        </span>
+                        <span wire:loading wire:target="sendWaReminder" class="inline-flex items-center gap-1.5">
+                            <svg class="animate-spin w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                            </svg>
+                            Mengirim...
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </div>
     @endif
 
     {{-- ─── Unlock Modal ───────────────────────────────────────────────────── --}}

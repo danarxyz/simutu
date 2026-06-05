@@ -14,10 +14,10 @@ enum WaEventType: string
     public function label(): string
     {
         return match($this) {
-            self::GracePeriodReminder      => 'Reminder Grace Period',
+            self::GracePeriodReminder      => 'Pengingat Deadline Pengisian',
             self::SubmissionLocked         => 'Periode Dikunci',
             self::SubmissionOpened         => 'Periode Dibuka',
-            self::ManualReminder           => 'Reminder Manual',
+            self::ManualReminder           => 'Pengingat Manual',
             self::AdminDataEdited          => 'Data Diubah Admin',
             self::RevisionRequestSubmitted => 'Pengajuan Buka Periode',
         };
@@ -38,12 +38,12 @@ enum WaEventType: string
     public function description(): string
     {
         return match($this) {
-            self::GracePeriodReminder      => 'Dikirim otomatis tiap pagi selama grace period ke unit yang belum melengkapi data bulan lalu.',
-            self::SubmissionLocked         => 'Dikirim otomatis saat admin mengunci periode input setelah grace period berakhir.',
+            self::GracePeriodReminder      => 'Dikirim otomatis setiap pagi selama masa tenggang ke unit yang belum melengkapi data bulan lalu.',
+            self::SubmissionLocked         => 'Dikirim otomatis saat admin mengunci periode input setelah masa tenggang berakhir.',
             self::SubmissionOpened         => 'Dikirim otomatis saat admin membuka atau membuka ulang periode input.',
             self::ManualReminder           => 'Dikirim manual oleh admin dari halaman Monitoring Pengisian — bisa kapan saja ke unit manapun.',
-            self::AdminDataEdited          => 'Dikirim otomatis ke PIC unit saat admin mengubah data harian lewat Mode Lanjutan.',
-            self::RevisionRequestSubmitted => 'Dikirim otomatis ke admin saat unit mengajukan permintaan buka periode yang terkunci.',
+            self::AdminDataEdited          => 'Dikirim otomatis ke penanggung jawab unit saat admin mengubah data harian lewat Mode Lanjutan.',
+            self::RevisionRequestSubmitted => 'Dikirim otomatis ke admin saat unit mengajukan permintaan untuk membuka periode yang terkunci.',
         };
     }
 
@@ -69,18 +69,18 @@ enum WaEventType: string
     {
         $all = [
             'unit_name'        => ['Nama Unit',              'ICU'],
-            'pic_name'         => ['Nama PIC',               'Budi Santoso'],
+            'pic_name'         => ['Nama Penanggung Jawab',    'Budi Santoso'],
             'month_year'       => ['Bulan & Tahun',           'April 2026'],
             'deadline'         => ['Batas Waktu Input',       '05 Mei 2026'],
             'incomplete_count' => ['Hari Belum Terisi',       '3'],
             'date'             => ['Tanggal Data',            '15 April 2026'],
-            'old_n'            => ['Numerator Lama',          '5'],
-            'old_d'            => ['Denominator Lama',        '10'],
-            'new_n'            => ['Numerator Baru',          '4'],
-            'new_d'            => ['Denominator Baru',        '10'],
+            'old_n'            => ['Nilai N Sebelum Diubah',   '5'],
+            'old_d'            => ['Nilai D Sebelum Diubah',  '10'],
+            'new_n'            => ['Nilai N Setelah Diubah',  '4'],
+            'new_d'            => ['Nilai D Setelah Diubah',  '10'],
             'reason'           => ['Alasan Perubahan',        'Salah input oleh petugas'],
             'requester_name'   => ['Nama Pengaju',            'Siti Aminah'],
-            'admin_url'        => ['Link Admin',              'https://simutu.rs/admin/revision-requests/5/edit'],
+            'admin_url'        => ['Tautan Halaman Admin',    'https://simutu.rs/admin/revision-requests/5/edit'],
         ];
 
         return collect($this->availableVars())

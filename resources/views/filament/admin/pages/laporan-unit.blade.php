@@ -16,7 +16,7 @@
         {{-- Table Area --}}
         @if(count($tableData) > 0)
             <x-filament::section class="fi-section-table">
-                <div class="overflow-x-auto -mx-6 -my-6">
+                <div class="overflow-x-auto -mx-6 -my-6 rounded-xl overflow-hidden">
                     <table class="w-full text-sm divide-y divide-gray-200 dark:divide-white/10">
                         <thead class="bg-gray-50 dark:bg-white/5">
                             <tr>
@@ -112,8 +112,15 @@
                                                     <span class="text-sm font-medium {{ $textColor }}">{{ $capaian['capaian_persen'] }}%</span>
                                                     <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">{{ number_format($capaian['total_n']) }}/{{ number_format($capaian['total_d']) }}</span>
                                                 </div>
+                                            @elseif($capaian && ($capaian['has_inputs'] ?? false))
+                                                <div class="flex flex-col items-center cursor-help" title="Data telah diisi oleh unit kerja, tetapi tidak ada pasien/kegiatan (0/0)">
+                                                    <span class="text-sm font-medium text-gray-400 dark:text-gray-500">0%</span>
+                                                    <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">0/0</span>
+                                                </div>
                                             @else
-                                                <span class="text-gray-300 dark:text-gray-700">—</span>
+                                                <span class="text-xs text-gray-400 dark:text-gray-500 cursor-help font-medium italic" title="Petugas belum menginput data untuk bulan ini">
+                                                    Belum diisi
+                                                </span>
                                             @endif
                                         </td>
                                     @endforeach
@@ -375,7 +382,90 @@
                                 </tr>
                             </tbody>
                         @endforeach
-                    </table>
+                         <tfoot class="bg-gray-50 dark:bg-white/5 font-semibold">
+                             <tr class="divide-x divide-gray-200 dark:divide-white/10 border-t border-gray-200 dark:border-white/10">
+                                 <td class="px-4 py-3 text-center"></td>
+                                 <td class="px-4 py-3 text-left">Rata-rata Capaian Unit</td>
+                                 <td class="px-4 py-3 text-center">—</td>
+                                 @foreach($columns as $i => $col)
+                                     @php
+                                         $periodeType = $data['tampilan_periode'] ?? 'bulanan';
+                                         $val = (int)($data['dinamis'] ?? 1);
+                                         if ($periodeType === 'bulanan') $m = $val;
+                                         elseif ($periodeType === 'triwulan') $m = (($val - 1) * 3) + $i + 1;
+                                         elseif ($periodeType === 'semester') $m = (($val - 1) * 6) + $i + 1;
+                                         else $m = $i + 1;
+                                         
+                                         $percentages = [];
+                                         $achievedCount = 0;
+                                         $totalWithStatus = 0;
+                                         foreach ($tableData as $row) {
+                                             $c = $row['data_bulanan'][$m] ?? null;
+                                             if ($c && $c['capaian_persen'] !== null) {
+                                                 $percentages[] = $c['capaian_persen'];
+                                                 if ($c['status'] !== null) {
+                                                     $totalWithStatus++;
+                                                     if ($c['status'] === 'Tercapai') {
+                                                         $achievedCount++;
+                                                     }
+                                                 }
+                                             }
+                                         }
+                                         $avgPercent = count($percentages) > 0 ? round(array_sum($percentages) / count($percentages), 2) : null;
+                                     @endphp
+                                     <td class="px-3 py-3 text-center align-middle">
+                                         @if($avgPercent !== null)
+                                             <div class="flex flex-col items-center">
+                                                 <span class="text-sm text-gray-950 dark:text-white">{{ $avgPercent }}%</span>
+                                                 @if($totalWithStatus > 0)
+                                                     <span class="text-[9px] text-gray-400 dark:text-gray-500 leading-none mt-0.5">
+                                                         {{ $achievedCount }}/{{ $totalWithStatus }} Tercapai
+                                                     </span>
+                                                 @endif
+                                             </div>
+                                         @else
+                                             <span class="text-gray-300 dark:text-gray-700">—</span>
+                                         @endif
+                                     </td>
+                                 @endforeach
+                                 @php
+                                     $accumPercentages = [];
+                                     $accumAchieved = 0;
+                                     $accumTotalWithStatus = 0;
+                                     foreach ($tableData as $row) {
+                                         if ($row['akumulasi_capaian'] !== null) {
+                                             $accumPercentages[] = $row['akumulasi_capaian'];
+                                             if ($row['akumulasi_status'] !== null) {
+                                                 $accumTotalWithStatus++;
+                                                 if ($row['akumulasi_status'] === 'Tercapai') {
+                                                     $accumAchieved++;
+                                                 }
+                                             }
+                                         }
+                                     }
+                                     $avgAccumPercent = count($accumPercentages) > 0 ? round(array_sum($accumPercentages) / count($accumPercentages), 2) : null;
+                                 @endphp
+                                 <td class="px-5 py-3 text-center align-middle bg-primary-50/50 dark:bg-primary-500/10">
+                                     @if($avgAccumPercent !== null)
+                                         <div class="flex flex-col items-center">
+                                             <span class="text-sm text-primary-600 dark:text-primary-400">{{ $avgAccumPercent }}%</span>
+                                         </div>
+                                     @else
+                                         <span class="text-gray-300 dark:text-gray-700">—</span>
+                                     @endif
+                                 </td>
+                                 <td class="px-4 py-3 text-center align-middle">
+                                     @if($accumTotalWithStatus > 0)
+                                         <span class="text-xs text-gray-600 dark:text-gray-400 font-medium">
+                                             {{ $accumAchieved }}/{{ $accumTotalWithStatus }} Tercapai
+                                         </span>
+                                     @else
+                                         <span class="text-gray-300 dark:text-gray-700">—</span>
+                                     @endif
+                                 </td>
+                             </tr>
+                         </tfoot>
+                     </table>
                 </div>
             </x-filament::section>
 

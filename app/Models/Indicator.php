@@ -37,7 +37,16 @@ class Indicator extends Model
 
     protected static function booted(): void
     {
-        static::creating(fn (self $indicator) => $indicator->formula ??= 'Numerator / Denominator × 100%');
+        static::saving(function (self $indicator) {
+            $indicator->formula = match ($indicator->satuan_pengukur) {
+                'persentase' => 'Numerator / Denominator × 100%',
+                'permil' => 'Numerator / Denominator × 1.000‰',
+                'rasio' => 'Numerator / Denominator',
+                'jumlah_hari' => 'Jumlah Hari (Numerator)',
+                'jumlah_kejadian' => 'Jumlah Kejadian (Numerator)',
+                default => 'Numerator / Denominator × 100%',
+            };
+        });
     }
 
     protected function casts(): array

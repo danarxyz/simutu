@@ -141,6 +141,12 @@ class ExportHistory extends Page implements HasTable
                     )
                     ->sortable(),
             ])
+            ->filtersTriggerAction(
+                fn (\Filament\Actions\Action $action) => $action
+                    ->button()
+                    ->label('Filter Status')
+                    ->icon('heroicon-m-funnel')
+            )
             ->filters([
                 \Filament\Tables\Filters\TernaryFilter::make('show_superseded')
                     ->label('Tampilkan yang Digantikan')
@@ -155,6 +161,7 @@ class ExportHistory extends Page implements HasTable
 
                 SelectFilter::make('status')
                     ->label('Status')
+                    ->indicator('Status')
                     ->options([
                         'processing' => 'Diproses',
                         'ready'      => 'Siap Unduh',
@@ -164,6 +171,8 @@ class ExportHistory extends Page implements HasTable
                         'superseded' => 'Digantikan',
                     ]),
             ])
+            ->actionsColumnLabel('Aksi')
+            ->actionsAlignment('start')
             ->recordActions([
                 Action::make('preview')
                     ->label(function (Export $record): string {

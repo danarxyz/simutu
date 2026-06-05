@@ -132,6 +132,12 @@ class AuditLogResource extends Resource
                     ->placeholder('—'),
             ])
             ->defaultSort('created_at', 'desc')
+            ->filtersTriggerAction(
+                fn (\Filament\Actions\Action $action) => $action
+                    ->button()
+                    ->label('Filter Log')
+                    ->icon('heroicon-m-funnel')
+            )
             ->filters([
                 Filter::make('created_at')
                     ->form([
@@ -156,6 +162,7 @@ class AuditLogResource extends Resource
 
                 SelectFilter::make('description')
                     ->label('Aksi')
+                    ->indicator('Aksi')
                     ->options([
                         'created' => 'Dibuat',
                         'updated' => 'Diubah',
@@ -164,6 +171,7 @@ class AuditLogResource extends Resource
 
                 SelectFilter::make('subject_type')
                     ->label('Model')
+                    ->indicator('Model')
                     ->options(self::$modelLabels),
             ])
             ->emptyStateHeading('Belum ada log aktivitas')

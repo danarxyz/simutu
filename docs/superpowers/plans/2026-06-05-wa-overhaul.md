@@ -353,8 +353,8 @@ Open `app/Filament/Admin/Pages/SystemSettings.php`. Find where `SettingKey::Admi
 Section::make('Pengaturan WhatsApp')
     ->schema([
         TextInput::make('wa_monthly_cap')
-            ->label('Kuota WA per Bulan')
-            ->helperText('Batas pesan yang dikirim lewat Fonnte per bulan (default 800, Fonnte limit 1000). Gunakan angka konservatif.')
+            ->label('Batas Pesan per Bulan')
+            ->helperText('Berapa pesan maksimal yang boleh dikirim bulan ini. Batas Fonnte 1.000, tapi disarankan pakai angka lebih rendah untuk berjaga-jaga.')
             ->numeric()
             ->minValue(100)
             ->maxValue(1000)
@@ -362,16 +362,16 @@ Section::make('Pengaturan WhatsApp')
             ->suffix('pesan'),
 
         TextInput::make('wa_quota_warning_threshold')
-            ->label('Ambang Peringatan Kuota')
-            ->helperText('Tampilkan peringatan saat sisa kuota di bawah angka ini.')
+            ->label('Ingatkan saya ketika sisa pesan tinggal...')
+            ->helperText('Sistem akan menampilkan peringatan ketika sisa pesan bulan ini di bawah angka ini.')
             ->numeric()
             ->minValue(50)
             ->default(300)
-            ->suffix('sisa pesan'),
+            ->suffix('pesan lagi'),
 
         TextInput::make('wa_stagger_seconds')
-            ->label('Jeda Antar Pesan (Bulk)')
-            ->helperText('Jeda waktu dalam detik antara pesan saat pengiriman massal. Mencegah ban akibat burst.')
+            ->label('Jeda Antar Pengiriman')
+            ->helperText('Waktu tunggu antara satu pesan dan berikutnya saat mengirim ke banyak unit sekaligus. Membantu agar akun WhatsApp tidak diblokir.')
             ->numeric()
             ->minValue(1)
             ->maxValue(60)
@@ -379,8 +379,8 @@ Section::make('Pengaturan WhatsApp')
             ->suffix('detik'),
 
         TextInput::make('wa_cooldown_hours')
-            ->label('Cooldown Per Penerima')
-            ->helperText('Jarak minimum antar notifikasi ke nomor WA yang sama.')
+            ->label('Jeda Notifikasi ke Nomor Sama')
+            ->helperText('Satu nomor tidak akan menerima lebih dari satu notifikasi dalam jangka waktu ini, meskipun ada event berbeda.')
             ->numeric()
             ->minValue(1)
             ->maxValue(24)
@@ -1832,7 +1832,7 @@ class EditWaTemplate extends EditRecord
                 ->color('gray')
                 ->slideOver()
                 ->modalHeading('Kirim Pesan Uji')
-                ->modalDescription('Pesan uji tidak masuk kuota bulanan dan diberi label "Uji" di log.')
+                ->modalDescription('Kirim pesan ke nomor tertentu untuk memastikan template tampil dengan benar di WhatsApp. Pesan ini tidak dihitung ke batas pengiriman bulanan.')
                 ->modalSubmitActionLabel('Kirim Sekarang')
                 ->form(function () {
                     $template = $this->record;
@@ -1867,8 +1867,8 @@ class EditWaTemplate extends EditRecord
 
                     if ($attempts >= 5) {
                         Notification::make()
-                            ->title('Batas uji kirim tercapai (5/jam).')
-                            ->body('Coba lagi dalam ' . (60 - now()->minute) . ' menit.')
+                            ->title('Kamu sudah coba kirim 5 kali dalam 1 jam.')
+                            ->body('Tunggu sebentar sebelum coba lagi.')
                             ->warning()
                             ->send();
                         return;
@@ -1964,11 +1964,11 @@ Create `resources/views/filament/admin/components/wa-quota-banner.blade.php`:
     <x-heroicon-o-exclamation-triangle class="mt-0.5 h-5 w-5 flex-shrink-0 {{ $critical ? 'text-red-500' : 'text-yellow-500' }}" />
     <div class="text-sm {{ $critical ? 'text-red-800' : 'text-yellow-800' }}">
         @if($critical)
-            <span class="font-semibold">Kuota WA kritis!</span>
-            Sisa {{ $remaining }} pesan dari {{ $cap }}. Hanya notifikasi penting yang akan dikirim.
+            <span class="font-semibold">Pesan WhatsApp hampir habis bulan ini.</span>
+            Sisa {{ $remaining }} dari {{ $cap }} pesan. Sistem akan tetap mengirim notifikasi penting, tapi beberapa pengingat otomatis mungkin ditunda.
         @else
-            <span class="font-semibold">Kuota WA hampir habis.</span>
-            Sisa {{ $remaining }} pesan bulan ini (dari {{ $cap }}). Pertimbangkan menonaktifkan reminder non-kritis.
+            <span class="font-semibold">Pesan WhatsApp mulai menipis.</span>
+            Sisa {{ $remaining }} dari {{ $cap }} pesan bulan ini. Pertimbangkan untuk menonaktifkan pengingat yang kurang krusial.
         @endif
     </div>
 </div>
@@ -2087,10 +2087,10 @@ class WaNotificationLog extends Page implements HasTable
         if (! $errorMessage) return '-';
 
         return match(true) {
-            str_starts_with($errorMessage, 'no_phone_number')   => 'Nomor WA tidak terdaftar',
-            str_starts_with($errorMessage, 'no_pic')            => 'Unit tidak memiliki PIC',
-            str_starts_with($errorMessage, 'rate_limit_exceed') => 'Batas kirim API tercapai',
-            str_starts_with($errorMessage, 'connection_error')  => 'Koneksi ke server WA gagal',
+            str_starts_with($errorMessage, 'no_phone_number')   => 'Nomor WA penerima belum diisi. Lengkapi di Data Pengguna.',
+            str_starts_with($errorMessage, 'no_pic')            => 'Unit belum memiliki PIC. Atur PIC di Data Unit.',
+            str_starts_with($errorMessage, 'rate_limit_exceed') => 'Batas pengiriman WhatsApp hari ini tercapai. Pesan akan dicoba ulang besok.',
+            str_starts_with($errorMessage, 'connection_error')  => 'Tidak bisa terhubung ke WhatsApp. Pesan akan dicoba ulang otomatis.',
             default                                             => $errorMessage,
         };
     }
@@ -2140,8 +2140,8 @@ class WaNotificationLog extends Page implements HasTable
                         $record->is_test      => 'Uji',
                         $state === 'sent'     => 'Terkirim',
                         $state === 'failed'   => 'Gagal',
-                        $state === 'pending'  => 'Menunggu',
-                        $state === 'retrying' => 'Dicoba Ulang',
+                        $state === 'pending'  => 'Akan Dikirim',
+                        $state === 'retrying' => 'Dikirim Ulang',
                         default               => $state,
                     })
                     ->color(fn ($state, $record) => match(true) {
@@ -2166,17 +2166,22 @@ class WaNotificationLog extends Page implements HasTable
                     ->color('warning')
                     ->requiresConfirmation()
                     ->modalHeading('Kirim Ulang Pesan?')
-                    ->modalDescription(fn ($record) => "Kirim ulang ke {$record->recipient_name} ({$record->recipient_phone})?")
+                    ->modalDescription(fn ($record) => "Pesan akan dikirim ulang ke {$record->recipient_name} ({$record->recipient_phone}). Nomor yang sama tidak akan menerima dua kali dalam waktu berdekatan.")
                     ->visible(fn ($record) => $record->status === 'failed'
                         && self::isRecoverable($record->error_message)
                         && WaSendLog::where('retried_from_log_id', $record->id)->count() < 3
+                    )
+                    ->tooltip(fn ($record) => WaSendLog::where('retried_from_log_id', $record->id)->count() >= 3
+                        ? 'Pesan ini sudah 3 kali gagal dikirim. Hubungi admin sistem jika masalah berlanjut.'
+                        : null
                     )
                     ->action(function ($record) {
                         // Guard: message_sent can be null for no_pic/no_phone errors
                         // isRecoverable() should already block the button, but belt-and-suspenders
                         if (blank($record->message_sent)) {
                             Notification::make()
-                                ->title('Tidak bisa retry — pesan kosong.')
+                                ->title('Pesan tidak bisa dikirim ulang.')
+                                ->body('Isi pesan kosong — kemungkinan terjadi karena data unit atau PIC belum lengkap. Perbaiki dulu, lalu coba kirim notifikasi baru dari Monitoring.')
                                 ->danger()
                                 ->send();
                             return;
@@ -2195,7 +2200,7 @@ class WaNotificationLog extends Page implements HasTable
                         SendWaMessageJob::dispatch($retryLog->id, $record->recipient_phone, $record->message_sent);
 
                         Notification::make()
-                            ->title('Pesan dijadwalkan ulang.')
+                            ->title('Pesan akan dikirim ulang sebentar lagi.')
                             ->success()
                             ->send();
                     }),
@@ -2211,10 +2216,10 @@ class WaNotificationLog extends Page implements HasTable
                     ->label('Status')
                     ->indicator('Status')
                     ->options([
-                        'pending'  => 'Menunggu',
+                        'pending'  => 'Akan Dikirim',
                         'sent'     => 'Terkirim',
                         'failed'   => 'Gagal',
-                        'retrying' => 'Dicoba Ulang',
+                        'retrying' => 'Dikirim Ulang',
                     ]),
                 SelectFilter::make('unit_id')
                     ->label('Unit')
@@ -2254,7 +2259,7 @@ Update `resources/views/filament/admin/pages/wa-notification-log.blade.php`:
             @endif
         </div>
         <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-            <p class="text-xs font-medium text-gray-500 uppercase tracking-wide">Kuota Bulan Ini</p>
+            <p class="text-xs font-medium text-gray-500 uppercase tracking-wide">Penggunaan Pesan Bulan Ini</p>
             <p class="mt-1 text-2xl font-bold {{ $quotaCritical ? 'text-red-700' : ($quotaWarning ? 'text-yellow-700' : 'text-gray-900') }}">
                 {{ $quotaUsed }} <span class="text-sm font-normal text-gray-400">/ {{ $quotaCap }}</span>
             </p>
@@ -2461,14 +2466,17 @@ Open `app/Filament/Pages/Auth/EditProfile.php`. In the `form()` method, add a ne
 
 ```php
 Section::make('Notifikasi WhatsApp')
-    ->description('Atur preferensi notifikasi WhatsApp dari sistem SIMUTU.')
+    ->description('Atur apakah kamu mau menerima pengingat dari sistem lewat WhatsApp.')
     ->icon('heroicon-o-chat-bubble-left-ellipsis')
     ->visible(fn () => auth()->user()?->hasAnyRole(['unit_operator', 'unit_manager']))
     ->schema([
         \Filament\Forms\Components\Toggle::make('wa_opt_out')
-            ->label('Nonaktifkan notifikasi WhatsApp')
-            ->helperText('Jika diaktifkan, sistem tidak akan mengirim notifikasi WA otomatis ke nomor Anda. Anda tetap bisa menghubungi admin secara langsung.')
-            ->default(false),
+            ->label('Terima notifikasi WhatsApp dari sistem')
+            ->helperText('Jika dinonaktifkan, sistem tidak akan mengirim pengingat WA ke nomor kamu — misalnya pengingat deadline atau laporan.')
+            // Inverted display: toggle ON = want to receive = wa_opt_out = false
+            ->afterStateHydrated(fn (\Filament\Forms\Components\Toggle $component, $state) => $component->state(! $state))
+            ->dehydrateStateUsing(fn ($state) => ! $state)
+            ->default(true),
     ]),
 ```
 

@@ -14,14 +14,8 @@
                 wire:click="$set('selectedLayer', '{{ $value }}')"
                 @class([
                     'px-3 py-1.5 text-xs font-semibold rounded-lg border-2 transition-all cursor-pointer',
-                    'bg-red-600 text-white border-red-600'     => $selectedLayer === $value && $value === 'nasional',
-                    'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'     => $selectedLayer !== $value && $value === 'nasional',
-                    'bg-amber-600 text-white border-amber-600'  => $selectedLayer === $value && $value === 'prioritas_rs',
-                    'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100' => $selectedLayer !== $value && $value === 'prioritas_rs',
-                    'bg-blue-600 text-white border-blue-600'    => $selectedLayer === $value && $value === 'prioritas_unit',
-                    'bg-blue-50 text-blue-700 border-blue-300 hover:bg-blue-100'  => $selectedLayer !== $value && $value === 'prioritas_unit',
-                    'bg-gray-600 text-white border-gray-600'    => $selectedLayer === $value && $value === 'unit',
-                    'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'  => $selectedLayer !== $value && $value === 'unit',
+                    'bg-primary-600 text-white border-primary-600 dark:bg-primary-500 dark:border-primary-500' => $selectedLayer === $value,
+                    'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-600' => $selectedLayer !== $value,
                 ])
             >
                 {{ $layerLabel }}

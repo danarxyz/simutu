@@ -34,10 +34,10 @@ class FiguraMutu extends Page implements HasForms
     protected static ?int $navigationSort = 5;
     protected string $view = 'filament.admin.pages.figura-mutu';
 
-    #[Url(as: 'unit', except: '')]
+    #[Url(as: 'unit', except: null)]
     public ?int $selectedUnitId = null;
 
-    #[Url(as: 'tahun', except: '')]
+    #[Url(as: 'tahun', except: 0)]
     public int $selectedYear = 0;
 
     public ?array $data = [];

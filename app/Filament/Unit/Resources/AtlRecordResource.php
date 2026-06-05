@@ -15,6 +15,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -124,6 +125,39 @@ class AtlRecordResource extends Resource
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('—'),
             ])
+            ->filters([
+                SelectFilter::make('period_year')
+                    ->label('Tahun')
+                    ->indicator('Tahun')
+                    ->options(fn () => \App\Models\AtlRecord::withoutGlobalScopes()
+                        ->whereHas('mapping', fn ($q) => $q->whereIn('unit_id', Auth::user()->units->pluck('id')))
+                        ->distinct()
+                        ->orderByDesc('period_year')
+                        ->pluck('period_year', 'period_year')
+                        ->toArray()
+                    )
+                    ->default((string) now()->subMonth()->year),
+                SelectFilter::make('period_month')
+                    ->label('Bulan')
+                    ->indicator('Bulan')
+                    ->options(collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all())
+                    ->default((string) now()->subMonth()->month),
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->indicator('Status')
+                    ->options([
+                        'pending'   => 'Belum diisi',
+                        'submitted' => 'Menunggu tinjauan',
+                        'reviewed'  => 'Diverifikasi',
+                        'returned'  => 'Ada masukan',
+                    ]),
+            ])
+            ->filtersTriggerAction(
+                fn (\Filament\Actions\Action $action) => $action
+                    ->button()
+                    ->label('Filter Periode')
+                    ->icon('heroicon-m-funnel')
+            )
             ->emptyStateHeading('Tidak ada tugas analisa')
             ->emptyStateDescription('Tugas analisa akan muncul otomatis saat indikator tidak tercapai pada bulan berjalan.')
             ->emptyStateIcon('heroicon-o-exclamation-triangle')

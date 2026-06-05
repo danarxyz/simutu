@@ -80,29 +80,26 @@ class WaTemplateResource extends Resource
                 View::make('filament.schemas.wa-vars-hint')
                     ->viewData(function ($get) {
                         $eventVal = $get('event_type');
-                        $html = '';
+                        $vars = [];
                         if ($eventVal) {
-                            $event   = WaEventType::from($eventVal);
-                            $html    = collect($event->varExamples())
-                                ->map(fn ($meta, $var) => sprintf(
-                                    '<div class="flex items-start gap-3 py-2 border-b border-gray-100 last:border-0">'
-                                    . '<code class="shrink-0 rounded bg-gray-100 px-2 py-0.5 text-xs font-mono text-gray-700">{{%s}}</code>'
-                                    . '<div><p class="text-xs font-medium text-gray-700">%s</p>'
-                                    . '<p class="text-xs text-gray-400">Contoh: <em>%s</em></p></div>'
-                                    . '</div>',
-                                    e($var), e($meta[0]), e($meta[1])
-                                ))
-                                ->join('');
+                            foreach (WaEventType::from($eventVal)->varExamples() as $var => $meta) {
+                                $vars[] = ['key' => $var, 'label' => $meta[0], 'example' => $meta[1]];
+                            }
                         }
-                        return ['eventType' => $eventVal, 'html' => $html];
+                        return ['eventType' => $eventVal, 'vars' => $vars];
                     }),
+
+                View::make('filament.schemas.wa-format-toolbar')
+                    ->viewData(['targetId' => 'wa-body-textarea']),
 
                 Textarea::make('body')
                     ->label('Teks Pesan')
                     ->required()
                     ->live(debounce: 400)
                     ->rows(7)
-                    ->helperText('Salin variabel dari tabel di atas (termasuk kurung kurawal ganda) ke dalam teks.')
+                    ->id('wa-body-textarea')
+                    ->extraInputAttributes(['class' => '!rounded-t-none !border-t-0 -mt-2'])
+                    ->helperText('Klik variabel di atas untuk menyisipkannya ke posisi kursor.')
                     ->hintActions([
                         FormAction::make('fillExample')
                             ->label('Gunakan Contoh')
@@ -124,10 +121,18 @@ class WaTemplateResource extends Resource
                         if ($body && $eventVal) {
                             $event    = WaEventType::from($eventVal);
                             $examples = collect($event->varExamples())->map(fn ($m) => $m[1])->all();
-                            $preview = e($body);
+                            $preview  = e($body);
+
+                            // Substitusi variabel dengan nilai contoh
                             foreach ($examples as $var => $val) {
-                                $preview = str_replace('{{' . $var . '}}', '<strong class="text-primary-700">' . e($val) . '</strong>', $preview);
+                                $preview = str_replace('{{' . $var . '}}', '<span class="text-primary-700 font-medium">' . e($val) . '</span>', $preview);
                             }
+
+                            // Render WA formatting syntax → HTML
+                            $preview = preg_replace('/\*([^*\n]+)\*/', '<strong>$1</strong>', $preview);
+                            $preview = preg_replace('/_([^_\n]+)_/', '<em>$1</em>', $preview);
+                            $preview = preg_replace('/~([^~\n]+)~/', '<del>$1</del>', $preview);
+                            $preview = nl2br($preview);
                         }
 
                         return ['body' => $body, 'eventType' => $eventVal, 'preview' => $preview];

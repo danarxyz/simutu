@@ -120,6 +120,10 @@ class ViewRevisionRequest extends ViewRecord
                 ->modalWidth('xl')
                 ->modalSubmitActionLabel('Ya, Setujui Pengajuan')
                 ->modalCancelActionLabel('Tidak, Batal')
+                ->modalFooterActions(fn ($action) => [
+                    $action->getModalCancelAction(),
+                    $action->getModalSubmitAction(),
+                ])
                 ->schema(function () {
                     $r = $this->record;
                     $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
@@ -134,7 +138,7 @@ class ViewRevisionRequest extends ViewRecord
                             ]]),
                         DateTimePicker::make('open_until')
                         ->label('Buka sampai')
-                        ->hint('Esc / klik luar untuk tutup')
+                        ->prefixIcon('heroicon-m-calendar')
                         ->required()
                         ->native(false)
                         ->minDate(now()->addHour())

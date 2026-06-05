@@ -38,6 +38,13 @@ class IndicatorResourceTest extends TestCase
             ->set('data.judul_indikator', 'Kepatuhan Identifikasi Pasien')
             ->set('data.definisi_operasional', 'Pasien diidentifikasi sebelum tindakan')
             ->set('data.layer', 'nasional')
+            ->set('data.dimensi_mutu', 'keselamatan')
+            ->set('data.jenis_indikator', 'proses')
+            ->set('data.satuan_pengukur', 'persentase')
+            ->set('data.periode_analisa_dan_pelaporan', 'bulanan')
+            ->set('data.penanggung_jawab', $this->admin->name)
+            ->set('data.tujuan_peningkatan_mutu', 'Meningkatkan kepatuhan identifikasi pasien')
+            ->set('data.dasar_pemikiran', 'Permenkes Keselamatan Pasien')
             ->set('data.numerator', 'Jumlah pasien teridentifikasi')
             ->set('data.denominator', 'Total pasien')
             ->set('data.target_pencapaian', 100)
@@ -164,10 +171,21 @@ class IndicatorResourceTest extends TestCase
 
     public function test_can_create_indicator_with_new_penanggung_jawab_name(): void
     {
+        User::factory()->create(['name' => 'Tim Mutu IGD', 'is_active' => true]);
+
         Livewire::test(CreateIndicator::class)
             ->set('data.judul_indikator', 'Indikator PJ Baru')
             ->set('data.definisi_operasional', 'Definisi')
             ->set('data.layer', 'unit')
+            ->set('data.dimensi_mutu', 'keselamatan')
+            ->set('data.jenis_indikator', 'proses')
+            ->set('data.satuan_pengukur', 'persentase')
+            ->set('data.periode_analisa_dan_pelaporan', 'bulanan')
+            ->set('data.tujuan_peningkatan_mutu', 'Tujuan Indikator PJ Baru')
+            ->set('data.dasar_pemikiran', 'Dasar Pemikiran PJ Baru')
+            ->set('data.numerator', 'Numerator Baru')
+            ->set('data.denominator', 'Denominator Baru')
+            ->set('data.target_pencapaian', 80)
             ->set('data.target_type', 'maximize')
             ->set('data.penanggung_jawab', 'Tim Mutu IGD')
             ->call('create')

@@ -42,6 +42,7 @@ class LaporanUnit extends Page implements HasForms
     #[Url(as: 'bulan', except: '')]
     public string $bulanParam = '';
 
+    #[Url]
     public ?array $data = [];
     public array $columns = [];
     public array $tableData = [];
@@ -49,25 +50,28 @@ class LaporanUnit extends Page implements HasForms
 
     public function mount(): void
     {
-        $unitId = $this->unitParam ? (int) $this->unitParam : null;
+        $unitId = $this->unitParam ? (int) $this->unitParam : ($this->data['unit_id'] ?? null);
         $tahun  = null;
         $bulan  = null;
 
         if ($this->bulanParam && preg_match('/^(\d{4})-(\d{2})$/', $this->bulanParam, $m)) {
             $tahun = (int) $m[1];
             $bulan = (int) $m[2];
+        } else {
+            $tahun = isset($this->data['tahun']) ? (int) $this->data['tahun'] : null;
+            $bulan = isset($this->data['dinamis']) ? (int) $this->data['dinamis'] : null;
         }
 
-        $this->form->fill([
+        $this->form->fill(array_merge([
             'unit_id'          => $unitId,
-            'tampilan_periode' => $bulan ? 'bulanan' : null,
+            'tampilan_periode' => $bulan ? ($this->data['tampilan_periode'] ?? 'bulanan') : null,
             'dinamis'          => $bulan,
             'tahun'            => $tahun ?? (int) date('Y'),
-        ]);
+        ], $this->data ?? []));
 
         $this->updateColumns();
 
-        if ($unitId && $bulan) {
+        if (!empty($this->data['unit_id']) && !empty($this->data['tampilan_periode'])) {
             $this->submit(app(LaporanService::class));
         }
     }
@@ -79,7 +83,7 @@ class LaporanUnit extends Page implements HasForms
                 Action::make('export_pdf')
                     ->label('Ekspor PDF')
                     ->icon('heroicon-m-document-arrow-down')
-                    ->color('gray')
+                    ->color('danger')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
@@ -98,13 +102,19 @@ class LaporanUnit extends Page implements HasForms
                             $this->data,
                         );
 
+                        \Filament\Notifications\Notification::make()
+                            ->title('Ekspor Sedang Diproses')
+                            ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
+                            ->success()
+                            ->send();
+
                         session()->flash('export_started', $pdfExport->id);
                         $this->redirect(url('/admin/export-history'));
                     }),
                 Action::make('export_excel')
                     ->label('Ekspor Excel')
                     ->icon('heroicon-m-table-cells')
-                    ->color('gray')
+                    ->color('success')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
                         if ($this->guardExport()) return;
@@ -123,14 +133,24 @@ class LaporanUnit extends Page implements HasForms
                             $this->data,
                         );
 
+                        \Filament\Notifications\Notification::make()
+                            ->title('Ekspor Sedang Diproses')
+                            ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
+                            ->success()
+                            ->send();
+
                         session()->flash('export_started', $xlsExport->id);
                         $this->redirect(url('/admin/export-history'));
                     }),
             ])
             ->label('Ekspor Laporan')
             ->icon('heroicon-m-chevron-down')
-            ->color('gray')
-            ->button(),
+            ->color(fn () => empty($this->tableData) ? 'gray' : 'primary')
+            ->button()
+            ->extraAttributes(fn () => empty($this->tableData) ? [
+                'disabled' => 'disabled',
+                'style' => 'pointer-events: none; cursor: not-allowed;',
+            ] : []),
         ];
     }
 
@@ -271,6 +291,7 @@ class LaporanUnit extends Page implements HasForms
 
     public function submit(LaporanService $laporanService)
     {
+        $this->form->getState();
         $this->filtersDirty = false;
         $this->updateColumns();
 

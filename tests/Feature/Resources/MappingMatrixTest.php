@@ -117,4 +117,28 @@ class MappingMatrixTest extends TestCase
         Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
             ->assertDontSee($this->indicator->judul_indikator);
     }
+
+    public function test_admin_can_undo_mapping_toggle(): void
+    {
+        $this->assertDatabaseMissing('indicator_unit_mappings', [
+            'book_indicator_id' => $this->bi->id,
+            'unit_id' => $this->unit->id,
+        ]);
+
+        $component = Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
+            ->set('selectedLayer', 'nasional')
+            ->call('toggleMapping', $this->bi->id, $this->unit->id);
+
+        $this->assertDatabaseHas('indicator_unit_mappings', [
+            'book_indicator_id' => $this->bi->id,
+            'unit_id' => $this->unit->id,
+        ]);
+
+        $component->call('undoToggleMapping', $this->bi->id, $this->unit->id);
+
+        $this->assertDatabaseMissing('indicator_unit_mappings', [
+            'book_indicator_id' => $this->bi->id,
+            'unit_id' => $this->unit->id,
+        ]);
+    }
 }

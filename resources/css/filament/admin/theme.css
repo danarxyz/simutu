@@ -282,41 +282,6 @@ a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
 ::-webkit-scrollbar-thumb:hover {
   background: oklch(0.70 0 0 / 0.65);
 }
-
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-/* ============================================================
-   Sticky action bar pada form create/edit panjang (Layer 4)
-   ============================================================ */
-
-/* Target Actions component dalam create/edit pages */
-.fi-resource-create-record-page .fi-sc-actions,
-.fi-resource-edit-record-page .fi-sc-actions,
-.fi-resource-create-record-page .fi-form-actions,
-.fi-resource-edit-record-page .fi-form-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 10;
-  margin-top: 1.5rem;
-  padding: 1rem 1.5rem;
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 -4px 12px -4px rgba(0, 0, 0, 0.05);
-}
-
-.dark .fi-resource-create-record-page .fi-sc-actions,
-.dark .fi-resource-edit-record-page .fi-sc-actions,
-.dark .fi-resource-create-record-page .fi-form-actions,
-.dark .fi-resource-edit-record-page .fi-form-actions {
-  background: rgba(17, 24, 39, 0.85);
-  border-top-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 -4px 12px -4px rgba(0, 0, 0, 0.3);
-}
-
 /* ============================================================
    Error field scroll offset — kompensasi sticky header (Layer 4)
    Filament v5 auto-scroll ke field invalid via scrollIntoView,
@@ -339,4 +304,103 @@ a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
     animation: indicator-row-flash 4s ease-out forwards;
 }
 .indicator-row-highlight td:first-child { scroll-margin-top: 6rem; }
+
+/* ============================================================
+   Styling Header Section Form (Visual Separator)
+   ============================================================ */
+.fi-section-header {
+  background-color: #F1EDE4 !important; /* Soft warm gray-cream */
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
+  padding: 1rem 1.5rem !important;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+/* Tingkatkan Kontras Teks & Ikon di dalam Header Section */
+.fi-section-header-heading {
+  color: #111827 !important; /* Slate 900 - Kontras gelap maksimal */
+  font-weight: 600 !important;
+}
+
+.fi-section-header-description {
+  color: #1f2937 !important; /* Slate 800 - Kontras lebih tinggi (sangat terbaca) */
+}
+
+.fi-section-header-icon {
+  color: oklch(0.56 0.16 55) !important; /* Lebih gelap (brand-700) untuk kontras tinggi */
+}
+
+.dark .fi-section-header {
+  background-color: rgba(255, 255, 255, 0.03) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.dark .fi-section-header-heading {
+  color: #FFFFFF !important;
+}
+
+.dark .fi-section-header-description {
+  color: #E5E7EB !important; /* Gray 200 */
+}
+
+.dark .fi-section-header-icon {
+  color: oklch(0.70 0.18 55) !important; /* Brand-500 untuk dark mode */
+}
+
+/* ============================================================
+   Global Form Action Button Order and Contrast
+   ============================================================ */
+.fi-form-actions {
+  flex-direction: row-reverse !important;
+  justify-content: flex-end !important;
+  gap: 0.75rem !important;
+}
+
+/* Actions column header: override Filament's hardcoded fi-align-end */
+th.fi-ta-header-cell.fi-align-end:last-child {
+  text-align: start;
+}
+
+/* ============================================================
+   Date Time Picker Calendar - Modern Premium Design
+   Today: normal text color with a subtle brand outline ring
+   Selected: solid brand background with white text
+   ============================================================ */
+.fi-fo-date-time-picker-calendar-day.fi-selected {
+  background-color: var(--color-brand-500) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+.fi-fo-date-time-picker-calendar-day-today:not(.fi-selected) {
+  color: var(--color-text-primary) !important;
+  font-weight: 600 !important;
+  box-shadow: inset 0 0 0 1px var(--color-brand-500) !important;
+}
+
+.dark .fi-fo-date-time-picker-calendar-day-today:not(.fi-selected) {
+  color: #ffffff !important;
+  box-shadow: inset 0 0 0 1px var(--color-brand-500) !important;
+}
+
+.fi-fo-date-time-picker-calendar-day-today.fi-disabled {
+  box-shadow: inset 0 0 0 1px var(--color-border-strong) !important;
+  opacity: 0.5 !important;
+}
+
+.fi-fo-date-time-picker-calendar-day.fi-focused:not(.fi-selected):not(.fi-disabled) {
+  background-color: var(--color-background-secondary) !important;
+  color: var(--color-text-primary) !important;
+}
+
+.dark .fi-fo-date-time-picker-calendar-day.fi-focused:not(.fi-selected):not(.fi-disabled) {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+}
+
+
+
+
+
+
 

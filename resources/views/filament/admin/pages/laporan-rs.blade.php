@@ -16,7 +16,7 @@
         {{-- Table Area --}}
         @if(count($tableData) > 0)
             <x-filament::section class="fi-section-table">
-                <div class="overflow-x-auto -mx-6 -my-6">
+                <div class="overflow-x-auto -mx-6 -my-6 rounded-xl overflow-hidden">
                     <table class="w-full text-sm divide-y divide-gray-200 dark:divide-white/10">
                         <thead class="bg-gray-50 dark:bg-white/5">
                             <tr>
@@ -106,8 +106,15 @@
                                                     <span class="text-sm font-medium {{ $textColor }}">{{ $capaian['capaian_persen'] }}%</span>
                                                     <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">{{ number_format($capaian['total_n']) }}/{{ number_format($capaian['total_d']) }}</span>
                                                 </div>
+                                            @elseif($capaian && ($capaian['has_inputs'] ?? false))
+                                                <div class="flex flex-col items-center cursor-help" title="Data telah diisi oleh unit kerja, tetapi tidak ada pasien/kegiatan (0/0)">
+                                                    <span class="text-sm font-medium text-gray-400 dark:text-gray-500">0%</span>
+                                                    <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">0/0</span>
+                                                </div>
                                             @else
-                                                <span class="text-gray-300 dark:text-gray-700">—</span>
+                                                <span class="text-xs text-gray-400 dark:text-gray-500 cursor-help font-medium italic" title="Petugas belum menginput data untuk bulan ini">
+                                                    Belum diisi
+                                                </span>
                                             @endif
                                         </td>
                                     @endforeach
@@ -199,8 +206,15 @@
                                                                                 @if($uCapaian && $uCapaian['capaian_persen'] !== null)
                                                                                     <span class="font-semibold {{ $uColor }}">{{ $uCapaian['capaian_persen'] }}%</span>
                                                                                     <div class="text-[9px] text-gray-400">{{ number_format($uCapaian['total_n']) }}/{{ number_format($uCapaian['total_d']) }}</div>
+                                                                                @elseif($uCapaian && ($uCapaian['has_inputs'] ?? false))
+                                                                                    <div class="flex flex-col items-center cursor-help" title="Data telah diisi oleh unit kerja, tetapi tidak ada pasien/kegiatan (0/0)">
+                                                                                        <span class="font-semibold text-gray-400 dark:text-gray-500">0%</span>
+                                                                                        <span class="text-[9px] text-gray-400 dark:text-gray-500 leading-none">0/0</span>
+                                                                                    </div>
                                                                                 @else
-                                                                                    <span class="text-gray-300">—</span>
+                                                                                    <span class="text-xs text-gray-400 dark:text-gray-500 cursor-help font-medium italic" title="Petugas belum menginput data untuk bulan ini">
+                                                                                        Belum diisi
+                                                                                    </span>
                                                                                 @endif
                                                                             </td>
                                                                         @endforeach

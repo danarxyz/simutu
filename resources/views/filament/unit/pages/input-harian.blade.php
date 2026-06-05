@@ -207,7 +207,7 @@
                 @endforeach
             </div>
 
-            <div class="grid grid-cols-7 gap-1 p-2 {{ $currentPeriodOpen ? '' : 'opacity-50' }}">
+            <div class="grid grid-cols-7 gap-1 p-2">
                 @foreach($calendarDays as $day)
                     @if($day === null)
                         <div></div>
@@ -265,6 +265,13 @@
                 </nav>
             </div>
 
+            @if(! $currentPeriodOpen)
+                <div class="px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-sm text-amber-800">
+                    @svg('heroicon-s-lock-closed', 'w-4 h-4 shrink-0 text-amber-600', ['aria-hidden' => 'true'])
+                    <span>Periode ini terkunci — input tidak tersedia. Ajukan buka periode dari halaman kalender bila perlu koreksi.</span>
+                </div>
+            @endif
+
             @forelse($inputs as $mappingId => $input)
                 @php
                     $hasEntry    = $input['n'] !== '' || $input['d'] !== '';
@@ -276,8 +283,9 @@
                         ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
                         : null;
                 @endphp
-                <button wire:click="selectMapping({{ $mappingId }})"
-                    class="w-full text-left bg-white rounded-xl border border-gray-200 px-4 py-3 flex items-center justify-between hover:bg-gray-50 transition shadow-sm">
+                <button
+                    @if($currentPeriodOpen) wire:click="selectMapping({{ $mappingId }})" @else disabled @endif
+                    class="w-full text-left bg-white rounded-xl border border-gray-200 px-4 py-3 flex items-center justify-between transition shadow-sm {{ $currentPeriodOpen ? 'hover:bg-gray-50' : 'opacity-60 cursor-not-allowed' }}">
                     <div class="flex-1 min-w-0">
                         <p class="text-xs text-gray-400 uppercase tracking-wide mb-0.5">{{ $input['unit'] }}</p>
                         <p class="text-sm font-medium text-gray-800 leading-snug truncate">{{ $input['judul'] }}</p>

@@ -57,6 +57,7 @@ class UserResource extends Resource
                 ->rule('digits_between:1,10')
                 ->maxLength(10)
                 ->extraInputAttributes(['inputmode' => 'numeric'])
+                ->validationAttribute('NIP')
                 ->unique(User::class, 'nip', ignoreRecord: true),
             TextInput::make('email')->label('Email')->email()->nullable()
                 ->unique(User::class, 'email', ignoreRecord: true)->maxLength(255),
@@ -133,6 +134,12 @@ class UserResource extends Resource
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->filtersTriggerAction(
+                fn (\Filament\Actions\Action $action) => $action
+                    ->button()
+                    ->label('Filter')
+                    ->icon('heroicon-m-funnel')
+            )
             ->filters([TrashedFilter::make()])
             ->emptyStateHeading('Belum ada pengguna')
             ->emptyStateDescription('Tambahkan pengguna untuk memberikan akses ke sistem.')

@@ -68,7 +68,7 @@ class GeneratePdsaRecordsJob implements ShouldQueue
             4 => 12,
         };
 
-        $graceDays = Setting::get(SettingKey::GracePeriodDays);
+        $graceDays = (int) Setting::get(SettingKey::GracePeriodDays);
         $cutoffDate = Carbon::create($evalYear, $evalMonth, 1)
             ->addMonth()
             ->addDays($graceDays)

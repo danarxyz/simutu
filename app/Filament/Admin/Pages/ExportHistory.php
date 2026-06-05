@@ -131,19 +131,32 @@ class ExportHistory extends Page implements HasTable
 
                 TextColumn::make('ttd_progress')
                     ->label('TTD')
+                    ->badge()
                     ->state(function (Export $record): string {
-                        $total  = $record->signatures->count();
+                        $total = $record->signatures->count();
+                        if ($total === 0) return '—';
                         $signed = $record->signatures->whereNotNull('signed_at')->count();
-                        if ($total === 0) {
-                            return '— belum assign';
-                        }
-                        $slots = $record->signatures->map(fn ($s) => ($s->signed_at ? '✓' : '○') . ' ' . $s->label_jabatan)->join(', ');
-                        return "{$signed}/{$total} TTD · {$slots}";
+                        return "{$signed}/{$total}";
                     })
-                    ->wrap()
-                    ->color(fn (Export $record) => $record->signatures->count() > 0 &&
-                        $record->signatures->whereNotNull('signed_at')->count() === $record->signatures->count()
-                        ? 'success' : null),
+                    ->color(function (Export $record): string {
+                        $total = $record->signatures->count();
+                        if ($total === 0) return 'gray';
+                        $signed = $record->signatures->whereNotNull('signed_at')->count();
+                        return $signed === $total ? 'success' : 'warning';
+                    })
+                    ->tooltip(function (Export $record): \Illuminate\Support\HtmlString {
+                        if ($record->signatures->count() === 0) {
+                            return new \Illuminate\Support\HtmlString('<span>Belum ada penanda tangan</span>');
+                        }
+                        $rows = $record->signatures->map(function ($s) {
+                            $done  = $s->signed_at !== null;
+                            $icon  = $done ? '✓' : '○';
+                            $color = $done ? '#16a34a' : '#9ca3af';
+                            $name  = e($s->label_jabatan);
+                            return "<div style=\"color:{$color}\">{$icon} {$name}</div>";
+                        })->join('');
+                        return new \Illuminate\Support\HtmlString($rows);
+                    }),
 
                 TextColumn::make('expires_at')
                     ->label('Kadaluarsa')
@@ -151,6 +164,12 @@ class ExportHistory extends Page implements HasTable
                     ->placeholder('—')
                     ->color(fn (Export $record) => $record?->expires_at?->isPast() ? 'danger' : null),
             ])
+            ->filtersTriggerAction(
+                fn (\Filament\Actions\Action $action) => $action
+                    ->button()
+                    ->label('Filter Status')
+                    ->icon('heroicon-m-funnel')
+            )
             ->filters([
                 \Filament\Tables\Filters\TernaryFilter::make('show_superseded')
                     ->label('Tampilkan yang Digantikan')
@@ -165,6 +184,7 @@ class ExportHistory extends Page implements HasTable
 
                 SelectFilter::make('status')
                     ->label('Status')
+                    ->indicator('Status')
                     ->options([
                         'processing' => 'Diproses',
                         'ready'      => 'Siap Unduh',
@@ -174,6 +194,8 @@ class ExportHistory extends Page implements HasTable
                         'superseded' => 'Digantikan',
                     ]),
             ])
+            ->actionsColumnLabel('Aksi')
+            ->actionsAlignment('start')
             ->recordActions([
                 Action::make('preview')
                     ->label(function (Export $record): string {

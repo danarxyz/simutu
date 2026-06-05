@@ -32,7 +32,7 @@ class CheckWaScheduleJob implements ShouldQueue
 
     public function handle(WaNotificationService $service): void
     {
-        $graceDays = Setting::get(SettingKey::GracePeriodDays);
+        $graceDays = (int) Setting::get(SettingKey::GracePeriodDays);
 
         $rules = WaNotificationRule::query()
             ->where('is_active', true)

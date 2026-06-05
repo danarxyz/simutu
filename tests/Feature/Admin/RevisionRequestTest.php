@@ -17,7 +17,9 @@ class RevisionRequestTest extends TestCase
         // This is a unit-level test of the intended logic
         // The actual implementation might happen in a Filament Action or Model Observer
         
+        $this->artisan('db:seed', ['--class' => 'RolesAndPermissionsSeeder']);
         $admin = User::factory()->create();
+        $admin->assignRole('admin');
         $this->actingAs($admin);
 
         $period = SubmissionPeriod::factory()->create(['is_open' => false, 'locked_at' => now()]);

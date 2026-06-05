@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Enums\WaEventType;
+use App\Jobs\SendWaMessageJob;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\MappingUnitScope;
@@ -10,9 +11,13 @@ use App\Models\Scopes\UnitScope;
 use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\Unit;
+use App\Models\WaSendLog;
+use App\Models\WaTemplate;
 use App\Services\WaNotificationService;
 use Carbon\Carbon;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -36,7 +41,12 @@ class MonitoringPengisian extends Component
 
     public function mount(): void
     {
-        if (! $this->currentMonth) {
+        if (! $this->currentMonth || ! preg_match('/^\d{4}-\d{2}$/', $this->currentMonth)) {
+            $this->currentMonth = now()->format('Y-m');
+            return;
+        }
+        // Clamp to current month — disallow URL bypass to future months
+        if (Carbon::parse($this->currentMonth . '-01')->startOfMonth()->isFuture()) {
             $this->currentMonth = now()->format('Y-m');
         }
     }
@@ -522,6 +532,136 @@ class MonitoringPengisian extends Component
         ];
     }
 
+    // ─── WA Reminder Per Unit ────────────────────────────────────────────────
+
+    public bool   $showWaModal    = false;
+    public ?int   $waTargetUnitId = null;
+    public string $waMessage      = '';
+
+    public function openWaModal(int $unitId): void
+    {
+        $this->waTargetUnitId = $unitId;
+        unset($this->waModalData);
+
+        // Pre-fill textarea dengan template yang sudah di-render
+        $this->waMessage = $this->buildWaPreview($unitId);
+        $this->showWaModal = true;
+    }
+
+    private function buildWaPreview(int $unitId): string
+    {
+        $template = WaTemplate::where('event_type', WaEventType::ManualReminder->value)
+            ->where('is_active', true)
+            ->first();
+
+        if (! $template) return '';
+
+        $unit = Unit::with('picUser')->find($unitId);
+        if (! $unit) return $template->body;
+
+        [$year, $mon] = explode('-', $this->currentMonth);
+        $targetMonth  = Carbon::createFromDate((int) $year, (int) $mon, 1);
+        $graceDays    = $this->graceDays;
+
+        $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('unit_id', $unit->id)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+            ->pluck('id');
+
+        $filledDays = $mappingIds->isNotEmpty()
+            ? DailyInput::withoutGlobalScope(MappingUnitScope::class)
+                ->whereIn('mapping_id', $mappingIds)
+                ->where('input_date', '>=', $targetMonth->copy()->startOfMonth())
+                ->where('input_date', '<', $targetMonth->copy()->addMonth()->startOfMonth())
+                ->select('input_date')
+                ->groupBy('input_date')
+                ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$mappingIds->count()])
+                ->count()
+            : 0;
+
+        $context = [
+            'unit_name'        => $unit->name,
+            'pic_name'         => $unit->picUser?->name ?? '-',
+            'month_year'       => $targetMonth->translatedFormat('F Y'),
+            'deadline'         => today()->copy()->startOfMonth()->addDays($graceDays - 1)->translatedFormat('d F Y'),
+            'incomplete_count' => $targetMonth->daysInMonth - $filledDays,
+        ];
+
+        $body = $template->body;
+        foreach ($context as $key => $value) {
+            $body = str_replace('{{' . $key . '}}', (string) $value, $body);
+        }
+        return $body;
+    }
+
+    #[Computed]
+    public function waModalData(): array
+    {
+        if (! $this->waTargetUnitId) return [];
+
+        $unit = Unit::with('picUser')->find($this->waTargetUnitId);
+        if (! $unit) return [];
+
+        $template = WaTemplate::where('event_type', WaEventType::ManualReminder->value)
+            ->where('is_active', true)
+            ->first();
+
+        [$year, $mon] = explode('-', $this->currentMonth);
+        $targetMonth  = Carbon::createFromDate((int) $year, (int) $mon, 1);
+
+        return [
+            'unit'     => $unit,
+            'pic'      => $unit->picUser,
+            'template' => $template,
+            'context'  => [
+                ['label' => 'nama unit',    'value' => $unit->name],
+                ['label' => 'nama PIC',     'value' => $unit->picUser?->name ?? '-'],
+                ['label' => 'bulan',        'value' => $targetMonth->translatedFormat('F Y')],
+                ['label' => 'deadline',     'value' => today()->startOfMonth()->addDays($this->graceDays - 1)->translatedFormat('d F Y')],
+            ],
+        ];
+    }
+
+    public function sendWaReminder(): void
+    {
+        $this->validate(
+            ['waMessage' => ['required', 'string', 'min:10']],
+            ['waMessage.required' => 'Pesan tidak boleh kosong.',
+             'waMessage.min'      => 'Pesan terlalu singkat (min. 10 karakter).']
+        );
+
+        $data = $this->waModalData;
+        if (empty($data) || ! $data['pic']?->phone_number) return;
+
+        // Normalize phone ke format internasional (62...)
+        $phone = preg_replace('/\D/', '', $data['pic']->phone_number);
+        if (str_starts_with($phone, '0')) {
+            $phone = '62' . substr($phone, 1);
+        }
+
+        $log = WaSendLog::create([
+            'wa_notification_rule_id' => null,
+            'unit_id'                 => $data['unit']->id,
+            'recipient_phone'         => $phone,
+            'recipient_name'          => $data['pic']->name,
+            'message_sent'            => $this->waMessage,
+            'status'                  => 'pending',
+        ]);
+
+        SendWaMessageJob::dispatch($log->id, $phone, $this->waMessage);
+
+        $unitName             = $data['unit']->name;
+        $this->showWaModal    = false;
+        $this->waTargetUnitId = null;
+        $this->waMessage      = '';
+        unset($this->waModalData);
+
+        Notification::make()
+            ->title('Reminder WA dikirim ke ' . $unitName)
+            ->success()
+            ->send();
+    }
+
     // ─── Admin Edit ──────────────────────────────────────────────────────────
 
     public bool    $editModeUnlocked = false;
@@ -544,15 +684,27 @@ class MonitoringPengisian extends Component
 
     public function submitUnlock(): void
     {
+        $key = 'unlock-attempt:' . Auth::id();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $seconds = RateLimiter::availableIn($key);
+            $this->addError('unlockPassword', "Terlalu banyak percobaan. Coba lagi dalam {$seconds} detik.");
+            return;
+        }
+
         $this->validate(['unlockPassword' => ['required']], [
             'unlockPassword.required' => 'Password wajib diisi.',
         ]);
 
         if (! Auth::validate(['email' => Auth::user()->email, 'password' => $this->unlockPassword])) {
-            $this->addError('unlockPassword', 'Password salah.');
+            RateLimiter::hit($key, 900); // lock 15 menit setelah 5 percobaan
+            $remaining = max(0, 5 - RateLimiter::attempts($key));
+            $hint = $remaining > 0 ? " Sisa {$remaining} percobaan." : ' Akun terkunci 15 menit.';
+            $this->addError('unlockPassword', 'Password salah.' . $hint);
             return;
         }
 
+        RateLimiter::clear($key);
         $this->editModeUnlocked = true;
         $this->showUnlockModal  = false;
         $this->unlockPassword   = '';

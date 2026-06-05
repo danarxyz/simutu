@@ -157,6 +157,7 @@ class PdsaRecordResource extends Resource
             ->filters([
                 SelectFilter::make('unit_id')
                     ->label('Unit')
+                    ->indicator('Unit')
                     ->options(function () {
                         return Auth::user()?->units->pluck('name', 'id')->toArray() ?? [];
                     })
@@ -170,6 +171,7 @@ class PdsaRecordResource extends Resource
                     }),
                 SelectFilter::make('trigger_year_start')
                     ->label('Tahun')
+                    ->indicator('Tahun')
                     ->options(function () {
                         $years = PdsaRecord::availableYears();
                         $currentYear = now()->year;
@@ -184,6 +186,7 @@ class PdsaRecordResource extends Resource
                     }),
                 SelectFilter::make('trigger_quarter')
                     ->label('Triwulan')
+                    ->indicator('Triwulan')
                     ->options([
                         1 => 'Triwulan 1',
                         2 => 'Triwulan 2',

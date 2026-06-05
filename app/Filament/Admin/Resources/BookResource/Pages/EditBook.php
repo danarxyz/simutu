@@ -18,9 +18,20 @@ class EditBook extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            $this->getCancelFormAction()->label('Batal Edit'),
+            $this->getCancelFormAction()
+                ->label('Batal Edit')
+                ->requiresConfirmation()
+                ->modalHeading('Konfirmasi Pembatalan')
+                ->modalDescription('Apakah Anda yakin ingin membatalkan? Perubahan yang belum disimpan akan hilang.')
+                ->modalSubmitActionLabel('Ya, Batal')
+                ->modalCancelActionLabel('Kembali'),
             $this->getSaveFormAction()->label('Simpan Perubahan')->formId('form'),
         ];
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
     }
 
     protected function getFormActions(): array

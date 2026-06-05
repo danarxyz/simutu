@@ -47,6 +47,12 @@ class LaporanService
         $key = "{$appKey}:capaian:{$mappingId}:{$tahun}:{$bulan}";
 
         return $this->cache->remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $bulan) {
+            $hasInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+                ->where('mapping_id', $mappingId)
+                ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
+                ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
+                ->exists();
+
             // ADR-011: N=0 D=0 dikecualikan dari kalkulasi — filter denominator > 0
             $inputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
                 ->where('mapping_id', $mappingId)
@@ -56,13 +62,13 @@ class LaporanService
                 ->get();
 
             if ($inputs->isEmpty()) {
-                return $this->emptyResult();
+                return array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
             }
 
             try {
                 $capaian = round($this->strategy->calculate($inputs), 2);
             } catch (DenominatorZeroException) {
-                return $this->emptyResult();
+                return array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
             }
 
             $snapshot   = $this->getMappingSnapshot($mappingId);
@@ -76,6 +82,7 @@ class LaporanService
                 'status'        => $target !== null
                     ? ($targetType->isAchieved($capaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
+                'has_inputs'    => $hasInputs,
             ];
         });
     }
@@ -381,6 +388,15 @@ class LaporanService
             return $results;
         }
 
+        $hasInputsMap = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $missing)
+            ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
+            ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
+            ->pluck('mapping_id')
+            ->unique()
+            ->flip()
+            ->map(fn () => true);
+
         $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
             ->whereIn('mapping_id', $missing)
             ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
@@ -391,9 +407,10 @@ class LaporanService
 
         foreach ($missing as $id) {
             $inputs = $allInputs->get($id, collect());
+            $hasInputs = $hasInputsMap->has($id);
 
             if ($inputs->isEmpty()) {
-                $capaian = $this->emptyResult();
+                $capaian = array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
             } else {
                 try {
                     $capaianVal = round($this->strategy->calculate($inputs), 2);
@@ -408,9 +425,10 @@ class LaporanService
                         'status'         => $target !== null
                             ? ($targetType->isAchieved($capaianVal, $target) ? 'Tercapai' : 'Tidak Tercapai')
                             : null,
+                        'has_inputs'     => $hasInputs,
                     ];
                 } catch (DenominatorZeroException) {
-                    $capaian = $this->emptyResult();
+                    $capaian = array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
                 }
             }
 
@@ -617,6 +635,6 @@ class LaporanService
 
     private function emptyResult(): array
     {
-        return ['total_n' => 0.0, 'total_d' => 0.0, 'capaian_persen' => null, 'status' => null];
+        return ['total_n' => 0.0, 'total_d' => 0.0, 'capaian_persen' => null, 'status' => null, 'has_inputs' => false];
     }
 }

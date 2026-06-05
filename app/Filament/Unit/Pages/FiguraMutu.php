@@ -36,10 +36,10 @@ class FiguraMutu extends Page implements HasForms
         return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
     }
 
-    #[Url(as: 'unit', except: '')]
+    #[Url(as: 'unit', except: null)]
     public ?int $selectedUnitId = null;
 
-    #[Url(as: 'tahun', except: '')]
+    #[Url(as: 'tahun', except: 0)]
     public int $selectedYear = 0;
 
     public ?array $data = [];

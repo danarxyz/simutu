@@ -125,7 +125,7 @@
                             @if($periodOpen && $periodDeadlineLabel)
                                 <p class="text-[10px] mt-1.5 {{ $heroConfig['dateCl'] }} opacity-80">
                                     @svg('heroicon-s-calendar', 'w-3 h-3 inline -mt-0.5 mr-0.5', ['aria-hidden' => 'true'])
-                                    Deadline input: {{ $periodDeadlineLabel }}
+                                    Deadline pengisian {{ now()->translatedFormat('F Y') }}: {{ $periodDeadlineLabel }}
                                 </p>
                             @endif
                         </div>

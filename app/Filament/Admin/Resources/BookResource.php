@@ -52,7 +52,20 @@ class BookResource extends Resource
                 ->schema([
                     Select::make('year')
                         ->label('Tahun')
-                        ->options(array_combine(range(2020, date('Y') + 10), range(2020, date('Y') + 10)))
+                        ->options(function (?Book $record) {
+                            $takenYears = Book::query()
+                                ->when($record?->exists, fn ($q) => $q->where('id', '!=', $record->id))
+                                ->pluck('year')
+                                ->toArray();
+
+                            $years = range(2020, (int) date('Y') + 10);
+                            $availableYears = array_diff($years, $takenYears);
+
+                            return array_combine(
+                                array_map('strval', $availableYears),
+                                array_map('strval', $availableYears)
+                            );
+                        })
                         ->searchable()
                         ->unique(ignoreRecord: true)
                         ->required(),
@@ -90,16 +103,24 @@ class BookResource extends Resource
                     ->color(fn ($state) => match ($state) {
                         'active' => 'success', 'draft' => 'gray', 'archived' => 'warning', default => 'gray',
                     }),
-                TextColumn::make('bookIndicators_count')->label('Indikator')->counts('bookIndicators'),
+                TextColumn::make('book_indicators_count')->label('Indikator')->counts('bookIndicators'),
                 TextColumn::make('created_at')->label('Dibuat')->date()->sortable(),
             ])
             ->defaultSort('year', 'desc')
+            ->filtersTriggerAction(
+                fn (\Filament\Actions\Action $action) => $action
+                    ->button()
+                    ->label('Filter Tahun & Status')
+                    ->icon('heroicon-m-funnel')
+            )
             ->filters([
                 SelectFilter::make('year')
                     ->label('Tahun')
+                    ->indicator('Tahun')
                     ->options(fn () => Book::query()->orderByDesc('year')->pluck('year', 'year')->toArray()),
                 SelectFilter::make('status')
                     ->label('Status')
+                    ->indicator('Status')
                     ->options(['active' => 'Aktif', 'draft' => 'Draft', 'archived' => 'Diarsipkan']),
             ])
             ->emptyStateHeading('Belum ada buku tahunan')
@@ -112,104 +133,109 @@ class BookResource extends Resource
                     ->icon('heroicon-m-plus')
                     ->button(),
             ])
+            ->actions([
+                \Filament\Actions\ActionGroup::make([
+                    EditAction::make(),
+                    Action::make('salinDariBukuSebelumnya')
+                        ->label('Salin dari Buku')
+                        ->icon('heroicon-o-document-duplicate')
+                        ->color('gray')
+                        ->visible(fn (Book $record) => $record->status === BookStatus::Draft)
+                        ->modalHeading('Salin Indikator & Pemetaan dari Buku Lain')
+                        ->form([
+                            Select::make('source_book_id')
+                                ->label('Salin dari Buku')
+                                ->options(fn (Book $record) => Book::where('id', '!=', $record->id)
+                                    ->orderByDesc('year')
+                                    ->get()
+                                    ->mapWithKeys(fn ($b) => [$b->id => "{$b->year} — {$b->title} ({$b->status})"])
+                                    ->toArray()
+                                )
+                                ->required()
+                                ->searchable(),
+                            Toggle::make('include_mappings')
+                                ->label('Salin pemetaan unit juga')
+                                ->default(true)
+                                ->helperText('Jika aktif, unit mapping dari buku sumber juga akan disalin.'),
+                        ])
+                        ->action(function (Book $record, array $data) {
+                            $sourceBook = Book::findOrFail($data['source_book_id']);
+                            $copied = 0;
+
+                            foreach ($sourceBook->bookIndicators()->with('indicator', 'mappings')->get() as $sourceBookIndicator) {
+                                $indicator = $sourceBookIndicator->indicator;
+                                if (! $indicator || ! $indicator->is_active) {
+                                    continue;
+                                }
+
+                                $targetBookIndicator = BookIndicator::firstOrCreate(
+                                    ['book_id' => $record->id, 'indicator_id' => $indicator->id],
+                                    ['snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR)],
+                                );
+
+                                if ($data['include_mappings']) {
+                                    foreach ($sourceBookIndicator->mappings as $sourceMapping) {
+                                        $unit = $sourceMapping->unit;
+                                        if (! $unit?->is_active) {
+                                            continue;
+                                        }
+
+                                        IndicatorUnitMapping::firstOrCreate([
+                                            'book_indicator_id' => $targetBookIndicator->id,
+                                            'unit_id' => $sourceMapping->unit_id,
+                                        ]);
+                                    }
+                                }
+
+                                $copied++;
+                            }
+
+                            Notification::make()
+                                ->title("{$copied} indikator berhasil disalin dari Buku {$sourceBook->year}")
+                                ->duration(3000)->success()
+                                ->send();
+                        }),
+                    Action::make('activate')
+                        ->label('Aktifkan')
+                        ->icon('heroicon-o-check-circle')
+                        ->color('success')
+                        ->visible(fn (Book $record) => $record->status === BookStatus::Draft)
+                        ->requiresConfirmation()
+                        ->action(function (Book $record) {
+                            $currentYear = (int) date('Y');
+
+                            if ($record->year !== $currentYear) {
+                                Notification::make()
+                                    ->title('Buku tidak dapat diaktifkan')
+                                    ->body("Hanya buku tahun berjalan ({$currentYear}) yang dapat diaktifkan.")
+                                    ->persistent()->danger()
+                                    ->send();
+
+                                return;
+                            }
+
+                            // Archive all other active books first
+                            Book::where('status', BookStatus::Active)
+                                ->where('id', '!=', $record->id)
+                                ->update(['status' => BookStatus::Archived]);
+
+                            $record->update(['status' => BookStatus::Active]);
+                            Notification::make()->title("Buku tahun {$record->year} diaktifkan")->body('Buku lainnya telah diarsipkan otomatis.')->duration(3000)->success()->send();
+                        }),
+                    Action::make('archive')
+                        ->label('Arsipkan')
+                        ->icon('heroicon-o-archive-box')
+                        ->color('warning')
+                        ->visible(fn (Book $record) => $record->status === BookStatus::Active)
+                        ->requiresConfirmation()
+                        ->action(function (Book $record) {
+                            $record->update(['status' => BookStatus::Archived]);
+                            Notification::make()->title('Buku diarsipkan')->duration(3000)->success()->send();
+                        }),
+                ])
+            ])
             ->recordActions([
                 EditAction::make(),
-                Action::make('salinDariBukuSebelumnya')
-                    ->label('Salin dari Buku Lain')
-                    ->icon('heroicon-o-document-duplicate')
-                    ->color('gray')
-                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft)
-                    ->modalHeading('Salin Indikator & Pemetaan dari Buku Lain')
-                    ->form([
-                        Select::make('source_book_id')
-                            ->label('Salin dari Buku')
-                            ->options(fn (Book $record) => Book::where('id', '!=', $record->id)
-                                ->orderByDesc('year')
-                                ->get()
-                                ->mapWithKeys(fn ($b) => [$b->id => "{$b->year} — {$b->title} ({$b->status})"])
-                                ->toArray()
-                            )
-                            ->required()
-                            ->searchable(),
-                        Toggle::make('include_mappings')
-                            ->label('Salin pemetaan unit juga')
-                            ->default(true)
-                            ->helperText('Jika aktif, unit mapping dari buku sumber juga akan disalin.'),
-                    ])
-                    ->action(function (Book $record, array $data) {
-                        $sourceBook = Book::findOrFail($data['source_book_id']);
-                        $copied = 0;
-
-                        foreach ($sourceBook->bookIndicators()->with('indicator', 'mappings')->get() as $sourceBookIndicator) {
-                            $indicator = $sourceBookIndicator->indicator;
-                            if (! $indicator || ! $indicator->is_active) {
-                                continue;
-                            }
-
-                            $targetBookIndicator = BookIndicator::firstOrCreate(
-                                ['book_id' => $record->id, 'indicator_id' => $indicator->id],
-                                ['snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR)],
-                            );
-
-                            if ($data['include_mappings']) {
-                                foreach ($sourceBookIndicator->mappings as $sourceMapping) {
-                                    $unit = $sourceMapping->unit;
-                                    if (! $unit?->is_active) {
-                                        continue;
-                                    }
-
-                                    IndicatorUnitMapping::firstOrCreate([
-                                        'book_indicator_id' => $targetBookIndicator->id,
-                                        'unit_id' => $sourceMapping->unit_id,
-                                    ]);
-                                }
-                            }
-
-                            $copied++;
-                        }
-
-                        Notification::make()
-                            ->title("{$copied} indikator berhasil disalin dari Buku {$sourceBook->year}")
-                            ->duration(3000)->success()
-                            ->send();
-                    }),
-                Action::make('activate')
-                    ->label('Aktifkan')
-                    ->icon('heroicon-o-check-circle')
-                    ->color('success')
-                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft)
-                    ->requiresConfirmation()
-                    ->action(function (Book $record) {
-                        $currentYear = (int) date('Y');
-
-                        if ($record->year !== $currentYear) {
-                            Notification::make()
-                                ->title('Buku tidak dapat diaktifkan')
-                                ->body("Hanya buku tahun berjalan ({$currentYear}) yang dapat diaktifkan.")
-                                ->persistent()->danger()
-                                ->send();
-
-                            return;
-                        }
-
-                        // Archive all other active books first
-                        Book::where('status', BookStatus::Active)
-                            ->where('id', '!=', $record->id)
-                            ->update(['status' => BookStatus::Archived]);
-
-                        $record->update(['status' => BookStatus::Active]);
-                        Notification::make()->title("Buku tahun {$record->year} diaktifkan")->body('Buku lainnya telah diarsipkan otomatis.')->duration(3000)->success()->send();
-                    }),
-                Action::make('archive')
-                    ->label('Arsipkan')
-                    ->icon('heroicon-o-archive-box')
-                    ->color('warning')
-                    ->visible(fn (Book $record) => $record->status === BookStatus::Active)
-                    ->requiresConfirmation()
-                    ->action(function (Book $record) {
-                        $record->update(['status' => BookStatus::Archived]);
-                        Notification::make()->title('Buku diarsipkan')->duration(3000)->success()->send();
-                    }),
             ]);
     }
 

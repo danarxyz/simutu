@@ -10,6 +10,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 class PemetaanMatrix extends Component
@@ -63,12 +64,13 @@ class PemetaanMatrix extends Component
         $this->loadMappedSet();
     }
 
-    public function toggleMapping(int $bookIndicatorId, int $unitId): void
+    public function toggleMapping(int $bookIndicatorId, int $unitId, bool $isUndo = false): void
     {
         $cellKey = "{$bookIndicatorId}_{$unitId}";
         $this->loadingCells[$cellKey] = true;
 
         $isMapped = in_array($cellKey, $this->mappedSet);
+        $unit = Unit::find($unitId);
 
         if ($isMapped) {
             $mapping = IndicatorUnitMapping::withoutGlobalScopes()
@@ -88,16 +90,44 @@ class PemetaanMatrix extends Component
 
             $mapping?->delete();
             $this->mappedSet = array_values(array_filter($this->mappedSet, fn ($k) => $k !== $cellKey));
+            $msg = "Pemetaan unit {$unit?->code} dihapus.";
         } else {
             IndicatorUnitMapping::firstOrCreate([
                 'book_indicator_id' => $bookIndicatorId,
                 'unit_id' => $unitId,
             ]);
             $this->mappedSet[] = $cellKey;
+            $msg = "Pemetaan unit {$unit?->code} ditambahkan.";
         }
 
         unset($this->loadingCells[$cellKey]);
         $this->dispatch('mapping-updated');
+
+        $notification = Notification::make()
+            ->success()
+            ->duration(4000);
+
+        if (! $isUndo) {
+            $notification->title($msg)
+                ->actions([
+                    \Filament\Actions\Action::make('undo')
+                        ->label('Urungkan (Undo)')
+                        ->color('danger')
+                        ->button()
+                        ->close()
+                        ->dispatch('undoToggleMapping', ['bookIndicatorId' => $bookIndicatorId, 'unitId' => $unitId]),
+                ]);
+        } else {
+            $notification->title('Aksi dibatalkan.');
+        }
+
+        $notification->send();
+    }
+
+    #[On('undoToggleMapping')]
+    public function undoToggleMapping(int $bookIndicatorId, int $unitId): void
+    {
+        $this->toggleMapping($bookIndicatorId, $unitId, isUndo: true);
     }
 
     public function isMapped(int $bookIndicatorId, int $unitId): bool

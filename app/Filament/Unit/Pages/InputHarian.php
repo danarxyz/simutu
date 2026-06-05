@@ -166,11 +166,11 @@ class InputHarian extends Page
         $filledDays      = 0;
 
         if ($totalMappings > 0) {
-            $filledDays = DailyInput::selectRaw('DATE(input_date) as date, COUNT(DISTINCT mapping_id) as cnt')
+            $filledDays = DailyInput::selectRaw('input_date, COUNT(DISTINCT mapping_id) as cnt')
                 ->whereIn('mapping_id', $mappingSubquery)
                 ->where('input_date', '>=', Carbon::create($prevYear, $prevMonthNum, 1)->startOfMonth())
                 ->where('input_date', '<', Carbon::create($prevYear, $prevMonthNum, 1)->addMonth()->startOfMonth())
-                ->groupByRaw('DATE(input_date)')
+                ->groupBy('input_date')
                 ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$totalMappings])
                 ->count();
         }
@@ -200,11 +200,11 @@ class InputHarian extends Page
         $totalMappings = (clone $mappingSubquery)->count();
 
         $filledByDate = $totalMappings > 0
-            ? DailyInput::selectRaw('DATE(input_date) as date, COUNT(DISTINCT mapping_id) as filled')
+            ? DailyInput::selectRaw('input_date as date, COUNT(DISTINCT mapping_id) as filled')
                 ->whereIn('mapping_id', $mappingSubquery)
                 ->where('input_date', '>=', Carbon::create($year, $month, 1)->startOfMonth())
                 ->where('input_date', '<', Carbon::create($year, $month, 1)->addMonth()->startOfMonth())
-                ->groupByRaw('DATE(input_date)')
+                ->groupBy('input_date')
                 ->pluck('filled', 'date')
             : collect();
 
@@ -288,6 +288,15 @@ class InputHarian extends Page
 
     public function selectMapping(int $mappingId): void
     {
+        if (! $this->currentPeriodOpen) {
+            Notification::make()
+                ->title('Periode terkunci')
+                ->body('Periode input sudah ditutup. Ajukan permintaan buka periode jika perlu koreksi.')
+                ->persistent()->danger()->send();
+
+            return;
+        }
+
         $this->selectedMappingId = $mappingId;
     }
 
