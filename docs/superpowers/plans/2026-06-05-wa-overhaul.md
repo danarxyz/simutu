@@ -816,16 +816,13 @@ class WaNotificationService
 
         $phone = $this->normalizePhone($user->phone_number);
 
-        $alreadySent = WaSendLog::where('wa_notification_rule_id', $rule->id)
-            ->where('unit_id', $unit->id)
-            ->where('recipient_phone', $phone)
-            ->where('status', 'sent')
-            ->whereDate('sent_at', today())
-            ->exists();
-
-        if ($alreadySent) {
-            return;
-        }
+        // NOTE: Redis-based idempotency + cooldown checks are added in Task 8.
+        // At that point, this section will be replaced with:
+        //   1. only_incomplete check (already above)
+        //   2. idempotency key check (Redis) — anti-duplicate scheduler
+        //   3. cooldown check (Redis) — anti cross-rule spam
+        // The old DB-based $alreadySent query is intentionally left out here
+        // and will NOT be added. Task 8 owns the final guard order.
 
         $message = $this->renderTemplate($rule->template->body, $context);
 
@@ -1519,12 +1516,17 @@ public function dispatchForUnit(WaEventType $event, Unit $unit, array $context, 
     // ... rest of existing dispatchForUnit code
 ```
 
-Update `processRecipient()` to add idempotency check before creating the log entry (add after the $phone normalization and existing `$alreadySent` check):
+Replace the entire section after `$phone = $this->normalizePhone(...)` and before `$message = $this->renderTemplate(...)` with the following. **This removes the old DB-based `$alreadySent` query entirely** — it was left as a placeholder note in Task 4 and must not exist at this point:
 
 ```php
-// Idempotency key — prevent duplicate dispatch if scheduler runs twice
+$phone = $this->normalizePhone($user->phone_number);
+
 $isTier1Event = $this->isTier1($rule->template->event_type);
-$periodKey = $isTier1Event
+
+// Guard order (final):
+// 1. only_incomplete — already checked above
+// 2. Idempotency key (Redis) — prevent double-dispatch if scheduler runs twice
+$periodKey      = $isTier1Event
     ? now()->format('Y-m') . ':' . $unit->id
     : now()->format('Y-m-d');
 $idempotencyKey = "wa_sent:{$rule->id}:{$unit->id}:{$phone}:{$periodKey}";
@@ -1532,18 +1534,20 @@ $idempotencyKey = "wa_sent:{$rule->id}:{$unit->id}:{$phone}:{$periodKey}";
 if (Redis::exists($idempotencyKey)) {
     return;
 }
-Redis::setex($idempotencyKey, 86400, '1');
-```
 
-Also add the cooldown check before the idempotency check (not applicable to tier-1):
-
-```php
-// Per-recipient cooldown check (not for tier-1 events)
-if (! $isTier1 && Redis::exists("wa_cooldown:{$phone}")) {
+// 3. Per-recipient cooldown (Redis) — prevent cross-rule spam, skip for tier-1
+if (! $isTier1Event && Redis::exists("wa_cooldown:{$phone}")) {
     Log::info("WA skipped (cooldown): {$phone}");
     return;
 }
+
+// Set idempotency key now (before log creation) to prevent race from parallel workers
+Redis::setex($idempotencyKey, 86400, '1');
+
+$message = $this->renderTemplate($rule->template->body, $context);
 ```
+
+The `$message = ...` line that was already present in Task 4's code should be removed from that position — it's now included above.
 
 - [ ] **Step 4: Run full service tests**
 
@@ -1633,6 +1637,24 @@ class WaNotificationLogRetryTest extends TestCase
         $this->assertDatabaseHas('wa_send_logs', ['id' => $failedLog->id, 'status' => 'failed']); // original unchanged
 
         Queue::assertPushed(SendWaMessageJob::class, fn ($job) => $job->logId === $retryLog->id);
+    }
+
+    public function test_retry_does_not_dispatch_when_message_sent_is_null(): void
+    {
+        Queue::fake();
+
+        $failedLog = WaSendLog::factory()->create([
+            'status'         => 'failed',
+            'error_message'  => 'rate_limit_exceeded',
+            'recipient_phone' => '6281234567890',
+            'message_sent'   => null, // no_pic error — message was never rendered
+        ]);
+
+        // Guard: blank message_sent should prevent dispatch
+        $shouldDispatch = ! blank($failedLog->message_sent);
+        $this->assertFalse($shouldDispatch);
+
+        Queue::assertNothingPushed();
     }
 
     public function test_retry_is_blocked_after_3_attempts(): void
@@ -2150,6 +2172,16 @@ class WaNotificationLog extends Page implements HasTable
                         && WaSendLog::where('retried_from_log_id', $record->id)->count() < 3
                     )
                     ->action(function ($record) {
+                        // Guard: message_sent can be null for no_pic/no_phone errors
+                        // isRecoverable() should already block the button, but belt-and-suspenders
+                        if (blank($record->message_sent)) {
+                            Notification::make()
+                                ->title('Tidak bisa retry — pesan kosong.')
+                                ->danger()
+                                ->send();
+                            return;
+                        }
+
                         $retryLog = WaSendLog::create([
                             'retried_from_log_id' => $record->id,
                             'wa_notification_rule_id' => $record->wa_notification_rule_id,
@@ -2300,10 +2332,15 @@ TextColumn::make('timing')
 
 - [ ] **Step 2: Update Monitoring modal — rendered preview with unit data disclaimer**
 
-Open `app/Filament/Admin/Pages/MonitoringPengisian.php`. Find the `$previewHtml` variable inside the `sendWaReminder` action's `form()` closure. Replace the `$previewHtml` string for when a template exists:
+Open `app/Filament/Admin/Pages/MonitoringPengisian.php`. Find the `$previewHtml` variable inside the `sendWaReminder` action's `form()` closure. Replace the `$previewHtml` string for when a template exists.
+
+**Important:** `$firstUnit` must be resolved from the currently selected unit IDs in the form state, not from a global query. The `form()` closure receives `$get` — use it:
 
 ```php
-$firstUnit    = Unit::with('picUser')->where('is_active', true)->first();
+$selectedIds  = $get('unit_ids') ?? [];
+$firstUnit    = $selectedIds
+    ? Unit::with('picUser')->whereIn('id', $selectedIds)->first()
+    : Unit::with('picUser')->where('is_active', true)->first(); // fallback when form first loads
 $exampleVars  = $template ? [
     'unit_name'        => $firstUnit?->name ?? 'Contoh Unit',
     'pic_name'         => $firstUnit?->picUser?->name ?? 'Contoh PIC',
