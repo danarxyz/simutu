@@ -88,6 +88,14 @@ class SystemSettingsTest extends TestCase
             ->assertNotified('Pengaturan disimpan');
     }
 
+    public function test_wa_setting_keys_have_correct_defaults(): void
+    {
+        $this->assertEquals(800, \App\Enums\SettingKey::WaMonthlyCap->default());
+        $this->assertEquals(300, \App\Enums\SettingKey::WaQuotaWarningThreshold->default());
+        $this->assertEquals(5, \App\Enums\SettingKey::WaStaggerSeconds->default());
+        $this->assertEquals(6, \App\Enums\SettingKey::WaCooldownHours->default());
+    }
+
     public function test_unit_operator_tidak_dapat_akses(): void
     {
         $unitOperator = User::factory()->create(['is_active' => true]);

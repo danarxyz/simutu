@@ -70,5 +70,52 @@
             </div>
         </x-filament::section>
 
+        {{-- Pengaturan WhatsApp --}}
+        <x-filament::section>
+            <x-slot name="heading">Pengaturan WhatsApp</x-slot>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Batas Pesan per Bulan</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Berapa pesan maksimal yang boleh dikirim bulan ini. Batas Fonnte 1.000, tapi disarankan pakai angka lebih rendah untuk berjaga-jaga.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="number" wire:model="wa_monthly_cap" min="100" max="1000"
+                            class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">pesan</span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Ingatkan saya ketika sisa pesan tinggal...</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Sistem akan menampilkan peringatan ketika sisa pesan bulan ini di bawah angka ini.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="number" wire:model="wa_quota_warning_threshold" min="50"
+                            class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">pesan lagi</span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Antar Pengiriman</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Waktu tunggu antara satu pesan dan berikutnya saat mengirim ke banyak unit sekaligus. Membantu agar akun WhatsApp tidak diblokir.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="number" wire:model="wa_stagger_seconds" min="1" max="60"
+                            class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">detik</span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Notifikasi ke Nomor Sama</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Satu nomor tidak akan menerima lebih dari satu notifikasi dalam jangka waktu ini, meskipun ada event berbeda.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="number" wire:model="wa_cooldown_hours" min="1" max="24"
+                            class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">jam</span>
+                    </div>
+                </div>
+            </div>
+        </x-filament::section>
+
     </form>
 </x-filament-panels::page>

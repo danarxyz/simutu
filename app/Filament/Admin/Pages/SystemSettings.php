@@ -27,22 +27,39 @@ class SystemSettings extends Page
     }
 
     public bool $banner_active = false;
+
     public string $banner_message = '';
+
     public string $banner_type = 'info';
 
     public string $grace_period_days = '5';
+
     public string $admin_wa_number = '';
+
     public string $laporan_form_prefix = '02';
+
+    public string $wa_monthly_cap = '800';
+
+    public string $wa_quota_warning_threshold = '300';
+
+    public string $wa_stagger_seconds = '5';
+
+    public string $wa_cooldown_hours = '6';
 
     public function mount(): void
     {
-        $this->banner_active  = Setting::get(SettingKey::SystemBannerActive);
+        $this->banner_active = Setting::get(SettingKey::SystemBannerActive);
         $this->banner_message = Setting::get(SettingKey::SystemBannerMessage);
-        $this->banner_type    = Setting::get(SettingKey::SystemBannerType);
+        $this->banner_type = Setting::get(SettingKey::SystemBannerType);
 
-        $this->grace_period_days   = (string) Setting::get(SettingKey::GracePeriodDays);
-        $this->admin_wa_number     = Setting::get(SettingKey::AdminWaNumber);
+        $this->grace_period_days = (string) Setting::get(SettingKey::GracePeriodDays);
+        $this->admin_wa_number = Setting::get(SettingKey::AdminWaNumber);
         $this->laporan_form_prefix = Setting::get(SettingKey::LaporanFormPrefix);
+
+        $this->wa_monthly_cap = (string) Setting::get(SettingKey::WaMonthlyCap);
+        $this->wa_quota_warning_threshold = (string) Setting::get(SettingKey::WaQuotaWarningThreshold);
+        $this->wa_stagger_seconds = (string) Setting::get(SettingKey::WaStaggerSeconds);
+        $this->wa_cooldown_hours = (string) Setting::get(SettingKey::WaCooldownHours);
     }
 
     public function save(): void
@@ -50,12 +67,16 @@ class SystemSettings extends Page
         $userId = Auth::id();
 
         $updates = [
-            'system_banner_active'  => $this->banner_active ? '1' : '0',
+            'system_banner_active' => $this->banner_active ? '1' : '0',
             'system_banner_message' => $this->banner_message,
-            'system_banner_type'    => $this->banner_type,
-            'grace_period_days'     => $this->grace_period_days,
-            'admin_wa_number'       => $this->admin_wa_number,
-            'laporan_form_prefix'   => $this->laporan_form_prefix,
+            'system_banner_type' => $this->banner_type,
+            'grace_period_days' => $this->grace_period_days,
+            'admin_wa_number' => $this->admin_wa_number,
+            'laporan_form_prefix' => $this->laporan_form_prefix,
+            'wa_monthly_cap' => $this->wa_monthly_cap,
+            'wa_quota_warning_threshold' => $this->wa_quota_warning_threshold,
+            'wa_stagger_seconds' => $this->wa_stagger_seconds,
+            'wa_cooldown_hours' => $this->wa_cooldown_hours,
         ];
 
         foreach ($updates as $key => $value) {
