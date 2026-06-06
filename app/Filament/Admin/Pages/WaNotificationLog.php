@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Pages;
 use App\Jobs\SendWaMessageJob;
 use App\Models\Unit;
 use App\Models\WaSendLog;
+use App\Services\FonnteApiService;
 use App\Services\WaQuotaService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -117,7 +118,9 @@ class WaNotificationLog extends Page implements HasTable
                         $state === 'sent'         => 'Terkirim',
                         $state === 'failed'       => 'Gagal',
                         $state === 'pending'      => 'Akan Dikirim',
+                        $state === 'queued'       => 'Dikirim ke WA',
                         $state === 'retrying'     => 'Dikirim Ulang',
+                        $state === 'cancelled'    => 'Dibatalkan',
                         default                   => $state,
                     })
                     ->color(fn ($state, $record) => match (true) {
@@ -125,7 +128,9 @@ class WaNotificationLog extends Page implements HasTable
                         $state === 'sent'         => 'success',
                         $state === 'failed'       => 'danger',
                         $state === 'pending'      => 'warning',
+                        $state === 'queued'       => 'info',
                         $state === 'retrying'     => 'info',
+                        $state === 'cancelled'    => 'gray',
                         default                   => 'gray',
                     }),
 
@@ -175,6 +180,27 @@ class WaNotificationLog extends Page implements HasTable
                             ->success()
                             ->send();
                     }),
+
+                Action::make('cancel')
+                    ->label('Batalkan')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('Batalkan Pengiriman?')
+                    ->modalDescription(fn ($record) => "Pesan ke {$record->recipient_name} ({$record->recipient_phone}) akan dibatalkan dan tidak akan dikirim.")
+                    ->visible(fn ($record) => in_array($record->status, ['pending', 'queued'], true))
+                    ->action(function ($record) {
+                        if ($record->status === 'queued' && $record->fonnte_message_id) {
+                            app(FonnteApiService::class)->deleteMessage($record->fonnte_message_id);
+                        }
+
+                        $record->update(['status' => 'cancelled']);
+
+                        Notification::make()
+                            ->title('Pengiriman dibatalkan.')
+                            ->success()
+                            ->send();
+                    }),
             ])
             ->filtersTriggerAction(
                 fn (Action $action) => $action
@@ -187,10 +213,12 @@ class WaNotificationLog extends Page implements HasTable
                     ->label('Status')
                     ->indicator('Status')
                     ->options([
-                        'pending'  => 'Akan Dikirim',
-                        'sent'     => 'Terkirim',
-                        'failed'   => 'Gagal',
-                        'retrying' => 'Dikirim Ulang',
+                        'pending'   => 'Akan Dikirim',
+                        'queued'    => 'Dikirim ke WA',
+                        'sent'      => 'Terkirim',
+                        'failed'    => 'Gagal',
+                        'retrying'  => 'Dikirim Ulang',
+                        'cancelled' => 'Dibatalkan',
                     ]),
                 SelectFilter::make('unit_id')
                     ->label('Unit')
