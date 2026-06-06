@@ -3,9 +3,9 @@
 namespace App\Filament\Admin\Resources\UserResource\Pages;
 
 use App\Filament\Admin\Resources\UserResource;
+use App\Filament\Concerns\HasOrderedFormActions;
 use App\Jobs\ProcessSignatureImageJob;
-use App\Jobs\SendWaMessageJob;
-use App\Models\WaSendLog;
+use App\Services\WaNotificationService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
@@ -14,11 +14,12 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
-use App\Filament\Concerns\HasOrderedFormActions;
+use Filament\Schemas\Components\View;
 
 class EditUser extends EditRecord
 {
     use HasOrderedFormActions;
+
     protected static string $resource = UserResource::class;
 
     protected function getHeaderActions(): array
@@ -67,8 +68,9 @@ class EditUser extends EditRecord
                     $u = $this->record;
                     $role = $u->getRoleNames()->first() ?? '—';
                     $units = $u->units->pluck('name')->join(', ') ?: '—';
+
                     return [
-                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                        View::make('filament.schemas.info-preview')
                             ->viewData(['rows' => [
                                 ['label' => 'Nama',     'value' => $u->name],
                                 ['label' => 'Username', 'value' => $u->username],
@@ -88,15 +90,12 @@ class EditUser extends EditRecord
 
                     $message = "Halo {$this->record->name}, akun SIMUTU Anda telah dinonaktifkan.\n\nAlasan: {$data['reason']}\n\nHubungi admin jika ada pertanyaan.";
 
-                    $log = WaSendLog::create([
-                        'unit_id'         => $this->record->units->first()?->id,
-                        'recipient_phone' => $this->record->phone_number,
-                        'recipient_name'  => $this->record->name,
-                        'message_sent'    => $message,
-                        'status'          => 'pending',
-                    ]);
-
-                    SendWaMessageJob::dispatch($log->id, $this->record->phone_number, $message);
+                    app(WaNotificationService::class)->dispatchDirect(
+                        phone: $this->record->phone_number ?? '',
+                        message: $message,
+                        unitId: $this->record->units->first()?->id,
+                        triggerLabel: 'user_deactivated',
+                    );
 
                     Notification::make()
                         ->title('Pengguna dinonaktifkan')
@@ -121,8 +120,9 @@ class EditUser extends EditRecord
                     $u = $this->record;
                     $role = $u->getRoleNames()->first() ?? '—';
                     $units = $u->units->pluck('name')->join(', ') ?: '—';
+
                     return [
-                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                        View::make('filament.schemas.info-preview')
                             ->viewData(['rows' => [
                                 ['label' => 'Nama',     'value' => $u->name],
                                 ['label' => 'Username', 'value' => $u->username],
