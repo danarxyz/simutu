@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['wa_notification_rule_id', 'unit_id', 'recipient_phone', 'recipient_name', 'message_sent', 'status', 'error_message', 'sent_at'])]
+#[Fillable(['wa_notification_rule_id', 'unit_id', 'recipient_phone', 'recipient_name', 'message_sent', 'status', 'error_message', 'sent_at',
+            'is_test', 'forced_send', 'retried_from_log_id'])]
 class WaSendLog extends Model
 {
     use HasFactory;
@@ -15,7 +16,9 @@ class WaSendLog extends Model
     protected function casts(): array
     {
         return [
-            'sent_at' => 'datetime',
+            'sent_at'     => 'datetime',
+            'is_test'     => 'boolean',
+            'forced_send' => 'boolean',
         ];
     }
 
