@@ -11,14 +11,21 @@ return new class extends Migration
      */
     public function up(): void
     {
-        //
+        $template = \App\Models\WaTemplate::where('event_type', 'admin_data_edited')->first();
+
+        if ($template && $template->rules()->count() === 0) {
+            \App\Models\WaNotificationRule::create([
+                'wa_template_id' => $template->id,
+                'recipients'     => ['type' => 'pic'],
+                'timing'         => null,
+                'conditions'     => null,
+                'is_active'      => true,
+            ]);
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        //
+        // intentionally empty — data migration, no rollback needed
     }
 };

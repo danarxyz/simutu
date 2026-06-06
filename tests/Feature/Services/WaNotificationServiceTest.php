@@ -7,11 +7,12 @@ use App\Jobs\SendWaMessageJob;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WaNotificationRule;
-use App\Models\WaTemplate;
 use App\Models\WaSendLog;
+use App\Models\WaTemplate;
 use App\Services\WaNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Tests\TestCase;
 
 class WaNotificationServiceTest extends TestCase
@@ -23,7 +24,8 @@ class WaNotificationServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new WaNotificationService();
+        Redis::flushdb(); // tests use REDIS_DB=1 (isolated)
+        $this->service = app(WaNotificationService::class);
     }
 
     public function test_dispatch_skips_when_fonnte_token_empty(): void
@@ -88,24 +90,20 @@ class WaNotificationServiceTest extends TestCase
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
-        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create();
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
         $rule = WaNotificationRule::factory()->create(['wa_template_id' => $template->id, 'recipients' => ['type' => 'pic']]);
 
-        // Already has a sent log for rule + unit + recipient + today
-        // recipient_phone must match normalized pic phone (081234567890 → 6281234567890)
-        WaSendLog::factory()->create([
-            'wa_notification_rule_id' => $rule->id,
-            'unit_id'                 => $unit->id,
-            'recipient_phone'         => '6281234567890',
-            'status'                  => 'sent',
-            'sent_at'                 => now(),
-        ]);
+        $phone = '6281234567890';
+        $idempotencyKey = "wa_sent:{$rule->id}:{$unit->id}:{$phone}:" . now()->format('Y-m-d');
+        Redis::setex($idempotencyKey, 86400, '1');
 
         Queue::fake();
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
         Queue::assertNothingPushed();
+
+        Redis::del($idempotencyKey);
     }
 
     public function test_dispatch_skips_recipient_without_phone(): void
@@ -155,5 +153,167 @@ class WaNotificationServiceTest extends TestCase
             'status'        => 'failed',
             'error_message' => 'no_pic',
         ]);
+    }
+
+    public function test_dispatch_direct_sends_to_recipient(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        Queue::fake();
+
+        $log = $this->service->dispatchDirect(
+            phone: '081234567890',
+            message: 'Test direct message',
+            unitId: null,
+            triggerLabel: 'test_trigger',
+        );
+
+        $this->assertNotNull($log);
+        $this->assertDatabaseHas('wa_send_logs', [
+            'recipient_phone' => '6281234567890',
+            'status'          => 'pending',
+            'forced_send'     => false,
+        ]);
+        Queue::assertPushed(SendWaMessageJob::class);
+    }
+
+    public function test_dispatch_direct_stores_forced_send_flag(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        Queue::fake();
+
+        $log = $this->service->dispatchDirect('081234567890', 'msg', null, 'test', force: true);
+
+        $this->assertDatabaseHas('wa_send_logs', ['forced_send' => true]);
+    }
+
+    public function test_dispatch_skips_opted_out_user(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890', 'wa_opt_out' => true]);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create();
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients'     => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseCount('wa_send_logs', 0);
+    }
+
+    public function test_dispatch_only_incomplete_skips_complete_unit(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::GracePeriodReminder)->create();
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients'     => ['type' => 'pic'],
+            'conditions'     => ['only_incomplete' => true],
+        ]);
+
+        $this->mock(\App\Services\LaporanService::class, function ($mock) {
+            $mock->shouldReceive('getIncompleteDaysCount')->andReturn(0);
+        });
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_dispatch_only_incomplete_sends_when_unit_has_missing_days(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::GracePeriodReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients'     => ['type' => 'pic'],
+            'conditions'     => ['only_incomplete' => true],
+        ]);
+
+        $this->mock(\App\Services\LaporanService::class, function ($mock) {
+            $mock->shouldReceive('getIncompleteDaysCount')->andReturn(3);
+        });
+
+        Queue::fake();
+
+        app(WaNotificationService::class)->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, []);
+
+        Queue::assertPushed(SendWaMessageJob::class);
+    }
+
+    public function test_dispatch_skips_tier2_when_circuit_breaker_open(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        Redis::set('wa_circuit_open', '1');
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::GracePeriodReminder)->create();
+        WaNotificationRule::factory()->create(['wa_template_id' => $template->id, 'recipients' => ['type' => 'pic']]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+
+        Redis::del('wa_circuit_open');
+    }
+
+    public function test_dispatch_sends_tier1_even_when_circuit_breaker_open(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        Redis::set('wa_circuit_open', '1');
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::SubmissionLocked)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create(['wa_template_id' => $template->id, 'recipients' => ['type' => 'pic']]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::SubmissionLocked, $unit, []);
+
+        Queue::assertPushed(SendWaMessageJob::class);
+
+        Redis::del('wa_circuit_open');
+    }
+
+    public function test_idempotency_key_prevents_duplicate_dispatch_same_day(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $rule = WaNotificationRule::factory()->create([
+            'wa_template_id' => WaTemplate::factory()->forEvent(WaEventType::GracePeriodReminder)->create(['body' => 'test'])->id,
+            'recipients'     => ['type' => 'pic'],
+        ]);
+
+        $phone = '6281234567890';
+        Redis::setex("wa_sent:{$rule->id}:{$unit->id}:{$phone}:" . now()->format('Y-m-d'), 86400, '1');
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+
+        Redis::del("wa_sent:{$rule->id}:{$unit->id}:{$phone}:" . now()->format('Y-m-d'));
     }
 }

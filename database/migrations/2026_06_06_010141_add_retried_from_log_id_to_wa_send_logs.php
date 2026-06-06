@@ -12,17 +12,19 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('wa_send_logs', function (Blueprint $table) {
-            //
+            $table->foreignId('retried_from_log_id')
+                ->nullable()
+                ->after('id')
+                ->constrained('wa_send_logs')
+                ->nullOnDelete();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::table('wa_send_logs', function (Blueprint $table) {
-            //
+            $table->dropForeign(['retried_from_log_id']);
+            $table->dropColumn('retried_from_log_id');
         });
     }
 };
