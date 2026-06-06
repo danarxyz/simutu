@@ -195,6 +195,15 @@ Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
     ]);
 })->name('figura-mutu.pdf')->middleware(['web', 'auth']);
 
+// Fonnte webhooks — no CSRF, no auth
+Route::withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class)
+    ->prefix('webhook/fonnte/{secret}')
+    ->controller(\App\Http\Controllers\FonnteWebhookController::class)
+    ->group(function () {
+        Route::post('status', 'status')->name('webhook.fonnte.status');
+        Route::post('device', 'device')->name('webhook.fonnte.device');
+    });
+
 Route::get('/private/signatures/{user}', function (User $user) {
     $authUser = Auth::user();
     if (! $authUser) {
