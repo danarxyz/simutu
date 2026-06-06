@@ -155,20 +155,38 @@ class WaNotificationRuleResource extends Resource
                     ->label('Penerima')
                     ->formatStateUsing(function ($state) {
                         $data = is_string($state) ? json_decode($state, true) : $state;
-                        return match($data['type'] ?? '') {
+
+                        return match ($data['type'] ?? '') {
                             'pic'            => 'PIC Unit',
-                            'all_unit_users' => 'Semua User',
-                            'role'           => 'Role: ' . implode(', ', $data['roles'] ?? []),
+                            'all_unit_users' => 'Semua User Unit',
+                            'role'           => 'Role: ' . implode(', ', array_map(fn ($r) => match ($r) {
+                                'unit_operator' => 'Operator',
+                                'unit_manager'  => 'Manajer',
+                                default         => $r,
+                            }, $data['roles'] ?? [])),
+                            'admin_role'     => 'Admin',
                             default          => '-',
                         };
                     }),
                 TextColumn::make('timing')
                     ->label('Jadwal')
                     ->formatStateUsing(function ($state) {
-                        if (! $state) return 'Langsung';
+                        if (! $state) {
+                            return 'Langsung';
+                        }
+
                         $data = is_string($state) ? json_decode($state, true) : $state;
-                        if (! is_array($data)) return 'Langsung';
-                        return "H" . ($data['offset_days'] ?? '?') . " jam " . ($data['time'] ?? '?');
+
+                        if (! is_array($data)) {
+                            return 'Langsung';
+                        }
+
+                        $offset = (int) ($data['offset_days'] ?? 0);
+                        $time   = $data['time'] ?? '08:00';
+
+                        return $offset === 0
+                            ? "Hari-H ({$time})"
+                            : "H{$offset} sebelum deadline ({$time})";
                     }),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
             ])

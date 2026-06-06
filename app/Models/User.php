@@ -25,7 +25,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @method bool hasAnyRole(string|array $roles)
  * @method bool hasAllRoles(string|array $roles)
  */
-#[Fillable(['name', 'username', 'nip', 'email', 'email_verified_at', 'password', 'auth_provider', 'phone_number', 'signature_path', 'is_active'])]
+#[Fillable(['name', 'username', 'nip', 'email', 'email_verified_at', 'password', 'auth_provider', 'phone_number', 'signature_path', 'is_active', 'wa_opt_out'])]
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */

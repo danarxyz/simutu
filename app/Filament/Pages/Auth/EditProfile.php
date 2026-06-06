@@ -5,9 +5,10 @@ namespace App\Filament\Pages\Auth;
 use App\Jobs\ProcessSignatureImageJob;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\FileUpload;
-use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Grid;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use App\Filament\Concerns\HasOrderedFormActions;
 
@@ -78,6 +79,19 @@ class EditProfile extends BaseEditProfile
                         $this->getPasswordFormComponent(),
                         $this->getPasswordConfirmationFormComponent(),
                     ]),
+                ]),
+
+            Section::make('Notifikasi WhatsApp')
+                ->description('Atur apakah kamu mau menerima pengingat dari sistem lewat WhatsApp.')
+                ->icon('heroicon-o-chat-bubble-left-ellipsis')
+                ->visible(fn () => auth()->user()?->hasAnyRole(['unit_operator', 'unit_manager']))
+                ->schema([
+                    Toggle::make('wa_opt_out')
+                        ->label('Terima notifikasi WhatsApp dari sistem')
+                        ->helperText('Jika dinonaktifkan, sistem tidak akan mengirim pengingat WA ke nomor kamu.')
+                        ->afterStateHydrated(fn (Toggle $component, $state) => $component->state(! $state))
+                        ->dehydrateStateUsing(fn ($state) => ! $state)
+                        ->default(true),
                 ]),
         ]);
     }

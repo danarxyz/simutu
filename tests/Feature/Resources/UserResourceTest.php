@@ -27,6 +27,7 @@ class UserResourceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['services.fonnte.token' => 'test-token']);
         $this->admin = User::factory()->create(['is_active' => true]);
         $this->admin->assignRole('admin');
         $this->actingAs($this->admin);

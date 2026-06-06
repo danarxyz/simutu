@@ -26,7 +26,7 @@ class WaQuotaService
     public function increment(): void
     {
         Redis::incr($this->redisKey());
-        $ttl = (int) now()->endOfMonth()->addDays(3)->diffInSeconds(now());
+        $ttl = now()->endOfMonth()->addDays(3)->timestamp - now()->timestamp;
         Redis::expire($this->redisKey(), $ttl);
     }
 
