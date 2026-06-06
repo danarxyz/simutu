@@ -4,6 +4,7 @@ namespace Tests\Feature\Jobs;
 
 use App\Jobs\SendWaMessageJob;
 use App\Models\WaSendLog;
+use App\Services\FonnteApiService;
 use App\Services\WaQuotaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -14,6 +15,8 @@ class SendWaMessageJobTest extends TestCase
 {
     use RefreshDatabase;
 
+    private FonnteApiService $fonnte;
+
     private WaQuotaService $quotaService;
 
     protected function setUp(): void
@@ -23,6 +26,7 @@ class SendWaMessageJobTest extends TestCase
             'services.fonnte.token' => 'test-token',
             'services.fonnte.url'   => 'https://api.fonnte.com/send',
         ]);
+        $this->fonnte = app(FonnteApiService::class);
         $this->quotaService = app(WaQuotaService::class);
         Redis::flushdb();
     }
@@ -30,16 +34,16 @@ class SendWaMessageJobTest extends TestCase
     public function test_job_updates_log_to_sent_on_success(): void
     {
         Http::fake([
-            'api.fonnte.com/*' => Http::response(['status' => true], 200),
+            'api.fonnte.com/*' => Http::response(['status' => true, 'id' => ['msg-001']], 200),
         ]);
 
         $log = WaSendLog::factory()->create(['status' => 'pending', 'sent_at' => null]);
 
-        (new SendWaMessageJob($log->id, '6281234567890', 'Test message'))->handle($this->quotaService);
+        (new SendWaMessageJob($log->id, '6281234567890', 'Test message'))->handle($this->fonnte, $this->quotaService);
 
         $this->assertDatabaseHas('wa_send_logs', [
             'id'     => $log->id,
-            'status' => 'sent',
+            'status' => 'queued',
         ]);
         $this->assertNotNull($log->fresh()->sent_at);
     }
@@ -47,7 +51,7 @@ class SendWaMessageJobTest extends TestCase
     public function test_job_updates_log_to_failed_on_api_error(): void
     {
         Http::fake([
-            'api.fonnte.com/*' => Http::response(['reason' => 'invalid token'], 400),
+            'api.fonnte.com/*' => Http::response(['status' => false, 'reason' => 'invalid token'], 400),
         ]);
 
         $log = WaSendLog::factory()->create(['status' => 'pending', 'sent_at' => null]);
@@ -55,10 +59,10 @@ class SendWaMessageJobTest extends TestCase
         $job = new SendWaMessageJob($log->id, '6281234567890', 'Test message');
 
         try {
-            $job->handle($this->quotaService);
+            $job->handle($this->fonnte, $this->quotaService);
             $this->fail('Expected RuntimeException was not thrown');
         } catch (\RuntimeException $e) {
-            $this->assertStringContainsString('Fonnte API error', $e->getMessage());
+            $this->assertStringContainsString('Fonnte error', $e->getMessage());
         }
 
         $this->assertDatabaseHas('wa_send_logs', [
@@ -70,13 +74,13 @@ class SendWaMessageJobTest extends TestCase
     public function test_job_sends_correct_payload_to_fonnte(): void
     {
         Http::fake([
-            'api.fonnte.com/*' => Http::response(['status' => true], 200),
+            'api.fonnte.com/*' => Http::response(['status' => true, 'id' => ['msg-002']], 200),
         ]);
         config(['services.fonnte.token' => 'secret-token', 'services.fonnte.url' => 'https://api.fonnte.com/send']);
 
         $log = WaSendLog::factory()->create(['status' => 'pending']);
 
-        (new SendWaMessageJob($log->id, '6281234567890', 'Hello unit!'))->handle($this->quotaService);
+        (new SendWaMessageJob($log->id, '6281234567890', 'Hello unit!'))->handle($this->fonnte, $this->quotaService);
 
         Http::assertSent(function ($request) {
             return $request->url() === 'https://api.fonnte.com/send'
@@ -91,29 +95,29 @@ class SendWaMessageJobTest extends TestCase
         Http::fake();
 
         $job = new SendWaMessageJob(99999, '6281234567890', 'Test');
-        $job->handle($this->quotaService);
+        $job->handle($this->fonnte, $this->quotaService);
 
         Http::assertNothingSent();
     }
 
     public function test_job_increments_quota_after_hitting_fonnte_api(): void
     {
-        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true], 200)]);
+        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true, 'id' => ['msg-003']], 200)]);
 
         $log = WaSendLog::factory()->create(['status' => 'pending']);
-        (new SendWaMessageJob($log->id, '6281234567890', 'test'))->handle($this->quotaService);
+        (new SendWaMessageJob($log->id, '6281234567890', 'test'))->handle($this->fonnte, $this->quotaService);
 
         $this->assertEquals(1, $this->quotaService->used());
     }
 
     public function test_job_increments_quota_even_on_fonnte_failure(): void
     {
-        Http::fake(['api.fonnte.com/*' => Http::response(['reason' => 'error'], 400)]);
+        Http::fake(['api.fonnte.com/*' => Http::response(['status' => false, 'reason' => 'error'], 400)]);
 
         $log = WaSendLog::factory()->create(['status' => 'pending']);
 
         try {
-            (new SendWaMessageJob($log->id, '6281234567890', 'test'))->handle($this->quotaService);
+            (new SendWaMessageJob($log->id, '6281234567890', 'test'))->handle($this->fonnte, $this->quotaService);
         } catch (\RuntimeException) {
         }
 
@@ -122,34 +126,34 @@ class SendWaMessageJobTest extends TestCase
 
     public function test_job_sets_cooldown_after_successful_send(): void
     {
-        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true], 200)]);
+        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true, 'id' => ['msg-004']], 200)]);
 
         $phone = '6281234567890';
 
         $log = WaSendLog::factory()->create(['status' => 'pending']);
-        (new SendWaMessageJob($log->id, $phone, 'test'))->handle($this->quotaService);
+        (new SendWaMessageJob($log->id, $phone, 'test'))->handle($this->fonnte, $this->quotaService);
 
         $this->assertTrue((bool) Redis::exists("wa_cooldown:{$phone}"));
     }
 
     public function test_job_does_not_increment_quota_for_test_send(): void
     {
-        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true], 200)]);
+        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true, 'id' => ['msg-005']], 200)]);
 
         $log = WaSendLog::factory()->create(['status' => 'pending', 'is_test' => true]);
-        (new SendWaMessageJob($log->id, '6281234567890', 'test'))->handle($this->quotaService);
+        (new SendWaMessageJob($log->id, '6281234567890', 'test'))->handle($this->fonnte, $this->quotaService);
 
         $this->assertEquals(0, $this->quotaService->used());
     }
 
     public function test_job_does_not_set_cooldown_for_test_send(): void
     {
-        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true], 200)]);
+        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true, 'id' => ['msg-006']], 200)]);
 
         $phone = '6281234567890';
 
         $log = WaSendLog::factory()->create(['status' => 'pending', 'is_test' => true]);
-        (new SendWaMessageJob($log->id, $phone, 'test'))->handle($this->quotaService);
+        (new SendWaMessageJob($log->id, $phone, 'test'))->handle($this->fonnte, $this->quotaService);
 
         $this->assertFalse((bool) Redis::exists("wa_cooldown:{$phone}"));
     }
