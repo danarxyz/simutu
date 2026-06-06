@@ -12,6 +12,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\WaNotificationRule;
 use App\Models\WaSendLog;
+use App\Services\FonnteApiService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 
@@ -25,6 +26,7 @@ class WaNotificationService
     public function __construct(
         private readonly LaporanService $laporanService,
         private readonly WaQuotaService $quotaService,
+        private readonly FonnteApiService $fonnte,
     ) {}
 
     public function dispatchForUnit(WaEventType $event, Unit $unit, array $context, int $baseIndex = 0): void
@@ -53,11 +55,34 @@ class WaNotificationService
             ->with('template')
             ->get();
 
+        // Collect all recipients per rule
+        $allRecipientsByRule = [];
+        foreach ($rules as $rule) {
+            $allRecipientsByRule[$rule->id] = $this->resolveRecipients($rule, $unit);
+        }
+
+        // Batch validate all phone numbers at once
+        $flatRecipients = collect($allRecipientsByRule)->flatten(1)->all();
+        $unregistered = $this->batchValidate($flatRecipients);
+
         $dispatchIndex = $baseIndex;
         foreach ($rules as $rule) {
-            $recipients = $this->resolveRecipients($rule, $unit);
+            foreach ($allRecipientsByRule[$rule->id] as $recipient) {
+                $phone = $recipient['user'] ? $this->normalizePhone($recipient['user']->phone_number ?? '') : null;
 
-            foreach ($recipients as $recipient) {
+                if ($phone && in_array($phone, $unregistered, true)) {
+                    WaSendLog::create([
+                        'wa_notification_rule_id' => $rule->id,
+                        'unit_id'                => $unit->id,
+                        'recipient_phone'        => $phone,
+                        'recipient_name'         => $recipient['user']->name,
+                        'message_sent'           => null,
+                        'status'                 => 'failed',
+                        'error_message'          => 'not_registered_wa',
+                    ]);
+                    continue;
+                }
+
                 $this->processRecipient($rule, $unit, $recipient, $context, $dispatchIndex);
                 $dispatchIndex++;
             }
@@ -93,9 +118,35 @@ class WaNotificationService
             'forced_send' => $force,
         ]);
 
-        SendWaMessageJob::dispatch($log->id, $normalizedPhone, $message);
+        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
+
+        SendWaMessageJob::dispatch($log->id, $normalizedPhone, $message)
+            ->delay(now()->addSeconds($cancelWindow));
 
         return $log;
+    }
+
+    private function batchValidate(array $resolvedRecipients): array
+    {
+        $phones = collect($resolvedRecipients)
+            ->filter(fn ($r) => $r['error'] === null && ! empty($r['user']?->phone_number))
+            ->map(fn ($r) => $this->normalizePhone($r['user']->phone_number))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($phones)) {
+            return [];
+        }
+
+        try {
+            $result = $this->fonnte->validateNumbers($phones);
+
+            return $result['not_registered'] ?? [];
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     private function resolveRecipients(WaNotificationRule $rule, Unit $unit): array
@@ -236,13 +287,11 @@ class WaNotificationService
             'status' => 'pending',
         ]);
 
-        $delay = $isTier1Event ? 0 : $index * (int) Setting::get(SettingKey::WaStaggerSeconds);
+        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
+        $stagger = $isTier1Event ? 0 : $index * (int) Setting::get(SettingKey::WaStaggerSeconds);
 
-        $job = SendWaMessageJob::dispatch($log->id, $phone, $message);
-
-        if ($delay > 0) {
-            $job->delay(now()->addSeconds($delay));
-        }
+        SendWaMessageJob::dispatch($log->id, $phone, $message)
+            ->delay(now()->addSeconds($cancelWindow + $stagger));
     }
 
     private function renderTemplate(string $body, array $context): string

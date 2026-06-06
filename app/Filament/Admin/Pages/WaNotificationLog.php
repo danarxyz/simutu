@@ -64,6 +64,7 @@ class WaNotificationLog extends Page implements HasTable
             str_starts_with($errorMessage, 'no_pic')            => 'Unit belum memiliki PIC. Atur PIC di Data Unit.',
             str_starts_with($errorMessage, 'rate_limit_exceed') => 'Batas pengiriman WhatsApp hari ini tercapai. Pesan akan dicoba ulang besok.',
             str_starts_with($errorMessage, 'connection_error')  => 'Tidak bisa terhubung ke WhatsApp. Pesan akan dicoba ulang otomatis.',
+            str_starts_with($errorMessage, 'not_registered_wa') => 'Nomor tidak terdaftar di WhatsApp.',
             default                                             => $errorMessage,
         };
     }
