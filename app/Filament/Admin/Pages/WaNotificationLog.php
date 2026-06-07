@@ -190,11 +190,30 @@ class WaNotificationLog extends Page implements HasTable
                     ->modalDescription(fn ($record) => "Pesan ke {$record->recipient_name} ({$record->recipient_phone}) akan dibatalkan dan tidak akan dikirim.")
                     ->visible(fn ($record) => in_array($record->status, ['pending', 'queued'], true))
                     ->action(function ($record) {
-                        if ($record->status === 'queued' && $record->fonnte_message_id) {
-                            app(FonnteApiService::class)->deleteMessage($record->fonnte_message_id);
+                        $fresh = $record->fresh();
+
+                        if (! in_array($fresh->status, ['pending', 'queued'], true)) {
+                            Notification::make()
+                                ->title('Tidak bisa dibatalkan.')
+                                ->body('Status pesan sudah berubah. Refresh halaman untuk melihat status terbaru.')
+                                ->warning()
+                                ->send();
+
+                            return;
                         }
 
-                        $record->update(['status' => 'cancelled']);
+                        if ($fresh->status === 'queued' && $fresh->fonnte_message_id) {
+                            $deleted = app(FonnteApiService::class)->deleteMessage($fresh->fonnte_message_id);
+
+                            if (! $deleted) {
+                                \Illuminate\Support\Facades\Log::warning('WaCancel: Fonnte deleteMessage returned false', [
+                                    'log_id'            => $fresh->id,
+                                    'fonnte_message_id' => $fresh->fonnte_message_id,
+                                ]);
+                            }
+                        }
+
+                        $fresh->update(['status' => 'cancelled']);
 
                         Notification::make()
                             ->title('Pengiriman dibatalkan.')
