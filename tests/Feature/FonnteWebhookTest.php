@@ -67,7 +67,7 @@ class FonnteWebhookTest extends TestCase
 
     public function test_device_webhook_sets_circuit_open_on_disconnect(): void
     {
-        Redis::del('wa_circuit_open');
+        Redis::flushdb();
 
         $this->postJson("/webhook/fonnte/{$this->secret}/device", [
             'device'    => '628123456789',
@@ -76,12 +76,12 @@ class FonnteWebhookTest extends TestCase
             'reason'    => 'logged out',
         ])->assertOk();
 
-        $this->assertTrue((bool) Redis::exists('wa_circuit_open'));
+        $this->assertEquals('open', Redis::get('wa:breaker:state'));
     }
 
     public function test_device_webhook_clears_circuit_on_connect(): void
     {
-        Redis::set('wa_circuit_open', '1');
+        Redis::set('wa:breaker:state', 'open');
 
         $this->postJson("/webhook/fonnte/{$this->secret}/device", [
             'device'    => '628123456789',
@@ -89,7 +89,7 @@ class FonnteWebhookTest extends TestCase
             'timestamp' => now()->timestamp,
         ])->assertOk();
 
-        $this->assertFalse((bool) Redis::exists('wa_circuit_open'));
+        $this->assertEquals('closed', Redis::get('wa:breaker:state'));
     }
 
     public function test_status_webhook_ignores_unknown_status(): void

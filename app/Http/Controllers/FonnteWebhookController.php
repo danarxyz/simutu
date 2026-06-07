@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\WaSendLog;
+use App\Services\Wa\WaCircuitBreaker;
+use App\Services\Wa\WaFailureClassifier;
+use App\Services\Wa\WaMetrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -25,31 +28,36 @@ class FonnteWebhookController extends Controller
         }
 
         $mapped = match ($status) {
-            'sent',
-            'delivered'       => 'sent',
-            'failed',
-            'invalid'         => 'failed',
-            'pending',
-            'processing',
-            'waiting'         => 'queued',
-            'expired'         => 'failed',
-            'url unreachable' => 'failed',
-            default           => null,
+            'sent'                             => 'sent',
+            'failed', 'invalid', 'expired',
+            'url unreachable'                  => 'failed',
+            'pending', 'processing', 'waiting' => 'queued',
+            default                            => null,
         };
 
         if (! $mapped) {
             return response()->json(['ok' => true]);
         }
 
-        $updates = ['status' => $mapped];
+        $log     = WaSendLog::where('fonnte_message_id', $messageId)->first();
+        $breaker = app(WaCircuitBreaker::class);
 
         if ($mapped === 'sent') {
-            $updates['sent_at'] = now();
-        } elseif (in_array($status, ['failed', 'invalid', 'expired', 'url unreachable'], true)) {
-            $updates['error_message'] = $status;
+            $log?->update(['status' => 'sent', 'sent_at' => now(), 'error_message' => null]);
+            WaMetrics::recordSent();
+            $breaker->recordSuccess();
+        } elseif ($mapped === 'failed') {
+            $reason = in_array($status, ['invalid'], true) ? 'invalid' : $status;
+            $log?->update(['status' => 'failed', 'error_message' => $reason]);
+            WaMetrics::recordFailed();
+            if (WaFailureClassifier::shouldTripBreaker($reason)) {
+                $breaker->recordFailure();
+            }
+        } else {
+            $log?->update(['status' => $mapped]);
         }
 
-        WaSendLog::where('fonnte_message_id', $messageId)->update($updates);
+        Redis::set('wa_log_last_updated', now()->toISOString());
 
         return response()->json(['ok' => true]);
     }
@@ -61,15 +69,19 @@ class FonnteWebhookController extends Controller
             return response()->json(['ok' => false], 403);
         }
 
-        $status = $request->input('status');
-        $reason = $request->input('reason', '');
+        $status  = strtolower((string) $request->input('status', ''));
+        $reason  = (string) $request->input('reason', '');
+        $breaker = app(WaCircuitBreaker::class);
 
-        if ($status === 'disconnect') {
-            Redis::set('wa_circuit_open', '1');
+        if ($status === 'connect') {
+            Redis::set('wa:device:last_seen_at', now()->timestamp);
+            Redis::set('wa:device:status', 'connected');
+            $breaker->close();
+            Log::info('Fonnte device connected — circuit breaker cleared.');
+        } else {
+            Redis::set('wa:device:status', 'disconnected');
+            $breaker->open("device_disconnected:{$reason}");
             Log::warning("Fonnte device disconnected. Reason: {$reason}");
-        } elseif ($status === 'connect') {
-            Redis::del('wa_circuit_open');
-            Log::info('Fonnte device reconnected — circuit breaker cleared.');
         }
 
         return response()->json(['ok' => true]);
