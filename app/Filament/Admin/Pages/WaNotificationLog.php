@@ -10,7 +10,9 @@ use App\Filament\Admin\Widgets\WaTrafficChartWidget;
 use App\Jobs\RetryWaMessages;
 use App\Models\Unit;
 use App\Models\WaSendLog;
+use App\Services\FonnteApiService;
 use App\Services\Wa\WaFailureClassifier;
+use Illuminate\Support\Facades\Log;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -245,6 +247,15 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                             Notification::make()->title('Status sudah berubah.')->warning()->send();
 
                             return;
+                        }
+                        if ($fresh->status === 'queued' && $fresh->fonnte_message_id) {
+                            $deleted = app(FonnteApiService::class)->deleteMessage($fresh->fonnte_message_id);
+                            if (! $deleted) {
+                                Log::warning('WaCancel: Fonnte deleteMessage failed', [
+                                    'log_id'            => $fresh->id,
+                                    'fonnte_message_id' => $fresh->fonnte_message_id,
+                                ]);
+                            }
                         }
                         $fresh->update(['status' => 'cancelled']);
                         Notification::make()->title('Pengiriman dibatalkan.')->success()->send();
