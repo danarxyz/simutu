@@ -15,6 +15,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Log;
 
 class WaNotificationLog extends Page implements HasTable
 {
@@ -44,13 +45,13 @@ class WaNotificationLog extends Page implements HasTable
         $quota = app(WaQuotaService::class);
 
         return [
-            'sentToday'      => WaSendLog::where('status', 'sent')->whereDate('created_at', today())->where('is_test', false)->count(),
-            'failedToday'    => WaSendLog::where('status', 'failed')->whereDate('created_at', today())->where('is_test', false)->count(),
-            'quotaUsed'      => $quota->used(),
-            'quotaCap'       => $quota->cap(),
+            'sentToday' => WaSendLog::where('status', 'sent')->whereDate('created_at', today())->where('is_test', false)->count(),
+            'failedToday' => WaSendLog::where('status', 'failed')->whereDate('created_at', today())->where('is_test', false)->count(),
+            'quotaUsed' => $quota->used(),
+            'quotaCap' => $quota->cap(),
             'quotaRemaining' => $quota->remaining(),
-            'quotaWarning'   => $quota->isWarning(),
-            'quotaCritical'  => $quota->isCritical(),
+            'quotaWarning' => $quota->isWarning(),
+            'quotaCritical' => $quota->isCritical(),
         ];
     }
 
@@ -61,12 +62,15 @@ class WaNotificationLog extends Page implements HasTable
         }
 
         return match (true) {
-            str_starts_with($errorMessage, 'no_phone_number')   => 'Nomor WA penerima belum diisi. Lengkapi di Data Pengguna.',
-            str_starts_with($errorMessage, 'no_pic')            => 'Unit belum memiliki PIC. Atur PIC di Data Unit.',
-            str_starts_with($errorMessage, 'rate_limit_exceed') => 'Batas pengiriman WhatsApp hari ini tercapai. Pesan akan dicoba ulang besok.',
-            str_starts_with($errorMessage, 'connection_error')  => 'Tidak bisa terhubung ke WhatsApp. Pesan akan dicoba ulang otomatis.',
+            str_starts_with($errorMessage, 'no_phone_number') => 'Nomor WA penerima belum diisi. Lengkapi di Data Pengguna.',
+            str_starts_with($errorMessage, 'no_pic') => 'Unit belum memiliki PIC. Atur PIC di Data Unit.',
             str_starts_with($errorMessage, 'not_registered_wa') => 'Nomor tidak terdaftar di WhatsApp.',
-            default                                             => $errorMessage,
+            str_starts_with($errorMessage, 'connection_error') => 'Tidak bisa terhubung ke WhatsApp. Pesan akan dicoba ulang otomatis.',
+            $errorMessage === 'expired' => 'Perangkat WA terputus lebih dari 1 hari. Pesan tidak bisa dikirim ulang otomatis.',
+            $errorMessage === 'invalid' => 'Nomor tidak valid atau tidak bisa menerima pesan.',
+            $errorMessage === 'url unreachable' => 'File lampiran tidak bisa diakses.',
+            str_starts_with($errorMessage, 'rate_limit_exceed') => 'Batas pengiriman WhatsApp hari ini tercapai.',
+            default => $errorMessage,
         };
     }
 
@@ -114,24 +118,24 @@ class WaNotificationLog extends Page implements HasTable
                     ->label('Status')
                     ->badge()
                     ->formatStateUsing(fn ($state, $record) => match (true) {
-                        (bool) $record->is_test  => 'Uji',
-                        $state === 'sent'         => 'Terkirim',
-                        $state === 'failed'       => 'Gagal',
-                        $state === 'pending'      => 'Akan Dikirim',
-                        $state === 'queued'       => 'Dikirim ke WA',
-                        $state === 'retrying'     => 'Dikirim Ulang',
-                        $state === 'cancelled'    => 'Dibatalkan',
-                        default                   => $state,
+                        (bool) $record->is_test => 'Uji',
+                        $state === 'sent' => 'Terkirim',
+                        $state === 'failed' => 'Gagal',
+                        $state === 'pending' => 'Akan Dikirim',
+                        $state === 'queued' => 'Dikirim ke WA',
+                        $state === 'retrying' => 'Dikirim Ulang',
+                        $state === 'cancelled' => 'Dibatalkan',
+                        default => $state,
                     })
                     ->color(fn ($state, $record) => match (true) {
-                        (bool) $record->is_test  => 'gray',
-                        $state === 'sent'         => 'success',
-                        $state === 'failed'       => 'danger',
-                        $state === 'pending'      => 'warning',
-                        $state === 'queued'       => 'info',
-                        $state === 'retrying'     => 'info',
-                        $state === 'cancelled'    => 'gray',
-                        default                   => 'gray',
+                        (bool) $record->is_test => 'gray',
+                        $state === 'sent' => 'success',
+                        $state === 'failed' => 'danger',
+                        $state === 'pending' => 'warning',
+                        $state === 'queued' => 'info',
+                        $state === 'retrying' => 'info',
+                        $state === 'cancelled' => 'gray',
+                        default => 'gray',
                     }),
 
                 TextColumn::make('error_message')
@@ -164,13 +168,13 @@ class WaNotificationLog extends Page implements HasTable
                         }
 
                         $retryLog = WaSendLog::create([
-                            'retried_from_log_id'    => $record->id,
+                            'retried_from_log_id' => $record->id,
                             'wa_notification_rule_id' => $record->wa_notification_rule_id,
-                            'unit_id'                => $record->unit_id,
-                            'recipient_phone'        => $record->recipient_phone,
-                            'recipient_name'         => $record->recipient_name,
-                            'message_sent'           => $record->message_sent,
-                            'status'                 => 'pending',
+                            'unit_id' => $record->unit_id,
+                            'recipient_phone' => $record->recipient_phone,
+                            'recipient_name' => $record->recipient_name,
+                            'message_sent' => $record->message_sent,
+                            'status' => 'pending',
                         ]);
 
                         SendWaMessageJob::dispatch($retryLog->id, $record->recipient_phone, $record->message_sent);
@@ -206,8 +210,8 @@ class WaNotificationLog extends Page implements HasTable
                             $deleted = app(FonnteApiService::class)->deleteMessage($fresh->fonnte_message_id);
 
                             if (! $deleted) {
-                                \Illuminate\Support\Facades\Log::warning('WaCancel: Fonnte deleteMessage returned false', [
-                                    'log_id'            => $fresh->id,
+                                Log::warning('WaCancel: Fonnte deleteMessage returned false', [
+                                    'log_id' => $fresh->id,
                                     'fonnte_message_id' => $fresh->fonnte_message_id,
                                 ]);
                             }
@@ -232,11 +236,11 @@ class WaNotificationLog extends Page implements HasTable
                     ->label('Status')
                     ->indicator('Status')
                     ->options([
-                        'pending'   => 'Akan Dikirim',
-                        'queued'    => 'Dikirim ke WA',
-                        'sent'      => 'Terkirim',
-                        'failed'    => 'Gagal',
-                        'retrying'  => 'Dikirim Ulang',
+                        'pending' => 'Akan Dikirim',
+                        'queued' => 'Dikirim ke WA',
+                        'sent' => 'Terkirim',
+                        'failed' => 'Gagal',
+                        'retrying' => 'Dikirim Ulang',
                         'cancelled' => 'Dibatalkan',
                     ]),
                 SelectFilter::make('unit_id')
