@@ -26,6 +26,7 @@ class WaNotificationServiceTest extends TestCase
         parent::setUp();
         Redis::flushdb(); // tests use REDIS_DB=1 (isolated)
         $this->service = app(WaNotificationService::class);
+        dump('Service ID: ' . spl_object_id($this->service) . ', Class: ' . get_class($this->service));
     }
 
     public function test_dispatch_skips_when_fonnte_token_empty(): void
@@ -99,6 +100,7 @@ class WaNotificationServiceTest extends TestCase
 
         Queue::fake();
 
+        dump('Rules count: ' . WaNotificationRule::count());
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
         Queue::assertNothingPushed();
@@ -258,7 +260,7 @@ class WaNotificationServiceTest extends TestCase
     {
         config(['services.fonnte.token' => 'test-token']);
 
-        Redis::set('wa_circuit_open', '1');
+        Redis::set('wa:breaker:state', 'open');
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
@@ -271,14 +273,14 @@ class WaNotificationServiceTest extends TestCase
 
         Queue::assertNothingPushed();
 
-        Redis::del('wa_circuit_open');
+        Redis::del('wa:breaker:state');
     }
 
     public function test_dispatch_sends_tier1_even_when_circuit_breaker_open(): void
     {
         config(['services.fonnte.token' => 'test-token']);
 
-        Redis::set('wa_circuit_open', '1');
+        Redis::set('wa:breaker:state', 'open');
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
@@ -291,7 +293,7 @@ class WaNotificationServiceTest extends TestCase
 
         Queue::assertPushed(SendWaMessageJob::class);
 
-        Redis::del('wa_circuit_open');
+        Redis::del('wa:breaker:state');
     }
 
     public function test_idempotency_key_prevents_duplicate_dispatch_same_day(): void

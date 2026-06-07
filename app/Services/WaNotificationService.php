@@ -12,7 +12,6 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\WaNotificationRule;
 use App\Models\WaSendLog;
-use App\Services\FonnteApiService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 
@@ -37,23 +36,57 @@ class WaNotificationService
             return;
         }
 
-        if (! $this->quotaService->isAllowed($event)) {
-            Log::info("WA quota exceeded — skipping event: {$event->value}");
-
-            return;
-        }
-
-        if ($this->isCircuitOpen() && ! $this->isTier1($event)) {
-            Log::info("WA circuit breaker open — skipping tier-2 event: {$event->value}");
-
-            return;
-        }
-
         $rules = WaNotificationRule::query()
             ->where('is_active', true)
             ->whereHas('template', fn ($q) => $q->where('event_type', $event->value)->where('is_active', true))
             ->with('template')
             ->get();
+
+        $isTier1 = $this->isTier1($event);
+
+        // Check system-level blocks and log once per rule
+        if (! $this->quotaService->isAllowed($event)) {
+            $quotaReason = $this->quotaService->blockReason($event);
+            foreach ($rules as $rule) {
+                $renderedMessage = $this->renderTemplate($rule->template->body, $context);
+                $recipients = $this->resolveRecipients($rule, $unit);
+                foreach ($recipients as $recipient) {
+                    $phone = $recipient['user'] ? $this->normalizePhone($recipient['user']->phone_number ?? '') : null;
+                    WaSendLog::create([
+                        'wa_notification_rule_id' => $rule->id,
+                        'unit_id' => $unit->id,
+                        'recipient_phone' => $phone,
+                        'recipient_name' => $recipient['user']?->name,
+                        'message_sent' => $renderedMessage,
+                        'status' => 'skipped',
+                        'error_message' => $quotaReason,
+                    ]);
+                }
+            }
+
+            return;
+        }
+
+        if ($this->isCircuitOpen() && ! $isTier1) {
+            foreach ($rules as $rule) {
+                $renderedMessage = $this->renderTemplate($rule->template->body, $context);
+                $recipients = $this->resolveRecipients($rule, $unit);
+                foreach ($recipients as $recipient) {
+                    $phone = $recipient['user'] ? $this->normalizePhone($recipient['user']->phone_number ?? '') : null;
+                    WaSendLog::create([
+                        'wa_notification_rule_id' => $rule->id,
+                        'unit_id' => $unit->id,
+                        'recipient_phone' => $phone,
+                        'recipient_name' => $recipient['user']?->name,
+                        'message_sent' => $renderedMessage,
+                        'status' => 'skipped',
+                        'error_message' => 'Pengiriman WA sedang dijeda otomatis karena perangkat WhatsApp terputus.',
+                    ]);
+                }
+            }
+
+            return;
+        }
 
         // Collect all recipients per rule
         $allRecipientsByRule = [];
@@ -73,13 +106,14 @@ class WaNotificationService
                 if ($phone && in_array($phone, $unregistered, true)) {
                     WaSendLog::create([
                         'wa_notification_rule_id' => $rule->id,
-                        'unit_id'                => $unit->id,
-                        'recipient_phone'        => $phone,
-                        'recipient_name'         => $recipient['user']->name,
-                        'message_sent'           => null,
-                        'status'                 => 'failed',
-                        'error_message'          => 'not_registered_wa',
+                        'unit_id' => $unit->id,
+                        'recipient_phone' => $phone,
+                        'recipient_name' => $recipient['user']->name,
+                        'message_sent' => null,
+                        'status' => 'failed',
+                        'error_message' => 'not_registered_wa',
                     ]);
+
                     continue;
                 }
 
@@ -108,11 +142,15 @@ class WaNotificationService
             return null;
         }
 
+        $resolvedName = User::all(['name', 'phone_number'])
+            ->first(fn ($u) => $this->normalizePhone($u->phone_number ?? '') === $normalizedPhone)
+            ?->name;
+
         $log = WaSendLog::create([
             'wa_notification_rule_id' => null,
             'unit_id' => $unitId,
             'recipient_phone' => $normalizedPhone,
-            'recipient_name' => null,
+            'recipient_name' => $resolvedName,
             'message_sent' => $message,
             'status' => 'pending',
             'forced_send' => $force,
@@ -251,6 +289,16 @@ class WaNotificationService
                 $prevMonth->month,
             );
             if ($incomplete === 0) {
+                WaSendLog::create([
+                    'wa_notification_rule_id' => $rule->id,
+                    'unit_id' => $unit->id,
+                    'recipient_phone' => $this->normalizePhone($user->phone_number),
+                    'recipient_name' => $user->name,
+                    'message_sent' => $this->renderTemplate($rule->template->body, $context),
+                    'status' => 'skipped',
+                    'error_message' => 'Data bulan lalu sudah lengkap — pengingat tidak perlu dikirim.',
+                ]);
+
                 return;
             }
         }
@@ -264,40 +312,59 @@ class WaNotificationService
             : now()->format('Y-m-d');
         $idempotencyKey = "wa_sent:{$rule->id}:{$unit->id}:{$phone}:{$periodKey}";
 
+        $renderedMessage = $this->renderTemplate($rule->template->body, $context);
+
         if (Redis::exists($idempotencyKey)) {
+            WaSendLog::create([
+                'wa_notification_rule_id' => $rule->id,
+                'unit_id' => $unit->id,
+                'recipient_phone' => $phone,
+                'recipient_name' => $user->name,
+                'message_sent' => $renderedMessage,
+                'status' => 'skipped',
+                'error_message' => 'Pesan serupa sudah dikirim ke nomor ini '.($isTier1Event ? 'bulan ini' : 'hari ini').'. Tidak dikirim ulang untuk menghindari spam.',
+            ]);
+
             return;
         }
 
         if (! $isTier1Event && Redis::exists("wa_cooldown:{$phone}")) {
-            Log::info("WA skipped (cooldown): {$phone}");
+            WaSendLog::create([
+                'wa_notification_rule_id' => $rule->id,
+                'unit_id' => $unit->id,
+                'recipient_phone' => $phone,
+                'recipient_name' => $user->name,
+                'message_sent' => $renderedMessage,
+                'status' => 'skipped',
+                'error_message' => 'Nomor ini baru saja menerima WA. Tunggu beberapa jam sebelum mengirim lagi.',
+            ]);
 
             return;
         }
 
         Redis::setex($idempotencyKey, 86400, '1');
 
-        $message = $this->renderTemplate($rule->template->body, $context);
-
         $log = WaSendLog::create([
             'wa_notification_rule_id' => $rule->id,
             'unit_id' => $unit->id,
             'recipient_phone' => $phone,
             'recipient_name' => $user->name,
-            'message_sent' => $message,
+            'message_sent' => $renderedMessage,
             'status' => 'pending',
         ]);
 
         $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
-        $stagger = $isTier1Event ? 0 : $index * (int) Setting::get(SettingKey::WaStaggerSeconds);
+        $staggerBase = $isTier1Event ? 0 : $index * (int) Setting::get(SettingKey::WaStaggerSeconds);
+        $jitter = $isTier1Event ? 0 : random_int(0, 30);
 
-        SendWaMessageJob::dispatch($log->id, $phone, $message)
-            ->delay(now()->addSeconds($cancelWindow + $stagger));
+        SendWaMessageJob::dispatch($log->id, $phone, $renderedMessage)
+            ->delay(now()->addSeconds($cancelWindow + $staggerBase + $jitter));
     }
 
     private function renderTemplate(string $body, array $context): string
     {
         foreach ($context as $key => $value) {
-            $body = str_replace('{{'.$key.'}}', $value ?? '', $body);
+            $body = str_replace('{{'.$key.'}}', (string) ($value ?? ''), $body);
         }
 
         return $body;
@@ -321,6 +388,6 @@ class WaNotificationService
 
     private function isCircuitOpen(): bool
     {
-        return (bool) Redis::exists('wa_circuit_open');
+        return app(\App\Services\Wa\WaCircuitBreaker::class)->isOpen();
     }
 }
