@@ -30,8 +30,15 @@ class SetupFonnteWebhooks extends Command
             return self::FAILURE;
         }
 
-        $deviceNumber = $profile['device'];
-        $deviceName = $profile['name'];
+        $deviceNumber = $profile['device'] ?? null;
+        $deviceName = $profile['name'] ?? null;
+
+        if (! $deviceNumber || ! $deviceName) {
+            $this->error('Respons Fonnte tidak mengandung data device. Cek FONNTE_TOKEN.');
+
+            return self::FAILURE;
+        }
+
         $baseUrl = rtrim(config('app.url'), '/');
 
         $statusUrl = "{$baseUrl}/webhook/fonnte/{$secret}/status";
@@ -39,7 +46,7 @@ class SetupFonnteWebhooks extends Command
 
         $this->info("Device  : {$deviceName} ({$deviceNumber})");
         $this->info("Status  : {$statusUrl}");
-        $this->info("Device  : {$deviceUrl}");
+        $this->info("Connect : {$deviceUrl}");
 
         $ok = $fonnte->updateDevice([
             'name' => $deviceName,
