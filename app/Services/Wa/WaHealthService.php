@@ -120,7 +120,7 @@ class WaHealthService
         return [
             'key'   => 'daily_quota',
             'label' => 'Kuota harian',
-            'icon'  => 'heroicon-o-gauge',
+            'icon'  => 'heroicon-o-chart-pie',
             'value' => "{$pct}%",
             'sub'   => "{$used}/{$cap}",
             'level' => $pct >= 95 ? 'danger' : ($pct >= 80 ? 'warn' : 'ok'),
