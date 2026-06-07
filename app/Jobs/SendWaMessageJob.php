@@ -6,6 +6,8 @@ use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\WaSendLog;
 use App\Services\FonnteApiService;
+use App\Services\Wa\WaCircuitBreaker;
+use App\Services\Wa\WaFailureClassifier;
 use App\Services\WaQuotaService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\PreparesForDispatch;
@@ -20,7 +22,7 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
+    public int $tries = 8;
 
     public array $backoff = [10, 60, 300];
 
@@ -49,6 +51,19 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
             return;
         }
 
+        if (in_array($log->status, ['queued', 'sent', 'cancelled', 'failed'], true)) {
+            return;
+        }
+
+        $breaker = app(WaCircuitBreaker::class);
+
+        if ($breaker->isOpen()) {
+            $log->update(['status' => 'held']);
+            $breaker->incrementHeld();
+
+            return;
+        }
+
         try {
             $result = $fonnte->send($this->phone, $this->message);
         } catch (ConnectionException $e) {
@@ -56,11 +71,11 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
             throw $e;
         }
 
-        if (! $log->is_test) {
-            $quotaService->increment();
-        }
-
         if ($result['status'] === true) {
+            if (! $log->is_test) {
+                $quotaService->increment();
+            }
+
             $fonnteId = $result['id'][0] ?? null;
 
             $log->update([
@@ -69,13 +84,19 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
                 'sent_at' => now(),
             ]);
 
-            if (! $log->is_test) {
-                $cooldownSeconds = (int) Setting::get(SettingKey::WaCooldownHours) * 3600;
-                Redis::setex("wa_cooldown:{$this->phone}", $cooldownSeconds, '1');
-            }
+            Redis::set('wa_log_last_updated', now()->toISOString());
+
+            $cooldownSeconds = (int) Setting::get(SettingKey::WaCooldownHours) * 3600;
+            Redis::setex("wa_cooldown:{$this->phone}", $cooldownSeconds, '1');
         } else {
             $errorMsg = $result['reason'] ?? 'unknown_error';
             $log->update(['status' => 'failed', 'error_message' => $errorMsg]);
+            Redis::set('wa_log_last_updated', now()->toISOString());
+
+            if (WaFailureClassifier::shouldTripBreaker($errorMsg)) {
+                $breaker->recordFailure();
+            }
+
             throw new \RuntimeException("Fonnte error: {$errorMsg}");
         }
     }
