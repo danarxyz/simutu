@@ -38,7 +38,7 @@ Route::get('/health', function () {
     return response()->json($status, $code);
 })->name('health');
 
-// Root + /login: redirect ke panel sesuai role, atau ke admin/login sebagai default
+// Root + /login: redirect ke panel sesuai role, atau ke unit/login sebagai default
 Route::get('/', function () {
     if (Auth::check()) {
         $user = Auth::user();
@@ -47,7 +47,7 @@ Route::get('/', function () {
         }
         return redirect('/admin');
     }
-    return redirect('/admin/login');
+    return redirect('/unit/login');
 });
 
 Route::get('/login', function () {
@@ -58,7 +58,7 @@ Route::get('/login', function () {
         }
         return redirect('/admin');
     }
-    return redirect('/admin/login');
+    return redirect('/unit/login');
 });
 
 Route::middleware(['web', 'auth'])->group(function () {
