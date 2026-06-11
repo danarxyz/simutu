@@ -8,16 +8,39 @@ use Livewire\Features\SupportRedirects\Redirector;
 
 class LoginResponse implements Responsable
 {
-    public function toResponse($request): RedirectResponse | Redirector
+    public function toResponse($request): RedirectResponse|Redirector
     {
         $user = auth()->user();
 
-        $url = match (true) {
+        $defaultUrl = match (true) {
             $user->hasAnyRole(['admin', 'manajemen']) => '/admin',
             $user->hasAnyRole(['unit_operator', 'unit_manager']) => '/unit',
             default => '/',
         };
 
-        return redirect()->intended($url);
+        $intended = session('url.intended');
+
+        if ($intended && $this->isValidIntended($intended, $request, $defaultUrl)) {
+            return redirect()->intended($defaultUrl);
+        }
+
+        if ($intended) {
+            session()->forget('url.intended');
+        }
+
+        return redirect($defaultUrl);
+    }
+
+    private function isValidIntended(string $url, $request, string $panelPath): bool
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+
+        if ($host !== null && $host !== $request->getHost()) {
+            return false;
+        }
+
+        $path = parse_url($url, PHP_URL_PATH) ?? '';
+
+        return str_starts_with($path, $panelPath);
     }
 }
