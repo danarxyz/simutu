@@ -717,9 +717,12 @@ Add after `getIndicatorValidationMap()` (after line 268):
             ->keyBy('id')
             ->map(fn ($row) => $row->snapshot_data['judul_indikator'] ?? 'Indikator');
 
-        DB::transaction(function () use ($pendingMappingIds, $period, $validator, $now, $monthYear, $mappingNames): void {
+        $createdCount = 0;
+
+        DB::transaction(function () use ($pendingMappingIds, $period, $validator, $now, $monthYear, $mappingNames, &$createdCount): void {
             foreach ($pendingMappingIds as $mappingId) {
-                // firstOrCreate guards against double-click / race condition
+                // firstOrCreate is safe here: indicator_validations has UNIQUE(submission_period_id, mapping_id)
+                // which DB-enforces idempotency if two requests race past the pending-IDs check above.
                 $indicatorValidation = IndicatorValidation::firstOrCreate(
                     ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
                     [
@@ -730,8 +733,9 @@ Add after `getIndicatorValidationMap()` (after line 268):
                     ]
                 );
 
-                // Only log if this record was just created (not a duplicate)
+                // Only count and log records that were actually created (not found by firstOrCreate)
                 if ($indicatorValidation->wasRecentlyCreated) {
+                    $createdCount++;
                     $mappingName = $mappingNames[$mappingId] ?? 'Indikator';
 
                     activity('data')
@@ -749,7 +753,7 @@ Add after `getIndicatorValidationMap()` (after line 268):
             }
         });
 
-        return $pendingMappingIds->count();
+        return $createdCount;
     }
 ```
 
@@ -799,6 +803,8 @@ Add after the `getYearOptions()` method at the end of the class (before the clos
     /** @return array{total: int, approved: int, rejected: int, pending: int, all_reviewed: bool} */
     private function computeReviewSummary(): array
     {
+        // NOTE: $total derived from tableData (active mappings loaded for current period).
+        // If tableData is ever paginated or filtered, this method must query active mappings directly.
         $total = count($this->tableData);
 
         if ($total === 0) {
