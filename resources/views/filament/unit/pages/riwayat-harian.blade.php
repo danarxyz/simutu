@@ -32,9 +32,50 @@
                 <x-heroicon-s-clock class="w-5 h-5 text-amber-500 shrink-0" />
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-semibold text-amber-900 dark:text-amber-300">Menunggu tinjauan Anda</p>
-                    <p class="text-xs text-amber-600 dark:text-amber-400 mt-0.5">Tinjau setiap indikator pada kolom Aksi di bawah. Periode dinyatakan valid otomatis saat semua indikator divalidasi.</p>
+                    <p class="text-xs text-amber-600 dark:text-amber-400 mt-0.5">Tinjau setiap indikator pada kolom Aksi di bawah, lalu klik Finalisasi Validasi setelah semua indikator selesai direview.</p>
                 </div>
             </div>
+
+            {{-- ── Review Progress Card (Phase 3 & 4) ──────────────────────── --}}
+            @if(!empty($reviewSummary))
+                <div class="rounded-xl border bg-white dark:bg-gray-900 dark:border-white/10 border-gray-200 px-5 py-4 shadow-sm">
+                    <div class="flex items-center justify-between flex-wrap gap-4">
+                        <div>
+                            @if($reviewSummary['all_reviewed'])
+                                <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                                    ✓ Review indikator selesai
+                                </p>
+                            @else
+                                <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                                    {{ $reviewSummary['total'] - $reviewSummary['pending'] }} / {{ $reviewSummary['total'] }} indikator direview
+                                </p>
+                            @endif
+
+                            <div class="flex gap-4 mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                @if($reviewSummary['approved'] > 0)
+                                    <span class="text-emerald-600 dark:text-emerald-400 font-medium">✓ {{ $reviewSummary['approved'] }} valid</span>
+                                @endif
+                                @if($reviewSummary['rejected'] > 0)
+                                    <span class="text-danger-600 dark:text-danger-400 font-medium">✗ {{ $reviewSummary['rejected'] }} tidak valid</span>
+                                @endif
+                                @if($reviewSummary['pending'] > 0)
+                                    <span>{{ $reviewSummary['pending'] }} belum direview</span>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="flex gap-2 flex-wrap">
+                            @if(!$reviewSummary['all_reviewed'])
+                                {{ $this->approveAllRemainingAction }}
+                            @endif
+
+                            @if($reviewSummary['all_reviewed'])
+                                {{ $this->finalizePeriodAction }}
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            @endif
 
         @elseif($periodValidationStatus === 'approved')
             <div class="rounded-xl border border-emerald-200 dark:border-emerald-400/20 bg-emerald-50 dark:bg-emerald-500/5 px-4 py-4 flex items-center gap-4">
