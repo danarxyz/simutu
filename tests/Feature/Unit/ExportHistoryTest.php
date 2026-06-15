@@ -33,11 +33,11 @@ class ExportHistoryTest extends TestCase
         $unit = Unit::factory()->create();
 
         $this->manager = User::factory()->create(['is_active' => true]);
-        $this->manager->assignRole('unit_manager');
+        $this->manager->assignRole('penanggungjawab_unit');
         $this->manager->units()->attach($unit);
 
         $this->operator = User::factory()->create(['is_active' => true]);
-        $this->operator->assignRole('unit_operator');
+        $this->operator->assignRole('pengisi_data_unit');
         $this->operator->units()->attach($unit);
 
         Filament::setCurrentPanel(Filament::getPanel('unit'));

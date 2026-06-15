@@ -47,7 +47,7 @@ class AuditLogResource extends Resource
     public static function canAccess(): bool
     {
         $user = Auth::user();
-        return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
+        return $user instanceof \App\Models\User && $user->hasRole('penanggungjawab_unit');
     }
 
     public static function canCreate(): bool { return false; }

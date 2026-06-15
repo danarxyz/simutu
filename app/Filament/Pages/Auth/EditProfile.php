@@ -84,7 +84,7 @@ class EditProfile extends BaseEditProfile
             Section::make('Notifikasi WhatsApp')
                 ->description('Atur apakah kamu mau menerima pengingat dari sistem lewat WhatsApp.')
                 ->icon('heroicon-o-chat-bubble-left-ellipsis')
-                ->visible(fn () => auth()->user()?->hasAnyRole(['unit_operator', 'unit_manager']))
+                ->visible(fn () => auth()->user()?->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit']))
                 ->schema([
                     Toggle::make('wa_opt_out')
                         ->label('Terima notifikasi WhatsApp dari sistem')

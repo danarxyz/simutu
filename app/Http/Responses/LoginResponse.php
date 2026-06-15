@@ -14,7 +14,7 @@ class LoginResponse implements Responsable
 
         $defaultUrl = match (true) {
             $user->hasAnyRole(['admin', 'manajemen']) => '/admin',
-            $user->hasAnyRole(['unit_operator', 'unit_manager']) => '/unit',
+            $user->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit']) => '/unit',
             default => '/',
         };
 

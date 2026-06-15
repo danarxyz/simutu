@@ -85,7 +85,7 @@ class UnitResource extends Resource
             Select::make('pic_user_id')
                 ->label('PIC Unit')
                 ->helperText('Person In Charge — manajer yang bertanggung jawab atas unit ini. Opsional.')
-                ->relationship('picUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at')->role('unit_manager'))
+                ->relationship('picUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at')->role('penanggungjawab_unit'))
                 ->searchable()
                 ->preload()
                 ->nullable(),

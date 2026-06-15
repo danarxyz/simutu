@@ -161,7 +161,7 @@ class IndicatorMappingsRelationManager extends RelationManager
                             ]);
                         }
 
-                        $managers = \App\Models\User::role('unit_manager')
+                        $managers = \App\Models\User::role('penanggungjawab_unit')
                             ->whereHas('units', fn ($q) => $q->where('units.id', $unit->id))
                             ->get();
 

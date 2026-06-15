@@ -20,7 +20,7 @@ class RbacPanelBoundaryTest extends TestCase
     {
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole($role);
-        if (in_array($role, ['unit_operator', 'unit_manager'])) {
+        if (in_array($role, ['pengisi_data_unit', 'penanggungjawab_unit'])) {
             $user->units()->attach(Unit::factory()->create());
         }
         return $user;
@@ -41,13 +41,13 @@ class RbacPanelBoundaryTest extends TestCase
     public function test_unit_operator_tidak_dapat_akses_admin_panel(): void
     {
         $panel = Filament::getPanel('admin');
-        $this->assertFalse($this->makeUser('unit_operator')->canAccessPanel($panel));
+        $this->assertFalse($this->makeUser('pengisi_data_unit')->canAccessPanel($panel));
     }
 
     public function test_unit_manager_tidak_dapat_akses_admin_panel(): void
     {
         $panel = Filament::getPanel('admin');
-        $this->assertFalse($this->makeUser('unit_manager')->canAccessPanel($panel));
+        $this->assertFalse($this->makeUser('penanggungjawab_unit')->canAccessPanel($panel));
     }
 
     public function test_admin_tidak_dapat_akses_unit_panel(): void
@@ -65,13 +65,13 @@ class RbacPanelBoundaryTest extends TestCase
     public function test_unit_operator_dapat_akses_unit_panel(): void
     {
         $panel = Filament::getPanel('unit');
-        $this->assertTrue($this->makeUser('unit_operator')->canAccessPanel($panel));
+        $this->assertTrue($this->makeUser('pengisi_data_unit')->canAccessPanel($panel));
     }
 
     public function test_unit_manager_dapat_akses_unit_panel(): void
     {
         $panel = Filament::getPanel('unit');
-        $this->assertTrue($this->makeUser('unit_manager')->canAccessPanel($panel));
+        $this->assertTrue($this->makeUser('penanggungjawab_unit')->canAccessPanel($panel));
     }
 
     public function test_user_inactive_tidak_dapat_akses_panel_manapun(): void

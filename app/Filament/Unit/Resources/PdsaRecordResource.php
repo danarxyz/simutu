@@ -46,14 +46,14 @@ class PdsaRecordResource extends Resource
     public static function canViewAny(): bool
     {
         $user = Auth::user();
-        return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
+        return $user instanceof \App\Models\User && $user->hasRole('penanggungjawab_unit');
     }
 
     public static function canEdit(Model $record): bool
     {
         $user = Auth::user();
         return $user instanceof \App\Models\User
-            && $user->hasRole('unit_manager')
+            && $user->hasRole('penanggungjawab_unit')
             && in_array($record->status, [RecordStatus::Pending, RecordStatus::Returned]);
     }
 

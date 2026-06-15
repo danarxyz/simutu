@@ -127,7 +127,7 @@ class AuthTest extends TestCase
     public function test_inactive_user_cannot_login(): void
     {
         $user = User::factory()->inactive()->create(['username' => 'nonaktif']);
-        $user->assignRole('unit_operator');
+        $user->assignRole('pengisi_data_unit');
 
         Livewire::test(Login::class)
             ->set('data.username', 'nonaktif')
@@ -248,7 +248,7 @@ class AuthTest extends TestCase
     public function test_unit_operator_redirects_to_unit_panel(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $user->assignRole('unit_operator');
+        $user->assignRole('pengisi_data_unit');
         $this->actingAs($user);
 
         $response = app(LoginResponse::class)->toResponse(request());
@@ -258,7 +258,7 @@ class AuthTest extends TestCase
     public function test_unit_manager_redirects_to_unit_panel(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $user->assignRole('unit_manager');
+        $user->assignRole('penanggungjawab_unit');
         $this->actingAs($user);
 
         $response = app(LoginResponse::class)->toResponse(request());
@@ -281,7 +281,7 @@ class AuthTest extends TestCase
     public function test_unit_user_accessing_admin_login_sees_wrong_panel_ui(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $user->assignRole('unit_operator');
+        $user->assignRole('pengisi_data_unit');
 
         $this->actingAs($user)
             ->get('/admin/login')
@@ -331,7 +331,7 @@ class AuthTest extends TestCase
     public function test_unit_operator_can_access_unit_panel(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $user->assignRole('unit_operator');
+        $user->assignRole('pengisi_data_unit');
 
         $this->actingAs($user)->get('/unit')->assertOk();
     }
@@ -339,7 +339,7 @@ class AuthTest extends TestCase
     public function test_unit_manager_can_access_unit_panel(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $user->assignRole('unit_manager');
+        $user->assignRole('penanggungjawab_unit');
 
         $this->actingAs($user)->get('/unit')->assertOk();
     }
@@ -347,7 +347,7 @@ class AuthTest extends TestCase
     public function test_unit_role_cannot_access_admin_panel(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $user->assignRole('unit_operator');
+        $user->assignRole('pengisi_data_unit');
 
         $this->actingAs($user)->get('/admin')->assertRedirect();
     }
@@ -452,7 +452,7 @@ class AuthTest extends TestCase
         $unitB = Unit::factory()->create();
 
         $operator = User::factory()->create(['is_active' => true]);
-        $operator->assignRole('unit_operator');
+        $operator->assignRole('pengisi_data_unit');
         $operator->units()->attach($unitA);
 
         $indicator = Indicator::create(['judul_indikator' => 'Indikator Test', 'layer' => 'unit']);
@@ -509,7 +509,7 @@ class AuthTest extends TestCase
         // Username validation enforces /^[a-zA-Z][a-zA-Z0-9_]*$/ → must start with letter.
         // NIP is always numeric. So username can never equal a NIP → collision impossible.
         $userA = User::factory()->create(['username' => 'userA', 'nip' => '12345678', 'is_active' => true]);
-        $userA->assignRole('unit_operator');
+        $userA->assignRole('pengisi_data_unit');
 
         $userB = User::factory()->create(['username' => 'userB', 'nip' => '87654321', 'is_active' => true]);
         $userB->assignRole('admin');

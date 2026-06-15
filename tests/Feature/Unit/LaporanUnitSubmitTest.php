@@ -34,7 +34,7 @@ class LaporanUnitSubmitTest extends TestCase
 
         $this->unit    = Unit::factory()->create(['name' => 'IGD', 'code' => 'IGD01']);
         $this->manager = User::factory()->create(['is_active' => true]);
-        $this->manager->assignRole('unit_manager');
+        $this->manager->assignRole('penanggungjawab_unit');
         $this->manager->units()->attach($this->unit);
 
         $indicator = Indicator::create([
@@ -101,7 +101,7 @@ class LaporanUnitSubmitTest extends TestCase
     {
         // Manager tanpa unit → fallback unit_id jadi null → guard trigger
         $managerNoUnit = User::factory()->create(['is_active' => true]);
-        $managerNoUnit->assignRole('unit_manager');
+        $managerNoUnit->assignRole('penanggungjawab_unit');
         $this->actingAs($managerNoUnit);
 
         Livewire::test(LaporanUnit::class)

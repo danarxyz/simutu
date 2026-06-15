@@ -25,7 +25,7 @@ class FiguraMutuTest extends TestCase
     {
         $unit    = Unit::factory()->create();
         $manager = User::factory()->create(['is_active' => true]);
-        $manager->assignRole('unit_manager');
+        $manager->assignRole('penanggungjawab_unit');
         $manager->units()->attach($unit);
 
         $this->actingAs($manager);
@@ -38,7 +38,7 @@ class FiguraMutuTest extends TestCase
     {
         $unit     = Unit::factory()->create();
         $operator = User::factory()->create(['is_active' => true]);
-        $operator->assignRole('unit_operator');
+        $operator->assignRole('pengisi_data_unit');
         $operator->units()->attach($unit);
 
         $this->actingAs($operator);
@@ -51,7 +51,7 @@ class FiguraMutuTest extends TestCase
     {
         $unit    = Unit::factory()->create();
         $manager = User::factory()->create(['is_active' => true]);
-        $manager->assignRole('unit_manager');
+        $manager->assignRole('penanggungjawab_unit');
         $manager->units()->attach($unit);
 
         $this->actingAs($manager);
@@ -88,7 +88,7 @@ class FiguraMutuTest extends TestCase
         $myUnit    = Unit::factory()->create();
         $otherUnit = Unit::factory()->create();
         $manager   = User::factory()->create(['is_active' => true]);
-        $manager->assignRole('unit_manager');
+        $manager->assignRole('penanggungjawab_unit');
         $manager->units()->attach($myUnit);
 
         $this->actingAs($manager)

@@ -99,7 +99,7 @@ class SystemSettingsTest extends TestCase
     public function test_unit_operator_tidak_dapat_akses(): void
     {
         $unitOperator = User::factory()->create(['is_active' => true]);
-        $unitOperator->assignRole('unit_operator');
+        $unitOperator->assignRole('pengisi_data_unit');
         $this->actingAs($unitOperator);
 
         $this->assertFalse(SystemSettings::canAccess());

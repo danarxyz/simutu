@@ -22,7 +22,7 @@ class WaOptOutProfileTest extends TestCase
 
     public function test_unit_operator_can_toggle_wa_opt_out(): void
     {
-        $user = User::factory()->create(['wa_opt_out' => false])->assignRole('unit_operator');
+        $user = User::factory()->create(['wa_opt_out' => false])->assignRole('pengisi_data_unit');
 
         $user->update(['wa_opt_out' => true]);
         $user->refresh();

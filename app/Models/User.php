@@ -70,7 +70,7 @@ class User extends Authenticatable implements FilamentUser
 
         return match ($panel->getId()) {
             'admin' => $this->hasAnyRole(['admin', 'manajemen']),
-            'unit' => $this->hasAnyRole(['unit_operator', 'unit_manager']),
+            'unit' => $this->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit']),
             default => false,
         };
     }

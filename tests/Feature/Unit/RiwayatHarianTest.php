@@ -35,11 +35,11 @@ class RiwayatHarianTest extends TestCase
         $this->unit = Unit::factory()->create();
 
         $this->manager = User::factory()->create(['is_active' => true]);
-        $this->manager->assignRole('unit_manager');
+        $this->manager->assignRole('penanggungjawab_unit');
         $this->manager->units()->attach($this->unit);
 
         $this->operator = User::factory()->create(['is_active' => true]);
-        $this->operator->assignRole('unit_operator');
+        $this->operator->assignRole('pengisi_data_unit');
         $this->operator->units()->attach($this->unit);
 
         Filament::setCurrentPanel(Filament::getPanel('unit'));

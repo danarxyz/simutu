@@ -42,13 +42,13 @@ class UserResourceTest extends TestCase
             ->set('data.email', 'ana@rs.id')
             ->set('data.password', 'rahasia123')
             ->set('data.phone_number', '081234567890')
-            ->set('data.roles', 'unit_operator')
+            ->set('data.roles', 'pengisi_data_unit')
             ->call('create')
             ->assertHasNoFormErrors();
 
         $user = User::where('username', 'suster_ana')->first();
         $this->assertNotNull($user);
-        $this->assertTrue($user->hasRole('unit_operator'));
+        $this->assertTrue($user->hasRole('pengisi_data_unit'));
     }
 
     public function test_admin_can_assign_units_to_user(): void
@@ -63,7 +63,7 @@ class UserResourceTest extends TestCase
             ->set('data.email', 'budi@rs.id')
             ->set('data.password', 'pass1234')
             ->set('data.phone_number', '082345678901')
-            ->set('data.roles', 'unit_operator')
+            ->set('data.roles', 'pengisi_data_unit')
             ->set('data.units', [$unit1->id, $unit2->id])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -99,7 +99,7 @@ class UserResourceTest extends TestCase
     {
         Queue::fake();
         $user = User::factory()->create(['is_active' => true, 'phone_number' => '6281234567890']);
-        $user->assignRole('unit_operator');
+        $user->assignRole('pengisi_data_unit');
 
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
             ->mountAction('deactivate')
@@ -116,7 +116,7 @@ class UserResourceTest extends TestCase
         Queue::fake();
         $unit = Unit::factory()->create();
         $user = User::factory()->create(['is_active' => true, 'phone_number' => '6281234567890']);
-        $user->assignRole('unit_operator');
+        $user->assignRole('pengisi_data_unit');
         $user->units()->attach($unit);
 
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
@@ -151,7 +151,7 @@ class UserResourceTest extends TestCase
     public function test_password_is_nullable_for_existing_user(): void
     {
         $user = User::factory()->create();
-        $user->assignRole('unit_operator');
+        $user->assignRole('pengisi_data_unit');
 
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
             ->set('data.name', 'Nama Baru')

@@ -24,7 +24,7 @@ class RedirectToCorrectPanel
 
         $canAccess = match ($panelId) {
             'admin' => $user->hasAnyRole(['admin', 'manajemen']),
-            'unit'  => $user->hasAnyRole(['unit_operator', 'unit_manager']),
+            'unit'  => $user->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit']),
             default => false,
         };
 

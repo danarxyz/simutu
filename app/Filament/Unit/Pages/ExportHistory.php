@@ -28,7 +28,7 @@ class ExportHistory extends Page implements HasTable
     public static function canAccess(): bool
     {
         $user = auth()->user();
-        return $user instanceof \App\Models\User && $user->hasRole('unit_manager');
+        return $user instanceof \App\Models\User && $user->hasRole('penanggungjawab_unit');
     }
 
     public array $trackedProcessingIds = [];

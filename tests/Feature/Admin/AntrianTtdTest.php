@@ -36,7 +36,7 @@ class AntrianTtdTest extends TestCase
         $this->manajemen->assignRole('manajemen');
 
         $this->unitOperator = User::factory()->create(['is_active' => true]);
-        $this->unitOperator->assignRole('unit_operator');
+        $this->unitOperator->assignRole('pengisi_data_unit');
         $this->unitOperator->units()->attach(Unit::factory()->create());
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));

@@ -59,7 +59,7 @@ class ViewRevisionRequest extends ViewRecord
                     ]);
 
                     $unitUsers = \App\Models\User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
-                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['unit_operator', 'unit_manager']))
+                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['pengisi_data_unit', 'penanggungjawab_unit']))
                         ->get();
 
                     $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month, 1)

@@ -26,7 +26,7 @@ class RevisionRequestUnitTest extends TestCase
     {
         $unit = Unit::factory()->create();
         $operator = User::factory()->create(['is_active' => true]);
-        $operator->assignRole('unit_operator');
+        $operator->assignRole('pengisi_data_unit');
         $operator->units()->attach($unit);
 
         $book = Book::factory()->create(['year' => now()->year, 'status' => 'active']);

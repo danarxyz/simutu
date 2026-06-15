@@ -85,15 +85,15 @@ class UserResource extends Resource
                 ->options([
                     'admin'          => 'Admin — akses penuh, kelola semua data',
                     'manajemen'      => 'Manajemen — baca laporan RS, tidak bisa ubah data',
-                    'unit_manager'   => 'Manajer Unit — laporan unit, PDSA, tindak lanjut',
-                    'unit_operator'  => 'Operator Unit — input data harian',
+                    'penanggungjawab_unit'   => 'Manajer Unit — laporan unit, PDSA, tindak lanjut',
+                    'pengisi_data_unit'  => 'Operator Unit — input data harian',
                 ])
                 ->required()
                 ->dehydrated(false)
                 ->afterStateHydrated(fn (Select $component, $record) => $component->state($record?->getRoleNames()->first())
                 ),
             Select::make('units')->label('Unit')
-                ->helperText('Unit yang dapat diakses. Relevan untuk role unit_operator dan unit_manager.')
+                ->helperText('Unit yang dapat diakses. Relevan untuk role pengisi_data_unit dan penanggungjawab_unit.')
                 ->relationship('units', 'name')->multiple()->preload()->searchable(),
             FileUpload::make('signature_path')->label('Tanda Tangan')
                 ->helperText('PNG transparan direkomendasikan. Maksimal ukuran 2MB.')
@@ -121,8 +121,8 @@ class UserResource extends Resource
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'admin'         => 'Admin',
                         'manajemen'     => 'Manajemen',
-                        'unit_manager'  => 'Manajer Unit',
-                        'unit_operator' => 'Operator Unit',
+                        'penanggungjawab_unit'  => 'Manajer Unit',
+                        'pengisi_data_unit' => 'Operator Unit',
                         default         => $state,
                     }),
                 TextColumn::make('signatureRole.label_jabatan')

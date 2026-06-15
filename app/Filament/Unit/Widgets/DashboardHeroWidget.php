@@ -91,7 +91,7 @@ class DashboardHeroWidget extends Widget
         $this->refreshGraceHint();
         $this->refreshCalendarAndToday();
 
-        if (Auth::user()->hasRole('unit_manager')) {
+        if (Auth::user()->hasRole('penanggungjawab_unit')) {
             $this->refreshManagerData();
         }
     }

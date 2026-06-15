@@ -113,7 +113,7 @@ class GeneratePdsaRecordsJob implements ShouldQueue
         $unitsById     = Unit::whereIn('id', $uniqueUnitIds)->get()->keyBy('id');
 
         $uniqueUnitIds->each(function (int $unitId) use ($quarter, $evalYear, $unitsById) {
-            $managers = User::whereHas('roles', fn ($q) => $q->where('name', 'unit_manager'))
+            $managers = User::whereHas('roles', fn ($q) => $q->where('name', 'penanggungjawab_unit'))
                 ->whereHas('units', fn ($q) => $q->where('units.id', $unitId))
                 ->get();
 

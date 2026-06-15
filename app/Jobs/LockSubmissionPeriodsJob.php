@@ -52,7 +52,7 @@ class LockSubmissionPeriodsJob implements ShouldQueue
                     $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
 
                     $unitUsers = User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
-                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['unit_operator', 'unit_manager']))
+                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['pengisi_data_unit', 'penanggungjawab_unit']))
                         ->get();
 
                     Notification::make()
@@ -97,7 +97,7 @@ class LockSubmissionPeriodsJob implements ShouldQueue
                     }
 
                     $unitUsers = User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
-                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['unit_operator', 'unit_manager']))
+                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['pengisi_data_unit', 'penanggungjawab_unit']))
                         ->get();
 
                     Notification::make()

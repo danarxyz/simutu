@@ -27,7 +27,7 @@ class PdsaRecordResourceTest extends TestCase
     {
         $unit = Unit::factory()->create();
         $manager = User::factory()->create(['is_active' => true]);
-        $manager->assignRole('unit_manager');
+        $manager->assignRole('penanggungjawab_unit');
         $manager->units()->attach($unit);
 
         $indicator = Indicator::factory()->create();
