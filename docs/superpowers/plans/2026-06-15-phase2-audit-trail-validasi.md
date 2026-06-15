@@ -4,7 +4,7 @@
 
 **Goal:** Tambahkan audit trail bermakna untuk seluruh alur validasi — setiap business event (submit, approve per-indikator, finalisasi) tercatat di `activity_log` dengan event name eksplisit, bukan sekadar "updated".
 
-**Architecture:** Semua logging dipanggil eksplisit dari `ValidationService` — tidak ada `LogsActivity` di `IndicatorValidation`. `SubmissionPeriod` diubah dari `logAll()` → `logOnly([field non-validasi])` agar perubahan `validation_status` tidak auto-log dobel. 6 event baru: `validation_submitted`, `validation_resubmitted`, `validation_approved`, `validation_rejected`, `indicator_approved`, `indicator_rejected`. Indicator events hanya di-log jika status benar-benar berubah.
+**Architecture:** Semua logging dipanggil eksplisit dari `ValidationService` — tidak ada `LogsActivity` di `IndicatorValidation`. `SubmissionPeriod` diubah dari `logAll()` → `logOnly([field non-validasi])` agar perubahan `validation_status` tidak auto-log dobel. 6 event baru: `validation_submitted`, `validation_resubmitted`, `validation_approved`, `validation_rejected`, `indicator_approved`, `indicator_rejected`. Indicator events hanya di-log jika status benar-benar berubah. `assertMappingBelongsToPeriod()` dikembalikan sebagai `IndicatorUnitMapping` sehingga mapping name tersedia tanpa query tambahan. `checkAndFinalizePeriod()` memiliki guard `$period->refresh()` untuk mencegah double-finalization.
 
 **Tech Stack:** Laravel 13, Spatie Activitylog v4, PHPUnit 12.
 
@@ -17,9 +17,9 @@
 | File | Status | Perubahan |
 |---|---|---|
 | `tests/Feature/Unit/ValidationAuditTrailTest.php` | Create | 10 test cases audit trail |
-| `app/Services/ValidationService.php` | Modify | Tambah `activity()` calls di `submit()`, `approveIndicator()`, `rejectIndicator()`, `checkAndFinalizePeriod()`; tambah private helper `getMappingName()` |
+| `app/Services/ValidationService.php` | Modify | `assertMappingBelongsToPeriod()` return `IndicatorUnitMapping`; tambah `activity()` calls di `submit()`, `approveIndicator()`, `rejectIndicator()`, `checkAndFinalizePeriod()`; tambah race condition guard |
 | `app/Models/SubmissionPeriod.php` | Modify | Ganti `logAll()` → `logOnly([field non-validasi])` |
-| `app/Filament/Admin/Resources/AuditLogResource.php` | Modify | Tambah IndicatorValidation ke `$modelLabels`; tambah 6 event badge labels, warna, dan filter options |
+| `app/Filament/Admin/Resources/AuditLogResource.php` | Modify | Tambah IndicatorValidation ke `$modelLabels`; tambah 6 event badge labels, warna, filter options |
 
 ---
 
@@ -67,6 +67,8 @@ class ValidationAuditTrailTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        Carbon::setLocale('id'); // Pastikan translatedFormat('F Y') deterministic
 
         $this->unit = Unit::factory()->create(['name' => 'ICU']);
 
@@ -141,7 +143,7 @@ class ValidationAuditTrailTest extends TestCase
 php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php
 ```
 
-Expected: `0 tests, 0 assertions` — file valid, setUp berjalan tanpa error.
+Expected: `0 tests, 0 assertions` — setUp berjalan tanpa error.
 
 ---
 
@@ -170,13 +172,20 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
 
         $this->service->submit($period, $this->pengisi);
 
+        // Critical: event tercatat dengan subject, causer, channel yang benar
+        $this->assertDatabaseHas('activity_log', [
+            'description'  => 'validation_submitted',
+            'log_name'     => 'data',
+            'subject_type' => SubmissionPeriod::class,
+            'subject_id'   => $period->id,
+            'causer_id'    => $this->pengisi->id,
+        ]);
+
+        // Properties: struktur yang diperlukan harus ada
         $activity = Activity::where('description', 'validation_submitted')
             ->where('subject_id', $period->id)
             ->first();
-
-        $this->assertNotNull($activity, 'Harus ada activity log validation_submitted');
-        $this->assertEquals('data', $activity->log_name);
-        $this->assertEquals('Periode Mei 2026', $activity->properties['subject_label']);
+        $this->assertArrayHasKey('subject_label', $activity->properties->toArray());
         $this->assertEquals('ICU', $activity->properties['unit_name']);
     }
 
@@ -204,11 +213,19 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
 
         $this->service->submit($period, $this->pengisi);
 
+        $this->assertDatabaseHas('activity_log', [
+            'description'  => 'validation_resubmitted',
+            'log_name'     => 'data',
+            'subject_type' => SubmissionPeriod::class,
+            'subject_id'   => $period->id,
+            'causer_id'    => $this->pengisi->id,
+        ]);
+
         $activity = Activity::where('description', 'validation_resubmitted')
             ->where('subject_id', $period->id)
             ->first();
-
-        $this->assertNotNull($activity, 'Harus ada activity log validation_resubmitted');
+        $this->assertIsArray($activity->properties['rejected_indicators']);
+        $this->assertCount(1, $activity->properties['rejected_indicators']);
         $this->assertContains('BOR', $activity->properties['rejected_indicators']);
         $this->assertEquals(1, $activity->properties['previous_rejection_count']);
     }
@@ -221,16 +238,21 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
 
         $this->service->approveIndicator($period, $this->mapping->id, $this->pj, 'Sudah benar.');
 
-        $activity = Activity::where('description', 'indicator_approved')->first();
+        $this->assertDatabaseHas('activity_log', [
+            'description' => 'indicator_approved',
+            'log_name'    => 'data',
+            'causer_id'   => $this->pj->id,
+        ]);
 
-        $this->assertNotNull($activity, 'Harus ada activity log indicator_approved');
+        $activity = Activity::where('description', 'indicator_approved')->first();
         $this->assertNull($activity->properties['old_status']);
         $this->assertEquals('approved', $activity->properties['new_status']);
         $this->assertEquals('BOR', $activity->properties['mapping_name']);
+        $this->assertEquals($this->mapping->id, $activity->properties['mapping_id']);
         $this->assertEquals('Sudah benar.', $activity->properties['note']);
     }
 
-    // ─── Test 4: approveIndicator approved→approved → NO log ────────────────────
+    // ─── Test 4: approveIndicator approved→approved → NO new log ────────────────
 
     public function test_approve_approved_to_approved_does_not_log(): void
     {
@@ -259,15 +281,19 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
 
         $this->service->rejectIndicator($period, $this->mapping->id, $this->pj, 'Numerator tidak sesuai.');
 
-        $activity = Activity::where('description', 'indicator_rejected')->first();
+        $this->assertDatabaseHas('activity_log', [
+            'description' => 'indicator_rejected',
+            'log_name'    => 'data',
+            'causer_id'   => $this->pj->id,
+        ]);
 
-        $this->assertNotNull($activity, 'Harus ada activity log indicator_rejected');
+        $activity = Activity::where('description', 'indicator_rejected')->first();
         $this->assertNull($activity->properties['old_status']);
         $this->assertEquals('rejected', $activity->properties['new_status']);
         $this->assertEquals('BOR', $activity->properties['mapping_name']);
     }
 
-    // ─── Test 6: rejectIndicator rejected→rejected → NO log ─────────────────────
+    // ─── Test 6: rejectIndicator rejected→rejected → NO new log ─────────────────
 
     public function test_reject_rejected_to_rejected_does_not_log(): void
     {
@@ -291,36 +317,48 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
 
     // ─── Test 7: semua indikator approved → validation_approved pada period ──────
 
-    public function test_all_approved_logs_validation_approved(): void
+    public function test_all_approved_logs_validation_approved_with_counts(): void
     {
         $period = $this->makePendingPeriod();
 
         // Satu-satunya mapping di-approve → langsung finalisasi
         $this->service->approveIndicator($period, $this->mapping->id, $this->pj);
 
+        $this->assertDatabaseHas('activity_log', [
+            'description'  => 'validation_approved',
+            'log_name'     => 'data',
+            'subject_type' => SubmissionPeriod::class,
+            'subject_id'   => $period->id,
+            'causer_id'    => $this->pj->id,
+        ]);
+
         $activity = Activity::where('description', 'validation_approved')
             ->where('subject_id', $period->id)
             ->first();
-
-        $this->assertNotNull($activity, 'Harus ada activity log validation_approved');
-        $this->assertEquals('data', $activity->log_name);
-        $this->assertEquals('Periode Mei 2026', $activity->properties['subject_label']);
+        $this->assertEquals(1, $activity->properties['reviewed_indicator_count']);
     }
 
     // ─── Test 8: ada indikator rejected → validation_rejected pada period ────────
 
-    public function test_some_rejected_logs_validation_rejected(): void
+    public function test_some_rejected_logs_validation_rejected_with_counts(): void
     {
         $period = $this->makePendingPeriod();
 
         $this->service->rejectIndicator($period, $this->mapping->id, $this->pj, 'Data tidak sesuai.');
 
+        $this->assertDatabaseHas('activity_log', [
+            'description'  => 'validation_rejected',
+            'log_name'     => 'data',
+            'subject_type' => SubmissionPeriod::class,
+            'subject_id'   => $period->id,
+            'causer_id'    => $this->pj->id,
+        ]);
+
         $activity = Activity::where('description', 'validation_rejected')
             ->where('subject_id', $period->id)
             ->first();
-
-        $this->assertNotNull($activity, 'Harus ada activity log validation_rejected');
-        $this->assertEquals('Periode Mei 2026', $activity->properties['subject_label']);
+        $this->assertEquals(1, $activity->properties['reviewed_indicator_count']);
+        $this->assertEquals(1, $activity->properties['rejected_indicator_count']);
     }
 
     // ─── Test 9: update validation_status langsung → tidak auto-log ─────────────
@@ -335,7 +373,7 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
             'validation_status' => null,
         ]);
 
-        Activity::truncate(); // Clear log dari event created
+        Activity::truncate(); // Bersihkan log dari event created
 
         $period->update(['validation_status' => 'approved']);
 
@@ -374,7 +412,7 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
 php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php
 ```
 
-Expected: 10 tests, semua FAIL. Test 9 dan 10 mungkin pass dulu sebelum fix SubmissionPeriod, itu normal.
+Expected: 10 tests, semua FAIL. Test 9 dan 10 mungkin pass sebelum fix SubmissionPeriod — itu normal.
 
 - [ ] **Step 2.3: Commit test file**
 
@@ -404,20 +442,18 @@ public function getActivitylogOptions(): LogOptions
 }
 ```
 
-Field yang **sengaja dikecualikan** (tidak auto-log):
-- `validation_status` — di-log manual via ValidationService
-- `submitted_at`, `submitted_by` — bagian dari business event `validation_submitted`
-- `validated_by`, `validated_at`, `rejection_note` — bagian dari business event finalisasi
+Field yang **sengaja dikecualikan** (tidak auto-log karena di-log manual via ValidationService):
+- `validation_status`, `submitted_at`, `submitted_by`, `validated_by`, `validated_at`, `rejection_note`
 
-- [ ] **Step 3.2: Jalankan test 9 dan 10 — harus pass**
+- [ ] **Step 3.2: Verifikasi test 9 dan 10 pass**
 
 ```bash
 php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php --filter="test_direct_validation_status_change_does_not_auto_log|test_is_open_change_still_auto_logs"
 ```
 
-Expected: 2 tests PASS. Test lain masih FAIL.
+Expected: 2 tests PASS.
 
-- [ ] **Step 3.3: Jalankan RiwayatHarianTest untuk cek tidak ada regresi**
+- [ ] **Step 3.3: Cek regresi RiwayatHarianTest**
 
 ```bash
 php artisan test --compact tests/Feature/Unit/RiwayatHarianTest.php
@@ -427,22 +463,12 @@ Expected: semua pass.
 
 ---
 
-## Task 4: Tambah logging di ValidationService — submit()
+## Task 4: ValidationService — submit() dengan audit logging
 
 **Files:**
 - Modify: `app/Services/ValidationService.php`
 
-- [ ] **Step 4.1: Tambah import Activity facade ke ValidationService**
-
-Tambahkan import berikut di blok `use` yang sudah ada di `ValidationService.php`:
-
-```php
-use Spatie\Activitylog\Facades\Activity as ActivityFacade;
-```
-
-Catatan: helper global `activity()` sudah tersedia tanpa import (via Spatie package). Gunakan `activity()` langsung, tidak perlu alias.
-
-- [ ] **Step 4.2: Modifikasi method submit()**
+- [ ] **Step 4.1: Modifikasi method submit()**
 
 Temukan method `submit()` di `ValidationService.php` (sekitar baris 98). Ubah menjadi:
 
@@ -483,9 +509,9 @@ public function submit(SubmissionPeriod $period, User $submitter): void
     ]);
 
     $period->loadMissing('unit.picUser');
-    $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+    $monthYear  = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
     $monthParam = $period->period_year.'-'.str_pad((string) $period->period_month, 2, '0', STR_PAD_LEFT);
-    $pjUrl = url('/unit/validasi-pengisian').'?unit_id='.$period->unit_id.'&month='.$monthParam;
+    $pjUrl      = url('/unit/validasi-pengisian').'?unit_id='.$period->unit_id.'&month='.$monthParam;
 
     $this->waService->dispatchForUnit(WaEventType::ValidationRequested, $period->unit, [
         'unit_name'    => $period->unit->name,
@@ -495,7 +521,6 @@ public function submit(SubmissionPeriod $period, User $submitter): void
         'pj_url'       => $pjUrl,
     ]);
 
-    // Audit trail
     $eventName  = $wasRejected ? 'validation_resubmitted' : 'validation_submitted';
     $properties = [
         'subject_label' => 'Periode '.$monthYear,
@@ -516,7 +541,7 @@ public function submit(SubmissionPeriod $period, User $submitter): void
 }
 ```
 
-- [ ] **Step 4.3: Jalankan test 1 dan 2**
+- [ ] **Step 4.2: Jalankan test 1 dan 2**
 
 ```bash
 php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php --filter="test_submit_logs_validation_submitted|test_submit_after_rejection_logs_resubmitted"
@@ -526,38 +551,48 @@ Expected: 2 tests PASS.
 
 ---
 
-## Task 5: Tambah logging di ValidationService — approveIndicator() dan rejectIndicator()
+## Task 5: ValidationService — assertMappingBelongsToPeriod() + indicator logging
 
 **Files:**
 - Modify: `app/Services/ValidationService.php`
 
-- [ ] **Step 5.1: Tambah private helper getMappingName()**
+- [ ] **Step 5.1: Ubah assertMappingBelongsToPeriod() agar return IndicatorUnitMapping**
 
-Tambahkan method berikut di bagian private methods (setelah `assertMappingBelongsToPeriod()`):
+Temukan method private `assertMappingBelongsToPeriod()`. Ubah dari return `void` menjadi return `IndicatorUnitMapping` dengan bookIndicator eager-loaded:
 
 ```php
-private function getMappingName(int $mappingId): string
+private function assertMappingBelongsToPeriod(SubmissionPeriod $period, int $mappingId): IndicatorUnitMapping
 {
-    return IndicatorUnitMapping::with('bookIndicator')
-        ->find($mappingId)
-        ?->bookIndicator
-        ?->snapshot_data['judul_indikator'] ?? 'Indikator';
+    $mapping = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
+        ->where('indicator_unit_mappings.id', $mappingId)
+        ->select('indicator_unit_mappings.*')
+        ->first();
+
+    if (! $mapping) {
+        throw new \RuntimeException('Mapping tidak valid untuk periode ini.');
+    }
+
+    $mapping->load('bookIndicator');
+
+    return $mapping;
 }
 ```
 
+Tidak ada perlu tambah import — `IndicatorUnitMapping` sudah di-import di atas file.
+
 - [ ] **Step 5.2: Modifikasi approveIndicator()**
 
-Ubah method `approveIndicator()` menjadi:
+Ubah method `approveIndicator()` — gunakan return value dari `assertMappingBelongsToPeriod()` untuk nama mapping, baca `$oldStatus` sebelum `updateOrCreate()`:
 
 ```php
 public function approveIndicator(SubmissionPeriod $period, int $mappingId, User $validator, ?string $note = null): void
 {
-    $this->assertMappingBelongsToPeriod($period, $mappingId);
+    $mapping = $this->assertMappingBelongsToPeriod($period, $mappingId);
 
     $existing  = IndicatorValidation::where('submission_period_id', $period->id)
         ->where('mapping_id', $mappingId)
-        ->first();
-    $oldStatus = $existing?->status;
+        ->value('status'); // hanya ambil kolom status, lebih efisien
+    $oldStatus = $existing; // null atau string
 
     $indicatorValidation = IndicatorValidation::updateOrCreate(
         ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
@@ -570,7 +605,7 @@ public function approveIndicator(SubmissionPeriod $period, int $mappingId, User 
     );
 
     if ($oldStatus !== 'approved') {
-        $mappingName = $this->getMappingName($mappingId);
+        $mappingName = $mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
         $monthYear   = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
 
         activity('data')
@@ -593,17 +628,14 @@ public function approveIndicator(SubmissionPeriod $period, int $mappingId, User 
 
 - [ ] **Step 5.3: Modifikasi rejectIndicator()**
 
-Ubah method `rejectIndicator()` menjadi:
-
 ```php
 public function rejectIndicator(SubmissionPeriod $period, int $mappingId, User $validator, string $note): void
 {
-    $this->assertMappingBelongsToPeriod($period, $mappingId);
+    $mapping = $this->assertMappingBelongsToPeriod($period, $mappingId);
 
-    $existing  = IndicatorValidation::where('submission_period_id', $period->id)
+    $oldStatus = IndicatorValidation::where('submission_period_id', $period->id)
         ->where('mapping_id', $mappingId)
-        ->first();
-    $oldStatus = $existing?->status;
+        ->value('status');
 
     $indicatorValidation = IndicatorValidation::updateOrCreate(
         ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
@@ -616,7 +648,7 @@ public function rejectIndicator(SubmissionPeriod $period, int $mappingId, User $
     );
 
     if ($oldStatus !== 'rejected') {
-        $mappingName = $this->getMappingName($mappingId);
+        $mappingName = $mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
         $monthYear   = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
 
         activity('data')
@@ -647,18 +679,22 @@ Expected: 4 tests PASS.
 
 ---
 
-## Task 6: Tambah logging di ValidationService — checkAndFinalizePeriod()
+## Task 6: ValidationService — checkAndFinalizePeriod() dengan race condition guard dan count properties
 
 **Files:**
 - Modify: `app/Services/ValidationService.php`
 
 - [ ] **Step 6.1: Modifikasi checkAndFinalizePeriod()**
 
-Ubah method private `checkAndFinalizePeriod()` menjadi:
-
 ```php
 private function checkAndFinalizePeriod(SubmissionPeriod $period, User $validator): void
 {
+    // Guard: reload dari DB untuk cegah double-finalization saat concurrent request
+    $period->refresh();
+    if ($period->validation_status !== 'pending') {
+        return;
+    }
+
     $activeMappingIds = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
         ->select('indicator_unit_mappings.id')
         ->pluck('indicator_unit_mappings.id');
@@ -700,9 +736,11 @@ private function checkAndFinalizePeriod(SubmissionPeriod $period, User $validato
             ->causedBy($validator)
             ->performedOn($period)
             ->withProperties([
-                'subject_label' => 'Periode '.$monthYear,
-                'unit_name'     => $period->unit->name,
-                'month_year'    => $monthYear,
+                'subject_label'           => 'Periode '.$monthYear,
+                'unit_name'               => $period->unit->name,
+                'month_year'              => $monthYear,
+                'reviewed_indicator_count'=> $reviews->count(),
+                'rejected_indicator_count'=> $rejected->count(),
             ])
             ->log('validation_rejected');
 
@@ -728,9 +766,10 @@ private function checkAndFinalizePeriod(SubmissionPeriod $period, User $validato
         ->causedBy($validator)
         ->performedOn($period)
         ->withProperties([
-            'subject_label' => 'Periode '.$monthYear,
-            'unit_name'     => $period->unit->name,
-            'month_year'    => $monthYear,
+            'subject_label'           => 'Periode '.$monthYear,
+            'unit_name'               => $period->unit->name,
+            'month_year'              => $monthYear,
+            'reviewed_indicator_count'=> $reviews->count(),
         ])
         ->log('validation_approved');
 
@@ -745,7 +784,7 @@ private function checkAndFinalizePeriod(SubmissionPeriod $period, User $validato
 }
 ```
 
-- [ ] **Step 6.2: Jalankan semua 10 tests — harus semua pass**
+- [ ] **Step 6.2: Jalankan semua 10 tests — harus pass**
 
 ```bash
 php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php
@@ -762,7 +801,7 @@ Expected: 10 tests, semua PASS.
 
 - [ ] **Step 7.1: Tambah IndicatorValidation ke $modelLabels**
 
-Temukan array `$modelLabels` (sekitar baris 34). Tambahkan entry setelah baris `'App\Models\WaNotificationRule'`:
+Temukan array `$modelLabels` (sekitar baris 34). Tambahkan entry baru setelah `'App\Models\WaNotificationRule'`:
 
 ```php
 'App\Models\IndicatorValidation' => 'Validasi Indikator',
@@ -770,100 +809,100 @@ Temukan array `$modelLabels` (sekitar baris 34). Tambahkan entry setelah baris `
 
 - [ ] **Step 7.2: Tambah 6 event colors ke table column description badge**
 
-Temukan match block warna di `TextColumn::make('description')->badge()->color(...)` (sekitar baris 91). Tambahkan 6 case baru:
+Temukan match block warna di `TextColumn::make('description')->badge()->color(...)` (sekitar baris 91). Ganti seluruh block:
 
 ```php
 ->color(fn (string $state): string => match ($state) {
-    'created'               => 'success',
-    'updated'               => 'warning',
-    'deleted'               => 'danger',
-    'downloaded'            => 'info',
-    'validation_submitted'  => 'warning',
-    'validation_resubmitted'=> 'warning',
-    'validation_approved'   => 'success',
-    'validation_rejected'   => 'danger',
-    'indicator_approved'    => 'success',
-    'indicator_rejected'    => 'danger',
-    default                 => 'gray',
+    'created'                => 'success',
+    'updated'                => 'warning',
+    'deleted'                => 'danger',
+    'downloaded'             => 'info',
+    'validation_submitted'   => 'warning',
+    'validation_resubmitted' => 'warning',
+    'validation_approved'    => 'success',
+    'validation_rejected'    => 'danger',
+    'indicator_approved'     => 'success',
+    'indicator_rejected'     => 'danger',
+    default                  => 'gray',
 })
 ```
 
 - [ ] **Step 7.3: Tambah 6 event labels ke table column description formatStateUsing**
 
-Temukan match block label di `->formatStateUsing(fn (string $state): string => match ($state) {...})` tepat setelah color (sekitar baris 98). Tambahkan 6 case baru:
+Temukan `->formatStateUsing(fn (string $state): string => match ($state) {...})` tepat setelah color (sekitar baris 98). Ganti seluruh block:
 
 ```php
 ->formatStateUsing(fn (string $state): string => match ($state) {
-    'created'               => 'Dibuat',
-    'updated'               => 'Diubah',
-    'deleted'               => 'Dihapus',
-    'downloaded'            => 'Diunduh',
-    'validation_submitted'  => 'Diajukan',
-    'validation_resubmitted'=> 'Diajukan Ulang',
-    'validation_approved'   => 'Dinyatakan Valid',
-    'validation_rejected'   => 'Tidak Valid',
-    'indicator_approved'    => 'Indikator Valid',
-    'indicator_rejected'    => 'Indikator Ditolak',
-    default                 => ucfirst($state),
+    'created'                => 'Dibuat',
+    'updated'                => 'Diubah',
+    'deleted'                => 'Dihapus',
+    'downloaded'             => 'Diunduh',
+    'validation_submitted'   => 'Diajukan',
+    'validation_resubmitted' => 'Diajukan Ulang',
+    'validation_approved'    => 'Dinyatakan Valid',
+    'validation_rejected'    => 'Tidak Valid',
+    'indicator_approved'     => 'Indikator Valid',
+    'indicator_rejected'     => 'Indikator Ditolak',
+    default                  => ucfirst($state),
 })
 ```
 
-- [ ] **Step 7.4: Tambah 6 event labels ke filter description options**
+- [ ] **Step 7.4: Tambah 6 event options ke filter description**
 
-Temukan `SelectFilter::make('description')->label('Aksi')->options([...])` (sekitar baris 166). Tambahkan 6 option baru:
+Temukan `SelectFilter::make('description')->label('Aksi')->options([...])` (sekitar baris 166). Ganti seluruh block options:
 
 ```php
 ->options([
-    'created'               => 'Dibuat',
-    'updated'               => 'Diubah',
-    'deleted'               => 'Dihapus',
-    'downloaded'            => 'Diunduh',
-    'validation_submitted'  => 'Diajukan',
-    'validation_resubmitted'=> 'Diajukan Ulang',
-    'validation_approved'   => 'Dinyatakan Valid',
-    'validation_rejected'   => 'Tidak Valid',
-    'indicator_approved'    => 'Indikator Valid',
-    'indicator_rejected'    => 'Indikator Ditolak',
+    'created'                => 'Dibuat',
+    'updated'                => 'Diubah',
+    'deleted'                => 'Dihapus',
+    'downloaded'             => 'Diunduh',
+    'validation_submitted'   => 'Diajukan',
+    'validation_resubmitted' => 'Diajukan Ulang',
+    'validation_approved'    => 'Dinyatakan Valid',
+    'validation_rejected'    => 'Tidak Valid',
+    'indicator_approved'     => 'Indikator Valid',
+    'indicator_rejected'     => 'Indikator Ditolak',
 ])
 ```
 
 - [ ] **Step 7.5: Tambah 6 event colors ke infolist description badge**
 
-Temukan `TextEntry::make('description')->label('Aksi')->badge()->color(...)` di dalam method `infolist()` (sekitar baris 222). Tambahkan 6 case yang sama seperti Step 7.2:
+Temukan `TextEntry::make('description')->label('Aksi')->badge()->color(...)` di dalam method `infolist()` (sekitar baris 222). Ganti seluruh block — sama dengan Step 7.2:
 
 ```php
 ->color(fn (string $state): string => match ($state) {
-    'created'               => 'success',
-    'updated'               => 'warning',
-    'deleted'               => 'danger',
-    'downloaded'            => 'info',
-    'validation_submitted'  => 'warning',
-    'validation_resubmitted'=> 'warning',
-    'validation_approved'   => 'success',
-    'validation_rejected'   => 'danger',
-    'indicator_approved'    => 'success',
-    'indicator_rejected'    => 'danger',
-    default                 => 'gray',
+    'created'                => 'success',
+    'updated'                => 'warning',
+    'deleted'                => 'danger',
+    'downloaded'             => 'info',
+    'validation_submitted'   => 'warning',
+    'validation_resubmitted' => 'warning',
+    'validation_approved'    => 'success',
+    'validation_rejected'    => 'danger',
+    'indicator_approved'     => 'success',
+    'indicator_rejected'     => 'danger',
+    default                  => 'gray',
 })
 ```
 
 - [ ] **Step 7.6: Tambah 6 event labels ke infolist description formatStateUsing**
 
-Temukan `->formatStateUsing(fn (string $state): string => match ($state) {...})` di dalam infolist `TextEntry::make('description')` (sekitar baris 230). Tambahkan 6 case yang sama seperti Step 7.3:
+Temukan `->formatStateUsing(...)` di dalam infolist `TextEntry::make('description')` (sekitar baris 230). Ganti seluruh block — sama dengan Step 7.3:
 
 ```php
 ->formatStateUsing(fn (string $state): string => match ($state) {
-    'created'               => 'Dibuat',
-    'updated'               => 'Diubah',
-    'deleted'               => 'Dihapus',
-    'downloaded'            => 'Diunduh',
-    'validation_submitted'  => 'Diajukan',
-    'validation_resubmitted'=> 'Diajukan Ulang',
-    'validation_approved'   => 'Dinyatakan Valid',
-    'validation_rejected'   => 'Tidak Valid',
-    'indicator_approved'    => 'Indikator Valid',
-    'indicator_rejected'    => 'Indikator Ditolak',
-    default                 => ucfirst($state),
+    'created'                => 'Dibuat',
+    'updated'                => 'Diubah',
+    'deleted'                => 'Dihapus',
+    'downloaded'             => 'Diunduh',
+    'validation_submitted'   => 'Diajukan',
+    'validation_resubmitted' => 'Diajukan Ulang',
+    'validation_approved'    => 'Dinyatakan Valid',
+    'validation_rejected'    => 'Tidak Valid',
+    'indicator_approved'     => 'Indikator Valid',
+    'indicator_rejected'     => 'Indikator Ditolak',
+    default                  => ucfirst($state),
 })
 ```
 
@@ -901,8 +940,12 @@ git commit -m "feat(audit): Phase 2 — audit trail validasi pengisian bulanan
 
 - ValidationService: log eksplisit 6 business event (submitted, resubmitted,
   approved, rejected, indicator_approved, indicator_rejected)
-- Indicator events hanya di-log jika status benar-benar berubah
+- Indicator events hanya di-log jika status benar-benar berubah (old != new)
+- assertMappingBelongsToPeriod() return IndicatorUnitMapping — eliminasi query
+  tambahan getMappingName(), bookIndicator di-load sekali via eager load
 - validation_resubmitted menyimpan rejected_indicators + previous_rejection_count
+- validation_approved/rejected menyimpan reviewed_indicator_count (+ rejected_count)
+- checkAndFinalizePeriod(): guard period->refresh() cegah double-finalization
 - SubmissionPeriod: logAll() → logOnly(field non-validasi) cegah double-log
 - AuditLogResource: tambah IndicatorValidation ke modelLabels + 6 event badge
 
@@ -913,30 +956,30 @@ Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
 
 ## Self-Review
 
-**Spec coverage check:**
+**Spec coverage:**
 
-| Requirement dari Spec | Task |
+| Requirement | Task |
 |---|---|
 | Logging eksplisit di ValidationService, tidak di model | Task 4, 5, 6 |
 | SubmissionPeriod logOnly non-validasi field | Task 3 |
-| Event `validation_submitted` | Task 4 |
-| Event `validation_resubmitted` + `rejected_indicators` | Task 4 |
-| Event `validation_approved` | Task 6 |
-| Event `validation_rejected` | Task 6 |
-| Event `indicator_approved` — hanya jika status berubah | Task 5 |
-| Event `indicator_rejected` — hanya jika status berubah | Task 5 |
-| Properties: `old_status`, `new_status`, `mapping_name`, `note` | Task 5 |
-| Properties: `subject_label`, `unit_name`, `month_year` | Task 4, 6 |
-| `validation_resubmitted` menyimpan `previous_rejection_count` | Task 4 |
-| Subject label period: "Periode Mei 2026" | Task 4, 6 |
-| Subject label indicator: "BOR — Mei 2026" | Task 5 |
+| Event `validation_submitted` + `validation_resubmitted` | Task 4 |
+| Event `validation_approved` + `validation_rejected` | Task 6 |
+| Event `indicator_approved` + `indicator_rejected` | Task 5 |
+| Log hanya jika status berubah | Task 5 |
+| `old_status`, `new_status`, `mapping_name`, `note` di properties | Task 5 |
+| `rejected_indicators` + `previous_rejection_count` di resubmitted | Task 4 |
+| `reviewed_indicator_count` + `rejected_indicator_count` di finalisasi | Task 6 |
+| Race condition guard di `checkAndFinalizePeriod()` | Task 6 |
+| Carbon locale deterministic di test | Task 1 |
+| Test tidak coupling ke UI label teks | Task 2 |
+| `assertMappingBelongsToPeriod()` return IndicatorUnitMapping | Task 5 |
 | IndicatorValidation di `$modelLabels` AuditLogResource | Task 7 |
 | 6 event badge labels + warna (table + infolist + filter) | Task 7 |
-| 10 test cases | Task 2 |
 
-**Placeholder scan:** tidak ada TBD atau TODO di plan ini.
+**Placeholder scan:** tidak ada TBD atau TODO.
 
 **Type consistency:**
-- `getMappingName(int $mappingId): string` — didefinisikan Task 5.1, dipanggil Task 5.2 dan 5.3 ✓
-- `activity('data')->causedBy($validator)->performedOn($indicatorValidation)` — `$indicatorValidation` adalah return value dari `IndicatorValidation::updateOrCreate()` yang bertipe `IndicatorValidation` ✓
-- `$oldStatus` adalah `?string` — dipakai sebagai `$activity->properties['old_status']` dan di-assert dengan `assertNull()` ✓
+- `assertMappingBelongsToPeriod()` return `IndicatorUnitMapping` — didefinisikan Task 5.1, dipanggil Task 5.2 (`$mapping = ...`) dan Task 5.3 ✓
+- `$oldStatus` adalah `?string` dari `->value('status')` — di-assert dengan `assertNull()` saat null ✓
+- `$indicatorValidation` adalah return value `IndicatorValidation::updateOrCreate()` bertipe `IndicatorValidation` — dipakai sebagai subject di `performedOn()` ✓
+- `$reviews->count()` dan `$rejected->count()` adalah `int` — disimpan di properties sebagai `reviewed_indicator_count` dan `rejected_indicator_count` ✓
