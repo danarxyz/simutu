@@ -19,8 +19,10 @@ PHP class saat ini masih punya `openValidateModal()`, `submitValidation()`, dan 
 
 - Modal: **satu modal, dua tombol** di footer — "Valid" (primary) dan "Tidak Valid" (danger)
 - Catatan: **plain textarea** — tidak perlu RichEditor, catatan validasi per indikator sifatnya singkat
-- Pre-fill: catatan review sebelumnya muncul otomatis di textarea
+- Pre-fill: catatan review sebelumnya muncul otomatis di textarea (query `->latest('id')` agar deterministik)
 - Tidak ada VIEW state terpisah — modal selalu buka dalam mode edit
+- Modal heading menampilkan status validasi saat ini jika sudah pernah direview
+- Validasi "catatan wajib saat Tidak Valid" dilakukan via Filament form rules, bukan toast
 
 ---
 
@@ -61,6 +63,7 @@ public function validateIndicatorAction(): Action
         ->fillForm(function (array $arguments): array {
             $existing = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
                 ->where('mapping_id', $arguments['mapping_id'])
+                ->latest('id')  // deterministik — tidak bergantung urutan database
                 ->first();
 
             return [
@@ -70,7 +73,19 @@ public function validateIndicatorAction(): Action
         })
         ->modalHeading(function (array $arguments): string {
             $row = collect($this->tableData)->firstWhere('mapping_id', $arguments['mapping_id']);
-            return ($row['kode'] ?? '') . ' — ' . ($row['judul'] ?? 'Indikator');
+            $heading = ($row['kode'] ?? '') . ' — ' . ($row['judul'] ?? 'Indikator');
+
+            $existing = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
+                ->where('mapping_id', $arguments['mapping_id'])
+                ->latest('id')
+                ->first();
+
+            if ($existing) {
+                $label = $existing->status === 'approved' ? '✓ Valid' : '✗ Tidak Valid';
+                $heading .= "\nStatus saat ini: {$label}";
+            }
+
+            return $heading;
         })
         ->form([
             Hidden::make('mapping_id'),
@@ -85,14 +100,15 @@ public function validateIndicatorAction(): Action
             Action::make('tidak_valid')
                 ->label('Tidak Valid')
                 ->color('danger')
+                ->form([
+                    Hidden::make('mapping_id'),
+                    Textarea::make('note')
+                        ->label('Catatan')
+                        ->required()  // form-level validation, bukan toast
+                        ->helperText('Wajib diisi untuk menyatakan tidak valid.')
+                        ->rows(3),
+                ])
                 ->action(function (array $data): void {
-                    if (trim($data['note'] ?? '') === '') {
-                        Notification::make()
-                            ->title('Catatan wajib diisi untuk menyatakan tidak valid')
-                            ->danger()
-                            ->send();
-                        return;
-                    }
                     $this->doRejectIndicator((int) $data['mapping_id'], trim($data['note']));
                 }),
         ])
@@ -154,7 +170,7 @@ private function doRejectIndicator(int $mappingId, string $note): void
 | Approve, period masih pending | Success: "Indikator dinyatakan valid" | `loadMatrix()` |
 | Approve indikator terakhir → period approved | Success: "Semua indikator dinyatakan valid" + body WA | `loadMatrix()` |
 | Reject indikator | Warning: "Indikator dinyatakan tidak valid" + body WA info | `loadMatrix()` |
-| Reject tanpa catatan | Danger: "Catatan wajib diisi untuk menyatakan tidak valid" | Modal tetap terbuka |
+| Reject tanpa catatan | Filament form error inline pada field Catatan | Modal tetap terbuka |
 | Mapping tidak valid (IDOR) | Danger: pesan dari RuntimeException | Modal tutup |
 
 > **Catatan WA:** WA hanya terkirim saat **period** finalized (approved/rejected), bukan per-indikator.
@@ -175,6 +191,18 @@ File: `tests/Feature/ValidateIndicatorActionTest.php`
 | Pre-fill: modal terbuka dengan catatan sebelumnya | `fillForm` mengembalikan note dari existing record |
 | Non-PJ tidak bisa akses | `canAccess()` guard atau `findOwnedPendingPeriod()` return null |
 | Mapping milik unit lain → blocked | IDOR guard via `assertMappingBelongsToPeriod()` |
+
+---
+
+## Catatan Implementasi: loadMatrix() Setelah Action
+
+`loadMatrix()` dipanggil setelah setiap approve/reject. Pastikan property berikut **tidak ikut reset** di dalam `loadMatrix()`:
+- `$this->activePeriodId`
+- `$this->selectedMonthNum`
+- `$this->selectedYear`
+- `$this->selectedUnitId`
+
+Ini adalah bug umum saat refactor Filament Action — action menutup modal lalu `loadMatrix()` mengubah state halaman ke kondisi kosong.
 
 ---
 
