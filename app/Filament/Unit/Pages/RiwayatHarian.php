@@ -2,23 +2,30 @@
 
 namespace App\Filament\Unit\Pages;
 
+use App\Models\IndicatorValidation;
 use App\Models\SubmissionPeriod;
-use App\Models\User;
 use App\Services\LaporanService;
 use App\Services\ValidationService;
 use BackedEnum;
 use Carbon\Carbon;
+use Filament\Actions\Action;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 
-class RiwayatHarian extends Page implements HasForms
+class RiwayatHarian extends Page implements HasActions, HasForms
 {
+    use InteractsWithActions;
     use InteractsWithForms;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-table-cells';
@@ -67,16 +74,14 @@ class RiwayatHarian extends Page implements HasForms
     /** @var array<int, array{status: string, note: ?string, validated_at: string}> keyed by mapping_id */
     public array $indicatorValidations = [];
 
-    // Modal state
-    public bool $showValidateModal = false;
+    public string $periodValidatorName = '';
 
-    public ?int $modalMappingId = null;
+    public string $periodApprovedAt = '';
 
-    public string $modalIndicatorName = '';
+    public int $approvedIndicatorCount = 0;
 
-    public string $modalAction = ''; // 'approve' | 'reject'
-
-    public string $modalNote = '';
+    /** @var array{total: int, approved: int, rejected: int, pending: int, all_reviewed: bool} */
+    public array $reviewSummary = [];
 
     public function mount(): void
     {
@@ -154,61 +159,127 @@ class RiwayatHarian extends Page implements HasForms
         $this->loadMatrix();
     }
 
-    public function openValidateModal(int $mappingId, string $indicatorName, string $action): void
+    public function validateIndicatorAction(): Action
     {
-        $this->modalMappingId = $mappingId;
-        $this->modalIndicatorName = $indicatorName;
-        $this->modalAction = $action;
-        $this->modalNote = '';
-        $this->showValidateModal = true;
+        return Action::make('validateIndicator')
+            ->modalWidth('md')
+            ->fillForm(function (array $arguments): array {
+                $existing = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
+                    ->where('mapping_id', $arguments['mapping_id'])
+                    ->latest('id')
+                    ->first();
+
+                return [
+                    'mapping_id' => $arguments['mapping_id'],
+                    'note' => $existing?->note ?? '',
+                ];
+            })
+            ->modalHeading(function (array $arguments): string {
+                $row = collect($this->tableData)->firstWhere('mapping_id', $arguments['mapping_id']);
+                $heading = ($row['kode'] ?? '').' — '.($row['judul'] ?? 'Indikator');
+
+                $existing = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
+                    ->where('mapping_id', $arguments['mapping_id'])
+                    ->latest('id')
+                    ->first();
+
+                if ($existing) {
+                    $label = $existing->status === 'approved' ? '✓ Valid' : '✗ Tidak Valid';
+                    $heading .= ' · '.$label;
+                }
+
+                return $heading;
+            })
+            ->form([
+                Hidden::make('mapping_id'),
+                Textarea::make('note')
+                    ->label('Catatan')
+                    ->helperText('Wajib diisi jika menyatakan tidak valid.')
+                    ->placeholder('Tambahkan catatan jika diperlukan...')
+                    ->rows(3),
+            ])
+            ->modalSubmitActionLabel('Valid')
+            ->extraModalFooterActions([
+                Action::make('tidak_valid')
+                    ->label('Tidak Valid')
+                    ->color('danger')
+                    ->action(function (): void {
+                        $parentData = $this->mountedActions[0]['data'] ?? [];
+                        $note = trim($parentData['note'] ?? '');
+                        $mappingId = (int) ($parentData['mapping_id'] ?? 0);
+
+                        if ($note === '') {
+                            throw ValidationException::withMessages([
+                                'mountedActions.0.data.note' => 'Catatan wajib diisi untuk menyatakan tidak valid.',
+                            ]);
+                        }
+                        $this->submitRejectIndicator($mappingId, $note);
+                    }),
+            ])
+            ->action(function (array $data): void {
+                $this->doApproveIndicator((int) $data['mapping_id'], trim($data['note'] ?? '') ?: null);
+            });
     }
 
-    public function submitValidation(): void
+    private function doApproveIndicator(int $mappingId, ?string $note): void
     {
-        if (! $this->isPj || ! $this->modalMappingId || ! $this->activePeriodId) {
-            return;
-        }
-
-        if ($this->modalAction === 'reject' && trim($this->modalNote) === '') {
-            return;
-        }
-
         $period = $this->findOwnedPendingPeriod();
         if (! $period) {
             return;
         }
 
-        $service = app(ValidationService::class);
+        try {
+            app(ValidationService::class)->approveIndicator($period, $mappingId, Auth::user(), $note);
+        } catch (\RuntimeException $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
 
-        if ($this->modalAction === 'approve') {
-            $service->approveIndicator($period, $this->modalMappingId, Auth::user(), $this->modalNote ?: null);
-
-            $period->refresh();
-            if ($period->validation_status === 'approved') {
-                Notification::make()
-                    ->title('Semua indikator disetujui')
-                    ->body('Pengisian periode ini telah disetujui. Notifikasi WhatsApp dikirim ke pengisi.')
-                    ->success()
-                    ->send();
-            } else {
-                Notification::make()
-                    ->title('Indikator disetujui')
-                    ->success()
-                    ->send();
-            }
-        } else {
-            $service->rejectIndicator($period, $this->modalMappingId, Auth::user(), trim($this->modalNote), $this->modalIndicatorName);
-
-            Notification::make()
-                ->title('Indikator ditolak')
-                ->body('Pengisi data telah dikirim notifikasi WhatsApp.')
-                ->warning()
-                ->send();
+            return;
         }
 
-        $this->showValidateModal = false;
-        $this->modalMappingId = null;
-        $this->modalNote = '';
+        Notification::make()
+            ->title('Indikator dinyatakan valid')
+            ->success()
+            ->send();
+
+        $this->loadMatrix();
+    }
+
+    public function submitRejectIndicator(int $mappingId, string $note): void
+    {
+        if (! $this->isPj) {
+            return;
+        }
+
+        if (trim($note) === '') {
+            throw ValidationException::withMessages([
+                'note' => 'Catatan wajib diisi untuk menyatakan tidak valid.',
+            ]);
+        }
+
+        $this->doRejectIndicator($mappingId, trim($note));
+    }
+
+    private function doRejectIndicator(int $mappingId, string $note): void
+    {
+        $period = $this->findOwnedPendingPeriod();
+        if (! $period) {
+            return;
+        }
+
+        try {
+            app(ValidationService::class)->rejectIndicator($period, $mappingId, Auth::user(), $note);
+        } catch (\RuntimeException $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('Indikator dinyatakan tidak valid')
+            ->body('Notifikasi WhatsApp akan dikirim ke pengisi setelah semua indikator selesai direview.')
+            ->warning()
+            ->send();
+
         $this->loadMatrix();
     }
 
@@ -246,6 +317,7 @@ class RiwayatHarian extends Page implements HasForms
             $this->activePeriodId = null;
             $this->periodValidationStatus = '';
             $this->indicatorValidations = [];
+            $this->reviewSummary = [];
 
             return;
         }
@@ -280,6 +352,21 @@ class RiwayatHarian extends Page implements HasForms
             $this->indicatorValidations = $period
                 ? app(ValidationService::class)->getIndicatorValidationMap($period)
                 : [];
+
+            $this->reviewSummary = $this->isPj && $this->periodValidationStatus === 'pending'
+                ? $this->computeReviewSummary()
+                : [];
+
+            if ($period && in_array($period->validation_status, ['approved', 'rejected'])) {
+                $this->periodValidatorName = $period->validatedBy?->name ?? '';
+                $this->periodApprovedAt = $period->validated_at?->translatedFormat('d M Y, H:i') ?? '';
+                $this->approvedIndicatorCount = $period->indicatorValidations()
+                    ->where('status', 'approved')->count();
+            } else {
+                $this->periodValidatorName = '';
+                $this->periodApprovedAt = '';
+                $this->approvedIndicatorCount = 0;
+            }
         }
     }
 
@@ -295,5 +382,125 @@ class RiwayatHarian extends Page implements HasForms
         return collect(range(now()->year, now()->year - 3))
             ->mapWithKeys(fn ($y) => [$y => (string) $y])
             ->toArray();
+    }
+
+    /** @return array{total: int, approved: int, rejected: int, pending: int, all_reviewed: bool} */
+    private function computeReviewSummary(): array
+    {
+        // NOTE: $total derived from tableData (active mappings loaded for current period).
+        // If tableData is ever paginated or filtered, this method must query active mappings directly.
+        $total = count($this->tableData);
+
+        if ($total === 0) {
+            return ['total' => 0, 'approved' => 0, 'rejected' => 0, 'pending' => 0, 'all_reviewed' => false];
+        }
+
+        $approved = collect($this->indicatorValidations)->where('status', 'approved')->count();
+        $rejected = collect($this->indicatorValidations)->where('status', 'rejected')->count();
+        $pending = max(0, $total - $approved - $rejected);
+
+        return [
+            'total'        => $total,
+            'approved'     => $approved,
+            'rejected'     => $rejected,
+            'pending'      => $pending,
+            'all_reviewed' => $pending === 0,
+        ];
+    }
+
+    public function finalizePeriodAction(): Action
+    {
+        return Action::make('finalizePeriod')
+            ->label('Finalisasi Validasi')
+            ->color('primary')
+            ->icon('heroicon-o-check-badge')
+            ->visible(fn () => $this->isPj
+                && $this->periodValidationStatus === 'pending'
+                && ($this->reviewSummary['all_reviewed'] ?? false)
+            )
+            ->requiresConfirmation()
+            ->modalHeading(fn () => 'Finalisasi Validasi — '.$this->monthLabel)
+            ->modalDescription(function (): string {
+                $summary = $this->reviewSummary;
+
+                if (! $this->activePeriodId) {
+                    return '';
+                }
+
+                // Read rejected indicators from DB — source of truth, not UI projection
+                $rejectedNames = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
+                    ->where('status', 'rejected')
+                    ->with('mapping.bookIndicator')
+                    ->get()
+                    ->map(fn ($iv) => '• '.($iv->mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator'))
+                    ->join("\n");
+
+                if ($rejectedNames !== '') {
+                    return "{$summary['rejected']} indikator dinyatakan tidak valid:\n{$rejectedNames}\n\nSetelah finalisasi: status periode menjadi TIDAK VALID, WhatsApp revisi dikirim ke pengisi, audit trail dicatat.";
+                }
+
+                return "{$summary['approved']} indikator dinyatakan valid.\n\nSetelah finalisasi: status periode menjadi VALID, WhatsApp dikirim ke pengisi, audit trail dicatat.";
+            })
+            ->modalSubmitActionLabel('Ya, Finalisasi')
+            ->action(function (): void {
+                $period = $this->findOwnedPendingPeriod();
+                if (! $period) {
+                    return;
+                }
+
+                try {
+                    app(ValidationService::class)->finalizePeriod($period, Auth::user());
+                } catch (\RuntimeException $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+
+                    return;
+                }
+
+                $period->refresh();
+                $label = $period->validation_status === 'approved' ? 'dinyatakan valid' : 'dinyatakan tidak valid';
+
+                Notification::make()
+                    ->title("Periode {$this->monthLabel} {$label}")
+                    ->body('Notifikasi WhatsApp dikirim ke pengisi data.')
+                    ->success()
+                    ->send();
+
+                $this->loadMatrix();
+            });
+    }
+
+    public function approveAllRemainingAction(): Action
+    {
+        return Action::make('approveAllRemaining')
+            ->label('Setujui Semua Yang Belum Direview')
+            ->color('success')
+            ->icon('heroicon-o-check-circle')
+            ->visible(fn () => $this->isPj
+                && $this->periodValidationStatus === 'pending'
+                && ($this->reviewSummary['pending'] ?? 0) > 0
+            )
+            ->requiresConfirmation()
+            ->modalHeading('Setujui Semua Yang Belum Direview?')
+            ->modalDescription(function (): string {
+                $pending = $this->reviewSummary['pending'] ?? 0;
+
+                return "{$pending} indikator yang belum direview akan dinyatakan valid. Indikator yang sudah ditolak tidak akan berubah.";
+            })
+            ->modalSubmitActionLabel('Ya, Setujui Semua')
+            ->action(function (): void {
+                $period = $this->findOwnedPendingPeriod();
+                if (! $period) {
+                    return;
+                }
+
+                $count = app(ValidationService::class)->bulkApproveRemaining($period, Auth::user());
+
+                Notification::make()
+                    ->title("{$count} indikator berhasil dinyatakan valid.")
+                    ->success()
+                    ->send();
+
+                $this->loadMatrix();
+            });
     }
 }
