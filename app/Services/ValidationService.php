@@ -12,6 +12,7 @@ use App\Models\SubmissionPeriod;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class ValidationService
 {
@@ -107,6 +108,18 @@ class ValidationService
             throw new \RuntimeException('Validasi tidak dapat diajukan saat ini.');
         }
 
+        $wasRejected = $period->validation_status === 'rejected';
+        $rejectedIndicatorNames = [];
+
+        if ($wasRejected) {
+            $rejectedIndicatorNames = $period->indicatorValidations()
+                ->where('status', 'rejected')
+                ->with('mapping.bookIndicator')
+                ->get()
+                ->map(fn (IndicatorValidation $validation): string => $validation->mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator')
+                ->all();
+        }
+
         $period->indicatorValidations()->delete();
 
         $period->update([
@@ -130,17 +143,38 @@ class ValidationService
             'month_year' => $monthYear,
             'pj_url' => $pjUrl,
         ]);
+
+        $eventName = $wasRejected ? 'validation_resubmitted' : 'validation_submitted';
+        $properties = [
+            'subject_label' => 'Periode '.$monthYear,
+            'unit_name' => $period->unit->name,
+            'month_year' => $monthYear,
+        ];
+
+        if ($wasRejected) {
+            $properties['rejected_indicators'] = $rejectedIndicatorNames;
+            $properties['previous_rejection_count'] = count($rejectedIndicatorNames);
+        }
+
+        activity('data')
+            ->causedBy($submitter)
+            ->performedOn($period)
+            ->withProperties($properties)
+            ->log($eventName);
     }
 
     /**
      * Approve a single indicator for the given pending period.
-     * If all indicators are now approved, auto-approves the period and sends WA.
      */
     public function approveIndicator(SubmissionPeriod $period, int $mappingId, User $validator, ?string $note = null): void
     {
-        $this->assertMappingBelongsToPeriod($period, $mappingId);
+        $mapping = $this->assertMappingBelongsToPeriod($period, $mappingId);
 
-        IndicatorValidation::updateOrCreate(
+        $oldStatus = IndicatorValidation::where('submission_period_id', $period->id)
+            ->where('mapping_id', $mappingId)
+            ->value('status');
+
+        $indicatorValidation = IndicatorValidation::updateOrCreate(
             ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
             [
                 'status' => 'approved',
@@ -150,7 +184,23 @@ class ValidationService
             ]
         );
 
-        $this->checkAndFinalizePeriod($period, $validator);
+        if ($oldStatus !== 'approved') {
+            $mappingName = $mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
+            $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+
+            activity('data')
+                ->causedBy($validator)
+                ->performedOn($indicatorValidation)
+                ->withProperties([
+                    'subject_label' => $mappingName.' — '.$monthYear,
+                    'old_status' => $oldStatus,
+                    'new_status' => 'approved',
+                    'mapping_id' => $mappingId,
+                    'mapping_name' => $mappingName,
+                    'note' => $note,
+                ])
+                ->log('indicator_approved');
+        }
     }
 
     /**
@@ -159,9 +209,13 @@ class ValidationService
      */
     public function rejectIndicator(SubmissionPeriod $period, int $mappingId, User $validator, string $note): void
     {
-        $this->assertMappingBelongsToPeriod($period, $mappingId);
+        $mapping = $this->assertMappingBelongsToPeriod($period, $mappingId);
 
-        IndicatorValidation::updateOrCreate(
+        $oldStatus = IndicatorValidation::where('submission_period_id', $period->id)
+            ->where('mapping_id', $mappingId)
+            ->value('status');
+
+        $indicatorValidation = IndicatorValidation::updateOrCreate(
             ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
             [
                 'status' => 'rejected',
@@ -171,7 +225,23 @@ class ValidationService
             ]
         );
 
-        $this->checkAndFinalizePeriod($period, $validator);
+        if ($oldStatus !== 'rejected') {
+            $mappingName = $mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
+            $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+
+            activity('data')
+                ->causedBy($validator)
+                ->performedOn($indicatorValidation)
+                ->withProperties([
+                    'subject_label' => $mappingName.' — '.$monthYear,
+                    'old_status' => $oldStatus,
+                    'new_status' => 'rejected',
+                    'mapping_id' => $mappingId,
+                    'mapping_name' => $mappingName,
+                    'note' => $note,
+                ])
+                ->log('indicator_rejected');
+        }
     }
 
     /**
@@ -192,87 +262,141 @@ class ValidationService
             ->toArray();
     }
 
-    private function assertMappingBelongsToPeriod(SubmissionPeriod $period, int $mappingId): void
+    private function assertMappingBelongsToPeriod(SubmissionPeriod $period, int $mappingId): IndicatorUnitMapping
     {
-        $exists = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
+        $mapping = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
             ->where('indicator_unit_mappings.id', $mappingId)
-            ->exists();
+            ->select('indicator_unit_mappings.*')
+            ->first();
 
-        if (! $exists) {
+        if (! $mapping) {
             throw new \RuntimeException('Mapping tidak valid untuk periode ini.');
         }
+
+        $mapping->load('bookIndicator');
+
+        return $mapping;
     }
 
     /**
-     * Finalize the period once all indicators have been reviewed.
-     * If any are rejected → period rejected + WA with list of problems.
-     * If all approved → period approved + WA.
-     * If still incomplete → do nothing.
+     * Finalize the period: sets validation_status to approved/rejected, sends WA, records audit.
+     * Idempotent: does nothing if period is not in pending status.
+     * Guard: throws if not all indicators have been reviewed.
      */
-    private function checkAndFinalizePeriod(SubmissionPeriod $period, User $validator): void
+    public function finalizePeriod(SubmissionPeriod $period, User $validator): void
     {
-        $activeMappingIds = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
-            ->select('indicator_unit_mappings.id')
-            ->pluck('indicator_unit_mappings.id');
-
-        $totalMappings = $activeMappingIds->count();
-
-        $reviews = IndicatorValidation::where('submission_period_id', $period->id)
-            ->whereIn('mapping_id', $activeMappingIds)
-            ->get();
-
-        if ($reviews->count() < $totalMappings) {
+        if ($period->validation_status !== 'pending') {
             return;
         }
 
-        $period->loadMissing('unit.picUser', 'submittedBy');
-        $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
-        $monthParam = $period->period_year.'-'.str_pad((string) $period->period_month, 2, '0', STR_PAD_LEFT);
-        $inputUrl = url('/unit/input-harian').'?month='.$monthParam;
+        $notification = DB::transaction(function () use ($period, $validator): ?array {
+            $lockedPeriod = SubmissionPeriod::query()
+                ->whereKey($period->id)
+                ->lockForUpdate()
+                ->first();
 
-        $rejected = $reviews->where('status', 'rejected');
+            if (! $lockedPeriod || $lockedPeriod->validation_status !== 'pending') {
+                return null;
+            }
 
-        if ($rejected->isNotEmpty()) {
-            $rejected->load('mapping.bookIndicator');
+            $activeMappingIds = $this->getActiveMappingQuery($lockedPeriod->unit_id, $lockedPeriod->period_year, $lockedPeriod->period_month)
+                ->select('indicator_unit_mappings.id')
+                ->pluck('indicator_unit_mappings.id');
 
-            $rejectionLines = $rejected->map(function ($rv) {
-                $name = $rv->mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
+            $totalMappings = $activeMappingIds->count();
 
-                return '• '.$name.': '.($rv->note ? strip_tags($rv->note) : '-');
-            })->join("\n");
+            $reviews = IndicatorValidation::where('submission_period_id', $lockedPeriod->id)
+                ->whereIn('mapping_id', $activeMappingIds)
+                ->get();
 
-            $period->update([
-                'validation_status' => 'rejected',
-                'rejection_note' => $rejectionLines,
+            if ($reviews->count() < $totalMappings) {
+                throw new \RuntimeException('Belum semua indikator telah direview. Selesaikan review sebelum finalisasi.');
+            }
+
+            $lockedPeriod->loadMissing('unit.picUser', 'submittedBy');
+            $monthYear = Carbon::create($lockedPeriod->period_year, $lockedPeriod->period_month)->translatedFormat('F Y');
+            $monthParam = $lockedPeriod->period_year.'-'.str_pad((string) $lockedPeriod->period_month, 2, '0', STR_PAD_LEFT);
+            $inputUrl = url('/unit/input-harian').'?month='.$monthParam;
+
+            $rejected = $reviews->where('status', 'rejected');
+
+            if ($rejected->isNotEmpty()) {
+                $rejected->load('mapping.bookIndicator');
+
+                $rejectionLines = $rejected->map(function ($rv) {
+                    $name = $rv->mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
+
+                    return '• '.$name.': '.($rv->note ? strip_tags($rv->note) : '-');
+                })->join("\n");
+
+                $lockedPeriod->update([
+                    'validation_status' => 'rejected',
+                    'rejection_note' => $rejectionLines,
+                    'validated_by' => $validator->id,
+                    'validated_at' => now(),
+                ]);
+
+                activity('data')
+                    ->causedBy($validator)
+                    ->performedOn($lockedPeriod)
+                    ->withProperties([
+                        'subject_label' => 'Periode '.$monthYear,
+                        'unit_name' => $lockedPeriod->unit->name,
+                        'month_year' => $monthYear,
+                        'reviewed_indicator_count' => $reviews->count(),
+                        'rejected_indicator_count' => $rejected->count(),
+                    ])
+                    ->log('validation_rejected');
+
+                return [
+                    'event' => WaEventType::ValidationRejected,
+                    'unit' => $lockedPeriod->unit,
+                    'params' => [
+                        'unit_name' => $lockedPeriod->unit->name,
+                        'pic_name' => $lockedPeriod->unit->picUser?->name ?? '-',
+                        'pengisi_name' => $lockedPeriod->submittedBy?->name ?? '-',
+                        'month_year' => $monthYear,
+                        'notes' => $rejectionLines,
+                        'input_url' => $inputUrl,
+                    ],
+                ];
+            }
+
+            $lockedPeriod->update([
+                'validation_status' => 'approved',
                 'validated_by' => $validator->id,
                 'validated_at' => now(),
             ]);
 
-            $this->waService->dispatchForUnit(WaEventType::ValidationRejected, $period->unit, [
-                'unit_name' => $period->unit->name,
-                'pic_name' => $period->unit->picUser?->name ?? '-',
-                'pengisi_name' => $period->submittedBy?->name ?? '-',
-                'month_year' => $monthYear,
-                'notes' => $rejectionLines,
-                'input_url' => $inputUrl,
-            ]);
+            activity('data')
+                ->causedBy($validator)
+                ->performedOn($lockedPeriod)
+                ->withProperties([
+                    'subject_label' => 'Periode '.$monthYear,
+                    'unit_name' => $lockedPeriod->unit->name,
+                    'month_year' => $monthYear,
+                    'reviewed_indicator_count' => $reviews->count(),
+                ])
+                ->log('validation_approved');
 
+            return [
+                'event' => WaEventType::ValidationApproved,
+                'unit' => $lockedPeriod->unit,
+                'params' => [
+                    'unit_name' => $lockedPeriod->unit->name,
+                    'pic_name' => $lockedPeriod->unit->picUser?->name ?? '-',
+                    'pengisi_name' => $lockedPeriod->submittedBy?->name ?? '-',
+                    'month_year' => $monthYear,
+                    'notes' => '-',
+                    'input_url' => $inputUrl,
+                ],
+            ];
+        });
+
+        if (! $notification) {
             return;
         }
 
-        $period->update([
-            'validation_status' => 'approved',
-            'validated_by' => $validator->id,
-            'validated_at' => now(),
-        ]);
-
-        $this->waService->dispatchForUnit(WaEventType::ValidationApproved, $period->unit, [
-            'unit_name' => $period->unit->name,
-            'pic_name' => $period->unit->picUser?->name ?? '-',
-            'pengisi_name' => $period->submittedBy?->name ?? '-',
-            'month_year' => $monthYear,
-            'notes' => '-',
-            'input_url' => $inputUrl,
-        ]);
+        $this->waService->dispatchForUnit($notification['event'], $notification['unit'], $notification['params']);
     }
 }
