@@ -8,6 +8,7 @@ use App\Models\Scopes\MappingUnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\LogOptions;
@@ -18,6 +19,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 #[Fillable(['mapping_id', 'entered_by', 'input_date', 'numerator_value', 'denominator_value', 'notes'])]
 class DailyInput extends Model
 {
+    use HasFactory;
     use LogsActivity;
 
     public function getActivitylogOptions(): LogOptions
@@ -29,7 +31,7 @@ class DailyInput extends Model
     {
         $activity->properties = $activity->properties->put(
             'subject_label',
-            'Input Harian ' . $this->input_date->format('d M Y')
+            'Input Harian '.$this->input_date->format('d M Y')
         );
     }
 

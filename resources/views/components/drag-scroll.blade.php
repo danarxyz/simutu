@@ -12,7 +12,8 @@
 --}}
 <style>
     .simutu-dragscroll { cursor: grab; }
-    .simutu-dragscroll.simutu-dragging { cursor: grabbing; user-select: none; }
+    .simutu-dragscroll.simutu-dragging { cursor: grabbing !important; user-select: none; }
+    .simutu-dragscroll.simutu-dragging * { cursor: grabbing !important; }
     /* Petunjuk halus "ada konten di samping" — scroll-shadow.
        Hanya untuk tabel Filament (bg putih diketahui) agar gradien penutup pas. */
     .fi-ta-content.simutu-dragscroll {

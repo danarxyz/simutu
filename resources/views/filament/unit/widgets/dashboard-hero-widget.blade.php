@@ -1,6 +1,6 @@
 @php
     $user      = auth()->user();
-    $isManager = $user->hasRole('unit_manager');
+    $isManager = $user->hasRole('penanggungjawab_unit');
     $state     = $this->getHeroState();
 
     $heroConfig = match($state) {

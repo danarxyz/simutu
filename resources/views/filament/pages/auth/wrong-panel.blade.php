@@ -7,8 +7,8 @@
     $roleLabel = match($role) {
         'admin'         => 'Admin · Komite Mutu',
         'manajemen'     => 'Manajemen',
-        'unit_operator' => 'Unit Operator' . ($unitName ? " · {$unitName}" : ''),
-        'unit_manager'  => 'Manajer Unit' . ($unitName ? " · {$unitName}" : ''),
+        'pengisi_data_unit'    => 'Operator Unit' . ($unitName ? " · {$unitName}" : ''),
+        'penanggungjawab_unit' => 'Manajer Unit' . ($unitName ? " · {$unitName}" : ''),
         default         => $role ?? '—',
     };
 

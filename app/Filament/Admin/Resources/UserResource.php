@@ -85,8 +85,8 @@ class UserResource extends Resource
                 ->options([
                     'admin'          => 'Admin — akses penuh, kelola semua data',
                     'manajemen'      => 'Manajemen — baca laporan RS, tidak bisa ubah data',
-                    'penanggungjawab_unit'   => 'Manajer Unit — laporan unit, PDSA, tindak lanjut',
-                    'pengisi_data_unit'  => 'Operator Unit — input data harian',
+                    'penanggungjawab_unit' => 'Manajer Unit — laporan unit, PDSA, tindak lanjut',
+                    'pengisi_data_unit'    => 'Operator Unit — input data harian',
                 ])
                 ->required()
                 ->dehydrated(false)
@@ -121,8 +121,8 @@ class UserResource extends Resource
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'admin'         => 'Admin',
                         'manajemen'     => 'Manajemen',
-                        'penanggungjawab_unit'  => 'Manajer Unit',
-                        'pengisi_data_unit' => 'Operator Unit',
+                        'penanggungjawab_unit' => 'Manajer Unit',
+                        'pengisi_data_unit'    => 'Operator Unit',
                         default         => $state,
                     }),
                 TextColumn::make('signatureRole.label_jabatan')

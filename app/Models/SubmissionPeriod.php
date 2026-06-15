@@ -3,17 +3,24 @@
 namespace App\Models;
 
 use App\Models\Scopes\UnitScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[ScopedBy([UnitScope::class])]
-#[Fillable(['book_id', 'unit_id', 'period_month', 'period_year', 'is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason', 'open_until'])]
+#[Fillable([
+    'book_id', 'unit_id', 'period_month', 'period_year',
+    'is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason', 'open_until',
+    'validation_status', 'submitted_at', 'submitted_by', 'validated_by', 'validated_at', 'rejection_note',
+])]
 class SubmissionPeriod extends Model
 {
     use LogsActivity;
@@ -23,21 +30,25 @@ class SubmissionPeriod extends Model
         return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
     }
 
-    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    public function tapActivity(Activity $activity, string $_eventName): void
     {
         $activity->properties = $activity->properties->put(
             'subject_label',
-            'Periode ' . \Carbon\Carbon::create(2000, $this->period_month, 1)->locale('id')->translatedFormat('F') . ' ' . $this->period_year
+            'Periode '.Carbon::create(2000, $this->period_month, 1)->locale('id')->translatedFormat('F').' '.$this->period_year
         );
     }
+
     use HasFactory;
+
     protected function casts(): array
     {
         return [
             'is_open' => 'boolean',
-            'opened_at'  => 'datetime',
-            'locked_at'  => 'datetime',
+            'opened_at' => 'datetime',
+            'locked_at' => 'datetime',
             'open_until' => 'datetime',
+            'submitted_at' => 'datetime',
+            'validated_at' => 'datetime',
         ];
     }
 
@@ -75,5 +86,20 @@ class SubmissionPeriod extends Model
     public function openedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'opened_by')->withTrashed();
+    }
+
+    public function submittedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by')->withTrashed();
+    }
+
+    public function validatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'validated_by')->withTrashed();
+    }
+
+    public function indicatorValidations(): HasMany
+    {
+        return $this->hasMany(IndicatorValidation::class);
     }
 }

@@ -76,8 +76,8 @@ class WaNotificationRuleResource extends Resource
                 CheckboxList::make('recipients_roles')
                     ->label('Role Penerima')
                     ->options([
-                        'pengisi_data_unit' => 'Operator Unit',
-                        'penanggungjawab_unit'  => 'Manajer Unit',
+                        'pengisi_data_unit'    => 'Operator Unit',
+                        'penanggungjawab_unit' => 'Manajer Unit',
                     ])
                     ->dehydrated(false)
                     ->visible(fn ($get) => $get('recipients_type') === 'role')
@@ -160,8 +160,8 @@ class WaNotificationRuleResource extends Resource
                             'pic'            => 'PIC Unit',
                             'all_unit_users' => 'Semua User Unit',
                             'role'           => 'Role: ' . implode(', ', array_map(fn ($r) => match ($r) {
-                                'pengisi_data_unit' => 'Operator',
-                                'penanggungjawab_unit'  => 'Manajer',
+                                'pengisi_data_unit'    => 'Operator',
+                                'penanggungjawab_unit' => 'Manajer',
                                 default         => $r,
                             }, $data['roles'] ?? [])),
                             'admin_role'     => 'Admin',

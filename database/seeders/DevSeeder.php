@@ -78,12 +78,12 @@ class DevSeeder extends Seeder
 
         $roleMap = [
             'manajemen' => 'manajemen',
-            'manager_igd' => 'unit_manager',
-            'manager_ranap' => 'unit_manager',
-            'manager_lab' => 'unit_manager',
-            'operator_igd' => 'unit_operator',
-            'operator_ranap' => 'unit_operator',
-            'operator_lab' => 'unit_operator',
+            'manager_igd' => 'penanggungjawab_unit',
+            'manager_ranap' => 'penanggungjawab_unit',
+            'manager_lab' => 'penanggungjawab_unit',
+            'operator_igd' => 'pengisi_data_unit',
+            'operator_ranap' => 'pengisi_data_unit',
+            'operator_lab' => 'pengisi_data_unit',
         ];
 
         foreach ($definitions as $key => $data) {

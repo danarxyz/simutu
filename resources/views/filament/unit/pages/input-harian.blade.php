@@ -80,6 +80,129 @@
             </div>
         @endif
 
+        {{-- VALID BANNER --}}
+        @if($currentPeriodValidationStatus === 'approved')
+            <div class="rounded-xl border border-emerald-200 dark:border-emerald-400/20 bg-emerald-50 dark:bg-emerald-500/5 px-4 py-4 flex items-center gap-4">
+                <div class="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-500/15 flex items-center justify-center shrink-0">
+                    <x-heroicon-s-check-circle class="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-sm font-semibold text-emerald-900 dark:text-emerald-300">
+                        Pengisian {{ $monthLabel }} telah dinyatakan valid
+                    </p>
+                    <p class="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        Ajukan permintaan buka periode ke admin jika perlu koreksi.
+                    </p>
+                </div>
+                <div class="shrink-0 -rotate-6 select-none pointer-events-none
+                            border-[3px] border-double border-emerald-600 dark:border-emerald-500
+                            rounded-md px-3 py-1.5 opacity-80
+                            bg-white/70 dark:bg-gray-900/70
+                            shadow-sm shadow-emerald-200 dark:shadow-emerald-900/30">
+                    <p class="text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400 leading-none">
+                        ✓ VALID
+                    </p>
+                    <p class="text-[9px] text-emerald-500 dark:text-emerald-500 text-center mt-0.5 font-medium leading-none">
+                        DIVERIFIKASI
+                    </p>
+                </div>
+            </div>
+        @endif
+
+        {{-- REJECTION BANNER --}}
+        @if($currentPeriodValidationStatus === 'rejected')
+            <div class="rounded-xl border border-red-200 bg-red-50 dark:border-red-400/20 dark:bg-red-500/5 p-4 shadow-sm space-y-3">
+                <div class="flex items-start gap-3">
+                    <div class="shrink-0 mt-0.5 text-red-500">
+                        @svg('heroicon-s-x-circle', 'w-5 h-5', ['aria-hidden' => 'true'])
+                    </div>
+                    <div>
+                        <p class="text-sm font-bold text-red-800 dark:text-red-300">
+                            Pengisian {{ $monthLabel }} Ditolak
+                        </p>
+                        <p class="text-xs mt-0.5 text-red-600 dark:text-red-400">Perbaiki data berikut lalu ajukan ulang validasi.</p>
+                    </div>
+                </div>
+
+                @if(count($rejectedIndicators) > 0)
+                    <div class="space-y-2 pl-8">
+                        @foreach($rejectedIndicators as $ri)
+                            <div class="rounded-lg border border-red-200 dark:border-red-400/20 bg-white dark:bg-red-500/5 px-3 py-2">
+                                <p class="text-xs font-semibold text-red-800 dark:text-red-300 leading-snug">{{ $ri['judul'] }}</p>
+                                <p class="text-xs text-red-600 dark:text-red-400 mt-0.5 leading-relaxed">{{ strip_tags($ri['note']) }}</p>
+                            </div>
+                        @endforeach
+                    </div>
+                @elseif($currentPeriodRejectionNote)
+                    <p class="text-xs pl-8 text-red-700 dark:text-red-400 leading-relaxed">
+                        Catatan: {{ strip_tags($currentPeriodRejectionNote) }}
+                    </p>
+                @endif
+            </div>
+        @endif
+
+        {{-- VALIDATION PROGRESS + BUTTON --}}
+        @php
+            $isPastMonth   = \Carbon\Carbon::parse($currentMonth . '-01')->isPast()
+                          && ! \Carbon\Carbon::parse($currentMonth . '-01')->isCurrentMonth();
+            $validStatus   = $currentPeriodValidationStatus;
+            $progressDone  = $periodProgress['is_complete'] ?? false;
+            $filledDays    = $periodProgress['filled_days'] ?? 0;
+            $totalDays     = $periodProgress['total_days'] ?? 0;
+            $missingDates  = $periodProgress['missing_dates'] ?? [];
+        @endphp
+
+        @if($isPastMonth && $currentPeriodId && $validStatus !== 'approved')
+            <div class="rounded-xl border {{ $progressDone ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-gray-50' }} p-4 shadow-sm space-y-2">
+                <div class="flex items-center justify-between">
+                    <p class="text-sm font-semibold {{ $progressDone ? 'text-emerald-800' : 'text-gray-700' }}">
+                        Pengisian {{ $monthLabel }} — {{ $filledDays }} / {{ $totalDays }} hari lengkap
+                        @if($progressDone) ✓ @endif
+                    </p>
+
+                    @if($validStatus === null && $progressDone)
+                        <button
+                            wire:click="submitValidation"
+                            wire:loading.attr="disabled"
+                            wire:target="submitValidation"
+                            wire:confirm="Mengajukan validasi akan mengirim notifikasi WhatsApp ke penanggung jawab unit. Lanjutkan?"
+                            class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 active:bg-primary-800 px-4 py-2 text-xs font-bold text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                            @svg('heroicon-s-paper-airplane', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
+                            Ajukan Validasi
+                        </button>
+                    @elseif($validStatus === 'pending')
+                        <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-800">
+                            @svg('heroicon-s-clock', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
+                            Menunggu Validasi
+                        </span>
+                    @elseif($validStatus === 'approved')
+                        {{-- stempel sudah ditampilkan di banner di atas --}}
+                    @elseif($validStatus === 'rejected')
+                        <button
+                            wire:click="submitValidation"
+                            wire:loading.attr="disabled"
+                            wire:target="submitValidation"
+                            wire:confirm="Mengajukan ulang validasi akan mengirim notifikasi WhatsApp ke penanggung jawab unit. Lanjutkan?"
+                            class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 px-4 py-2 text-xs font-bold text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                            @svg('heroicon-s-arrow-path', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
+                            Ajukan Ulang Validasi
+                        </button>
+                    @endif
+                </div>
+
+                @if(! $progressDone && count($missingDates) > 0 && count($missingDates) <= 5)
+                    <p class="text-xs text-gray-500">
+                        Hari yang belum diisi:
+                        {{ collect($missingDates)->map(fn ($d) => \Carbon\Carbon::parse($d)->translatedFormat('j M'))->implode(', ') }}
+                    </p>
+                @elseif(! $progressDone && count($missingDates) > 5)
+                    <p class="text-xs text-gray-500">
+                        {{ count($missingDates) }} hari belum terisi.
+                    </p>
+                @endif
+            </div>
+        @endif
+
         {{-- GRACE PERIOD BANNER --}}
         @if($deadlineHints)
             @php $hint = $deadlineHints[0]; @endphp

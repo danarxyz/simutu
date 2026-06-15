@@ -15,6 +15,16 @@ class SubmissionPeriodObserver
             return;
         }
 
+        if ($period->getOriginal('validation_status') === 'approved') {
+            $period->updateQuietly([
+                'validation_status' => null,
+                'submitted_at' => null,
+                'submitted_by' => null,
+                'validated_by' => null,
+                'validated_at' => null,
+            ]);
+        }
+
         $period->loadMissing('unit.picUser');
 
         if (! $period->unit) {
@@ -27,8 +37,8 @@ class SubmissionPeriodObserver
             WaEventType::SubmissionOpened,
             $period->unit,
             [
-                'unit_name'  => $period->unit->name,
-                'pic_name'   => $period->unit->picUser?->name ?? '-',
+                'unit_name' => $period->unit->name,
+                'pic_name' => $period->unit->picUser?->name ?? '-',
                 'month_year' => $monthYear,
             ]
         );

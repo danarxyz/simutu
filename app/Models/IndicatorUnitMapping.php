@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Scopes\UnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,12 +16,14 @@ use Spatie\Activitylog\Traits\LogsActivity;
 #[Fillable(['book_indicator_id', 'unit_id'])]
 class IndicatorUnitMapping extends Model
 {
+    use HasFactory;
     use LogsActivity;
 
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
     }
+
     public function bookIndicator(): BelongsTo
     {
         return $this->belongsTo(BookIndicator::class);
