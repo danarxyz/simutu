@@ -641,9 +641,36 @@ public function test_bulk_approve_remaining_returns_zero_when_nothing_pending():
 
     $this->assertSame(0, $count);
 }
+
+public function test_bulk_approve_remaining_is_idempotent_on_double_call(): void
+{
+    $unit = Unit::factory()->create();
+    $validator = User::factory()->create();
+    [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+    $periodStart = Carbon::create($year, $month, 1);
+
+    $mapping1 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+    $mapping2 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+
+    $period = SubmissionPeriod::factory()->create([
+        'unit_id' => $unit->id,
+        'period_year' => $year,
+        'period_month' => $month,
+        'validation_status' => 'pending',
+    ]);
+
+    $count1 = $this->service->bulkApproveRemaining($period, $validator);
+    $count2 = $this->service->bulkApproveRemaining($period, $validator);
+
+    $this->assertSame(2, $count1);
+    $this->assertSame(0, $count2); // second call finds nothing pending
+
+    // Exactly 2 IndicatorValidation records — no duplicates
+    $this->assertSame(2, \App\Models\IndicatorValidation::where('submission_period_id', $period->id)->count());
+}
 ```
 
-- [ ] **Step 2: Run the 3 new tests to confirm they fail**
+- [ ] **Step 2: Run the 4 new tests to confirm they fail**
 
 ```bash
 docker compose exec -T app php artisan test --compact tests/Feature/Services/ValidationServiceTest.php --filter "test_bulk_approve_remaining"
@@ -651,7 +678,9 @@ docker compose exec -T app php artisan test --compact tests/Feature/Services/Val
 
 Expected: FAIL (method does not exist).
 
-- [ ] **Step 3: Implement `bulkApproveRemaining()` in `ValidationService`**
+- [ ] **Step 3: Run Step 2 to confirm 4 tests fail (not 3)**
+
+- [ ] **Step 4: Implement `bulkApproveRemaining()` in `ValidationService`**
 
 Add after `getIndicatorValidationMap()` (after line 268):
 
@@ -678,29 +707,45 @@ Add after `getIndicatorValidationMap()` (after line 268):
         }
 
         $now = now();
+        $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
 
-        DB::transaction(function () use ($pendingMappingIds, $period, $validator, $now): void {
+        // Eager load mapping names to avoid N+1 in audit log
+        $mappingNames = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
+            ->whereIn('indicator_unit_mappings.id', $pendingMappingIds)
+            ->select('indicator_unit_mappings.id', 'book_indicators.snapshot_data')
+            ->get()
+            ->keyBy('id')
+            ->map(fn ($row) => $row->snapshot_data['judul_indikator'] ?? 'Indikator');
+
+        DB::transaction(function () use ($pendingMappingIds, $period, $validator, $now, $monthYear, $mappingNames): void {
             foreach ($pendingMappingIds as $mappingId) {
-                $indicatorValidation = IndicatorValidation::create([
-                    'submission_period_id' => $period->id,
-                    'mapping_id' => $mappingId,
-                    'status' => 'approved',
-                    'validated_by' => $validator->id,
-                    'validated_at' => $now,
-                    'note' => null,
-                ]);
+                // firstOrCreate guards against double-click / race condition
+                $indicatorValidation = IndicatorValidation::firstOrCreate(
+                    ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
+                    [
+                        'status' => 'approved',
+                        'validated_by' => $validator->id,
+                        'validated_at' => $now,
+                        'note' => null,
+                    ]
+                );
 
-                activity('data')
-                    ->causedBy($validator)
-                    ->performedOn($indicatorValidation)
-                    ->withProperties([
-                        'subject_label' => 'Indikator — '.Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y'),
-                        'old_status' => null,
-                        'new_status' => 'approved',
-                        'mapping_id' => $mappingId,
-                        'mapping_name' => 'Bulk Approve',
-                    ])
-                    ->log('indicator_approved');
+                // Only log if this record was just created (not a duplicate)
+                if ($indicatorValidation->wasRecentlyCreated) {
+                    $mappingName = $mappingNames[$mappingId] ?? 'Indikator';
+
+                    activity('data')
+                        ->causedBy($validator)
+                        ->performedOn($indicatorValidation)
+                        ->withProperties([
+                            'subject_label' => $mappingName.' — '.$monthYear,
+                            'old_status' => null,
+                            'new_status' => 'approved',
+                            'mapping_id' => $mappingId,
+                            'mapping_name' => $mappingName,
+                        ])
+                        ->log('indicator_approved');
+                }
             }
         });
 
@@ -708,15 +753,15 @@ Add after `getIndicatorValidationMap()` (after line 268):
     }
 ```
 
-- [ ] **Step 4: Run the 3 bulk approve tests — they should PASS**
+- [ ] **Step 5: Run the 4 bulk approve tests — they should PASS**
 
 ```bash
 docker compose exec -T app php artisan test --compact tests/Feature/Services/ValidationServiceTest.php --filter "test_bulk_approve_remaining"
 ```
 
-Expected: 3 PASS.
+Expected: 4 PASS.
 
-- [ ] **Step 5: Run the full ValidationServiceTest suite**
+- [ ] **Step 6: Run the full ValidationServiceTest suite**
 
 ```bash
 docker compose exec -T app php artisan test --compact tests/Feature/Services/ValidationServiceTest.php
@@ -724,7 +769,7 @@ docker compose exec -T app php artisan test --compact tests/Feature/Services/Val
 
 Expected: All pass.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add app/Services/ValidationService.php tests/Feature/Services/ValidationServiceTest.php
@@ -765,11 +810,11 @@ Add after the `getYearOptions()` method at the end of the class (before the clos
         $pending = max(0, $total - $approved - $rejected);
 
         return [
-            'total'       => $total,
-            'approved'    => $approved,
-            'rejected'    => $rejected,
-            'pending'     => $pending,
-            'all_reviewed' => ($approved + $rejected) >= $total,
+            'total'        => $total,
+            'approved'     => $approved,
+            'rejected'     => $rejected,
+            'pending'      => $pending,
+            'all_reviewed' => $pending === 0,
         ];
     }
 ```
@@ -936,15 +981,21 @@ Add after `validateIndicatorAction()` in `RiwayatHarian.php`:
             ->modalHeading(fn () => 'Finalisasi Validasi — '.$this->monthLabel)
             ->modalDescription(function (): string {
                 $summary = $this->reviewSummary;
-                $rejected = collect($this->tableData)
-                    ->filter(fn ($row) => ($this->indicatorValidations[$row['mapping_id']]['status'] ?? null) === 'rejected')
-                    ->map(fn ($row) => '• '.($row['judul'] ?? 'Indikator'))
-                    ->values();
 
-                if ($rejected->isNotEmpty()) {
-                    $names = $rejected->join("\n");
+                if (! $this->activePeriodId) {
+                    return '';
+                }
 
-                    return "{$summary['rejected']} indikator dinyatakan tidak valid:\n{$names}\n\nSetelah finalisasi: status periode menjadi TIDAK VALID, WhatsApp revisi dikirim ke pengisi, audit trail dicatat.";
+                // Read rejected indicators from DB — source of truth, not UI projection
+                $rejectedNames = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
+                    ->where('status', 'rejected')
+                    ->with('mapping.bookIndicator')
+                    ->get()
+                    ->map(fn ($iv) => '• '.($iv->mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator'))
+                    ->join("\n");
+
+                if ($rejectedNames !== '') {
+                    return "{$summary['rejected']} indikator dinyatakan tidak valid:\n{$rejectedNames}\n\nSetelah finalisasi: status periode menjadi TIDAK VALID, WhatsApp revisi dikirim ke pengisi, audit trail dicatat.";
                 }
 
                 return "{$summary['approved']} indikator dinyatakan valid.\n\nSetelah finalisasi: status periode menjadi VALID, WhatsApp dikirim ke pengisi, audit trail dicatat.";
