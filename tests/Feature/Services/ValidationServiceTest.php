@@ -272,16 +272,18 @@ class ValidationServiceTest extends TestCase
             'validation_status' => 'pending',
         ]);
 
-        $this->waMock->shouldReceive('dispatchForUnit')
-            ->once()
-            ->with(WaEventType::ValidationApproved, Mockery::any(), Mockery::on(fn ($ctx) => isset($ctx['input_url'])));
+        $this->waMock->shouldNotReceive('dispatchForUnit');
 
         $this->service->approveIndicator($period, $mapping->id, $validator);
 
+        $this->assertDatabaseHas('indicator_validations', [
+            'submission_period_id' => $period->id,
+            'mapping_id' => $mapping->id,
+            'status' => 'approved',
+        ]);
         $this->assertDatabaseHas('submission_periods', [
             'id' => $period->id,
-            'validation_status' => 'approved',
-            'validated_by' => $validator->id,
+            'validation_status' => 'pending',
         ]);
     }
 
@@ -301,23 +303,19 @@ class ValidationServiceTest extends TestCase
             'validation_status' => 'pending',
         ]);
 
-        $this->waMock->shouldReceive('dispatchForUnit')
-            ->once()
-            ->with(WaEventType::ValidationRejected, Mockery::any(), Mockery::on(fn ($ctx) => str_contains($ctx['notes'], 'Data BOR tidak sesuai.')
-                && isset($ctx['input_url'])
-            ));
+        $this->waMock->shouldNotReceive('dispatchForUnit');
 
         $this->service->rejectIndicator($period, $mapping->id, $validator, 'Data BOR tidak sesuai.');
 
+        $this->assertDatabaseHas('indicator_validations', [
+            'submission_period_id' => $period->id,
+            'mapping_id' => $mapping->id,
+            'status' => 'rejected',
+        ]);
         $this->assertDatabaseHas('submission_periods', [
             'id' => $period->id,
-            'validation_status' => 'rejected',
-            'validated_by' => $validator->id,
+            'validation_status' => 'pending',
         ]);
-        $this->assertStringContainsString(
-            'Data BOR tidak sesuai.',
-            $period->fresh()->rejection_note
-        );
     }
 
     public function test_reject_indicator_does_not_reject_period_immediately(): void
@@ -366,18 +364,17 @@ class ValidationServiceTest extends TestCase
             'validation_status' => 'pending',
         ]);
 
-        $this->waMock->shouldReceive('dispatchForUnit')
-            ->once()
-            ->with(WaEventType::ValidationRejected, Mockery::any(), Mockery::on(fn ($ctx) => str_contains($ctx['notes'], 'Data tidak sesuai')
-                && isset($ctx['input_url'])
-            ));
+        $this->waMock->shouldNotReceive('dispatchForUnit');
 
         $this->service->approveIndicator($period, $mapping1->id, $validator);
         $this->service->rejectIndicator($period, $mapping2->id, $validator, 'Data tidak sesuai');
 
-        $period->refresh();
-        $this->assertSame('rejected', $period->validation_status);
-        $this->assertStringContainsString('Data tidak sesuai', $period->rejection_note);
+        $this->assertDatabaseHas('submission_periods', [
+            'id' => $period->id,
+            'validation_status' => 'pending',
+        ]);
+        $this->assertDatabaseHas('indicator_validations', ['mapping_id' => $mapping1->id, 'status' => 'approved']);
+        $this->assertDatabaseHas('indicator_validations', ['mapping_id' => $mapping2->id, 'status' => 'rejected']);
     }
 
     public function test_period_approved_with_wa_after_all_indicators_approved(): void
@@ -397,17 +394,17 @@ class ValidationServiceTest extends TestCase
             'validation_status' => 'pending',
         ]);
 
-        $this->waMock->shouldReceive('dispatchForUnit')
-            ->once()
-            ->with(WaEventType::ValidationApproved, Mockery::any(), Mockery::any());
+        $this->waMock->shouldNotReceive('dispatchForUnit');
 
         $this->service->approveIndicator($period, $mapping1->id, $validator);
         $this->service->approveIndicator($period, $mapping2->id, $validator);
 
         $this->assertDatabaseHas('submission_periods', [
             'id' => $period->id,
-            'validation_status' => 'approved',
+            'validation_status' => 'pending',
         ]);
+        $this->assertDatabaseHas('indicator_validations', ['mapping_id' => $mapping1->id, 'status' => 'approved']);
+        $this->assertDatabaseHas('indicator_validations', ['mapping_id' => $mapping2->id, 'status' => 'approved']);
     }
 
     public function test_period_stays_pending_when_not_all_indicators_reviewed(): void
@@ -435,5 +432,241 @@ class ValidationServiceTest extends TestCase
             'id' => $period->id,
             'validation_status' => 'pending',
         ]);
+    }
+
+    // ─── Task 3: finalizePeriod() tests ──────────────────────────────────────
+
+    public function test_finalize_period_approves_when_all_indicators_approved(): void
+    {
+        $unit = Unit::factory()->create();
+        $validator = User::factory()->create();
+        [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+        $periodStart = Carbon::create($year, $month, 1);
+
+        $mapping1 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+        $mapping2 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+
+        $period = SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_year' => $year,
+            'period_month' => $month,
+            'validation_status' => 'pending',
+        ]);
+
+        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping2->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+
+        $this->waMock->shouldReceive('dispatchForUnit')
+            ->once()
+            ->with(WaEventType::ValidationApproved, Mockery::any(), Mockery::any());
+
+        $this->service->finalizePeriod($period, $validator);
+
+        $this->assertDatabaseHas('submission_periods', [
+            'id' => $period->id,
+            'validation_status' => 'approved',
+            'validated_by' => $validator->id,
+        ]);
+    }
+
+    public function test_finalize_period_rejects_when_some_indicators_rejected(): void
+    {
+        $unit = Unit::factory()->create();
+        $validator = User::factory()->create();
+        [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+        $periodStart = Carbon::create($year, $month, 1);
+
+        $mapping1 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+        $mapping2 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+
+        $period = SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_year' => $year,
+            'period_month' => $month,
+            'validation_status' => 'pending',
+        ]);
+
+        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping2->id, 'status' => 'rejected', 'validated_by' => $validator->id, 'validated_at' => now(), 'note' => 'Data tidak sesuai']);
+
+        $this->waMock->shouldReceive('dispatchForUnit')
+            ->once()
+            ->with(WaEventType::ValidationRejected, Mockery::any(), Mockery::on(
+                fn ($ctx) => str_contains($ctx['notes'], 'Data tidak sesuai')
+            ));
+
+        $this->service->finalizePeriod($period, $validator);
+
+        $this->assertDatabaseHas('submission_periods', [
+            'id' => $period->id,
+            'validation_status' => 'rejected',
+        ]);
+        $this->assertStringContainsString('Data tidak sesuai', $period->fresh()->rejection_note);
+    }
+
+    public function test_finalize_period_throws_if_not_all_reviewed(): void
+    {
+        $unit = Unit::factory()->create();
+        $validator = User::factory()->create();
+        [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+        $periodStart = Carbon::create($year, $month, 1);
+
+        $mapping1 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+        $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+
+        $period = SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_year' => $year,
+            'period_month' => $month,
+            'validation_status' => 'pending',
+        ]);
+
+        // Only mapping1 reviewed — mapping2 still pending
+        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+
+        $this->waMock->shouldNotReceive('dispatchForUnit');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Belum semua indikator');
+
+        $this->service->finalizePeriod($period, $validator);
+    }
+
+    public function test_finalize_period_is_idempotent(): void
+    {
+        $unit = Unit::factory()->create();
+        $validator = User::factory()->create();
+        [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+
+        $period = SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_year' => $year,
+            'period_month' => $month,
+            'validation_status' => 'approved', // Already finalized
+        ]);
+
+        $this->waMock->shouldNotReceive('dispatchForUnit');
+
+        // Should silently return without changing anything
+        $this->service->finalizePeriod($period, $validator);
+
+        $this->assertDatabaseHas('submission_periods', [
+            'id' => $period->id,
+            'validation_status' => 'approved',
+        ]);
+    }
+
+    // ─── Task 4: bulkApproveRemaining() tests ────────────────────────────────
+
+    public function test_bulk_approve_remaining_approves_only_unreviewed(): void
+    {
+        $unit = Unit::factory()->create();
+        $validator = User::factory()->create();
+        [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+        $periodStart = Carbon::create($year, $month, 1);
+
+        $mapping1 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+        $mapping2 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+        $mapping3 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+
+        $period = SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_year' => $year,
+            'period_month' => $month,
+            'validation_status' => 'pending',
+        ]);
+
+        // mapping1 = already rejected manually
+        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'rejected', 'validated_by' => $validator->id, 'validated_at' => now(), 'note' => 'Salah']);
+        // mapping2 and mapping3 = unreviewed
+
+        $count = $this->service->bulkApproveRemaining($period, $validator);
+
+        $this->assertSame(2, $count);
+
+        // mapping1 stays rejected
+        $this->assertDatabaseHas('indicator_validations', ['mapping_id' => $mapping1->id, 'status' => 'rejected']);
+        // mapping2 and mapping3 approved
+        $this->assertDatabaseHas('indicator_validations', ['mapping_id' => $mapping2->id, 'status' => 'approved']);
+        $this->assertDatabaseHas('indicator_validations', ['mapping_id' => $mapping3->id, 'status' => 'approved']);
+        // period still pending (finalize is explicit)
+        $this->assertDatabaseHas('submission_periods', ['id' => $period->id, 'validation_status' => 'pending']);
+    }
+
+    public function test_bulk_approve_remaining_does_not_overwrite_approved(): void
+    {
+        $unit = Unit::factory()->create();
+        $validator = User::factory()->create();
+        [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+        $periodStart = Carbon::create($year, $month, 1);
+
+        $mapping1 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+        $mapping2 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+
+        $period = SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_year' => $year,
+            'period_month' => $month,
+            'validation_status' => 'pending',
+        ]);
+
+        // mapping1 already approved with a note
+        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now(), 'note' => 'Sudah dicek']);
+
+        $count = $this->service->bulkApproveRemaining($period, $validator);
+
+        $this->assertSame(1, $count); // only mapping2
+        // mapping1 note is preserved (not overwritten)
+        $this->assertDatabaseHas('indicator_validations', ['mapping_id' => $mapping1->id, 'note' => 'Sudah dicek']);
+    }
+
+    public function test_bulk_approve_remaining_returns_zero_when_nothing_pending(): void
+    {
+        $unit = Unit::factory()->create();
+        $validator = User::factory()->create();
+        [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+        $periodStart = Carbon::create($year, $month, 1);
+
+        $mapping = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+
+        $period = SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_year' => $year,
+            'period_month' => $month,
+            'validation_status' => 'pending',
+        ]);
+
+        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+
+        $count = $this->service->bulkApproveRemaining($period, $validator);
+
+        $this->assertSame(0, $count);
+    }
+
+    public function test_bulk_approve_remaining_is_idempotent_on_double_call(): void
+    {
+        $unit = Unit::factory()->create();
+        $validator = User::factory()->create();
+        [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+        $periodStart = Carbon::create($year, $month, 1);
+
+        $mapping1 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+        $mapping2 = $this->createMappingWithYear($unit->id, $year, ['created_at' => $periodStart->copy()->subDay()]);
+
+        $period = SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_year' => $year,
+            'period_month' => $month,
+            'validation_status' => 'pending',
+        ]);
+
+        $count1 = $this->service->bulkApproveRemaining($period, $validator);
+        $count2 = $this->service->bulkApproveRemaining($period, $validator);
+
+        $this->assertSame(2, $count1);
+        $this->assertSame(0, $count2); // second call finds nothing pending
+
+        // Exactly 2 IndicatorValidation records — no duplicates
+        $this->assertSame(2, \App\Models\IndicatorValidation::where('submission_period_id', $period->id)->count());
     }
 }

@@ -262,6 +262,76 @@ class ValidationService
             ->toArray();
     }
 
+    /**
+     * Approve all active indicators that have no IndicatorValidation record yet.
+     * Does NOT touch indicators that already have approved or rejected status.
+     * Returns the number of indicators approved.
+     */
+    public function bulkApproveRemaining(SubmissionPeriod $period, User $validator): int
+    {
+        $activeMappingIds = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
+            ->select('indicator_unit_mappings.id')
+            ->pluck('indicator_unit_mappings.id');
+
+        $reviewedMappingIds = IndicatorValidation::where('submission_period_id', $period->id)
+            ->whereIn('mapping_id', $activeMappingIds)
+            ->pluck('mapping_id');
+
+        $pendingMappingIds = $activeMappingIds->diff($reviewedMappingIds)->values();
+
+        if ($pendingMappingIds->isEmpty()) {
+            return 0;
+        }
+
+        $now = now();
+        $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+
+        // Eager load mapping names to avoid N+1 in audit log
+        $mappingNames = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
+            ->whereIn('indicator_unit_mappings.id', $pendingMappingIds)
+            ->select('indicator_unit_mappings.id', 'book_indicators.snapshot_data')
+            ->get()
+            ->keyBy('id')
+            ->map(fn ($row) => $row->snapshot_data['judul_indikator'] ?? 'Indikator');
+
+        $createdCount = 0;
+
+        DB::transaction(function () use ($pendingMappingIds, $period, $validator, $now, $monthYear, $mappingNames, &$createdCount): void {
+            foreach ($pendingMappingIds as $mappingId) {
+                // firstOrCreate is safe here: indicator_validations has UNIQUE(submission_period_id, mapping_id)
+                // which DB-enforces idempotency if two requests race past the pending-IDs check above.
+                $indicatorValidation = IndicatorValidation::firstOrCreate(
+                    ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
+                    [
+                        'status' => 'approved',
+                        'validated_by' => $validator->id,
+                        'validated_at' => $now,
+                        'note' => null,
+                    ]
+                );
+
+                if ($indicatorValidation->wasRecentlyCreated) {
+                    $createdCount++;
+                    $mappingName = $mappingNames[$mappingId] ?? 'Indikator';
+
+                    activity('data')
+                        ->causedBy($validator)
+                        ->performedOn($indicatorValidation)
+                        ->withProperties([
+                            'subject_label' => $mappingName.' — '.$monthYear,
+                            'old_status' => null,
+                            'new_status' => 'approved',
+                            'mapping_id' => $mappingId,
+                            'mapping_name' => $mappingName,
+                        ])
+                        ->log('indicator_approved');
+                }
+            }
+        });
+
+        return $createdCount;
+    }
+
     private function assertMappingBelongsToPeriod(SubmissionPeriod $period, int $mappingId): IndicatorUnitMapping
     {
         $mapping = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
