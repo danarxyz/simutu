@@ -226,6 +226,62 @@ Audit trail: validation_approved / validation_rejected
 
 ---
 
+## Invariant & Constraints
+
+### `finalizePeriod()` harus idempotent
+
+Guard di awal method:
+
+```php
+if ($period->validation_status !== 'pending') {
+    return;
+}
+```
+
+Melindungi dari: double-click, retry job, manual call, race condition.
+
+### `bulkApproveRemaining()` harus dalam transaction
+
+```php
+DB::transaction(function () use ($period, $validator) {
+    // insert all missing IndicatorValidation rows
+});
+```
+
+Jika salah satu insert gagal, seluruh batch di-rollback. State selalu `0` atau `N` — tidak pernah setengah jalan.
+
+### Invariant bulk approve
+
+```text
+Bulk approve tidak boleh mengubah IndicatorValidation yang sudah ada.
+```
+
+Implementasi: query hanya mapping yang **tidak memiliki** `IndicatorValidation` record untuk period ini. Gunakan `insertOrIgnore` bukan `updateOrCreate`.
+
+### Eager load untuk modal finalisasi
+
+Daftar indikator rejected di modal konfirmasi membutuhkan `mapping.bookIndicator`. Wajib eager load sebelum render modal — bukan lazy load per item:
+
+```php
+IndicatorValidation::where('submission_period_id', $period->id)
+    ->where('status', 'rejected')
+    ->with('mapping.bookIndicator')
+    ->get();
+```
+
+---
+
+## UI Copy
+
+| Element | Teks |
+|---|---|
+| Card header saat all_reviewed | `✓ Review indikator selesai` |
+| Tombol bulk approve | `Setujui Semua Yang Belum Direview` |
+| Tombol finalisasi | `Finalisasi Validasi` |
+| Toast setelah bulk approve | `{N} indikator berhasil dinyatakan valid.` |
+
+---
+
 ## File Map
 
 | File | Status | Perubahan |
