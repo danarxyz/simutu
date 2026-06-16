@@ -11,6 +11,7 @@ use Filament\Models\Contracts\FilamentUser;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use App\Models\User;
+use App\Services\AuthLockService;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
@@ -143,6 +144,18 @@ class Login extends BaseLogin
     }
 
     /**
+     * Rate limit key: username|ip — mencegah false positive (shared IP kantor)
+     * dan false negative (distributed brute force lintas IP).
+     */
+    protected function getRateLimitKey($method, $component = null): string
+    {
+        $component ??= static::class;
+        $identifier = strtolower(trim($this->data['username'] ?? ''));
+
+        return 'livewire-rate-limiter:' . sha1($component . '|' . $method . '|' . request()->ip() . '|' . $identifier);
+    }
+
+    /**
      * Override authenticate sepenuhnya:
      * - Gunakan decay 600 detik (10 menit), bukan default 60 detik
      * - SIMUTU v1 tidak pakai MFA — logika MFA dihilangkan
@@ -161,15 +174,45 @@ class Login extends BaseLogin
         $data = $this->form->getState();
 
         /** @var SessionGuard $authGuard */
-        $authGuard = Filament::auth();
+        $authGuard    = Filament::auth();
         $authProvider = $authGuard->getProvider(); /** @phpstan-ignore-line */
-        $credentials = $this->getCredentialsFromFormData($data);
+        $credentials  = $this->getCredentialsFromFormData($data);
+
+        // Resolve User for DB-level state checks (Layer 2)
+        $dbUser      = User::where('username', $credentials['username'])->first();
+        $lockService = app(AuthLockService::class);
+
+        if ($dbUser) {
+            if ($dbUser->isHardLocked()) {
+                $this->throwHardLockException();
+            }
+
+            if ($dbUser->isSoftLocked()) {
+                $this->throwSoftLockException($dbUser);
+            }
+
+            // Soft lock expired — auto-clear before validating
+            if ($dbUser->lock_type === 'soft' && $dbUser->lock_expires_at?->isPast()) {
+                $lockService->resetLock($dbUser);
+                $dbUser->refresh();
+            }
+
+            if ($dbUser->hasTempPasswordExpired()) {
+                $this->throwTempPasswordExpiredException();
+            }
+        }
 
         $user = $authProvider->retrieveByCredentials($credentials);
 
         if ((! $user) || (! $authProvider->validateCredentials($user, $credentials))) {
+            // Increment counter BEFORE firing event so LogAuthEvent reads updated state
+            if ($dbUser) {
+                $lockService->recordFailedAttempt($dbUser);
+                $dbUser->refresh();
+            }
+
             $this->fireFailedEvent($authGuard, $user, $credentials);
-            $this->throwFailureValidationException();
+            $this->throwProgressiveFailureException($dbUser);
         }
 
         if (! $authGuard->attemptWhen($credentials, function (Authenticatable $user): bool {
@@ -185,8 +228,44 @@ class Login extends BaseLogin
             $this->throwFailureValidationException();
         }
 
+        $lockService->recordSuccessfulLogin($user);
+
         session()->regenerate();
 
         return app(LoginResponse::class);
+    }
+
+    protected function throwProgressiveFailureException(?User $dbUser): never
+    {
+        $attempts = $dbUser?->failed_login_attempts ?? 0;
+
+        $message = $attempts >= 4
+            ? 'Username atau password salah. Butuh bantuan? Hubungi admin unit Anda.'
+            : __('filament-panels::auth/pages/login.messages.failed');
+
+        throw ValidationException::withMessages(['data.username' => $message]);
+    }
+
+    protected function throwSoftLockException(User $dbUser): never
+    {
+        $lockedUntil = $dbUser->lock_expires_at?->format('H:i') ?? '-';
+
+        throw ValidationException::withMessages([
+            'data.username' => "Terlalu banyak percobaan gagal. Akun dikunci sementara. Coba lagi setelah pukul {$lockedUntil}.",
+        ]);
+    }
+
+    protected function throwHardLockException(): never
+    {
+        throw ValidationException::withMessages([
+            'data.username' => 'Akun Anda dikunci. Hubungi admin unit untuk membuka kembali akses Anda.',
+        ]);
+    }
+
+    protected function throwTempPasswordExpiredException(): never
+    {
+        throw ValidationException::withMessages([
+            'data.username' => 'Password sementara sudah tidak berlaku. Hubungi admin unit untuk reset ulang.',
+        ]);
     }
 }

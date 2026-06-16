@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
+use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
 /**
@@ -113,6 +114,25 @@ class AuthTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_failed_login_audit_uses_username_identifier(): void
+    {
+        User::factory()->create(['username' => 'perawat01']);
+
+        Livewire::test(Login::class)
+            ->set('data.username', 'perawat01')
+            ->set('data.password', 'salah')
+            ->call('authenticate')
+            ->assertHasErrors(['data.username']);
+
+        $activity = Activity::query()
+            ->where('log_name', 'auth')
+            ->where('description', 'login_failed')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame('perawat01', $activity->properties->get('identifier'));
+    }
+
     public function test_login_fails_when_username_not_found(): void
     {
         Livewire::test(Login::class)
@@ -167,8 +187,8 @@ class AuthTest extends TestCase
 
     public function test_rate_limit_blocks_on_6th_failed_attempt(): void
     {
-        // Pre-seed rate limiter ke 5 hit (exhausted)
-        $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1');
+        // Pre-seed rate limiter ke 5 hit (exhausted) — key sekarang include username|ip
+        $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1|tidakada');
         for ($i = 0; $i < 5; $i++) {
             RateLimiter::hit($key, 600);
         }
@@ -194,7 +214,8 @@ class AuthTest extends TestCase
                 ->call('authenticate');
         }
 
-        $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1');
+        // Key include username|ip — 'x' di-lowercase + trim oleh getRateLimitKey
+        $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1|x');
         $this->assertGreaterThan(540, RateLimiter::availableIn($key));
     }
 
@@ -554,5 +575,130 @@ class AuthTest extends TestCase
         // must be active: session token must exist when login page is loaded
         $this->get('/admin/login');
         $this->assertNotEmpty(session()->token());
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 11. PROGRESSIVE LOCK — DB-level state machine
+    // ═══════════════════════════════════════════════════════════════════════
+
+    public function test_soft_locked_user_cannot_login(): void
+    {
+        $user = User::factory()->softLocked()->create(['username' => 'locked01', 'is_active' => true]);
+        $user->assignRole('admin');
+
+        Livewire::test(Login::class)
+            ->set('data.username', 'locked01')
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasErrors(['data.username']);
+
+        $this->assertGuest();
+    }
+
+    public function test_expired_soft_lock_auto_clears_on_login(): void
+    {
+        $user = User::factory()->create([
+            'username'              => 'expiredlock',
+            'is_active'             => true,
+            'lock_type'             => 'soft',
+            'locked_at'             => now()->subMinutes(20),
+            'lock_expires_at'       => now()->subMinutes(5),
+            'failed_login_attempts' => 6,
+            'soft_lock_count'       => 1,
+        ]);
+        $user->assignRole('admin');
+
+        Livewire::test(Login::class)
+            ->set('data.username', 'expiredlock')
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasNoErrors();
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertNull($user->fresh()->lock_type);
+    }
+
+    public function test_sixth_wrong_attempt_triggers_soft_lock(): void
+    {
+        // Pre-seed 5 prior failures so the next wrong attempt is the threshold-crossing 6th
+        $user = User::factory()->create([
+            'username'              => 'willbelock',
+            'is_active'             => true,
+            'failed_login_attempts' => 5,
+        ]);
+
+        Livewire::test(Login::class)
+            ->set('data.username', 'willbelock')
+            ->set('data.password', 'wrongpassword')
+            ->call('authenticate');
+
+        $fresh = $user->fresh();
+        $this->assertEquals('soft', $fresh->lock_type);
+        $this->assertEquals(1, $fresh->soft_lock_count);
+    }
+
+    public function test_successful_login_resets_failed_attempts(): void
+    {
+        $user = User::factory()->create([
+            'username'              => 'almostlocked',
+            'is_active'             => true,
+            'failed_login_attempts' => 3,
+        ]);
+        $user->assignRole('admin');
+
+        Livewire::test(Login::class)
+            ->set('data.username', 'almostlocked')
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasNoErrors();
+
+        $this->assertEquals(0, $user->fresh()->failed_login_attempts);
+    }
+
+    public function test_login_updates_last_login_at_on_success(): void
+    {
+        $user = User::factory()->create(['username' => 'logintrack', 'is_active' => true]);
+        $user->assignRole('admin');
+
+        $this->assertNull($user->last_login_at);
+
+        Livewire::test(Login::class)
+            ->set('data.username', 'logintrack')
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasNoErrors();
+
+        $this->assertNotNull($user->fresh()->last_login_at);
+    }
+
+    public function test_temp_password_expired_shows_specific_error(): void
+    {
+        $user = User::factory()->create([
+            'username'                 => 'tempexpired',
+            'is_active'                => true,
+            'password_change_required' => true,
+            'temp_password_set_at'     => now()->subDays(35),
+            'temp_password_expires_at' => now()->subDays(5),
+        ]);
+        $user->assignRole('admin');
+
+        Livewire::test(Login::class)
+            ->set('data.username', 'tempexpired')
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasErrors(['data.username']);
+
+        $this->assertGuest();
+    }
+
+    public function test_password_change_required_redirects_to_change_password(): void
+    {
+        $user = User::factory()->passwordChangeRequired()->create(['username' => 'mustchange', 'is_active' => true]);
+        $user->assignRole('admin');
+        $this->actingAs($user);
+
+        $response = app(\App\Http\Responses\LoginResponse::class)->toResponse(request());
+
+        $this->assertStringContainsString('change-password', $response->getTargetUrl());
     }
 }

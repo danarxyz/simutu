@@ -43,4 +43,24 @@ class UserFactory extends Factory
             'is_active' => false,
         ]);
     }
+
+    public function softLocked(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'lock_type'             => 'soft',
+            'locked_at'             => now(),
+            'lock_expires_at'       => now()->addMinutes(10),
+            'failed_login_attempts' => 6,
+            'soft_lock_count'       => 1,
+        ]);
+    }
+
+    public function passwordChangeRequired(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'password_change_required' => true,
+            'temp_password_set_at'     => now(),
+            'temp_password_expires_at' => now()->addDays(30),
+        ]);
+    }
 }

@@ -50,10 +50,18 @@ class User extends Authenticatable implements FilamentUser
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
-            'password'          => 'hashed',
-            'is_active'         => 'boolean',
-            'wa_opt_out'        => 'boolean',
+            'email_verified_at'        => 'datetime',
+            'password'                 => 'hashed',
+            'is_active'                => 'boolean',
+            'wa_opt_out'               => 'boolean',
+            'locked_at'                => 'datetime',
+            'lock_expires_at'          => 'datetime',
+            'last_login_at'            => 'datetime',
+            'password_changed_at'      => 'datetime',
+            'password_change_required' => 'boolean',
+            'temp_password_set_at'     => 'datetime',
+            'temp_password_expires_at' => 'datetime',
+            'last_password_reset_at'   => 'datetime',
         ];
     }
 
@@ -88,5 +96,39 @@ class User extends Authenticatable implements FilamentUser
     public function signatureRole(): HasOne
     {
         return $this->hasOne(SignatureRole::class);
+    }
+
+    public function isSoftLocked(): bool
+    {
+        return $this->lock_type === 'soft'
+            && $this->lock_expires_at !== null
+            && $this->lock_expires_at->isFuture();
+    }
+
+    public function isHardLocked(): bool
+    {
+        return $this->lock_type === 'hard';
+    }
+
+    public function requiresPasswordChange(): bool
+    {
+        return (bool) $this->password_change_required;
+    }
+
+    public function hasTempPasswordExpired(): bool
+    {
+        return $this->temp_password_set_at !== null
+            && $this->temp_password_expires_at !== null
+            && $this->temp_password_expires_at->isPast()
+            && $this->password_change_required;
+    }
+
+    public function softLockMinutesRemaining(): int
+    {
+        if (! $this->isSoftLocked()) {
+            return 0;
+        }
+
+        return (int) now()->diffInMinutes($this->lock_expires_at, absolute: false);
     }
 }

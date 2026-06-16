@@ -30,12 +30,33 @@ class LogAuthEvent
 
     public function handleFailed(Failed $event): void
     {
+        $identifier = $event->credentials['username'] ?? $event->credentials['email'] ?? null;
+        $dbUser     = $identifier
+            ? \App\Models\User::where('username', $identifier)->orWhere('nip', $identifier)->first()
+            : null;
+
         activity('auth')
+            ->performedOn($dbUser ?? new \App\Models\User)
             ->withProperties([
-                'ip'    => request()->ip(),
-                'email' => $event->credentials['email'] ?? null,
+                'ip'              => request()->ip(),
+                'identifier'      => $identifier,
+                'attempts'        => $dbUser?->failed_login_attempts ?? 0,
+                'soft_lock_count' => $dbUser?->soft_lock_count ?? 0,
             ])
             ->log('login_failed');
+
+        // Log dedicated soft-lock event when account just got locked
+        if ($dbUser?->lock_type === 'soft' && $dbUser->locked_at?->isCurrentMinute()) {
+            activity('auth')
+                ->performedOn($dbUser)
+                ->withProperties([
+                    'ip'              => request()->ip(),
+                    'attempts'        => $dbUser->failed_login_attempts,
+                    'soft_lock_count' => $dbUser->soft_lock_count,
+                    'lock_expires_at' => $dbUser->lock_expires_at?->toIso8601String(),
+                ])
+                ->log('account_locked_soft');
+        }
     }
 
     public function handleLogout(Logout $event): void

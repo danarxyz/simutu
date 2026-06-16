@@ -101,6 +101,10 @@ return [
         ],
     ],
 
+    'soft_lock_threshold'       => env('AUTH_SOFT_LOCK_THRESHOLD', 6),
+    'alert_after_soft_cycles'   => env('AUTH_ALERT_AFTER_SOFT_CYCLES', 3),
+    'soft_lock_minutes'         => env('AUTH_SOFT_LOCK_MINUTES', 15),
+
     /*
     |--------------------------------------------------------------------------
     | Password Confirmation Timeout

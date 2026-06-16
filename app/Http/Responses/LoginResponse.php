@@ -18,6 +18,17 @@ class LoginResponse implements Responsable
             default => '/',
         };
 
+        // Forced redirect before anything else — user must change password
+        if ($user->requiresPasswordChange()) {
+            $panelPath = match (true) {
+                $user->hasAnyRole(['admin', 'manajemen']) => 'admin',
+                $user->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit']) => 'unit',
+                default => 'admin',
+            };
+
+            return redirect("/{$panelPath}/change-password");
+        }
+
         $intended = session('url.intended');
 
         if ($intended && $this->isValidIntended($intended, $request, $defaultUrl)) {
