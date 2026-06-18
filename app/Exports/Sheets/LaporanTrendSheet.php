@@ -22,18 +22,22 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithStyles, WithCharts
+class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithStyles, WithTitle
 {
     private static array $MONTH_MAP = [
         'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
         'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des',
     ];
 
-    private const CHART_HEIGHT  = 18; // blank rows reserved per chart
-    private const DATA_ROWS    = 2;  // Capaian + Target per indicator
-    private const HEADER_ROWS  = 1;  // column label row repeated per indicator
-    private const BLOCK_SIZE   = self::HEADER_ROWS + self::DATA_ROWS + self::CHART_HEIGHT;
-    private const DATA_START   = 5;  // first data row (indicator header doubles as global header)
+    private const CHART_HEIGHT = 18; // blank rows reserved per chart
+
+    private const DATA_ROWS = 2;  // Capaian + Target per indicator
+
+    private const HEADER_ROWS = 1;  // column label row repeated per indicator
+
+    private const BLOCK_SIZE = self::HEADER_ROWS + self::DATA_ROWS + self::CHART_HEIGHT;
+
+    private const DATA_START = 5;  // first data row (indicator header doubles as global header)
 
     // Column layout (1-based): No | Nama | Keterangan | months... | Rata-rata
     private int $totalCols;
@@ -64,20 +68,20 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
 
     public function array(): array
     {
-        $blank        = array_fill(0, $this->totalCols, null);
-        $unitName     = $this->meta['unit_name'] ?? null;
+        $blank = array_fill(0, $this->totalCols, null);
+        $unitName = $this->meta['unit_name'] ?? null;
         $periodeLabel = $this->meta['periode_label'] ?? '';
-        $layerTitles  = [
-            'nasional'       => 'TREND INDIKATOR MUTU NASIONAL (INM)',
-            'prioritas_rs'   => 'TREND INDIKATOR MUTU PRIORITAS RUMAH SAKIT (IMPRS)',
+        $layerTitles = [
+            'nasional' => 'TREND INDIKATOR MUTU NASIONAL (INM)',
+            'prioritas_rs' => 'TREND INDIKATOR MUTU PRIORITAS RUMAH SAKIT (IMPRS)',
             'prioritas_unit' => 'TREND INDIKATOR MUTU PRIORITAS UNIT (IMP-Unit)',
         ];
-        $layer     = $this->meta['layer'] ?? null;
+        $layer = $this->meta['layer'] ?? null;
         $titleText = $unitName
-            ? 'TREND INDIKATOR MUTU UNIT ' . strtoupper($unitName)
+            ? 'TREND INDIKATOR MUTU UNIT '.strtoupper($unitName)
             : ($layerTitles[$layer] ?? 'TREND INDIKATOR MUTU RS PRIMA MEDIKA');
 
-        $rows   = [];
+        $rows = [];
         $rows[] = array_replace($blank, [0 => $titleText]);        // Row 1
         $rows[] = array_replace($blank, [0 => 'RSU PRIMA MEDIKA']); // Row 2
         $rows[] = array_replace($blank, [0 => $periodeLabel]);      // Row 3
@@ -95,29 +99,29 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
             $rows[] = $colHeader;
 
             $capaianRow = [$i + 1, $row['judul'], 'Capaian'];
-            $targetRow  = ['', '', 'Target (' . $row['target_label'] . ')'];
+            $targetRow = ['', '', 'Target ('.$row['target_label'].')'];
 
             $monthValues = [];
             foreach ($this->columns as $monthLabel) {
-                $monthIndex    = (array_search($monthLabel, self::$MONTH_MAP) ?: 0) + 1;
-                $bulanan       = $row['data_bulanan'][$monthIndex] ?? null;
+                $monthIndex = (array_search($monthLabel, self::$MONTH_MAP) ?: 0) + 1;
+                $bulanan = $row['data_bulanan'][$monthIndex] ?? null;
                 $monthValues[] = ($bulanan && $bulanan['capaian_persen'] !== null)
                     ? round($bulanan['capaian_persen'], 2)
                     : null;
             }
 
             $validValues = array_filter($monthValues, fn ($v) => $v !== null);
-            $avg         = count($validValues) > 0
+            $avg = count($validValues) > 0
                 ? round(array_sum($validValues) / count($validValues), 2)
                 : null;
             $targetValue = $row['target_value'] !== null ? (float) $row['target_value'] : null;
 
             foreach ($monthValues as $v) {
                 $capaianRow[] = $v;
-                $targetRow[]  = $targetValue;
+                $targetRow[] = $targetValue;
             }
             $capaianRow[] = $avg;
-            $targetRow[]  = $targetValue;
+            $targetRow[] = $targetValue;
 
             $rows[] = $capaianRow;
             $rows[] = $targetRow;
@@ -140,7 +144,7 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
             $sheet->mergeCells("A{$r}:{$lastColLetter}{$r}");
         }
         $sheet->getStyle('A1:A3')->applyFromArray([
-            'font'      => ['bold' => true, 'size' => 13],
+            'font' => ['bold' => true, 'size' => 13],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
         ]);
 
@@ -149,19 +153,19 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
 
         // Header row (row 5)
         $sheet->getStyle("A5:{$lastColLetter}5")->applyFromArray([
-            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
-            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1e3a5f']],
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1e3a5f']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
         ]);
 
         // Style each indicator's data rows
         $indicatorCount = count($this->tableData);
-        $monthFirstCol  = Coordinate::stringFromColumnIndex(4);
-        $rataCol        = Coordinate::stringFromColumnIndex($this->totalCols);
+        $monthFirstCol = Coordinate::stringFromColumnIndex(4);
+        $rataCol = Coordinate::stringFromColumnIndex($this->totalCols);
 
         $indicatorHeaderStyle = [
-            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 12],
-            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1e3a5f']],
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 12],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1e3a5f']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
         ];
 
@@ -175,7 +179,7 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
             $sheet->getRowDimension($cr)->setRowHeight(32);
             $sheet->getRowDimension($tr)->setRowHeight(32);
             $sheet->getStyle("A{$cr}:{$lastColLetter}{$tr}")->applyFromArray([
-                'font'      => ['size' => 12],
+                'font' => ['size' => 12],
                 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
             ]);
             // Col B: left align + wrap (applied after general center to override)
@@ -202,16 +206,18 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
             $sheet->getStyle("{$rataCol}{$cr}:{$rataCol}{$tr}")->applyFromArray(['font' => ['bold' => true]]);
 
             // Red font on capaian cells that miss target
-            $row         = $this->tableData[$i];
+            $row = $this->tableData[$i];
             $targetValue = $row['target_value'] !== null ? (float) $row['target_value'] : null;
-            $minimize    = str_contains($row['target_label'] ?? '', '≤');
+            $minimize = str_contains($row['target_label'] ?? '', '≤');
             if ($targetValue !== null) {
-                $monthCount  = count($this->columns);
+                $monthCount = count($this->columns);
                 $lastDataCol = 3 + $monthCount + 1; // include rata-rata col
                 for ($colIdx = 4; $colIdx <= $lastDataCol; $colIdx++) {
                     $colLetter = Coordinate::stringFromColumnIndex($colIdx);
-                    $value     = $sheet->getCell("{$colLetter}{$cr}")->getValue();
-                    if ($value === null || $value === '') continue;
+                    $value = $sheet->getCell("{$colLetter}{$cr}")->getValue();
+                    if ($value === null || $value === '') {
+                        continue;
+                    }
                     $missed = $minimize ? ((float) $value > $targetValue) : ((float) $value < $targetValue);
                     if ($missed) {
                         $sheet->getStyle("{$colLetter}{$cr}")->applyFromArray([
@@ -226,11 +232,11 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
                 'borders' => [
                     'allBorders' => [
                         'borderStyle' => Border::BORDER_THIN,
-                        'color'       => ['rgb' => '000000'],
+                        'color' => ['rgb' => '000000'],
                     ],
                     'outline' => [
                         'borderStyle' => Border::BORDER_MEDIUM,
-                        'color'       => ['rgb' => '000000'],
+                        'color' => ['rgb' => '000000'],
                     ],
                 ],
             ]);
@@ -241,7 +247,7 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
             'borders' => [
                 'allBorders' => [
                     'borderStyle' => Border::BORDER_THIN,
-                    'color'       => ['rgb' => '1e3a5f'],
+                    'color' => ['rgb' => '1e3a5f'],
                 ],
             ],
         ]);
@@ -253,22 +259,22 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
     public function charts(): array
     {
         $indicatorCount = count($this->tableData);
-        $monthCount     = count($this->columns);
+        $monthCount = count($this->columns);
 
         if ($indicatorCount === 0 || $monthCount === 0) {
             return [];
         }
 
         $lastMonthCol = Coordinate::stringFromColumnIndex(3 + $monthCount);
-        $chartLeft    = 'A';
-        $chartRight   = Coordinate::stringFromColumnIndex($this->totalCols);
-        $charts       = [];
+        $chartLeft = 'A';
+        $chartRight = Coordinate::stringFromColumnIndex($this->totalCols);
+        $charts = [];
 
         for ($i = 0; $i < $indicatorCount; $i++) {
             $cr = $this->capaianRow($i); // Capaian row
             $tr = $cr + 1;              // Target row
             // Chart floats in the blank rows below
-            $chartTopRow    = $cr + self::DATA_ROWS;
+            $chartTopRow = $cr + self::DATA_ROWS;
             $chartBottomRow = $chartTopRow + self::CHART_HEIGHT - 1;
 
             $categories = [
@@ -326,24 +332,26 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
             );
 
             // Dynamic Y-axis: fit range to actual data
-            $row         = $this->tableData[$i];
-            $targetVal   = $row['target_value'] !== null ? (float) $row['target_value'] : null;
-            $dataValues  = array_filter(
-                array_map(fn($m) => $m['capaian_persen'], $row['data_bulanan']),
-                fn($v) => $v !== null
+            $row = $this->tableData[$i];
+            $targetVal = $row['target_value'] !== null ? (float) $row['target_value'] : null;
+            $dataValues = array_filter(
+                array_map(fn ($m) => $m['capaian_persen'], $row['data_bulanan']),
+                fn ($v) => $v !== null
             );
-            if ($targetVal !== null) $dataValues[] = $targetVal;
+            if ($targetVal !== null) {
+                $dataValues[] = $targetVal;
+            }
 
-            if (!empty($dataValues)) {
+            if (! empty($dataValues)) {
                 $dataRange = max($dataValues) - min($dataValues);
-                [$snap, $pad] = match(true) {
-                    $dataRange < 5  => [1, 1],
+                [$snap, $pad] = match (true) {
+                    $dataRange < 5 => [1, 1],
                     $dataRange < 15 => [2, 2],
                     $dataRange < 30 => [5, 5],
-                    default         => [10, 10],
+                    default => [10, 10],
                 };
-                $yMin  = max(0, (int) floor(min($dataValues) / $snap) * $snap - $pad);
-                $yMax  = min(100, (int) ceil(max($dataValues) / $snap) * $snap + $pad);
+                $yMin = 0;
+                $yMax = min(100, (int) ceil(max($dataValues) / $snap) * $snap + $pad);
                 if ($yMax - $yMin < $snap * 2) {
                     $yMax = min(100, $yMin + $snap * 2);
                 }
@@ -352,7 +360,7 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
                 [$yMin, $yMax, $yUnit] = [0, 100, 25];
             }
 
-            $yAxis = new Axis();
+            $yAxis = new Axis;
             $yAxis->setAxisOptionsProperties(
                 Axis::AXIS_LABELS_NEXT_TO,
                 null, null, null, null, null,
@@ -362,13 +370,13 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
             );
             $yAxis->setAxisNumberProperties('0.00"%"');
 
-            $majorGridlines = new GridLines();
+            $majorGridlines = new GridLines;
             $majorGridlines->setLineColorProperties('e5e7eb', null, ChartColor::EXCEL_COLOR_TYPE_RGB);
             $majorGridlines->setLineStyleProperty('width', 0.5);
 
-            $indicatorName = $this->tableData[$i]['judul'] ?? ('Indikator ' . ($i + 1));
-            $chart         = new Chart(
-                'trend-' . $i,
+            $indicatorName = $this->tableData[$i]['judul'] ?? ('Indikator '.($i + 1));
+            $chart = new Chart(
+                'trend-'.$i,
                 new Title($indicatorName),
                 new Legend(Legend::POSITION_BOTTOM, null, false),
                 new PlotArea(null, [$dataSeries]),
@@ -381,8 +389,8 @@ class LaporanTrendSheet implements FromArray, WithTitle, ShouldAutoSize, WithSty
                 $majorGridlines,
             );
 
-            $chart->setTopLeftPosition($chartLeft . $chartTopRow);
-            $chart->setBottomRightPosition($chartRight . $chartBottomRow);
+            $chart->setTopLeftPosition($chartLeft.$chartTopRow);
+            $chart->setBottomRightPosition($chartRight.$chartBottomRow);
 
             $charts[] = $chart;
         }

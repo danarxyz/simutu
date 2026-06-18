@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages\Auth;
 
+use App\Models\User;
+use App\Services\AuthLockService;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as BaseLogin;
@@ -10,12 +12,11 @@ use Filament\Forms\Components\TextInput;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
-use App\Models\User;
-use App\Services\AuthLockService;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Custom Login page — login via username, bukan email.
@@ -24,14 +25,17 @@ use Illuminate\Support\Facades\Auth;
 class Login extends BaseLogin
 {
     public bool $wrongPanel = false;
+
     public string $correctPanelUrl = '';
+
     public string $correctPanelLabel = '';
+
     public string $currentPanelLabel = '';
 
     public function getHeading(): string
     {
         return match (Filament::getCurrentPanel()?->getId()) {
-            'unit'  => 'SIMUTU Unit',
+            'unit' => 'SIMUTU Unit',
             default => 'SIMUTU Admin',
         };
     }
@@ -39,7 +43,7 @@ class Login extends BaseLogin
     public function getSubHeading(): string
     {
         return match (Filament::getCurrentPanel()?->getId()) {
-            'unit'  => 'Portal operator & manajer unit',
+            'unit' => 'Portal operator & Penanggung Jawab Mutu Unit',
             default => 'Portal admin & manajemen',
         };
     }
@@ -47,21 +51,23 @@ class Login extends BaseLogin
     public function mount(): void
     {
         if (Auth::check()) {
-            $user    = Auth::user();
-            $panel   = Filament::getCurrentPanel();
+            $user = Auth::user();
+            $panel = Filament::getCurrentPanel();
             $panelId = $panel->getId();
 
             if ($user->canAccessPanel($panel)) {
                 $this->redirect(Filament::getHomeUrl());
+
                 return;
             }
 
             $otherPanelId = $panelId === 'admin' ? 'unit' : 'admin';
 
-            $this->wrongPanel        = true;
-            $this->correctPanelUrl   = url($otherPanelId);
+            $this->wrongPanel = true;
+            $this->correctPanelUrl = url($otherPanelId);
             $this->correctPanelLabel = $otherPanelId === 'admin' ? 'Panel Admin' : 'Panel Unit';
             $this->currentPanelLabel = $panelId === 'admin' ? 'Panel Admin' : 'Panel Unit';
+
             return;
         }
 
@@ -76,20 +82,21 @@ class Login extends BaseLogin
         $this->redirect(Filament::getLoginUrl());
     }
 
-    public function render(): \Illuminate\Contracts\View\View
+    public function render(): View
     {
         if ($this->wrongPanel) {
             return view('filament.pages.auth.wrong-panel', [
-                'user'               => Auth::user(),
-                'correctPanelUrl'    => $this->correctPanelUrl,
-                'correctPanelLabel'  => $this->correctPanelLabel,
-                'currentPanelLabel'  => $this->currentPanelLabel,
+                'user' => Auth::user(),
+                'correctPanelUrl' => $this->correctPanelUrl,
+                'correctPanelLabel' => $this->correctPanelLabel,
+                'currentPanelLabel' => $this->currentPanelLabel,
             ])->layout('filament-panels::components.layout.simple');
         }
 
         return view('filament.pages.auth.login')
             ->layout('filament-panels::components.layout.base');
     }
+
     /**
      * Override form: ganti field email dengan username.
      */
@@ -134,12 +141,12 @@ class Login extends BaseLogin
     }
 
     /**
-     * Override error field: arahkan ke data.username, bukan data.email.
+     * Override error field: tampilkan di bawah password sesuai UX standar.
      */
     protected function throwFailureValidationException(): never
     {
         throw ValidationException::withMessages([
-            'data.username' => __('filament-panels::auth/pages/login.messages.failed'),
+            'auth' => __('filament-panels::auth/pages/login.messages.failed'),
         ]);
     }
 
@@ -152,7 +159,7 @@ class Login extends BaseLogin
         $component ??= static::class;
         $identifier = strtolower(trim($this->data['username'] ?? ''));
 
-        return 'livewire-rate-limiter:' . sha1($component . '|' . $method . '|' . request()->ip() . '|' . $identifier);
+        return 'livewire-rate-limiter:'.sha1($component.'|'.$method.'|'.request()->ip().'|'.$identifier);
     }
 
     /**
@@ -174,12 +181,12 @@ class Login extends BaseLogin
         $data = $this->form->getState();
 
         /** @var SessionGuard $authGuard */
-        $authGuard    = Filament::auth();
+        $authGuard = Filament::auth();
         $authProvider = $authGuard->getProvider(); /** @phpstan-ignore-line */
-        $credentials  = $this->getCredentialsFromFormData($data);
+        $credentials = $this->getCredentialsFromFormData($data);
 
         // Resolve User for DB-level state checks (Layer 2)
-        $dbUser      = User::where('username', $credentials['username'])->first();
+        $dbUser = User::where('username', $credentials['username'])->first();
         $lockService = app(AuthLockService::class);
 
         if ($dbUser) {
@@ -243,7 +250,7 @@ class Login extends BaseLogin
             ? 'Username atau password salah. Butuh bantuan? Hubungi admin unit Anda.'
             : __('filament-panels::auth/pages/login.messages.failed');
 
-        throw ValidationException::withMessages(['data.username' => $message]);
+        throw ValidationException::withMessages(['auth' => $message]);
     }
 
     protected function throwSoftLockException(User $dbUser): never
@@ -251,21 +258,21 @@ class Login extends BaseLogin
         $lockedUntil = $dbUser->lock_expires_at?->format('H:i') ?? '-';
 
         throw ValidationException::withMessages([
-            'data.username' => "Terlalu banyak percobaan gagal. Akun dikunci sementara. Coba lagi setelah pukul {$lockedUntil}.",
+            'auth' => "Terlalu banyak percobaan gagal. Akun dikunci sementara. Coba lagi setelah pukul {$lockedUntil}.",
         ]);
     }
 
     protected function throwHardLockException(): never
     {
         throw ValidationException::withMessages([
-            'data.username' => 'Akun Anda dikunci. Hubungi admin unit untuk membuka kembali akses Anda.',
+            'auth' => 'Akun Anda dikunci. Hubungi admin unit untuk membuka kembali akses Anda.',
         ]);
     }
 
     protected function throwTempPasswordExpiredException(): never
     {
         throw ValidationException::withMessages([
-            'data.username' => 'Password sementara sudah tidak berlaku. Hubungi admin unit untuk reset ulang.',
+            'auth' => 'Password sementara sudah tidak berlaku. Hubungi admin unit untuk reset ulang.',
         ]);
     }
 }

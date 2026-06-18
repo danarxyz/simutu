@@ -367,6 +367,27 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 
 ---
 
+## 📝 CATATAN IMPLEMENTASI
+
+### 2026-06-16 — Auth Hardening Sprint 2
+- `UserResource` memiliki route `view` dan header actions `ResetPasswordAction` + `ForcePasswordChangeAction` untuk admin. Reset memakai `AuthLockService::resetPassword()` dan mengirim password sementara via `WaNotificationService::dispatchDirect()` bila nomor WA tersedia.
+- Forced password change tersedia sebagai Filament Page `App\Filament\Pages\Auth\ChangePassword` di `/admin/change-password` dan `/unit/change-password`. Flow password sementara tidak meminta password saat ini, tetapi menolak reuse password sementara; flow force-change meminta `current_password:web`.
+- Tests: `tests/Feature/Resources/UserResourceResetTest.php` dan `tests/Feature/Auth/ChangePasswordTest.php`.
+
+### 2026-06-18 — Admin/Mutu Alignment & Adjustments
+- Skala Y grafik tren pada **web UI** tetap menggunakan skala adaptif (zoomed) agar visualisasi data di layar lebih presisi (reverted `laporan-rs.blade.php`).
+- Sumbu Y grafik tren pada **laporan ekspor** (PDF [laporan-unit-pdf.blade.php](file:///home/danar/simutu/resources/views/exports/laporan-unit-pdf.blade.php) & Excel [LaporanTrendSheet.php](file:///home/danar/simutu/app/Exports/Sheets/LaporanTrendSheet.php)) diatur agar selalu dimulai dari `0` (nol).
+- Penamaan role `penanggungjawab_unit` di level teks UI diubah dari "Manajer Unit" / "Manajer" menjadi "Penanggung Jawab Mutu Unit" (atau "PJ Mutu Unit") di semua file resource (seperti `UserResource.php`, `WaNotificationRuleResource.php`, `UnitResource.php`, dan `Login.php`).
+- Breakdown unit kerja di bawah baris indikator utama pada ekspor Excel (`LaporanDataSheet.php`) telah dihapus (sehingga laporan Excel tidak memiliki breakdown per unit, hanya menampilkan data rekapitulasi utama saja).
+
+---
+
+## 🚫 ATURAN PENULISAN TEKS UI & TEMPLATE
+
+- **JANGAN gunakan em dash (`—`, `&mdash;`, `—`)** di teks UI, label, header tabel, PDF template, Blade view, atau string apapun yang ditampilkan ke pengguna. Gunakan titik dua, koma, atau tulis ulang kalimatnya. Pengguna adalah staf RS non-teknis dan em dash tidak natural dalam bahasa Indonesia.
+
+---
+
 ## ✅ ATURAN KONTRIBUSI
 
 **SETIAP KALI** menambah fitur, model, resource, atau modul baru — WAJIB:

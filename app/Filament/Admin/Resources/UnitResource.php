@@ -84,7 +84,7 @@ class UnitResource extends Resource
                 ]),
             Select::make('pic_user_id')
                 ->label('PIC Unit')
-                ->helperText('Person In Charge — manajer yang bertanggung jawab atas unit ini. Opsional.')
+                ->helperText('Person In Charge — penanggung jawab mutu unit yang bertanggung jawab atas unit ini. Opsional.')
                 ->relationship('picUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at')->role('penanggungjawab_unit'))
                 ->searchable()
                 ->preload()
@@ -146,7 +146,7 @@ class UnitResource extends Resource
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filtersTriggerAction(
-                fn (\Filament\Actions\Action $action) => $action
+                fn (Action $action) => $action
                     ->button()
                     ->label('Filter')
                     ->icon('heroicon-m-funnel')
@@ -177,7 +177,7 @@ class UnitResource extends Resource
                     ),
                 EditAction::make(),
                 DeleteAction::make()
-                    ->modalHeading(fn (Unit $record): string => 'Hapus "' . $record->name . '"?')
+                    ->modalHeading(fn (Unit $record): string => 'Hapus "'.$record->name.'"?')
                     ->modalDescription('Tindakan ini bersifat permanen dan tidak dapat dibatalkan. Unit dengan pemetaan indikator tidak dapat dihapus.')
                     ->modalSubmitActionLabel('Ya, Hapus Permanen')
                     ->modalCancelActionLabel('Batal')

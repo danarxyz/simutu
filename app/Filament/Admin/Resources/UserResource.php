@@ -5,10 +5,12 @@ namespace App\Filament\Admin\Resources;
 use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\UserResource\Pages;
 use App\Models\User;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -83,10 +85,10 @@ class UserResource extends Resource
             Select::make('roles')->label('Role')
                 ->helperText('Menentukan panel dan hak akses pengguna.')
                 ->options([
-                    'admin'          => 'Admin — akses penuh, kelola semua data',
-                    'manajemen'      => 'Manajemen — baca laporan RS, tidak bisa ubah data',
-                    'penanggungjawab_unit' => 'Manajer Unit — laporan unit, PDSA, tindak lanjut',
-                    'pengisi_data_unit'    => 'Operator Unit — input data harian',
+                    'admin' => 'Admin — akses penuh, kelola semua data',
+                    'manajemen' => 'Manajemen — baca laporan RS, tidak bisa ubah data',
+                    'penanggungjawab_unit' => 'Penanggung Jawab Mutu Unit — laporan unit, PDSA, tindak lanjut',
+                    'pengisi_data_unit' => 'Operator Unit — input data harian',
                 ])
                 ->required()
                 ->dehydrated(false)
@@ -119,11 +121,11 @@ class UserResource extends Resource
                     ->circular()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('roles.name')->label('Role')->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'admin'         => 'Admin',
-                        'manajemen'     => 'Manajemen',
-                        'penanggungjawab_unit' => 'Manajer Unit',
-                        'pengisi_data_unit'    => 'Operator Unit',
-                        default         => $state,
+                        'admin' => 'Admin',
+                        'manajemen' => 'Manajemen',
+                        'penanggungjawab_unit' => 'Penanggung Jawab Mutu Unit',
+                        'pengisi_data_unit' => 'Operator Unit',
+                        default => $state,
                     }),
                 TextColumn::make('signatureRole.label_jabatan')
                     ->label('Jabatan TTD')
@@ -135,7 +137,7 @@ class UserResource extends Resource
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filtersTriggerAction(
-                fn (\Filament\Actions\Action $action) => $action
+                fn (Action $action) => $action
                     ->button()
                     ->label('Filter')
                     ->icon('heroicon-m-funnel')
@@ -145,14 +147,14 @@ class UserResource extends Resource
             ->emptyStateDescription('Tambahkan pengguna untuk memberikan akses ke sistem.')
             ->emptyStateIcon('heroicon-o-users')
             ->emptyStateActions([
-                \Filament\Actions\Action::make('create')
+                Action::make('create')
                     ->label('Tambah Pengguna')
                     ->url(static::getUrl('create'))
                     ->icon('heroicon-m-plus')
                     ->button(),
             ])
             ->recordActions([
-                \Filament\Actions\ViewAction::make(),
+                ViewAction::make(),
                 EditAction::make(),
                 DeleteAction::make(),
                 RestoreAction::make(),
@@ -176,6 +178,7 @@ class UserResource extends Resource
         return [
             'index' => Pages\ListUsers::route('/'),
             'create' => Pages\CreateUser::route('/create'),
+            'view' => Pages\ViewUser::route('/{record}'),
             'edit' => Pages\EditUser::route('/{record}/edit'),
         ];
     }

@@ -6,6 +6,7 @@ use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\WaNotificationRuleResource\Pages;
 use App\Models\WaNotificationRule;
 use App\Models\WaTemplate;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
@@ -61,28 +62,26 @@ class WaNotificationRuleResource extends Resource
                 Select::make('recipients_type')
                     ->label('Jenis Penerima')
                     ->options([
-                        'pic'            => 'PIC Unit',
+                        'pic' => 'PIC Unit',
                         'all_unit_users' => 'Semua User Unit',
-                        'role'           => 'Berdasarkan Role',
+                        'role' => 'Berdasarkan Role',
                     ])
                     ->default('pic')
                     ->required()
                     ->live()
                     ->dehydrated(false)
-                    ->afterStateHydrated(fn ($component, $record) =>
-                        $component->state($record?->recipients['type'] ?? 'pic')
+                    ->afterStateHydrated(fn ($component, $record) => $component->state($record?->recipients['type'] ?? 'pic')
                     ),
 
                 CheckboxList::make('recipients_roles')
                     ->label('Role Penerima')
                     ->options([
-                        'pengisi_data_unit'    => 'Operator Unit',
-                        'penanggungjawab_unit' => 'Manajer Unit',
+                        'pengisi_data_unit' => 'Operator Unit',
+                        'penanggungjawab_unit' => 'Penanggung Jawab Mutu Unit',
                     ])
                     ->dehydrated(false)
                     ->visible(fn ($get) => $get('recipients_type') === 'role')
-                    ->afterStateHydrated(fn ($component, $record) =>
-                        $component->state($record?->recipients['roles'] ?? [])
+                    ->afterStateHydrated(fn ($component, $record) => $component->state($record?->recipients['roles'] ?? [])
                     ),
             ]),
 
@@ -93,8 +92,7 @@ class WaNotificationRuleResource extends Resource
                     ->integer()
                     ->nullable()
                     ->dehydrated(false)
-                    ->afterStateHydrated(fn ($component, $record) =>
-                        $component->state($record?->timing['offset_days'] ?? null)
+                    ->afterStateHydrated(fn ($component, $record) => $component->state(isset($record?->timing['offset_days']) ? -($record->timing['offset_days']) : null)
                     ),
 
                 TimePicker::make('timing_time')
@@ -102,8 +100,7 @@ class WaNotificationRuleResource extends Resource
                     ->default('08:00')
                     ->nullable()
                     ->dehydrated(false)
-                    ->afterStateHydrated(fn ($component, $record) =>
-                        $component->state($record?->timing['time'] ?? '08:00')
+                    ->afterStateHydrated(fn ($component, $record) => $component->state($record?->timing['time'] ?? '08:00')
                     ),
             ]),
 
@@ -111,8 +108,7 @@ class WaNotificationRuleResource extends Resource
                 Toggle::make('conditions_only_incomplete')
                     ->label('Hanya Unit yang Belum Lengkap Input')
                     ->dehydrated(false)
-                    ->afterStateHydrated(fn ($component, $record) =>
-                        $component->state($record?->conditions['only_incomplete'] ?? false)
+                    ->afterStateHydrated(fn ($component, $record) => $component->state($record?->conditions['only_incomplete'] ?? false)
                     ),
             ]),
         ]);
@@ -128,8 +124,8 @@ class WaNotificationRuleResource extends Resource
         $data['timing'] = null;
         if (filled($data['timing_offset_days'])) {
             $data['timing'] = [
-                'offset_days' => (int) $data['timing_offset_days'],
-                'time'        => $data['timing_time'] ?? '08:00',
+                'offset_days' => -(int) $data['timing_offset_days'],
+                'time' => $data['timing_time'] ?? '08:00',
             ];
         }
 
@@ -157,15 +153,15 @@ class WaNotificationRuleResource extends Resource
                         $data = is_string($state) ? json_decode($state, true) : $state;
 
                         return match ($data['type'] ?? '') {
-                            'pic'            => 'PIC Unit',
+                            'pic' => 'PIC Unit',
                             'all_unit_users' => 'Semua User Unit',
-                            'role'           => 'Role: ' . implode(', ', array_map(fn ($r) => match ($r) {
-                                'pengisi_data_unit'    => 'Operator',
-                                'penanggungjawab_unit' => 'Manajer',
-                                default         => $r,
+                            'role' => 'Role: '.implode(', ', array_map(fn ($r) => match ($r) {
+                                'pengisi_data_unit' => 'Operator',
+                                'penanggungjawab_unit' => 'Penanggung Jawab Mutu Unit',
+                                default => $r,
                             }, $data['roles'] ?? [])),
-                            'admin_role'     => 'Admin',
-                            default          => '-',
+                            'admin_role' => 'Admin',
+                            default => '-',
                         };
                     }),
                 TextColumn::make('timing')
@@ -182,7 +178,7 @@ class WaNotificationRuleResource extends Resource
                         }
 
                         $offset = (int) ($data['offset_days'] ?? 0);
-                        $time   = $data['time'] ?? '08:00';
+                        $time = $data['time'] ?? '08:00';
 
                         return $offset === 0
                             ? "Hari-H ({$time})"
@@ -194,7 +190,7 @@ class WaNotificationRuleResource extends Resource
             ->emptyStateDescription('Tambahkan aturan untuk menentukan kapan notifikasi dikirim ke unit.')
             ->emptyStateIcon('heroicon-o-bell-alert')
             ->emptyStateActions([
-                \Filament\Actions\Action::make('create')
+                Action::make('create')
                     ->label('Tambah Aturan')
                     ->url(static::getUrl('create'))
                     ->icon('heroicon-m-plus')
@@ -209,9 +205,9 @@ class WaNotificationRuleResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => Pages\ListWaNotificationRules::route('/'),
+            'index' => Pages\ListWaNotificationRules::route('/'),
             'create' => Pages\CreateWaNotificationRule::route('/create'),
-            'edit'   => Pages\EditWaNotificationRule::route('/{record}/edit'),
+            'edit' => Pages\EditWaNotificationRule::route('/{record}/edit'),
         ];
     }
 }
