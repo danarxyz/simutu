@@ -3,17 +3,19 @@
 namespace App\Filament\Admin\Resources\IndicatorResource\Pages;
 
 use App\Filament\Admin\Resources\IndicatorResource;
+use App\Filament\Concerns\HasOrderedFormActions;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
-use App\Filament\Concerns\HasOrderedFormActions;
 
 class EditIndicator extends EditRecord
 {
     use HasOrderedFormActions;
+
     protected static string $resource = IndicatorResource::class;
 
     public function getTitle(): string
@@ -25,7 +27,7 @@ class EditIndicator extends EditRecord
     {
         $parts = [];
         if ($this->record->updated_at) {
-            $parts[] = 'Terakhir diperbarui '.$this->record->updated_at->translatedFormat('d M Y H:i');
+            $parts[] = 'Terakhir diperbarui '.$this->record->updated_at->translatedFormat('d F Y H:i');
         }
         $usage = $this->record->bookIndicators()->count();
         if ($usage > 0) {
@@ -72,6 +74,85 @@ class EditIndicator extends EditRecord
     protected function getRedirectUrl(): string
     {
         return $this->getResource()::getUrl('index');
+    }
+
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $raw = $data['cara_pengambilan_sample'] ?? null;
+
+        if (! $raw) {
+            return $data;
+        }
+
+        // Migrate old single-word keys to new composed string format
+        $legacyMap = [
+            'total' => ['tipe' => 'total', 'metode' => null],
+            'random' => ['tipe' => 'non_probability', 'metode' => 'consecutive'],
+            'stratified' => ['tipe' => 'probability', 'metode' => 'stratified'],
+            'systematic' => ['tipe' => 'probability', 'metode' => 'systematic'],
+        ];
+        if (isset($legacyMap[$raw])) {
+            $data['_cara_sampling_tipe'] = $legacyMap[$raw]['tipe'];
+            $data['_cara_sampling_metode'] = $legacyMap[$raw]['metode'];
+
+            return $data;
+        }
+
+        // Parse composed string: "Probability Sampling – Simple Random Sampling"
+        if (str_contains($raw, 'Total')) {
+            $data['_cara_sampling_tipe'] = 'total';
+            $data['_cara_sampling_metode'] = null;
+        } elseif (str_starts_with($raw, 'Non-Probability')) {
+            $data['_cara_sampling_tipe'] = 'non_probability';
+            $metodeStr = trim(substr($raw, (int) strrpos($raw, '–') + 2));
+            $data['_cara_sampling_metode'] = match (true) {
+                str_contains($metodeStr, 'Consecutive') => 'consecutive',
+                str_contains($metodeStr, 'Purposive') => 'purposive',
+                default => null,
+            };
+        } elseif (str_starts_with($raw, 'Probability')) {
+            $data['_cara_sampling_tipe'] = 'probability';
+            $metodeStr = trim(substr($raw, (int) strrpos($raw, '–') + 2));
+            $data['_cara_sampling_metode'] = match (true) {
+                str_contains($metodeStr, 'Simple Random') => 'simple_random',
+                str_contains($metodeStr, 'Systematic') => 'systematic',
+                str_contains($metodeStr, 'Stratified') => 'stratified',
+                default => null,
+            };
+        }
+
+        return $data;
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $richFields = ['dasar_pemikiran', 'tujuan_peningkatan_mutu', 'definisi_operasional', 'kriteria_inklusi', 'kriteria_eksklusi'];
+
+        foreach ($richFields as $field) {
+            if (! isset($data[$field]) || $data[$field] === null) {
+                continue;
+            }
+
+            $html = is_array($data[$field])
+                ? RichContentRenderer::make($data[$field])->toHtml()
+                : (string) $data[$field];
+
+            $data[$field] = strip_tags($html) === '' ? null : $this->sanitizeRichHtml($html);
+        }
+
+        unset($data['_cara_sampling_tipe'], $data['_cara_sampling_metode'], $data['_metodologi_template']);
+
+        return $data;
+    }
+
+    /** Whitelist only formatting tags from our toolbar; strip event handlers and JS protocols. */
+    private function sanitizeRichHtml(string $html): string
+    {
+        $html = strip_tags($html, '<p><strong><em><ul><ol><li><br>');
+        $html = preg_replace('/\s+on\w+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]*)/i', '', $html);
+        $html = preg_replace('/\s+\w[\w-]*\s*=\s*(?:"(?:javascript|data):[^"]*"|\'(?:javascript|data):[^\']*\')/i', '', $html);
+
+        return $html;
     }
 
     protected function getSavedNotification(): ?Notification

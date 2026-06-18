@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[Fillable([
@@ -30,7 +31,7 @@ class Indicator extends Model
         return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
     }
 
-    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    public function tapActivity(Activity $activity, string $_eventName): void
     {
         $activity->properties = $activity->properties->put('subject_label', $this->judul_indikator);
     }
@@ -38,13 +39,27 @@ class Indicator extends Model
     protected static function booted(): void
     {
         static::saving(function (self $indicator) {
+            // Sanitize RichEditor HTML fields — only allow safe formatting tags
+            $allowedTags = ['p', 'br', 'strong', 'em', 'ul', 'ol', 'li'];
+            $richFields = ['dasar_pemikiran', 'tujuan_peningkatan_mutu', 'definisi_operasional', 'kriteria_inklusi', 'kriteria_eksklusi'];
+
+            foreach ($richFields as $field) {
+                if ($indicator->$field !== null) {
+                    $indicator->$field = mb_substr(strip_tags($indicator->$field, $allowedTags), 0, 10000);
+                }
+            }
+
+            $n = $indicator->numerator ?? 'Numerator';
+            $d = $indicator->denominator ?? 'Denominator';
+
             $indicator->formula = match ($indicator->satuan_pengukur) {
-                'persentase' => 'Numerator / Denominator × 100%',
-                'permil' => 'Numerator / Denominator × 1.000‰',
-                'rasio' => 'Numerator / Denominator',
-                'jumlah_hari' => 'Jumlah Hari (Numerator)',
-                'jumlah_kejadian' => 'Jumlah Kejadian (Numerator)',
-                default => 'Numerator / Denominator × 100%',
+                'persentase' => "{$n} / {$d} × 100%",
+                'permil' => "{$n} / {$d} × 1.000‰",
+                'rasio' => "{$n} / {$d}",
+                'indeks' => "{$n} / {$d}",
+                'jumlah_hari' => $n,
+                'jumlah_kejadian' => $n,
+                default => "{$n} / {$d} × 100%",
             };
         });
     }
@@ -55,6 +70,7 @@ class Indicator extends Model
             'is_active' => 'boolean',
             'draft_data' => 'array',
             'target_pencapaian' => 'decimal:2',
+            'periode_analisa_dan_pelaporan' => 'array',
         ];
     }
 

@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources\IndicatorResource\Pages;
 use App\Filament\Admin\Resources\IndicatorResource;
 use App\Models\Indicator;
 use Filament\Actions\Action;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 
@@ -45,7 +46,6 @@ class CreateIndicator extends CreateRecord
             $draft = Indicator::create([
                 'judul_indikator' => $data['judul_indikator'] ?? '[Draft]',
                 'layer' => $data['layer'] ?? 'unit',
-                'definisi_operasional' => $data['definisi_operasional'] ?? null,
                 'is_active' => false,
                 'draft_data' => $data,
             ]);
@@ -93,6 +93,11 @@ class CreateIndicator extends CreateRecord
         ];
     }
 
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        return $this->normalizeRichTextFields($data);
+    }
+
     protected function getRedirectUrl(): string
     {
         return $this->getResource()::getUrl('index');
@@ -104,5 +109,39 @@ class CreateIndicator extends CreateRecord
             ->success()
             ->title('Indikator dibuat')
             ->body($this->record->judul_indikator.' berhasil ditambahkan ke Kamus Indikator.');
+    }
+
+    /** RichEditor v5 returns TipTap JSON array when untouched; strings from crafted requests are sanitized too. */
+    private function normalizeRichTextFields(array $data): array
+    {
+        $richFields = ['dasar_pemikiran', 'tujuan_peningkatan_mutu', 'definisi_operasional', 'kriteria_inklusi', 'kriteria_eksklusi'];
+
+        foreach ($richFields as $field) {
+            if (! isset($data[$field]) || $data[$field] === null) {
+                continue;
+            }
+
+            $html = is_array($data[$field])
+                ? RichContentRenderer::make($data[$field])->toHtml()
+                : (string) $data[$field];
+
+            $data[$field] = strip_tags($html) === '' ? null : $this->sanitizeRichHtml($html);
+        }
+
+        unset($data['_cara_sampling_tipe'], $data['_cara_sampling_metode'], $data['_metodologi_template']);
+
+        return $data;
+    }
+
+    /** Whitelist only formatting tags from our toolbar; strip event handlers and JS protocols. */
+    private function sanitizeRichHtml(string $html): string
+    {
+        $html = strip_tags($html, '<p><strong><em><ul><ol><li><br>');
+        // Remove event handler attributes (onclick, onerror, etc.)
+        $html = preg_replace('/\s+on\w+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]*)/i', '', $html);
+        // Remove javascript: and data: from any remaining attributes
+        $html = preg_replace('/\s+\w[\w-]*\s*=\s*(?:"(?:javascript|data):[^"]*"|\'(?:javascript|data):[^\']*\')/i', '', $html);
+
+        return $html;
     }
 }
