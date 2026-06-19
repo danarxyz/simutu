@@ -12,8 +12,8 @@ use App\Services\LaporanService;
 use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Contracts\Queue\PreparesForDispatch;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\Attributes\FailOnTimeout;
 use Illuminate\Queue\Attributes\Tries;
@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Storage;
 
 #[Tries(3)]
 #[FailOnTimeout]
-class ExportLaporanPdfJob implements ShouldQueue, PreparesForDispatch
+class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -56,22 +56,22 @@ class ExportLaporanPdfJob implements ShouldQueue, PreparesForDispatch
             return;
         }
 
-        $export  = Export::findOrFail($this->exportId);
-        $tmpPath = storage_path('app/private/exports/tmp_' . uniqid() . '.pdf');
+        $export = Export::findOrFail($this->exportId);
+        $tmpPath = storage_path('app/private/exports/tmp_'.uniqid().'.pdf');
 
         $this->createSignatureSlots();
         $laporanService->renderLaporanPdf($export, $export->getSignersForPdf(), $tmpPath);
 
         $periodeType = $this->filters['tampilan_periode'] ?? 'bulanan';
-        $filename    = sprintf('laporan-%s-%s-%s.pdf', $this->type, $periodeType, now()->format('YmdHis'));
-        $path        = 'exports/' . $filename;
+        $filename = sprintf('laporan-%s-%s-%s.pdf', $this->type, $periodeType, now()->format('YmdHis'));
+        $path = 'exports/'.$filename;
 
         Storage::disk('local')->put($path, file_get_contents($tmpPath));
         @unlink($tmpPath);
 
         $export->update([
-            'status'     => ExportStatus::Ready,
-            'file_path'  => $path,
+            'status' => ExportStatus::Ready,
+            'file_path' => $path,
             'expires_at' => now()->addDays(30),
         ]);
 
@@ -95,17 +95,31 @@ class ExportLaporanPdfJob implements ShouldQueue, PreparesForDispatch
     private function createSignatureSlots(): void
     {
         if ($this->type === 'unit') {
-            $unitName = Unit::find($this->filters['unit_id'] ?? null)?->name ?? '';
+            $unitId = $this->filters['unit_id'] ?? null;
+            $unitName = Unit::find($unitId)?->name ?? '';
+
+            // Resolve the unit PIC regardless of who triggered the export.
+            // The exporter could be an admin, but disusun_oleh must reflect the
+            // unit's penanggungjawab_unit who is accountable for the report.
+            $unitPic = User::whereHas('roles', fn ($q) => $q->where('name', 'penanggungjawab_unit'))
+                ->whereHas('units', fn ($q) => $q->where('unit_id', $unitId))
+                ->first();
+
+            $picUserId = $unitPic?->id ?? $this->userId;
+            $jabatanTtd = $unitPic
+                ?->units()->where('unit_id', $unitId)->first()
+                ?->pivot->jabatan_ttd
+                ?? 'Ka./Ko. Unit '.strtoupper($unitName);
 
             // disusun_oleh: signed manually from unit Export History, not auto-signed
             ExportSignature::firstOrCreate(
                 ['export_id' => $this->exportId, 'slot' => 'disusun_oleh'],
                 [
-                    'user_id'       => $this->userId,
-                    'label_jabatan' => 'Ka./Ko. Unit ' . strtoupper($unitName),
-                    'sort_order'    => 9999,
-                    'signed_at'     => null,
-                    'signed_by_id'  => null,
+                    'user_id' => $picUserId,
+                    'label_jabatan' => $jabatanTtd,
+                    'sort_order' => 9999,
+                    'signed_at' => null,
+                    'signed_by_id' => null,
                 ],
             );
         }
@@ -116,11 +130,11 @@ class ExportLaporanPdfJob implements ShouldQueue, PreparesForDispatch
             ExportSignature::firstOrCreate(
                 ['export_id' => $this->exportId, 'slot' => $role->slot],
                 [
-                    'user_id'       => $role->user_id,
+                    'user_id' => $role->user_id,
                     'label_jabatan' => $role->label_jabatan,
-                    'sort_order'    => $role->sort_order,
-                    'signed_at'     => null,
-                    'signed_by_id'  => null,
+                    'sort_order' => $role->sort_order,
+                    'signed_at' => null,
+                    'signed_by_id' => null,
                 ],
             );
 
@@ -140,10 +154,10 @@ class ExportLaporanPdfJob implements ShouldQueue, PreparesForDispatch
 
     private function supersedePreviousExports(int $currentExportId): void
     {
-        $unitId      = $this->filters['unit_id'] ?? null;
-        $periode     = $this->filters['tampilan_periode'] ?? null;
-        $dinamis     = $this->filters['dinamis'] ?? null;
-        $tahun       = $this->filters['tahun'] ?? null;
+        $unitId = $this->filters['unit_id'] ?? null;
+        $periode = $this->filters['tampilan_periode'] ?? null;
+        $dinamis = $this->filters['dinamis'] ?? null;
+        $tahun = $this->filters['tahun'] ?? null;
 
         Export::where('id', '!=', $currentExportId)
             ->where('type', $this->type === 'unit' ? 'laporan_unit_pdf' : 'laporan_rs_pdf')
@@ -159,7 +173,7 @@ class ExportLaporanPdfJob implements ShouldQueue, PreparesForDispatch
     {
         Export::where('id', $this->exportId)->update(['status' => ExportStatus::Failed]);
 
-        $user      = User::find($this->userId);
+        $user = User::find($this->userId);
         $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
 
         if ($user) {

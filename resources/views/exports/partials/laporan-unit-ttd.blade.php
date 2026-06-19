@@ -15,7 +15,6 @@
             @endif
         </div>
         <div class="ttd-name">{{ $verifikasi?->user?->name ?? '________________________________' }}</div>
-        <div class="ttd-date">Tanggal : {{ $verifikasi?->signed_at?->format('d/m/Y') ?? '' }}</div>
     </div>
 
     <div class="ttd-block">
@@ -27,7 +26,6 @@
             @endif
         </div>
         <div class="ttd-name">{{ $mengetahui?->user?->name ?? '________________________________' }}</div>
-        <div class="ttd-date">Tanggal : {{ $mengetahui?->signed_at?->format('d/m/Y') ?? '' }}</div>
     </div>
 
     <div class="ttd-block">
@@ -39,7 +37,6 @@
             @endif
         </div>
         <div class="ttd-name">{{ $disusunOleh?->user?->name ?? '________________________________' }}</div>
-        <div class="ttd-date">Tanggal : {{ $disusunOleh?->signed_at?->format('d/m/Y') ?? '' }}</div>
     </div>
 
 </div>

@@ -133,6 +133,7 @@ class UnitResource extends Resource
         return $table
             ->recordUrl(null)
             ->recordAction('view')
+            ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('code')->label('Kode')->searchable()->sortable(),
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
@@ -220,7 +221,10 @@ class UnitResource extends Resource
 
     public static function getRelations(): array
     {
-        return [IndicatorMappingsRelationManager::class];
+        return [
+            IndicatorMappingsRelationManager::class,
+            UnitResource\RelationManagers\UsersRelationManager::class,
+        ];
     }
 
     public static function getPages(): array

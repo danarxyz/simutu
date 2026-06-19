@@ -12,6 +12,7 @@ use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\Export;
 use App\Models\IndicatorUnitMapping;
+use App\Models\PdsaRecord;
 use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
 use App\Models\Setting;
@@ -206,6 +207,122 @@ class LaporanService
     }
 
     /**
+     * @return array{rows: array, days_in_month: int, today_day: int}
+     */
+    public function getDailyMatrix(int $unitId, int $year, int $month): array
+    {
+        $startOfMonth = Carbon::create($year, $month, 1)->startOfMonth();
+        $daysInMonth = $startOfMonth->daysInMonth;
+        $today = now();
+        $todayDay = ($today->year === $year && $today->month === $month) ? $today->day : 0;
+
+        $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('unit_id', $unitId)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+            ->with(['bookIndicator.indicator'])
+            ->get();
+
+        $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $mappings->pluck('id'))
+            ->whereBetween('input_date', [
+                $startOfMonth->toDateString(),
+                $startOfMonth->copy()->endOfMonth()->toDateString(),
+            ])
+            ->get()
+            ->groupBy('mapping_id')
+            ->map(fn ($inputs) => $inputs->keyBy(fn ($i) => Carbon::parse($i->input_date)->day));
+
+        $rows = [];
+
+        foreach ($mappings as $mapping) {
+            $indicator = $mapping->bookIndicator->indicator;
+            $snapshot = $mapping->bookIndicator->snapshot_data ?: $indicator->toArray();
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
+            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+
+            $kode = 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT);
+            $dayInputs = $allInputs->get($mapping->id, collect());
+
+            $days = [];
+            $totalN = 0.0;
+            $totalD = 0.0;
+
+            for ($d = 1; $d <= $daysInMonth; $d++) {
+                $isFuture = $todayDay > 0 && $d > $todayDay;
+
+                if ($isFuture) {
+                    $days[$d] = ['future' => true, 'empty' => false, 'no_patient' => false, 'capaian' => 0.0, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
+
+                    continue;
+                }
+
+                $input = $dayInputs->get($d);
+
+                if (! $input) {
+                    $days[$d] = ['future' => false, 'empty' => true, 'no_patient' => false, 'capaian' => 0.0, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
+
+                    continue;
+                }
+
+                $n = (float) $input->numerator_value;
+                $dVal = (float) $input->denominator_value;
+
+                if ($n === 0.0 && $dVal === 0.0) {
+                    $days[$d] = ['future' => false, 'empty' => false, 'no_patient' => true, 'capaian' => 0.0, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
+
+                    continue;
+                }
+
+                $capaian = $dVal > 0 ? round($n / $dVal * 100, 2) : 0.0;
+                $status = $target !== null
+                    ? ($targetType->isAchieved($capaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    : '';
+
+                $days[$d] = ['future' => false, 'empty' => false, 'no_patient' => false, 'capaian' => $capaian, 'n' => $n, 'd' => $dVal, 'status' => $status];
+
+                if ($dVal > 0) {
+                    $totalN += $n;
+                    $totalD += $dVal;
+                }
+            }
+
+            if ($totalD > 0) {
+                $akumulasiCapaian = round($totalN / $totalD * 100, 2);
+                $akumulasiStatus = $target !== null
+                    ? ($targetType->isAchieved($akumulasiCapaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    : null;
+            } else {
+                $akumulasiCapaian = null;
+                $akumulasiStatus = null;
+            }
+
+            $rows[] = [
+                'mapping_id' => $mapping->id,
+                'kode' => $kode,
+                'judul' => $indicator->judul_indikator,
+                'target_type' => $targetType->value,
+                'numerator_label' => $snapshot['numerator'] ?? $indicator->numerator ?? '',
+                'denominator_label' => $snapshot['denominator'] ?? $indicator->denominator ?? '',
+                'target_label' => $target !== null
+                    ? $targetType->symbol().' '.$target.($expectedFormat === 'persentase' ? '%' : '')
+                    : '-',
+                'days' => $days,
+                'akumulasi_capaian' => $akumulasiCapaian,
+                'akumulasi_status' => $akumulasiStatus,
+                'total_n' => $totalN,
+                'total_d' => $totalD,
+            ];
+        }
+
+        return [
+            'rows' => $rows,
+            'days_in_month' => $daysInMonth,
+            'today_day' => $todayDay,
+        ];
+    }
+
+    /**
      * @return array{0: array, 1: array} [$columns, $tableData]
      */
     public function buildUnitData(array $filters): array
@@ -235,6 +352,7 @@ class LaporanService
             $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
 
             $row = [
+                'mapping_id' => $mapping->id,
                 'kode' => 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul' => $indicator->judul_indikator,
                 'numerator_desc' => $snapshot['numerator'] ?? $indicator->numerator ?? '',
@@ -265,7 +383,76 @@ class LaporanService
             $tableData[] = $row;
         }
 
+        $tableData = $this->attachPdsaData($tableData, $mappingIds, $monthsToFetch, $tahun);
+
         return [$columns, $tableData];
+    }
+
+    /**
+     * @param  array<int, array>  $tableData
+     * @param  array<int>  $mappingIds
+     * @param  array<int>  $monthsToFetch
+     * @return array<int, array>
+     */
+    private function attachPdsaData(array $tableData, array $mappingIds, array $monthsToFetch, int $tahun): array
+    {
+        $quarterMonths = [1 => [1, 2, 3], 2 => [4, 5, 6], 3 => [7, 8, 9], 4 => [10, 11, 12]];
+
+        $completedQuarters = array_keys(array_filter(
+            $quarterMonths,
+            fn ($months) => count(array_intersect($monthsToFetch, $months)) === 3
+        ));
+
+        if (empty($completedQuarters)) {
+            foreach ($tableData as &$row) {
+                $row['pdsa_quarters'] = [];
+            }
+
+            return $tableData;
+        }
+
+        $pdsaRecords = PdsaRecord::withoutGlobalScopes()
+            ->whereIn('mapping_id', $mappingIds)
+            ->whereIn('trigger_quarter', $completedQuarters)
+            ->where('trigger_year_start', $tahun)
+            ->get()
+            ->keyBy(fn ($r) => $r->mapping_id.'_'.$r->trigger_quarter);
+
+        foreach ($tableData as &$row) {
+            $pdsaQuarters = [];
+            $targetVal = $row['target_value'];
+            $isMinimize = $row['target_type'] === 'minimize';
+
+            foreach ($completedQuarters as $q) {
+                $qN = 0;
+                $qD = 0;
+                foreach ($quarterMonths[$q] as $m) {
+                    $b = $row['data_bulanan'][$m] ?? null;
+                    if ($b) {
+                        $qN += $b['total_n'];
+                        $qD += $b['total_d'];
+                    }
+                }
+                $qCapaian = $qD > 0 ? round($qN / $qD * 100, 2) : null;
+                $targetMissed = $qCapaian !== null && $targetVal !== null && (
+                    $isMinimize ? $qCapaian > $targetVal : $qCapaian < $targetVal
+                );
+
+                if (! $targetMissed) {
+                    continue;
+                }
+
+                $pdsaQuarters[$q] = [
+                    'quarter' => $q,
+                    'capaian_quarter' => $qCapaian,
+                    'pdsa' => $pdsaRecords[$row['mapping_id'].'_'.$q] ?? null,
+                ];
+            }
+
+            $row['pdsa_quarters'] = $pdsaQuarters;
+        }
+
+        return $tableData;
     }
 
     /**

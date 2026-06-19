@@ -117,6 +117,35 @@ class RevisionRequestUnitTest extends TestCase
         ]);
     }
 
+    public function test_operator_tidak_bisa_create_revision_request_untuk_unit_lain(): void
+    {
+        [$unit, $operator, $book] = $this->scaffoldOperator();
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('unit');
+
+        $otherUnit = Unit::factory()->create();
+        $otherPeriod = SubmissionPeriod::create([
+            'book_id' => $book->id,
+            'unit_id' => $otherUnit->id,
+            'period_month' => 3,
+            'period_year' => now()->year,
+            'is_open' => false,
+        ]);
+
+        // Set unit_id (milik operator) agar required validation pass, sehingga
+        // mutateFormDataBeforeCreate() dipanggil dan ownership check bisa diuji.
+        Livewire::test(CreateRevisionRequest::class)
+            ->set('data.unit_id', $unit->id)
+            ->set('data.submission_period_id', $otherPeriod->id)
+            ->set('data.reason', 'Coba akses unit lain.')
+            ->call('create')
+            ->assertHasFormErrors(['submission_period_id']);
+
+        $this->assertDatabaseMissing('revision_requests', [
+            'submission_period_id' => $otherPeriod->id,
+        ]);
+    }
+
     public function test_revision_request_reason_minimal_10_karakter(): void
     {
         [$unit, $operator, $book] = $this->scaffoldOperator();

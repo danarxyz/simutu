@@ -55,6 +55,10 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
             return;
         }
 
+        if ($log->status === 'sending' && $log->updated_at?->gt(now()->subMinutes(10))) {
+            return;
+        }
+
         $breaker = app(WaCircuitBreaker::class);
 
         if ($breaker->isOpen()) {
@@ -63,6 +67,8 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
 
             return;
         }
+
+        $log->update(['status' => 'sending', 'error_message' => null]);
 
         try {
             $result = $fonnte->send($this->phone, $this->message);

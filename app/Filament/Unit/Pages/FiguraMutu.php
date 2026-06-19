@@ -68,9 +68,13 @@ class FiguraMutu extends Page implements HasForms
 
     public function load(): void
     {
-        $this->selectedUnitId = $this->data['unit_id']
-            ? (int) $this->data['unit_id']
-            : $this->selectedUnitId;
+        $requestedId = (int) ($this->data['unit_id'] ?? 0);
+        $ownedIds    = auth()->user()->units->pluck('id');
+
+        $this->selectedUnitId = ($requestedId && $ownedIds->contains($requestedId))
+            ? $requestedId
+            : ($this->selectedUnitId ?: $ownedIds->first());
+
         $this->selectedYear   = (int) ($this->data['year'] ?? now()->year);
         unset($this->indicatorRows, $this->selectedUnit);
         $this->filtersDirty = false;

@@ -2,13 +2,14 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\ChangePassword;
 use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
+use App\Filament\Unit\Pages\Dashboard;
 use App\Http\Middleware\FilamentAuthenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use App\Filament\Unit\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -20,6 +21,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Livewire\Livewire;
 
 class UnitPanelProvider extends PanelProvider
 {
@@ -37,7 +39,6 @@ class UnitPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::hex('#F3900F'),
             ])
-            ->font('Inter')
             ->darkMode(false)
             ->spa()
             ->unsavedChangesAlerts()
@@ -46,6 +47,7 @@ class UnitPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/Unit/Pages'), for: 'App\Filament\Unit\Pages')
             ->pages([
                 Dashboard::class,
+                ChangePassword::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Unit/Widgets'), for: 'App\Filament\Unit\Widgets')
             ->widgets([])
@@ -63,9 +65,19 @@ class UnitPanelProvider extends PanelProvider
             ->authMiddleware([
                 FilamentAuthenticate::class,
             ])
+            ->registerErrorNotification(
+                title: 'Halaman tidak ditemukan',
+                body: 'Alamat yang Anda tuju tidak tersedia atau telah dipindahkan.',
+                statusCode: 404,
+            )
+            ->registerErrorNotification(
+                title: 'Akses ditolak',
+                body: 'Anda tidak memiliki izin untuk mengakses halaman ini.',
+                statusCode: 403,
+            )
             ->renderHook(
                 PanelsRenderHook::BODY_START,
-                fn () => new \Illuminate\Support\HtmlString('<style>.fi-skip-link{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.fi-skip-link:focus{width:auto;height:auto;clip:auto;margin:0;padding:.5rem 1rem;top:1rem;left:1rem;z-index:9999;background:#fff;border:1px solid #f97316;border-radius:.25rem;font-size:.875rem;font-weight:500;color:#111827}</style><a href="#main-content" class="fi-skip-link">Langsung ke konten utama</a>')
+                fn () => new HtmlString('<style>.fi-skip-link{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.fi-skip-link:focus{width:auto;height:auto;clip:auto;margin:0;padding:.5rem 1rem;top:1rem;left:1rem;z-index:9999;background:#fff;border:1px solid #f97316;border-radius:.25rem;font-size:.875rem;font-weight:500;color:#111827}</style><a href="#main-content" class="fi-skip-link">Langsung ke konten utama</a>')
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
@@ -77,13 +89,15 @@ class UnitPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::BODY_START,
-                fn () => \Livewire\Livewire::mount('system-banner'),
+                fn () => Livewire::mount('system-banner'),
             )
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
                 function (): string {
-                    if (! auth()->check()) return '';
-                    
+                    if (! auth()->check()) {
+                        return '';
+                    }
+
                     $user = auth()->user();
                     $units = $user->units->pluck('name')->toArray();
                     $fullUnitsText = empty($units) ? 'Belum terhubung ke unit' : implode(', ', $units);

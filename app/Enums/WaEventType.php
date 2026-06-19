@@ -13,6 +13,14 @@ enum WaEventType: string
     case ValidationRequested = 'validation_requested';
     case ValidationApproved = 'validation_approved';
     case ValidationRejected = 'validation_rejected';
+    case PdsaGenerated = 'pdsa_generated';
+    case PdsaSubmitted = 'pdsa_submitted';
+    case PdsaApproved = 'pdsa_approved';
+    case PdsaReturned = 'pdsa_returned';
+    case AtlGenerated = 'atl_generated';
+    case AtlSubmitted = 'atl_submitted';
+    case AtlApproved = 'atl_approved';
+    case AtlReturned = 'atl_returned';
 
     public function label(): string
     {
@@ -26,6 +34,14 @@ enum WaEventType: string
             self::ValidationRequested => 'Validasi Pengisian Diajukan',
             self::ValidationApproved => 'Pengisian Dinyatakan Valid',
             self::ValidationRejected => 'Pengisian Dinyatakan Tidak Valid',
+            self::PdsaGenerated => 'PDSA Dibuat',
+            self::PdsaSubmitted => 'PDSA Diajukan',
+            self::PdsaApproved => 'PDSA Disetujui',
+            self::PdsaReturned => 'PDSA Dikembalikan',
+            self::AtlGenerated => 'ATL Dibuat',
+            self::AtlSubmitted => 'ATL Diajukan',
+            self::AtlApproved => 'ATL Disetujui',
+            self::AtlReturned => 'ATL Dikembalikan',
         };
     }
 
@@ -41,6 +57,8 @@ enum WaEventType: string
             self::ValidationRequested => ['unit_name', 'pic_name', 'pengisi_name', 'month_year', 'pj_url'],
             self::ValidationApproved => ['unit_name', 'pic_name', 'pengisi_name', 'month_year', 'input_url'],
             self::ValidationRejected => ['unit_name', 'pic_name', 'pengisi_name', 'month_year', 'notes', 'input_url'],
+            self::PdsaGenerated, self::PdsaSubmitted, self::PdsaApproved, self::PdsaReturned => ['unit_name', 'pic_name', 'month_year'],
+            self::AtlGenerated, self::AtlSubmitted, self::AtlApproved, self::AtlReturned => ['unit_name', 'pic_name', 'month_year'],
         };
     }
 
@@ -56,6 +74,8 @@ enum WaEventType: string
             self::ValidationRequested => 'Dikirim ke penanggung jawab unit saat pengisi mengajukan validasi pengisian bulanan.',
             self::ValidationApproved => 'Dikirim ke pengisi data saat penanggung jawab unit menyatakan pengisian valid.',
             self::ValidationRejected => 'Dikirim ke pengisi data saat penanggung jawab unit menyatakan pengisian tidak valid.',
+            self::PdsaGenerated, self::PdsaSubmitted, self::PdsaApproved, self::PdsaReturned,
+            self::AtlGenerated, self::AtlSubmitted, self::AtlApproved, self::AtlReturned => 'Notifikasi alur PDSA/ATL.',
         };
     }
 
@@ -71,6 +91,8 @@ enum WaEventType: string
             self::ValidationRequested => "📋 *Validasi Pengisian Diajukan*\n\nDari: *{{pengisi_name}}*\nUnit: *{{unit_name}}*\nPeriode: *{{month_year}}*\n\nTinjau dan validasi di sini:\n{{pj_url}}",
             self::ValidationApproved => "✅ *Pengisian {{month_year}} Valid*\n\nHalo {{pengisi_name}},\n\nPengisian data mutu unit *{{unit_name}}* untuk bulan *{{month_year}}* telah dinyatakan valid oleh penanggung jawab.\n\nLihat laporan:\n{{input_url}}",
             self::ValidationRejected => "❌ *Pengisian {{month_year}} Tidak Valid*\n\nHalo {{pengisi_name}},\n\nPengisian data mutu unit *{{unit_name}}* untuk bulan *{{month_year}}* dinyatakan tidak valid.\n\nCatatan:\n{{notes}}\n\nSilakan perbaiki dan ajukan ulang:\n{{input_url}}",
+            self::PdsaGenerated, self::PdsaSubmitted, self::PdsaApproved, self::PdsaReturned,
+            self::AtlGenerated, self::AtlSubmitted, self::AtlApproved, self::AtlReturned => "Halo {{pic_name}},\n\nTerdapat pembaruan PDSA/ATL untuk unit *{{unit_name}}* periode *{{month_year}}*.",
         };
     }
 

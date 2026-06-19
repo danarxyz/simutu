@@ -702,6 +702,8 @@ class MonitoringPengisian extends Component
 
     public ?float $editOriginalD = null;
 
+    public ?string $editOriginalUpdatedAt = null;
+
     public string $editReason = '';
 
     public bool $showEditModal = false;
@@ -759,6 +761,7 @@ class MonitoringPengisian extends Component
         $this->editD = $existing?->denominator_value;
         $this->editOriginalN = $existing?->numerator_value;
         $this->editOriginalD = $existing?->denominator_value;
+        $this->editOriginalUpdatedAt = $existing?->updated_at?->toJSON();
         $this->editReason = '';
         $this->showEditModal = true;
     }
@@ -798,6 +801,12 @@ class MonitoringPengisian extends Component
             return;
         }
 
+        if ((float) $this->editD === 0.0 && (float) $this->editN > 0.0) {
+            $this->addError('editN', 'Numerator harus 0 jika denominator 0.');
+
+            return;
+        }
+
         if ($this->editN > $this->editD && $this->editD > 0) {
             $this->addError('editN', 'Numerator tidak boleh lebih besar dari denominator.');
 
@@ -805,6 +814,17 @@ class MonitoringPengisian extends Component
         }
 
         $notes = $this->isMonthLocked ? '__admin:'.$this->editReason : '__admin_edit__';
+
+        $currentInput = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->where('mapping_id', $this->selectedMappingId)
+            ->where('input_date', $this->editingDate)
+            ->first();
+
+        if ($currentInput?->updated_at?->toJSON() !== $this->editOriginalUpdatedAt) {
+            $this->addError('editGeneral', 'Data sudah berubah di sesi lain. Tutup lalu buka ulang form koreksi sebelum menyimpan.');
+
+            return;
+        }
 
         DailyInput::updateOrCreate(
             ['mapping_id' => $this->selectedMappingId, 'input_date' => $this->editingDate],
@@ -834,6 +854,7 @@ class MonitoringPengisian extends Component
 
         $this->showEditModal = false;
         $this->editingDate = null;
+        $this->editOriginalUpdatedAt = null;
         $this->editReason = '';
         unset($this->indicatorDetail);
     }
@@ -844,6 +865,7 @@ class MonitoringPengisian extends Component
         $this->editingDate = null;
         $this->editN = null;
         $this->editD = null;
+        $this->editOriginalUpdatedAt = null;
         $this->editReason = '';
     }
 

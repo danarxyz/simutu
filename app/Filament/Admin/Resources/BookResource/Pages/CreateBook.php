@@ -3,13 +3,14 @@
 namespace App\Filament\Admin\Resources\BookResource\Pages;
 
 use App\Filament\Admin\Resources\BookResource;
+use App\Filament\Concerns\HasOrderedFormActions;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Support\Enums\Width;
-use App\Filament\Concerns\HasOrderedFormActions;
 
 class CreateBook extends CreateRecord
 {
     use HasOrderedFormActions;
+
     protected static string $resource = BookResource::class;
 
     protected static bool $canCreateAnother = false;
@@ -21,6 +22,6 @@ class CreateBook extends CreateRecord
 
     protected function getRedirectUrl(): string
     {
-        return $this->getResource()::getUrl('index');
+        return $this->getResource()::getUrl('edit', ['record' => $this->record]);
     }
 }

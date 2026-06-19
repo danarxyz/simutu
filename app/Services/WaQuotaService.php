@@ -56,11 +56,19 @@ class WaQuotaService
         return 'wa_quota:'.now()->format('Y-m');
     }
 
+    public function dailyRedisKey(): string
+    {
+        return 'wa_quota_daily:'.now()->format('Y-m-d');
+    }
+
     public function increment(): void
     {
         Redis::incr($this->redisKey());
         $ttl = now()->endOfMonth()->addDays(3)->timestamp - now()->timestamp;
         Redis::expire($this->redisKey(), $ttl);
+
+        Redis::incr($this->dailyRedisKey());
+        Redis::expire($this->dailyRedisKey(), 86400 * 2);
 
         // Invalidate cache quota Fonnte agar next check fresh
         Cache::forget('fonnte_device_quota');
@@ -71,9 +79,19 @@ class WaQuotaService
         return (int) (Redis::get($this->redisKey()) ?? 0);
     }
 
+    public function usedToday(): int
+    {
+        return (int) (Redis::get($this->dailyRedisKey()) ?? 0);
+    }
+
     public function cap(): int
     {
         return (int) Setting::get(SettingKey::WaMonthlyCap);
+    }
+
+    public function dailyCap(): int
+    {
+        return (int) ceil($this->cap() / 30);
     }
 
     private function softCapRemaining(): int

@@ -18,6 +18,21 @@ class PdsaRecord extends Model
 {
     use LogsActivity;
 
+    private const ALLOWED_TAGS = '<p><br><strong><b><em><i><u><ul><ol><li><blockquote><h2><h3><a><span>';
+
+    protected static function boot(): void
+    {
+        parent::boot();
+
+        static::saving(function (self $record): void {
+            foreach (['plan', 'do_description', 'study', 'action_taken', 'admin_note'] as $field) {
+                if (isset($record->{$field})) {
+                    $record->{$field} = strip_tags($record->{$field}, self::ALLOWED_TAGS);
+                }
+            }
+        });
+    }
+
     public static function availableYears(): array
     {
         return Cache::remember('pdsa_records.available_years', now()->addHour(), fn () =>

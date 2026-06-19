@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Resources;
 
+use App\Exceptions\PicConflictException;
 use App\Filament\Admin\Resources\UserResource\Pages\CreateUser;
 use App\Filament\Admin\Resources\UserResource\Pages\EditUser;
 use App\Filament\Admin\Resources\UserResource\Pages\ListUsers;
 use App\Jobs\SendWaMessageJob;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\UnitAssignmentService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -64,12 +66,16 @@ class UserResourceTest extends TestCase
             ->set('data.password', 'pass1234')
             ->set('data.phone_number', '082345678901')
             ->set('data.roles', 'pengisi_data_unit')
-            ->set('data.units', [$unit1->id, $unit2->id])
+            ->set('data.unit_assignments', [
+                ['unit_id' => $unit1->id, 'jabatan_ttd' => 'Koordinator Unit A'],
+                ['unit_id' => $unit2->id, 'jabatan_ttd' => 'Koordinator Unit B'],
+            ])
             ->call('create')
             ->assertHasNoFormErrors();
 
         $user = User::where('username', 'budi123')->first();
         $this->assertCount(2, $user->units);
+        $this->assertEquals('Koordinator Unit A', $user->units->firstWhere('id', $unit1->id)->pivot->jabatan_ttd);
     }
 
     public function test_admin_can_soft_delete_user(): void
@@ -160,5 +166,42 @@ class UserResourceTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas('users', ['id' => $user->id, 'name' => 'Nama Baru']);
+    }
+
+    public function test_unit_assignment_service_prevents_duplicate_pic_per_unit(): void
+    {
+        $unit    = Unit::factory()->create();
+        $existingPic = User::factory()->create();
+        $existingPic->assignRole('penanggungjawab_unit');
+        $existingPic->units()->attach($unit->id, ['jabatan_ttd' => 'Koordinator Lama']);
+
+        $newPic = User::factory()->create();
+        $newPic->assignRole('penanggungjawab_unit');
+
+        $this->expectException(PicConflictException::class);
+
+        app(UnitAssignmentService::class)->syncUnits($newPic, [
+            ['unit_id' => $unit->id, 'jabatan_ttd' => 'Koordinator Baru'],
+        ]);
+    }
+
+    public function test_unit_assignment_service_allows_operator_multi_unit(): void
+    {
+        $unit1 = Unit::factory()->create();
+        $unit2 = Unit::factory()->create();
+
+        $existingPic = User::factory()->create();
+        $existingPic->assignRole('penanggungjawab_unit');
+        $existingPic->units()->attach($unit1->id, ['jabatan_ttd' => 'Koordinator Unit A']);
+
+        $operator = User::factory()->create();
+        $operator->assignRole('pengisi_data_unit');
+
+        app(UnitAssignmentService::class)->syncUnits($operator, [
+            ['unit_id' => $unit1->id, 'jabatan_ttd' => null],
+            ['unit_id' => $unit2->id, 'jabatan_ttd' => null],
+        ]);
+
+        $this->assertCount(2, $operator->units);
     }
 }

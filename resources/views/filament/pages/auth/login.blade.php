@@ -25,6 +25,10 @@
             <form wire:submit="authenticate" class="space-y-6">
                 {{ $this->form }}
 
+                @error('auth')
+                    <p class="text-center text-sm text-red-600">{{ $message }}</p>
+                @enderror
+
                 <div class="pt-2">
                     <x-filament::button
                         type="submit"

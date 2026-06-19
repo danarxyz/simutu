@@ -16,6 +16,7 @@ enum SettingKey: string
     case WaQuotaWarningThreshold = 'wa_quota_warning_threshold';
     case WaStaggerSeconds = 'wa_stagger_seconds';
     case WaCooldownHours = 'wa_cooldown_hours';
+    case WaCancelWindowSeconds = 'wa_cancel_window_seconds';
 
     public function default(): mixed
     {
@@ -32,6 +33,7 @@ enum SettingKey: string
             self::WaQuotaWarningThreshold => 300,
             self::WaStaggerSeconds => 5,
             self::WaCooldownHours => 6,
+            self::WaCancelWindowSeconds => 300,
         };
     }
 

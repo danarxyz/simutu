@@ -108,59 +108,75 @@ class ValidationService
             throw new \RuntimeException('Validasi tidak dapat diajukan saat ini.');
         }
 
-        $wasRejected = $period->validation_status === 'rejected';
-        $rejectedIndicatorNames = [];
+        $notification = DB::transaction(function () use ($period, $submitter): array {
+            $lockedPeriod = SubmissionPeriod::query()
+                ->whereKey($period->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($wasRejected) {
-            $rejectedIndicatorNames = $period->indicatorValidations()
-                ->where('status', 'rejected')
-                ->with('mapping.bookIndicator')
-                ->get()
-                ->map(fn (IndicatorValidation $validation): string => $validation->mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator')
-                ->all();
-        }
+            if (! $this->canSubmit($lockedPeriod)) {
+                throw new \RuntimeException('Validasi tidak dapat diajukan saat ini.');
+            }
 
-        $period->indicatorValidations()->delete();
+            $wasRejected = $lockedPeriod->validation_status === 'rejected';
+            $rejectedIndicatorNames = [];
 
-        $period->update([
-            'validation_status' => 'pending',
-            'submitted_at' => now(),
-            'submitted_by' => $submitter->id,
-            'validated_by' => null,
-            'validated_at' => null,
-            'rejection_note' => null,
-        ]);
+            if ($wasRejected) {
+                $rejectedIndicatorNames = $lockedPeriod->indicatorValidations()
+                    ->where('status', 'rejected')
+                    ->with('mapping.bookIndicator')
+                    ->get()
+                    ->map(fn (IndicatorValidation $validation): string => $validation->mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator')
+                    ->all();
+            }
 
-        $period->loadMissing('unit.picUser');
-        $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
-        $monthParam = $period->period_year.'-'.str_pad((string) $period->period_month, 2, '0', STR_PAD_LEFT);
-        $pjUrl = url('/unit/validasi-pengisian').'?unit_id='.$period->unit_id.'&month='.$monthParam;
+            $lockedPeriod->indicatorValidations()->delete();
 
-        $this->waService->dispatchForUnit(WaEventType::ValidationRequested, $period->unit, [
-            'unit_name' => $period->unit->name,
-            'pic_name' => $period->unit->picUser?->name ?? '-',
-            'pengisi_name' => $submitter->name,
-            'month_year' => $monthYear,
-            'pj_url' => $pjUrl,
-        ]);
+            $lockedPeriod->update([
+                'validation_status' => 'pending',
+                'submitted_at' => now(),
+                'submitted_by' => $submitter->id,
+                'validated_by' => null,
+                'validated_at' => null,
+                'rejection_note' => null,
+            ]);
 
-        $eventName = $wasRejected ? 'validation_resubmitted' : 'validation_submitted';
-        $properties = [
-            'subject_label' => 'Periode '.$monthYear,
-            'unit_name' => $period->unit->name,
-            'month_year' => $monthYear,
-        ];
+            $lockedPeriod->loadMissing('unit.picUser');
+            $monthYear = Carbon::create($lockedPeriod->period_year, $lockedPeriod->period_month)->translatedFormat('F Y');
+            $monthParam = $lockedPeriod->period_year.'-'.str_pad((string) $lockedPeriod->period_month, 2, '0', STR_PAD_LEFT);
+            $pjUrl = url('/unit/validasi-pengisian').'?unit_id='.$lockedPeriod->unit_id.'&month='.$monthParam;
 
-        if ($wasRejected) {
-            $properties['rejected_indicators'] = $rejectedIndicatorNames;
-            $properties['previous_rejection_count'] = count($rejectedIndicatorNames);
-        }
+            $eventName = $wasRejected ? 'validation_resubmitted' : 'validation_submitted';
+            $properties = [
+                'subject_label' => 'Periode '.$monthYear,
+                'unit_name' => $lockedPeriod->unit->name,
+                'month_year' => $monthYear,
+            ];
 
-        activity('data')
-            ->causedBy($submitter)
-            ->performedOn($period)
-            ->withProperties($properties)
-            ->log($eventName);
+            if ($wasRejected) {
+                $properties['rejected_indicators'] = $rejectedIndicatorNames;
+                $properties['previous_rejection_count'] = count($rejectedIndicatorNames);
+            }
+
+            activity('data')
+                ->causedBy($submitter)
+                ->performedOn($lockedPeriod)
+                ->withProperties($properties)
+                ->log($eventName);
+
+            return [
+                'unit' => $lockedPeriod->unit,
+                'params' => [
+                    'unit_name' => $lockedPeriod->unit->name,
+                    'pic_name' => $lockedPeriod->unit->picUser?->name ?? '-',
+                    'pengisi_name' => $submitter->name,
+                    'month_year' => $monthYear,
+                    'pj_url' => $pjUrl,
+                ],
+            ];
+        });
+
+        $this->waService->dispatchForUnit(WaEventType::ValidationRequested, $notification['unit'], $notification['params']);
     }
 
     /**
@@ -168,39 +184,42 @@ class ValidationService
      */
     public function approveIndicator(SubmissionPeriod $period, int $mappingId, User $validator, ?string $note = null): void
     {
-        $mapping = $this->assertMappingBelongsToPeriod($period, $mappingId);
+        DB::transaction(function () use ($period, $mappingId, $validator, $note): void {
+            $lockedPeriod = $this->lockPendingPeriod($period);
+            $mapping = $this->assertMappingBelongsToPeriod($lockedPeriod, $mappingId);
 
-        $oldStatus = IndicatorValidation::where('submission_period_id', $period->id)
-            ->where('mapping_id', $mappingId)
-            ->value('status');
+            $oldStatus = IndicatorValidation::where('submission_period_id', $lockedPeriod->id)
+                ->where('mapping_id', $mappingId)
+                ->value('status');
 
-        $indicatorValidation = IndicatorValidation::updateOrCreate(
-            ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
-            [
-                'status' => 'approved',
-                'validated_by' => $validator->id,
-                'validated_at' => now(),
-                'note' => $note,
-            ]
-        );
-
-        if ($oldStatus !== 'approved') {
-            $mappingName = $mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
-            $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
-
-            activity('data')
-                ->causedBy($validator)
-                ->performedOn($indicatorValidation)
-                ->withProperties([
-                    'subject_label' => $mappingName.' — '.$monthYear,
-                    'old_status' => $oldStatus,
-                    'new_status' => 'approved',
-                    'mapping_id' => $mappingId,
-                    'mapping_name' => $mappingName,
+            $indicatorValidation = IndicatorValidation::updateOrCreate(
+                ['submission_period_id' => $lockedPeriod->id, 'mapping_id' => $mappingId],
+                [
+                    'status' => 'approved',
+                    'validated_by' => $validator->id,
+                    'validated_at' => now(),
                     'note' => $note,
-                ])
-                ->log('indicator_approved');
-        }
+                ]
+            );
+
+            if ($oldStatus !== 'approved') {
+                $mappingName = $mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
+                $monthYear = Carbon::create($lockedPeriod->period_year, $lockedPeriod->period_month)->translatedFormat('F Y');
+
+                activity('data')
+                    ->causedBy($validator)
+                    ->performedOn($indicatorValidation)
+                    ->withProperties([
+                        'subject_label' => $mappingName.' — '.$monthYear,
+                        'old_status' => $oldStatus,
+                        'new_status' => 'approved',
+                        'mapping_id' => $mappingId,
+                        'mapping_name' => $mappingName,
+                        'note' => $note,
+                    ])
+                    ->log('indicator_approved');
+            }
+        });
     }
 
     /**
@@ -209,39 +228,42 @@ class ValidationService
      */
     public function rejectIndicator(SubmissionPeriod $period, int $mappingId, User $validator, string $note): void
     {
-        $mapping = $this->assertMappingBelongsToPeriod($period, $mappingId);
+        DB::transaction(function () use ($period, $mappingId, $validator, $note): void {
+            $lockedPeriod = $this->lockPendingPeriod($period);
+            $mapping = $this->assertMappingBelongsToPeriod($lockedPeriod, $mappingId);
 
-        $oldStatus = IndicatorValidation::where('submission_period_id', $period->id)
-            ->where('mapping_id', $mappingId)
-            ->value('status');
+            $oldStatus = IndicatorValidation::where('submission_period_id', $lockedPeriod->id)
+                ->where('mapping_id', $mappingId)
+                ->value('status');
 
-        $indicatorValidation = IndicatorValidation::updateOrCreate(
-            ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
-            [
-                'status' => 'rejected',
-                'validated_by' => $validator->id,
-                'validated_at' => now(),
-                'note' => $note,
-            ]
-        );
-
-        if ($oldStatus !== 'rejected') {
-            $mappingName = $mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
-            $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
-
-            activity('data')
-                ->causedBy($validator)
-                ->performedOn($indicatorValidation)
-                ->withProperties([
-                    'subject_label' => $mappingName.' — '.$monthYear,
-                    'old_status' => $oldStatus,
-                    'new_status' => 'rejected',
-                    'mapping_id' => $mappingId,
-                    'mapping_name' => $mappingName,
+            $indicatorValidation = IndicatorValidation::updateOrCreate(
+                ['submission_period_id' => $lockedPeriod->id, 'mapping_id' => $mappingId],
+                [
+                    'status' => 'rejected',
+                    'validated_by' => $validator->id,
+                    'validated_at' => now(),
                     'note' => $note,
-                ])
-                ->log('indicator_rejected');
-        }
+                ]
+            );
+
+            if ($oldStatus !== 'rejected') {
+                $mappingName = $mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
+                $monthYear = Carbon::create($lockedPeriod->period_year, $lockedPeriod->period_month)->translatedFormat('F Y');
+
+                activity('data')
+                    ->causedBy($validator)
+                    ->performedOn($indicatorValidation)
+                    ->withProperties([
+                        'subject_label' => $mappingName.' — '.$monthYear,
+                        'old_status' => $oldStatus,
+                        'new_status' => 'rejected',
+                        'mapping_id' => $mappingId,
+                        'mapping_name' => $mappingName,
+                        'note' => $note,
+                    ])
+                    ->log('indicator_rejected');
+            }
+        });
     }
 
     /**
@@ -269,39 +291,41 @@ class ValidationService
      */
     public function bulkApproveRemaining(SubmissionPeriod $period, User $validator): int
     {
-        $activeMappingIds = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
-            ->select('indicator_unit_mappings.id')
-            ->pluck('indicator_unit_mappings.id');
+        return DB::transaction(function () use ($period, $validator): int {
+            $lockedPeriod = $this->lockPendingPeriod($period);
 
-        $reviewedMappingIds = IndicatorValidation::where('submission_period_id', $period->id)
-            ->whereIn('mapping_id', $activeMappingIds)
-            ->pluck('mapping_id');
+            $activeMappingIds = $this->getActiveMappingQuery($lockedPeriod->unit_id, $lockedPeriod->period_year, $lockedPeriod->period_month)
+                ->select('indicator_unit_mappings.id')
+                ->pluck('indicator_unit_mappings.id');
 
-        $pendingMappingIds = $activeMappingIds->diff($reviewedMappingIds)->values();
+            $reviewedMappingIds = IndicatorValidation::where('submission_period_id', $lockedPeriod->id)
+                ->whereIn('mapping_id', $activeMappingIds)
+                ->pluck('mapping_id');
 
-        if ($pendingMappingIds->isEmpty()) {
-            return 0;
-        }
+            $pendingMappingIds = $activeMappingIds->diff($reviewedMappingIds)->values();
 
-        $now = now();
-        $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+            if ($pendingMappingIds->isEmpty()) {
+                return 0;
+            }
 
-        // Eager load mapping names to avoid N+1 in audit log
-        $mappingNames = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
-            ->whereIn('indicator_unit_mappings.id', $pendingMappingIds)
-            ->select('indicator_unit_mappings.id', 'book_indicators.snapshot_data')
-            ->get()
-            ->keyBy('id')
-            ->map(fn ($row) => $row->snapshot_data['judul_indikator'] ?? 'Indikator');
+            $now = now();
+            $monthYear = Carbon::create($lockedPeriod->period_year, $lockedPeriod->period_month)->translatedFormat('F Y');
 
-        $createdCount = 0;
+            // Eager load mapping names to avoid N+1 in audit log
+            $mappingNames = $this->getActiveMappingQuery($lockedPeriod->unit_id, $lockedPeriod->period_year, $lockedPeriod->period_month)
+                ->whereIn('indicator_unit_mappings.id', $pendingMappingIds)
+                ->select('indicator_unit_mappings.id', 'book_indicators.snapshot_data')
+                ->get()
+                ->keyBy('id')
+                ->map(fn ($row) => $row->snapshot_data['judul_indikator'] ?? 'Indikator');
 
-        DB::transaction(function () use ($pendingMappingIds, $period, $validator, $now, $monthYear, $mappingNames, &$createdCount): void {
+            $createdCount = 0;
+
             foreach ($pendingMappingIds as $mappingId) {
                 // firstOrCreate is safe here: indicator_validations has UNIQUE(submission_period_id, mapping_id)
                 // which DB-enforces idempotency if two requests race past the pending-IDs check above.
                 $indicatorValidation = IndicatorValidation::firstOrCreate(
-                    ['submission_period_id' => $period->id, 'mapping_id' => $mappingId],
+                    ['submission_period_id' => $lockedPeriod->id, 'mapping_id' => $mappingId],
                     [
                         'status' => 'approved',
                         'validated_by' => $validator->id,
@@ -327,9 +351,9 @@ class ValidationService
                         ->log('indicator_approved');
                 }
             }
-        });
 
-        return $createdCount;
+            return $createdCount;
+        });
     }
 
     private function assertMappingBelongsToPeriod(SubmissionPeriod $period, int $mappingId): IndicatorUnitMapping
@@ -346,6 +370,20 @@ class ValidationService
         $mapping->load('bookIndicator');
 
         return $mapping;
+    }
+
+    private function lockPendingPeriod(SubmissionPeriod $period): SubmissionPeriod
+    {
+        $lockedPeriod = SubmissionPeriod::query()
+            ->whereKey($period->id)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $lockedPeriod || $lockedPeriod->validation_status !== 'pending') {
+            throw new \RuntimeException('Periode tidak sedang menunggu validasi.');
+        }
+
+        return $lockedPeriod;
     }
 
     /**

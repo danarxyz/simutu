@@ -46,8 +46,7 @@ class ValidateIndicatorActionTest extends TestCase
         $this->pengisi->assignRole('pengisi_data_unit');
         $this->pengisi->units()->attach($this->unit);
 
-        $lastMonth = now()->subMonth();
-        $book = Book::factory()->create(['year' => $lastMonth->year, 'status' => 'active']);
+        $book = Book::factory()->create(['year' => now()->year, 'status' => 'active']);
         $indicator = Indicator::factory()->create(['target_pencapaian' => 80, 'target_type' => 'maximize']);
         $bookIndicator = BookIndicator::create([
             'book_id'       => $book->id,
@@ -57,14 +56,17 @@ class ValidateIndicatorActionTest extends TestCase
         $this->mapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
             'unit_id'           => $this->unit->id,
-            'created_at'        => $lastMonth->startOfMonth()->subDay(),
         ]);
+        // Backdate so getActiveMappingQuery's created_at <= periodStart condition passes
+        \Illuminate\Support\Facades\DB::table('indicator_unit_mappings')
+            ->where('id', $this->mapping->id)
+            ->update(['created_at' => now()->startOfMonth()->subDay()]);
 
         $this->period = SubmissionPeriod::create([
             'book_id'           => $book->id,
             'unit_id'           => $this->unit->id,
-            'period_year'       => $lastMonth->year,
-            'period_month'      => $lastMonth->month,
+            'period_year'       => now()->year,
+            'period_month'      => now()->month,
             'is_open'           => true,
             'validation_status' => 'pending',
             'submitted_at'      => now(),
@@ -76,10 +78,7 @@ class ValidateIndicatorActionTest extends TestCase
     {
         $this->actingAs($this->pj);
 
-        Livewire::test(RiwayatHarian::class, [
-            'urlUnitId' => $this->unit->id,
-            'urlMonth'  => now()->subMonth()->format('Y-m'),
-        ])
+        Livewire::test(RiwayatHarian::class)
             ->mountAction('validateIndicator', ['mapping_id' => $this->mapping->id])
             ->set('mountedActions.0.data.note', 'Data sudah benar.')
             ->callMountedAction()
@@ -97,14 +96,9 @@ class ValidateIndicatorActionTest extends TestCase
     {
         $this->actingAs($this->pj);
 
-        Livewire::test(RiwayatHarian::class, [
-            'urlUnitId' => $this->unit->id,
-            'urlMonth'  => now()->subMonth()->format('Y-m'),
-        ])
-            ->mountAction('validateIndicator', ['mapping_id' => $this->mapping->id])
-            ->set('mountedActions.0.data.note', '')
-            ->callMountedAction('tidak_valid')
-            ->assertHasErrors(['mountedActions.0.data.note']);
+        Livewire::test(RiwayatHarian::class)
+            ->call('submitRejectIndicator', $this->mapping->id, '')
+            ->assertHasErrors(['note']);
 
         $this->assertDatabaseMissing('indicator_validations', [
             'submission_period_id' => $this->period->id,
@@ -116,13 +110,8 @@ class ValidateIndicatorActionTest extends TestCase
     {
         $this->actingAs($this->pj);
 
-        Livewire::test(RiwayatHarian::class, [
-            'urlUnitId' => $this->unit->id,
-            'urlMonth'  => now()->subMonth()->format('Y-m'),
-        ])
-            ->mountAction('validateIndicator', ['mapping_id' => $this->mapping->id])
-            ->set('mountedActions.0.data.note', 'Numerator tidak konsisten.')
-            ->callMountedAction('tidak_valid')
+        Livewire::test(RiwayatHarian::class)
+            ->call('submitRejectIndicator', $this->mapping->id, 'Numerator tidak konsisten.')
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('indicator_validations', [
@@ -133,17 +122,26 @@ class ValidateIndicatorActionTest extends TestCase
         ]);
     }
 
-    public function test_approve_indikator_terakhir_membuat_period_approved(): void
+    public function test_approve_indikator_terakhir_lalu_finalisasi_membuat_period_approved(): void
     {
         $this->actingAs($this->pj);
 
-        Livewire::test(RiwayatHarian::class, [
-            'urlUnitId' => $this->unit->id,
-            'urlMonth'  => now()->subMonth()->format('Y-m'),
-        ])
+        // Step 1: approve the last (only) indicator
+        Livewire::test(RiwayatHarian::class)
             ->mountAction('validateIndicator', ['mapping_id' => $this->mapping->id])
             ->set('mountedActions.0.data.note', '')
             ->callMountedAction()
+            ->assertHasNoErrors();
+
+        // Period stays pending until explicit finalization
+        $this->assertDatabaseHas('submission_periods', [
+            'id'                => $this->period->id,
+            'validation_status' => 'pending',
+        ]);
+
+        // Step 2: finalize via the explicit Finalisasi action
+        Livewire::test(RiwayatHarian::class)
+            ->callAction('finalizePeriod')
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('submission_periods', [
@@ -166,14 +164,12 @@ class ValidateIndicatorActionTest extends TestCase
 
         $this->actingAs($this->pj);
 
-        $component = Livewire::test(RiwayatHarian::class, [
-            'urlUnitId' => $this->unit->id,
-            'urlMonth'  => now()->subMonth()->format('Y-m'),
-        ])->mountAction('validateIndicator', ['mapping_id' => $this->mapping->id]);
+        $component = Livewire::test(RiwayatHarian::class)
+            ->mountAction('validateIndicator', ['mapping_id' => $this->mapping->id]);
 
         $this->assertEquals(
             'Catatan sebelumnya.',
-            $component->instance()->mountedActionsData[0]['note'] ?? ''
+            $component->instance()->mountedActions[0]['data']['note'] ?? ''
         );
     }
 
@@ -181,10 +177,7 @@ class ValidateIndicatorActionTest extends TestCase
     {
         $this->actingAs($this->pengisi);
 
-        Livewire::test(RiwayatHarian::class, [
-            'urlUnitId' => $this->unit->id,
-            'urlMonth'  => now()->subMonth()->format('Y-m'),
-        ])
+        Livewire::test(RiwayatHarian::class)
             ->mountAction('validateIndicator', ['mapping_id' => $this->mapping->id])
             ->set('mountedActions.0.data.note', 'Coba approve.')
             ->callMountedAction();
@@ -197,7 +190,7 @@ class ValidateIndicatorActionTest extends TestCase
     public function test_mapping_unit_lain_tidak_bisa_divalidasi(): void
     {
         $otherUnit    = Unit::factory()->create();
-        $otherBook    = Book::factory()->create(['year' => now()->subMonth()->year]);
+        $otherBook    = Book::factory()->create(['year' => now()->year]);
         $otherInd     = Indicator::factory()->create();
         $otherBi      = BookIndicator::create([
             'book_id'       => $otherBook->id,
@@ -211,10 +204,7 @@ class ValidateIndicatorActionTest extends TestCase
 
         $this->actingAs($this->pj);
 
-        Livewire::test(RiwayatHarian::class, [
-            'urlUnitId' => $this->unit->id,
-            'urlMonth'  => now()->subMonth()->format('Y-m'),
-        ])
+        Livewire::test(RiwayatHarian::class)
             ->mountAction('validateIndicator', ['mapping_id' => $otherMapping->id])
             ->set('mountedActions.0.data.note', '')
             ->callMountedAction();

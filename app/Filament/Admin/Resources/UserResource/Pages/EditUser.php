@@ -2,9 +2,11 @@
 
 namespace App\Filament\Admin\Resources\UserResource\Pages;
 
+use App\Exceptions\PicConflictException;
 use App\Filament\Admin\Resources\UserResource;
 use App\Filament\Concerns\HasOrderedFormActions;
 use App\Jobs\ProcessSignatureImageJob;
+use App\Services\UnitAssignmentService;
 use App\Services\WaNotificationService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -154,8 +156,22 @@ class EditUser extends EditRecord
         if (array_key_exists('roles', $this->data)) {
             $this->record->syncRoles(array_filter([$this->data['roles'] ?? null]));
         }
-        if (array_key_exists('units', $this->data)) {
-            $this->record->units()->sync($this->data['units'] ?? []);
+        if (array_key_exists('unit_assignments', $this->data)) {
+            try {
+                app(UnitAssignmentService::class)->syncUnits(
+                    $this->record,
+                    $this->data['unit_assignments'] ?? []
+                );
+            } catch (PicConflictException $e) {
+                Notification::make()
+                    ->title('Unit sudah memiliki Penanggung Jawab Mutu')
+                    ->body($e->getMessage())
+                    ->danger()
+                    ->persistent()
+                    ->send();
+
+                return;
+            }
         }
         if ($this->record->wasChanged('signature_path') && $this->record->signature_path) {
             ProcessSignatureImageJob::dispatch($this->record->id)->onQueue('default');

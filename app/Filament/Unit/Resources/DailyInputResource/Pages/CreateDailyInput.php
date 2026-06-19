@@ -36,6 +36,12 @@ class CreateDailyInput extends CreateRecord
         $n = (float) ($data['numerator_value'] ?? 0);
         $d = (float) ($data['denominator_value'] ?? 0);
 
+        if ($d === 0.0 && $n > 0.0) {
+            throw ValidationException::withMessages([
+                'data.numerator_value' => 'Numerator harus 0 jika Denominator 0.',
+            ]);
+        }
+
         if ($d > 0 && $n > $d) {
             throw ValidationException::withMessages([
                 'data.numerator_value' => 'Numerator tidak boleh melebihi denominator.',

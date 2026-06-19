@@ -259,6 +259,21 @@ class BookIndicatorsRelationManager extends RelationManager
                                 ->persistent()->danger()->send();
                             $this->halt();
                         }
+                    })
+                    ->action(function (Indicator $record) {
+                        $bookIndicator = $this->getOwnerRecord()
+                            ->bookIndicators()
+                            ->where('indicator_id', $record->id)
+                            ->first();
+
+                        if ($bookIndicator) {
+                            $bookIndicator->delete();
+                        }
+
+                        Notification::make()
+                            ->title('Indikator berhasil dihapus dari buku')
+                            ->duration(3000)->success()
+                            ->send();
                     }),
             ]);
     }

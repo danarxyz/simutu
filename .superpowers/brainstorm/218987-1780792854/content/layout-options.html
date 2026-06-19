@@ -1,0 +1,128 @@
+<h2>Di mana status device & circuit breaker ditampilkan?</h2>
+<p class="subtitle">Ini menentukan seberapa cepat admin sadar kalau pengiriman WA sedang bermasalah.</p>
+
+<div class="cards">
+
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div style="font-size:11px; font-family:monospace; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px;">
+        <!-- Alert bar -->
+        <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:6px 10px; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
+          <span style="color:#ef4444; font-size:14px;">⚠</span>
+          <span style="color:#b91c1c; font-weight:600;">Device WA Terputus — Pengiriman Ditahan</span>
+        </div>
+        <!-- Cards row -->
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-bottom:8px;">
+          <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:6px;">
+            <div style="color:#6b7280; font-size:9px; text-transform:uppercase;">Terkirim Hari Ini</div>
+            <div style="font-size:16px; font-weight:700; color:#111;">12</div>
+          </div>
+          <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:6px;">
+            <div style="color:#ef4444; font-size:9px; text-transform:uppercase;">Gagal Hari Ini</div>
+            <div style="font-size:16px; font-weight:700; color:#dc2626;">3</div>
+          </div>
+          <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:6px;">
+            <div style="color:#6b7280; font-size:9px; text-transform:uppercase;">Kuota Bulan Ini</div>
+            <div style="font-size:16px; font-weight:700; color:#111;">45 / 800</div>
+          </div>
+        </div>
+        <!-- Table stub -->
+        <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:6px;">
+          <div style="color:#6b7280; font-size:9px; border-bottom:1px solid #f1f5f9; padding-bottom:4px; margin-bottom:4px;">Tabel log pengiriman...</div>
+          <div style="height:20px; background:#f8fafc; border-radius:4px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A — Alert Banner</h3>
+      <p>Banner merah mencolok muncul di atas saat ada masalah. Tidak ada saat semua aman. Paling langsung dan tidak berisik.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div style="font-size:11px; font-family:monospace; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px;">
+        <!-- Cards row dengan status device -->
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:5px; margin-bottom:8px;">
+          <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:6px;">
+            <div style="color:#ef4444; font-size:9px; text-transform:uppercase;">Status Device</div>
+            <div style="font-size:12px; font-weight:700; color:#dc2626;">⬤ Terputus</div>
+            <div style="font-size:8px; color:#6b7280; margin-top:2px;">Pesan ditahan</div>
+          </div>
+          <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:6px;">
+            <div style="color:#6b7280; font-size:9px; text-transform:uppercase;">Terkirim Hari Ini</div>
+            <div style="font-size:14px; font-weight:700; color:#111;">12</div>
+          </div>
+          <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:6px;">
+            <div style="color:#6b7280; font-size:9px; text-transform:uppercase;">Gagal Hari Ini</div>
+            <div style="font-size:14px; font-weight:700; color:#dc2626;">3</div>
+          </div>
+          <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:6px;">
+            <div style="color:#6b7280; font-size:9px; text-transform:uppercase;">Kuota Bulan Ini</div>
+            <div style="font-size:14px; font-weight:700;">45/800</div>
+          </div>
+        </div>
+        <!-- Table stub -->
+        <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:6px;">
+          <div style="color:#6b7280; font-size:9px; border-bottom:1px solid #f1f5f9; padding-bottom:4px; margin-bottom:4px;">Tabel log pengiriman...</div>
+          <div style="height:20px; background:#f8fafc; border-radius:4px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B — Status Jadi Kartu</h3>
+      <p>Status device masuk ke baris kartu sebagai kartu tambahan. Selalu kelihatan, berubah warna saat masalah. Sedikit lebih padat.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div style="font-size:11px; font-family:monospace; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px;">
+        <!-- System status panel -->
+        <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:8px; margin-bottom:8px;">
+          <div style="font-weight:600; color:#374151; margin-bottom:6px; font-size:10px; text-transform:uppercase; letter-spacing:.05em;">Status Sistem WA</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:5px;">
+            <div style="text-align:center;">
+              <div style="font-size:16px;">🔴</div>
+              <div style="font-size:9px; font-weight:600; color:#dc2626;">Terputus</div>
+              <div style="font-size:8px; color:#9ca3af;">Device WA</div>
+            </div>
+            <div style="text-align:center;">
+              <div style="font-size:16px;">🟡</div>
+              <div style="font-size:9px; font-weight:600; color:#d97706;">Ditahan</div>
+              <div style="font-size:8px; color:#9ca3af;">Pengiriman</div>
+            </div>
+            <div style="text-align:center;">
+              <div style="font-size:16px; font-weight:700; color:#374151;">45</div>
+              <div style="font-size:8px; color:#9ca3af;">Hari ini / 50</div>
+              <div style="font-size:8px; color:#9ca3af;">Kuota Harian</div>
+            </div>
+            <div style="text-align:center;">
+              <div style="font-size:16px; font-weight:700; color:#374151;">8</div>
+              <div style="font-size:8px; color:#9ca3af;">Pending</div>
+              <div style="font-size:8px; color:#9ca3af;">Di antrian</div>
+            </div>
+          </div>
+        </div>
+        <!-- Cards row -->
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; margin-bottom:8px;">
+          <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:5px;"><div style="font-size:8px; color:#6b7280;">Terkirim Hari Ini</div><div style="font-weight:700;">12</div></div>
+          <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:5px;"><div style="font-size:8px; color:#6b7280;">Gagal Hari Ini</div><div style="font-weight:700; color:#dc2626;">3</div></div>
+          <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:5px;"><div style="font-size:8px; color:#6b7280;">Kuota Bulan Ini</div><div style="font-weight:700;">45/800</div></div>
+        </div>
+        <!-- Table stub -->
+        <div style="background:white; border:1px solid #e2e8f0; border-radius:6px; padding:5px;">
+          <div style="font-size:8px; color:#9ca3af; border-bottom:1px solid #f1f5f9; padding-bottom:3px; margin-bottom:3px;">Tabel log...</div>
+          <div style="height:16px; background:#f8fafc; border-radius:3px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C — Panel Status Terpisah</h3>
+      <p>Blok "Status Sistem WA" sendiri di atas segalanya — device, circuit breaker, kuota harian, dan pending queue sekaligus. Paling lengkap, sedikit lebih panjang.</p>
+    </div>
+  </div>
+
+</div>
+
+<p class="subtitle" style="margin-top:16px;">Klik kartu untuk pilih, lalu kasih tau di terminal.</p>

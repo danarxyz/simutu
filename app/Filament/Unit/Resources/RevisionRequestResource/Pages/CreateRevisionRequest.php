@@ -44,6 +44,18 @@ class CreateRevisionRequest extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        $unitIds = \Illuminate\Support\Facades\Auth::user()->units->pluck('id');
+        $periodExists = \App\Models\SubmissionPeriod::withoutGlobalScopes()
+            ->whereIn('unit_id', $unitIds)
+            ->where('id', (int) $data['submission_period_id'])
+            ->exists();
+
+        if (! $periodExists) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'data.submission_period_id' => 'Periode tidak valid atau bukan milik unit Anda.',
+            ]);
+        }
+
         $data['user_id'] = \Illuminate\Support\Facades\Auth::id();
         $data['status']  = 'pending';
 

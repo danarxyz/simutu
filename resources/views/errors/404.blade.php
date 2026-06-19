@@ -4,24 +4,34 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Halaman Tidak Ditemukan — SIMUTU</title>
-    <style>
-        body { font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #f9fafb; }
-        .card { text-align: center; padding: 2rem; background: white; border-radius: 0.75rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); max-width: 400px; }
-        h1 { font-size: 4rem; font-weight: 700; color: #6366f1; margin: 0; }
-        p { color: #6b7280; margin: 0.5rem 0 1.5rem; }
-        a { display: inline-block; padding: 0.5rem 1.25rem; background: #6366f1; color: white; border-radius: 0.5rem; text-decoration: none; font-size: 0.875rem; }
-        .links { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
-        .link-secondary { background: transparent; color: #6366f1; border: 1px solid #6366f1; }
-    </style>
+    @vite(['resources/css/app.css'])
 </head>
-<body>
-    <div class="card">
-        <h1>404</h1>
-        <p>Halaman tidak ditemukan.</p>
-        <div class="links">
-            <a href="javascript:history.back()">← Kembali</a>
-            <a href="/admin" class="link-secondary">Dashboard Admin</a>
+<body class="font-sans antialiased">
+<div class="relative flex min-h-screen items-center justify-center overflow-hidden bg-gray-950">
+    <div class="absolute inset-0 bg-gradient-to-br from-amber-600/80 via-gray-950/90 to-gray-950"></div>
+
+    <div class="relative z-10 w-full max-w-md px-6">
+        <div class="rounded-2xl border border-white/20 bg-white/95 p-8 shadow-2xl backdrop-blur-md lg:p-10">
+            <div class="mb-8 text-center">
+                <img src="{{ asset('images/logo.png') }}" alt="SIMUTU" class="mx-auto h-auto w-56 drop-shadow-lg">
+            </div>
+
+            <div class="mb-8 space-y-2 text-center">
+                <h1 class="text-xl font-bold text-gray-900">Halaman tidak ditemukan</h1>
+                <p class="text-sm text-gray-500">Alamat yang Anda tuju tidak tersedia atau telah dipindahkan.</p>
+            </div>
+
+            <a
+                href="{{ url('/') }}"
+                class="block w-full rounded-lg bg-amber-600 py-3 text-center text-sm font-bold text-white shadow-md transition hover:bg-amber-500"
+            >
+                Kembali ke Beranda
+            </a>
         </div>
     </div>
+
+    <div class="absolute -mr-20 -mt-20 right-0 top-0 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl"></div>
+    <div class="absolute -mb-20 -ml-20 bottom-0 left-0 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl"></div>
+</div>
 </body>
 </html>

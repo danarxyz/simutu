@@ -109,7 +109,7 @@ class AuthTest extends TestCase
             ->set('data.username', 'perawat01')
             ->set('data.password', 'salah')
             ->call('authenticate')
-            ->assertHasErrors(['data.username']);
+            ->assertHasErrors(['auth']);
 
         $this->assertGuest();
     }
@@ -122,7 +122,7 @@ class AuthTest extends TestCase
             ->set('data.username', 'perawat01')
             ->set('data.password', 'salah')
             ->call('authenticate')
-            ->assertHasErrors(['data.username']);
+            ->assertHasErrors(['auth']);
 
         $activity = Activity::query()
             ->where('log_name', 'auth')
@@ -139,7 +139,7 @@ class AuthTest extends TestCase
             ->set('data.username', 'tidakada')
             ->set('data.password', 'password')
             ->call('authenticate')
-            ->assertHasErrors(['data.username']);
+            ->assertHasErrors(['auth']);
 
         $this->assertGuest();
     }
@@ -153,7 +153,7 @@ class AuthTest extends TestCase
             ->set('data.username', 'nonaktif')
             ->set('data.password', 'password')
             ->call('authenticate')
-            ->assertHasErrors(['data.username']);
+            ->assertHasErrors(['auth']);
 
         $this->assertGuest();
     }
@@ -178,7 +178,7 @@ class AuthTest extends TestCase
             ->set('data.username', 'casesens')
             ->set('data.password', 'password')
             ->call('authenticate')
-            ->assertHasErrors(['data.username']);
+            ->assertHasErrors(['auth']);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -590,7 +590,7 @@ class AuthTest extends TestCase
             ->set('data.username', 'locked01')
             ->set('data.password', 'password')
             ->call('authenticate')
-            ->assertHasErrors(['data.username']);
+            ->assertHasErrors(['auth']);
 
         $this->assertGuest();
     }
@@ -686,7 +686,7 @@ class AuthTest extends TestCase
             ->set('data.username', 'tempexpired')
             ->set('data.password', 'password')
             ->call('authenticate')
-            ->assertHasErrors(['data.username']);
+            ->assertHasErrors(['auth']);
 
         $this->assertGuest();
     }

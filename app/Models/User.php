@@ -50,18 +50,18 @@ class User extends Authenticatable implements FilamentUser
     protected function casts(): array
     {
         return [
-            'email_verified_at'        => 'datetime',
-            'password'                 => 'hashed',
-            'is_active'                => 'boolean',
-            'wa_opt_out'               => 'boolean',
-            'locked_at'                => 'datetime',
-            'lock_expires_at'          => 'datetime',
-            'last_login_at'            => 'datetime',
-            'password_changed_at'      => 'datetime',
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+            'is_active' => 'boolean',
+            'wa_opt_out' => 'boolean',
+            'locked_at' => 'datetime',
+            'lock_expires_at' => 'datetime',
+            'last_login_at' => 'datetime',
+            'password_changed_at' => 'datetime',
             'password_change_required' => 'boolean',
-            'temp_password_set_at'     => 'datetime',
+            'temp_password_set_at' => 'datetime',
             'temp_password_expires_at' => 'datetime',
-            'last_password_reset_at'   => 'datetime',
+            'last_password_reset_at' => 'datetime',
         ];
     }
 
@@ -72,7 +72,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        if (!$this->is_active) {
+        if (! $this->is_active) {
             return false;
         }
 
@@ -85,7 +85,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function units(): BelongsToMany
     {
-        return $this->belongsToMany(Unit::class);
+        return $this->belongsToMany(Unit::class)->withPivot('jabatan_ttd');
     }
 
     public function enteredInputs(): HasMany

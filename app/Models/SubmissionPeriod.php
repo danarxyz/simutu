@@ -27,15 +27,19 @@ class SubmissionPeriod extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
+        return LogOptions::defaults()
+            ->useLogName('data')
+            ->logOnly(['is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason', 'open_until'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs();
     }
 
     public function tapActivity(Activity $activity, string $_eventName): void
     {
-        $activity->properties = $activity->properties->put(
-            'subject_label',
-            'Periode '.Carbon::create(2000, $this->period_month, 1)->locale('id')->translatedFormat('F').' '.$this->period_year
-        );
+        $activity->properties = $activity->properties->merge(array_filter([
+            'subject_label' => 'Periode '.Carbon::create(2000, $this->period_month, 1)->locale('id')->translatedFormat('F').' '.$this->period_year,
+            'change_reason' => $this->open_reason,
+        ]));
     }
 
     use HasFactory;

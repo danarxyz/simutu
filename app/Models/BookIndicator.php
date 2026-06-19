@@ -18,6 +18,39 @@ class BookIndicator extends Pivot
     {
         return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
     }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $eventName): void
+    {
+        $indicatorTitle = $this->indicator?->judul_indikator ?? 'Indikator';
+        $bookYear = $this->book?->year ?? '';
+        $activity->properties = $activity->properties->put('subject_label', "{$indicatorTitle} (Buku {$bookYear})");
+
+        if ($eventName === 'created') {
+            $activity->description = 'indicator_added';
+            $activity->properties = $activity->properties->merge([
+                'attributes' => [
+                    'nama_indikator' => $indicatorTitle,
+                    'buku_tahun' => $bookYear,
+                ],
+                'old' => [
+                    'nama_indikator' => '—',
+                    'buku_tahun' => '—',
+                ],
+            ]);
+        } elseif ($eventName === 'deleted') {
+            $activity->description = 'indicator_removed';
+            $activity->properties = $activity->properties->merge([
+                'attributes' => [
+                    'nama_indikator' => '—',
+                    'buku_tahun' => '—',
+                ],
+                'old' => [
+                    'nama_indikator' => $indicatorTitle,
+                    'buku_tahun' => $bookYear,
+                ],
+            ]);
+        }
+    }
     protected $table = 'book_indicators';
 
     public $incrementing = true;

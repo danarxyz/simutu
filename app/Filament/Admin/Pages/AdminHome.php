@@ -2,17 +2,24 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Enums\BookStatus;
+use App\Enums\SettingKey;
+use App\Filament\Admin\Resources\BookResource;
+use App\Filament\Admin\Resources\UnitResource;
+use App\Filament\Admin\Resources\UserResource;
 use App\Models\AtlRecord;
+use App\Models\Book;
 use App\Models\DailyInput;
 use App\Models\ExportSignature;
 use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
 use App\Models\RevisionRequest;
 use App\Models\Scopes\UnitScope;
-use App\Enums\SettingKey;
 use App\Models\Setting;
-use Carbon\Carbon;
+use App\Models\SubmissionPeriod;
 use App\Models\Unit;
+use App\Models\User;
+use Carbon\Carbon;
 use Filament\Pages\Page;
 use Livewire\Attributes\Computed;
 
@@ -35,6 +42,10 @@ class AdminHome extends Page
 
     public function getHeading(): string
     {
+        if (! $this->isOperationalReady) {
+            return 'Selamat Datang di SIMUTU';
+        }
+
         $hour = now()->hour;
         $sapa = match(true) {
             $hour < 11 => 'Selamat pagi',
@@ -51,6 +62,167 @@ class AdminHome extends Page
     public function graceDays(): int
     {
         return Setting::get(SettingKey::GracePeriodDays);
+    }
+
+    #[Computed]
+    public function setupStatus(): array
+    {
+        $adminProfileReady = auth()->user()?->hasRole('admin') ?? false;
+        $settingCount = Setting::query()->count();
+        $settingsReady = $settingCount > 0;
+        $unitCount = Unit::query()->where('is_active', true)->count();
+        $unitReady = $unitCount > 0;
+        $userCount = User::query()
+            ->where('is_active', true)
+            ->whereKeyNot(auth()->id())
+            ->count();
+        $userReady = $userCount > 0;
+        $activeBookCount = Book::query()
+            ->where('status', BookStatus::Active)
+            ->count();
+        $activeBookReady = $activeBookCount > 0;
+        $mappingCount = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('is_active', true)
+            ->count();
+        $mappingReady = $mappingCount > 0;
+        $periodCount = SubmissionPeriod::withoutGlobalScope(UnitScope::class)
+            ->effectivelyOpen()
+            ->count();
+        $periodReady = $periodCount > 0;
+
+        $items = [
+            [
+                'key' => 'admin_profile',
+                'label' => 'Admin Siap',
+                'summary' => 'Akun admin bisa mengelola setup awal.',
+                'metric' => $adminProfileReady ? '1 admin aktif' : 'Admin belum siap',
+                'ready' => $adminProfileReady,
+                'dependencies' => [],
+                'blocked_by' => [],
+            ],
+            [
+                'key' => 'settings',
+                'label' => 'Sistem Siap',
+                'summary' => 'Konfigurasi dasar seperti grace period tersedia.',
+                'metric' => $settingsReady ? $settingCount.' pengaturan tersedia' : 'Belum ada pengaturan',
+                'ready' => $settingsReady,
+                'dependencies' => [],
+                'blocked_by' => [],
+            ],
+            [
+                'key' => 'units',
+                'label' => 'Struktur Organisasi',
+                'summary' => 'Unit kerja rumah sakit yang akan mengisi indikator.',
+                'metric' => $unitCount.' unit aktif',
+                'ready' => $unitReady,
+                'dependencies' => [],
+                'blocked_by' => [],
+            ],
+            [
+                'key' => 'users',
+                'label' => 'Pengguna Unit',
+                'summary' => 'Operator dan penanggung jawab unit untuk pengisian data.',
+                'metric' => $userCount.' pengguna unit aktif',
+                'ready' => $userReady,
+                'dependencies' => ['Struktur Organisasi' => $unitReady],
+                'blocked_by' => $unitReady ? [] : ['Struktur Organisasi'],
+            ],
+            [
+                'key' => 'active_book',
+                'label' => 'Indikator Tahun Berjalan',
+                'summary' => 'Buku indikator aktif untuk tahun pengumpulan data.',
+                'metric' => $activeBookCount.' buku aktif',
+                'ready' => $activeBookReady,
+                'dependencies' => ['Struktur Organisasi' => $unitReady],
+                'blocked_by' => $unitReady ? [] : ['Struktur Organisasi'],
+            ],
+            [
+                'key' => 'mappings',
+                'label' => 'Penanggung Jawab Indikator',
+                'summary' => 'Indikator sudah dipetakan ke unit yang bertanggung jawab.',
+                'metric' => $mappingCount.' mapping aktif',
+                'ready' => $mappingReady,
+                'dependencies' => [
+                    'Struktur Organisasi' => $unitReady,
+                    'Indikator Tahun Berjalan' => $activeBookReady,
+                ],
+                'blocked_by' => array_keys(array_filter([
+                    'Struktur Organisasi' => ! $unitReady,
+                    'Indikator Tahun Berjalan' => ! $activeBookReady,
+                ])),
+            ],
+            [
+                'key' => 'periods',
+                'label' => 'Periode Pengumpulan Data',
+                'summary' => 'Periode input sudah dibuka untuk unit.',
+                'metric' => $periodCount.' periode aktif',
+                'ready' => $periodReady,
+                'dependencies' => [
+                    'Struktur Organisasi' => $unitReady,
+                    'Indikator Tahun Berjalan' => $activeBookReady,
+                    'Penanggung Jawab Indikator' => $mappingReady,
+                ],
+                'blocked_by' => array_keys(array_filter([
+                    'Struktur Organisasi' => ! $unitReady,
+                    'Indikator Tahun Berjalan' => ! $activeBookReady,
+                    'Penanggung Jawab Indikator' => ! $mappingReady,
+                ])),
+            ],
+        ];
+
+        $nextAction = collect([
+            'settings' => [
+                'label' => 'Lengkapi Pengaturan',
+                'url' => SystemSettings::getUrl(),
+                'icon' => 'heroicon-m-cog-6-tooth',
+            ],
+            'units' => [
+                'label' => 'Tambah Unit Pertama',
+                'url' => UnitResource::getUrl('create'),
+                'icon' => 'heroicon-m-building-office-2',
+            ],
+            'users' => [
+                'label' => 'Tambah Pengguna',
+                'url' => UserResource::getUrl('create'),
+                'icon' => 'heroicon-m-user-plus',
+            ],
+            'active_book' => [
+                'label' => 'Buat Buku Aktif',
+                'url' => BookResource::getUrl('create'),
+                'icon' => 'heroicon-m-book-open',
+            ],
+            'mappings' => [
+                'label' => 'Mapping Indikator',
+                'url' => MappingMatrixPage::getUrl(),
+                'icon' => 'heroicon-m-table-cells',
+            ],
+            'periods' => [
+                'label' => 'Buka Periode Aktif',
+                'url' => MonitoringPengisian::getUrl(),
+                'icon' => 'heroicon-m-calendar-days',
+            ],
+        ])->first(fn (array $_action, string $key): bool => ! collect($items)->firstWhere('key', $key)['ready']);
+
+        $completedSteps = collect($items)->where('ready', true)->count();
+        $totalSteps = count($items);
+
+        return [
+            'items' => $items,
+            'completed_steps' => $completedSteps,
+            'total_steps' => $totalSteps,
+            'progress_percent' => (int) round($completedSteps / $totalSteps * 100),
+            'status_label' => $completedSteps === 0 ? 'Belum Dimulai' : 'Persiapan Awal',
+            'remaining_items' => collect($items)->where('ready', false)->values()->all(),
+            'estimated_minutes' => max(5, (int) ceil((count($items) - $completedSteps) * 2.5)),
+            'is_ready' => collect($items)->every(fn (array $item): bool => $item['ready']),
+            'next_action' => $nextAction,
+        ];
+    }
+
+    #[Computed]
+    public function isOperationalReady(): bool
+    {
+        return $this->setupStatus['is_ready'];
     }
 
     #[Computed]
@@ -310,7 +482,7 @@ class AdminHome extends Page
             $totalD      = $validInputs->sum('denominator_value');
             $achievement = $totalD > 0 ? ($totalN / $totalD * 100) : 0;
             $snapshot    = $mapping->bookIndicator->snapshot_data ?? [];
-            $target      = (float) ($snapshot['target'] ?? 0);
+            $target      = (float) ($snapshot['target_pencapaian'] ?? 0);
             $targetType  = $snapshot['target_type'] ?? 'maximize';
 
             ($targetType === 'maximize' ? $achievement >= $target : $achievement <= $target)

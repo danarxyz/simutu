@@ -234,6 +234,31 @@ class AuditLogResource extends Resource
                         ->state(fn (Activity $record): array => $record->properties->get('causer_roles', [])),
                 ]),
 
+            Section::make('Konteks Operasional')
+                ->schema([
+                    TextEntry::make('properties.change_reason')
+                        ->label('Alasan Perubahan')
+                        ->placeholder('Tidak dicatat')
+                        ->columnSpanFull()
+                        ->visible(fn (Activity $record): bool => filled($record->properties->get('change_reason'))),
+
+                    TextEntry::make('properties.context_notes')
+                        ->label('Catatan Operasional')
+                        ->placeholder('Tidak dicatat')
+                        ->columnSpanFull()
+                        ->visible(fn (Activity $record): bool => filled($record->properties->get('context_notes'))),
+
+                    TextEntry::make('properties.admin_note')
+                        ->label('Catatan Admin')
+                        ->placeholder('Tidak dicatat')
+                        ->columnSpanFull()
+                        ->visible(fn (Activity $record): bool => filled($record->properties->get('admin_note'))),
+                ])
+                ->visible(fn (Activity $record): bool => $record->properties->has('change_reason')
+                    || $record->properties->has('context_notes')
+                    || $record->properties->has('admin_note')
+                ),
+
             Section::make('Perubahan Data')
                 ->schema([
                     TextEntry::make('diff')

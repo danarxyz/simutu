@@ -216,4 +216,43 @@ class IndicatorResourceTest extends TestCase
             'penanggung_jawab' => 'Tim Mutu IGD',
         ]);
     }
+
+    public function test_can_create_indicator_with_dynamically_created_penanggung_jawab(): void
+    {
+        // "PJ Sangat Baru" does NOT exist in User or existing indicators.
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Indikator PJ Sangat Baru')
+            ->set('data.definisi_operasional', 'Definisi')
+            ->set('data.layer', 'unit')
+            ->set('data.dimensi_mutu', 'keselamatan')
+            ->set('data.jenis_indikator', 'proses')
+            ->set('data.satuan_pengukur', 'persentase')
+            ->set('data.periode_analisa_dan_pelaporan', 'bulanan')
+            ->set('data.tujuan_peningkatan_mutu', 'Tujuan Indikator PJ Baru')
+            ->set('data.dasar_pemikiran', 'Dasar Pemikiran PJ Baru')
+            ->set('data.numerator', 'Numerator Baru')
+            ->set('data.denominator', 'Denominator Baru')
+            ->set('data.target_pencapaian', 80)
+            ->set('data.target_type', 'maximize')
+            ->set('data.kriteria_inklusi', 'Semua pasien yang relevan')
+            ->set('data.kriteria_eksklusi', 'Tidak Ada')
+            ->set('data.metode_pengumpulan_data', 'retrospektif')
+            ->set('data.sumber_data', 'Rekam Medis')
+            ->set('data.instrumen_pengambilan_data', 'Lembar Observasi')
+            ->set('data.besar_sample', 'Total populasi')
+            ->set('data._cara_sampling_tipe', 'total')
+            ->set('data.cara_pengambilan_sample', 'Total Populasi')
+            ->set('data.periode_pengumpulan_data', 'bulanan')
+            ->set('data.penyajian_data', ['tabel'])
+            ->set('data.penanggung_jawab', 'PJ Sangat Baru')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('indicators', [
+            'judul_indikator' => 'Indikator PJ Sangat Baru',
+            'penanggung_jawab' => 'PJ Sangat Baru',
+        ]);
+    }
 }
+

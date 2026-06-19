@@ -67,6 +67,18 @@ class LaporanUnit extends Page implements HasForms
         }
     }
 
+    private function resolveOwnedUnitId(?int $unitId): int
+    {
+        $user = auth()->user();
+        $ownedIds = $user->units->pluck('id');
+
+        if ($unitId && $ownedIds->contains($unitId)) {
+            return $unitId;
+        }
+
+        return $ownedIds->first() ?? abort(403);
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -79,7 +91,7 @@ class LaporanUnit extends Page implements HasForms
                     ->action(function () {
                         if ($this->guardExport()) return;
 
-                        $unitId  = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
+                        $unitId  = $this->resolveOwnedUnitId((int) ($this->data['unit_id'] ?? 0));
                         $filters = array_merge($this->data, ['unit_id' => $unitId]);
                         $export  = Export::create([
                             'user_id' => auth()->id(),
@@ -108,7 +120,7 @@ class LaporanUnit extends Page implements HasForms
                     ->action(function () {
                         if ($this->guardExport()) return;
 
-                        $unitId  = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
+                        $unitId  = $this->resolveOwnedUnitId((int) ($this->data['unit_id'] ?? 0));
                         $filters = array_merge($this->data, ['unit_id' => $unitId]);
                         $export  = Export::create([
                             'user_id' => auth()->id(),
@@ -271,9 +283,7 @@ class LaporanUnit extends Page implements HasForms
         $this->filtersDirty = false;
         $this->updateColumns();
 
-        // Ambil unit yang dipilih (dehydrated akan mengambil value walau disabled)
-        // Fallback aman ke unit user jika terjadi missing value
-        $unitId = $this->data['unit_id'] ?? auth()->user()->units->first()?->id;
+        $unitId = $this->resolveOwnedUnitId((int) ($this->data['unit_id'] ?? 0));
         $periodeType = $this->data['tampilan_periode'] ?? null;
         $val         = (int)($this->data['dinamis'] ?? 1);
         $tahun       = (int)($this->data['tahun'] ?? date('Y'));

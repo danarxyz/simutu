@@ -21,6 +21,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -95,6 +96,32 @@ class ExportTest extends TestCase
             'type'    => 'laporan_unit_pdf',
             'status'  => ExportStatus::Processing->value,
         ]);
+    }
+
+    public function test_view_laporan_unit_pdf_memuat_logo_rs(): void
+    {
+        $html = View::make('exports.laporan-unit-pdf', [
+            'columns' => [],
+            'tableData' => [],
+            'periodeLabel' => 'Januari 2026',
+            'periodeHeaderData' => [],
+            'periodeType' => 'bulanan',
+            'dinamis' => 1,
+            'tahun' => 2026,
+            'unitName' => 'IGD',
+            'unitCode' => 'IGD01',
+            'formPrefix' => '02',
+            'signers' => [
+                'verifikasi' => null,
+                'mengetahui' => null,
+                'disusun_oleh' => null,
+            ],
+            'generatedAt' => '18/06/2026 10:00',
+            'hasCharts' => false,
+        ])->render();
+
+        $this->assertStringContainsString('data:image/png;base64,', $html);
+        $this->assertStringContainsString('Logo RS Prima Medika', $html);
     }
 
     public function test_export_excel_dispatch_job_dan_buat_export_record(): void

@@ -380,6 +380,22 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 - Penamaan role `penanggungjawab_unit` di level teks UI diubah dari "Manajer Unit" / "Manajer" menjadi "Penanggung Jawab Mutu Unit" (atau "PJ Mutu Unit") di semua file resource (seperti `UserResource.php`, `WaNotificationRuleResource.php`, `UnitResource.php`, dan `Login.php`).
 - Breakdown unit kerja di bawah baris indikator utama pada ekspor Excel (`LaporanDataSheet.php`) telah dihapus (sehingga laporan Excel tidak memiliki breakdown per unit, hanya menampilkan data rekapitulasi utama saja).
 
+### 2026-06-19 — Bug Fix: Validasi Penanggung Jawab Baru
+- Memperbaiki bug validasi pada field `penanggung_jawab` di form `IndicatorResource`. Sebelumnya, opsi baru yang dibuat melalui modal `createOptionForm` gagal divalidasi karena belum tersimpan ke database saat form utama divalidasi.
+- Menambahkan closure parameter `Get $get` pada method `options()` untuk mengekstrak data state yang sedang terpilih dan menambahkannya secara dinamis ke array options jika belum ada di database, sehingga lolos validasi Filament.
+- Menambahkan test case `test_can_create_indicator_with_dynamically_created_penanggung_jawab` pada `IndicatorResourceTest`.
+
+### 2026-06-19 — Buku Indikator Audit Logging
+- Menambahkan audit trail / logging aktivitas untuk `Book` (Buku Tahunan), `BookIndicator` (Indikator Buku), dan `IndicatorUnitMapping`.
+- Mendukung logging untuk lima event utama:
+  1. **Aktivasi Buku**: Di-trigger saat mengubah status buku menjadi `active` (description `'activated'`). Memperbarui buku aktif lain agar diarsipkan via model Eloquent sehingga memicu log `'archived'` secara individu.
+  2. **Arsip Buku**: Di-trigger saat status buku berubah menjadi `archived` (description `'archived'`).
+  3. **Copy Buku**: Log manual `'copied'` di-trigger pada action `salinDariBukuSebelumnya` dengan informasi buku asal, jumlah indikator disalin, dan status pemetaan unit.
+  4. **Tambah Indikator**: Menambahkan `tapActivity` pada pivot model `BookIndicator` untuk melacak saat indikator ditambahkan ke buku (description `'indicator_added'`).
+  5. **Hapus Indikator**: Menghapus indikator dari buku melalui `DetachAction` yang kini di-override menggunakan pemanggilan `delete()` pada model Eloquent pivot `BookIndicator` agar memicu event deleted (description `'indicator_removed'`).
+- Memperbarui `AuditLogResource` (Admin) untuk menampilkan label aksi dalam bahasa Indonesia yang sesuai beserta badge warna yang pas untuk `activated`, `archived`, `copied`, `indicator_added`, dan `indicator_removed`.
+- Menambahkan feature test `test_book_audit_logging_events` pada `BookResourceTest` untuk memvalidasi kelima event di atas.
+
 ---
 
 ## 🚫 ATURAN PENULISAN TEKS UI & TEMPLATE

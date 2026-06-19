@@ -10,12 +10,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[Fillable(['year', 'title', 'status'])]
 class Book extends Model
 {
     use HasFactory, LogsActivity;
+
+    public ?string $pendingActivityReason = null;
 
     protected function casts(): array
     {
@@ -27,15 +30,30 @@ class Book extends Model
         return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
     }
 
-    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    public function tapActivity(Activity $activity, string $eventName): void
     {
         $activity->properties = $activity->properties->put('subject_label', "{$this->title} ({$this->year})");
+
+        if ($eventName === 'updated') {
+            $attributes = $activity->properties->get('attributes', []);
+            if (isset($attributes['status'])) {
+                $statusVal = $attributes['status'] instanceof \BackedEnum ? $attributes['status']->value : $attributes['status'];
+                if ($statusVal === 'active') {
+                    $activity->description = 'activated';
+                } elseif ($statusVal === 'archived') {
+                    $activity->description = 'archived';
+                }
+            }
+        }
+
+        if ($this->pendingActivityReason) {
+            $activity->properties = $activity->properties->put('change_reason', $this->pendingActivityReason);
+        }
     }
 
     public static function availableYears(): array
     {
-        return Cache::remember('books.available_years', now()->addHour(), fn () =>
-            static::orderByDesc('year')->pluck('year', 'year')->all()
+        return Cache::remember('books.available_years', now()->addHour(), fn () => static::orderByDesc('year')->pluck('year', 'year')->all()
         );
     }
 

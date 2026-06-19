@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\UserResource\Pages;
+use App\Models\Unit;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -12,6 +13,7 @@ use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -94,9 +96,38 @@ class UserResource extends Resource
                 ->dehydrated(false)
                 ->afterStateHydrated(fn (Select $component, $record) => $component->state($record?->getRoleNames()->first())
                 ),
-            Select::make('units')->label('Unit')
-                ->helperText('Unit yang dapat diakses. Relevan untuk role pengisi_data_unit dan penanggungjawab_unit.')
-                ->relationship('units', 'name')->multiple()->preload()->searchable(),
+            Repeater::make('unit_assignments')
+                ->label('Unit & Jabatan TTD')
+                ->helperText('Tambah unit yang dapat diakses. Jabatan TTD diisi persis dari SK RS, dipakai di dokumen laporan.')
+                ->schema([
+                    Select::make('unit_id')
+                        ->label('Unit')
+                        ->options(Unit::orderBy('name')->pluck('name', 'id'))
+                        ->required()
+                        ->searchable()
+                        ->distinct()
+                        ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
+                    TextInput::make('jabatan_ttd')
+                        ->label('Jabatan TTD')
+                        ->placeholder('Koordinator Unit ICU')
+                        ->maxLength(100)
+                        ->nullable(),
+                ])
+                ->columns(2)
+                ->defaultItems(0)
+                ->addActionLabel('Tambah Unit')
+                ->afterStateHydrated(function (Repeater $component, $record) {
+                    if (! $record) {
+                        return;
+                    }
+                    $component->state(
+                        $record->units->map(fn ($unit) => [
+                            'unit_id' => $unit->id,
+                            'jabatan_ttd' => $unit->pivot->jabatan_ttd,
+                        ])->values()->all()
+                    );
+                })
+                ->dehydrated(false),
             FileUpload::make('signature_path')->label('Tanda Tangan')
                 ->helperText('PNG transparan direkomendasikan. Maksimal ukuran 2MB.')
                 ->image()->nullable()->disk('local')->directory('signatures')
@@ -111,6 +142,7 @@ class UserResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('username')->searchable()->sortable(),
                 TextColumn::make('nip')->label('NIP')->searchable()->sortable()->placeholder('-'),

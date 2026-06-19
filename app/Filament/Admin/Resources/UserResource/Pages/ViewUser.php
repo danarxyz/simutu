@@ -3,6 +3,8 @@
 namespace App\Filament\Admin\Resources\UserResource\Pages;
 
 use App\Filament\Admin\Resources\UserResource;
+use App\Filament\Admin\Resources\UserResource\Actions\ForcePasswordChangeAction;
+use App\Filament\Admin\Resources\UserResource\Actions\ResetPasswordAction;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 
@@ -14,6 +16,8 @@ class ViewUser extends ViewRecord
     {
         return [
             EditAction::make(),
+            ResetPasswordAction::make(),
+            ForcePasswordChangeAction::make(),
         ];
     }
 }

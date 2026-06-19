@@ -1,6 +1,148 @@
 <x-filament-panels::page>
 
     @php
+        $setup = $this->setupStatus;
+    @endphp
+
+    @unless($setup['is_ready'])
+        <div class="space-y-5">
+            <div class="rounded-lg border border-amber-200 bg-white p-5 shadow-sm">
+                <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div class="max-w-2xl">
+                        <div class="mb-3 inline-flex items-center gap-2 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+                            <span class="h-2 w-2 rounded-full bg-amber-500"></span>
+                            {{ $setup['status_label'] }}
+                        </div>
+                        <h2 class="text-xl font-semibold tracking-normal text-gray-950">Sistem belum siap digunakan.</h2>
+                        <p class="mt-2 text-sm leading-6 text-gray-600">
+                            Selesaikan setup awal untuk mulai mengumpulkan data mutu rumah sakit.
+                        </p>
+                        <div class="mt-4 max-w-md">
+                            <div class="mb-1.5 flex items-center justify-between text-xs">
+                                <span class="font-medium text-gray-700">Kondisi Sistem</span>
+                                <span class="text-gray-500">{{ $setup['completed_steps'] }} dari {{ $setup['total_steps'] }} langkah selesai</span>
+                            </div>
+                            <div class="h-2 overflow-hidden rounded-full bg-gray-100">
+                                <div class="h-full rounded-full bg-amber-500" style="width: {{ $setup['progress_percent'] }}%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if($setup['next_action'])
+                        <div class="w-full rounded-lg border border-gray-100 bg-gray-50 p-3 lg:w-64">
+                            <div class="mb-2 text-xs font-medium text-gray-500">Langkah berikutnya</div>
+                            <a href="{{ $setup['next_action']['url'] }}"
+                               class="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
+                                <x-heroicon-m-arrow-right-circle class="h-4 w-4" aria-hidden="true" />
+                                {{ $setup['next_action']['label'] }}
+                            </a>
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 lg:grid-cols-5">
+                <div class="lg:col-span-3">
+                    <div class="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+                        <div class="mb-4 flex items-center justify-between gap-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-gray-900">Status Setup</h3>
+                                <p class="mt-1 text-xs text-gray-500">Checklist ini hilang otomatis setelah sistem siap beroperasi.</p>
+                            </div>
+                            <span class="rounded-full bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-600">
+                                {{ collect($setup['items'])->where('ready', true)->count() }}/{{ count($setup['items']) }}
+                            </span>
+                        </div>
+
+                        <div class="divide-y divide-gray-100">
+                            @foreach($setup['items'] as $item)
+                                <div class="py-3 first:pt-0 last:pb-0">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="flex min-w-0 items-start gap-3">
+                                        @if($item['ready'])
+                                            <span class="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-green-50 text-green-600">
+                                                <x-heroicon-m-check class="h-4 w-4" aria-hidden="true" />
+                                            </span>
+                                        @else
+                                            <span class="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-red-50 text-red-500">
+                                                <x-heroicon-m-x-mark class="h-4 w-4" aria-hidden="true" />
+                                            </span>
+                                        @endif
+                                            <div class="min-w-0">
+                                                <div class="truncate text-sm font-medium {{ $item['ready'] ? 'text-gray-700' : 'text-gray-950' }}">
+                                                    {{ $item['label'] }}
+                                                </div>
+                                                <div class="mt-0.5 text-xs leading-5 text-gray-500">{{ $item['summary'] }}</div>
+
+                                                @if(! $item['ready'] && count($item['dependencies']) > 0)
+                                                    <div class="mt-2 rounded-md bg-gray-50 px-3 py-2">
+                                                        <div class="mb-1 text-[11px] font-medium uppercase tracking-wide text-gray-400">Membutuhkan</div>
+                                                        <div class="flex flex-wrap gap-1.5">
+                                                            @foreach($item['dependencies'] as $dependency => $ready)
+                                                                <span class="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-xs {{ $ready ? 'text-green-700 ring-1 ring-green-100' : 'text-red-700 ring-1 ring-red-100' }}">
+                                                                    @if($ready)
+                                                                        <x-heroicon-m-check class="h-3 w-3" aria-hidden="true" />
+                                                                    @else
+                                                                        <x-heroicon-m-x-mark class="h-3 w-3" aria-hidden="true" />
+                                                                    @endif
+                                                                    {{ $dependency }}
+                                                                </span>
+                                                            @endforeach
+                                                        </div>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        </div>
+
+                                        <div class="flex flex-shrink-0 flex-col items-end gap-1">
+                                            <span class="text-xs {{ $item['ready'] ? 'text-green-600' : 'text-red-600' }}">
+                                                {{ $item['ready'] ? 'Selesai' : 'Belum' }}
+                                            </span>
+                                            <span class="text-xs text-gray-400">{{ $item['metric'] }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-2">
+                    <div class="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-gray-900">Yang masih diperlukan</h3>
+                                <p class="mt-1 text-xs text-gray-500">Perkiraan waktu selesai setup: {{ $setup['estimated_minutes'] }} menit.</p>
+                            </div>
+                            <span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+                                {{ count($setup['remaining_items']) }} item
+                            </span>
+                        </div>
+
+                        <div class="mt-4 space-y-3">
+                            @foreach($setup['remaining_items'] as $item)
+                                <div class="rounded-lg border border-gray-100 bg-gray-50 p-3">
+                                    <div class="flex items-start gap-2.5">
+                                        <x-heroicon-m-exclamation-circle class="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" aria-hidden="true" />
+                                        <div class="min-w-0">
+                                            <div class="text-sm font-medium text-gray-900">{{ $item['label'] }}</div>
+                                            <div class="mt-0.5 text-xs text-gray-500">{{ $item['metric'] }}</div>
+                                            @if(count($item['blocked_by']) > 0)
+                                                <div class="mt-2 text-xs text-gray-500">
+                                                    Belum tersedia karena: <span class="font-medium text-gray-700">{{ implode(', ', $item['blocked_by']) }}</span>
+                                                </div>
+                                            @endif
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @else
+        @php
         $mp       = $this->monthProgress;
         $daysLeft = $mp['days_remaining'];
         $today    = \Carbon\Carbon::today();
@@ -214,5 +356,6 @@
         </div>
 
     </div>
+    @endunless
 
 </x-filament-panels::page>

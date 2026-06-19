@@ -5,10 +5,10 @@ namespace App\Livewire\Unit;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\SubmissionPeriod;
+use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
-use Illuminate\Database\UniqueConstraintViolationException;
-use Carbon\Carbon;
 
 class DailyInputForm extends Component
 {
@@ -17,6 +17,7 @@ class DailyInputForm extends Component
     public $numerator_value = 0;
     public $denominator_value = 0;
     public $is_locked = false;
+    public ?string $loadedUpdatedAt = null;
     public bool $noPatient = false;
 
     public function mount($mapping_id, $date = null)
@@ -49,10 +50,12 @@ class DailyInputForm extends Component
             $this->numerator_value   = $input->numerator_value;
             $this->denominator_value = $input->denominator_value;
             $this->noPatient         = $input->numerator_value == 0 && $input->denominator_value == 0;
+            $this->loadedUpdatedAt   = $input->updated_at?->toJSON();
         } else {
             $this->numerator_value   = 0;
             $this->denominator_value = 0;
             $this->noPatient         = false;
+            $this->loadedUpdatedAt   = null;
         }
     }
 
@@ -95,7 +98,19 @@ class DailyInputForm extends Component
         }
 
         try {
-            DailyInput::updateOrCreate(
+            $currentInput = DailyInput::where('mapping_id', $this->mapping_id)
+                ->where('input_date', $this->input_date)
+                ->first();
+
+            $currentUpdatedAt = $currentInput?->updated_at?->toJSON();
+            if ($currentUpdatedAt !== $this->loadedUpdatedAt) {
+                $this->loadData();
+                session()->flash('error', 'Data sudah berubah di sesi lain. Layar telah diperbarui, periksa kembali sebelum menyimpan.');
+
+                return;
+            }
+
+            $input = DailyInput::updateOrCreate(
                 ['mapping_id' => $this->mapping_id, 'input_date' => $this->input_date],
                 [
                     'numerator_value' => $this->numerator_value,
@@ -103,6 +118,7 @@ class DailyInputForm extends Component
                     'entered_by' => Auth::id()
                 ]
             );
+            $this->loadedUpdatedAt = $input->updated_at?->toJSON();
             session()->flash('message', 'Data berhasil disimpan.');
         } catch (UniqueConstraintViolationException $e) {
             $this->loadData();

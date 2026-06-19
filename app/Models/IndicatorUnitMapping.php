@@ -13,15 +13,28 @@ use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[ScopedBy([UnitScope::class])]
-#[Fillable(['book_indicator_id', 'unit_id'])]
+#[Fillable(['book_indicator_id', 'unit_id', 'is_active'])]
 class IndicatorUnitMapping extends Model
 {
     use HasFactory;
     use LogsActivity;
 
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean'];
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $eventName): void
+    {
+        $indicatorTitle = $this->bookIndicator?->indicator?->judul_indikator ?? 'Indikator';
+        $unitName = $this->unit?->name ?? 'Unit';
+        $bookYear = $this->bookIndicator?->book?->year ?? '';
+        $activity->properties = $activity->properties->put('subject_label', "Pemetaan {$indicatorTitle} ke {$unitName} (Buku {$bookYear})");
     }
 
     public function bookIndicator(): BelongsTo

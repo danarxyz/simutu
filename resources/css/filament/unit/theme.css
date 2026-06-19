@@ -1,8 +1,13 @@
 @import '../../../../vendor/filament/filament/resources/css/theme.css';
+@import '@fontsource-variable/inter';
 
 @source '../../../views/**/*.blade.php';
 @source '../../../../app/Livewire/*.php';
 @source '../../../../app/Filament/**/*.php';
+
+:root {
+  --font-family: 'Inter Variable';
+}
 
 [x-cloak] { display: none !important; }
 

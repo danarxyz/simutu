@@ -4,7 +4,7 @@
 
 **Goal:** Tambahkan audit trail bermakna untuk seluruh alur validasi — setiap business event (submit, approve per-indikator, finalisasi) tercatat di `activity_log` dengan event name eksplisit, bukan sekadar "updated".
 
-**Architecture:** Semua logging dipanggil eksplisit dari `ValidationService` — tidak ada `LogsActivity` di `IndicatorValidation`. `SubmissionPeriod` diubah dari `logAll()` → `logOnly([field non-validasi])` agar perubahan `validation_status` tidak auto-log dobel. 6 event baru: `validation_submitted`, `validation_resubmitted`, `validation_approved`, `validation_rejected`, `indicator_approved`, `indicator_rejected`. Indicator events hanya di-log jika status benar-benar berubah. `assertMappingBelongsToPeriod()` dikembalikan sebagai `IndicatorUnitMapping` sehingga mapping name tersedia tanpa query tambahan. `checkAndFinalizePeriod()` memiliki guard `$period->refresh()` untuk mencegah double-finalization.
+**Architecture:** Semua logging dipanggil eksplisit dari `ValidationService` — tidak ada `LogsActivity` di `IndicatorValidation`. `SubmissionPeriod` diubah dari `logAll()` → `logOnly([field non-validasi])` agar perubahan `validation_status` tidak auto-log dobel. 6 event baru: `validation_submitted`, `validation_resubmitted`, `validation_approved`, `validation_rejected`, `indicator_approved`, `indicator_rejected`. Indicator events hanya di-log jika status benar-benar berubah. `assertMappingBelongsToPeriod()` dikembalikan sebagai `IndicatorUnitMapping` sehingga mapping name tersedia tanpa query tambahan. `checkAndFinalizePeriod()` memakai row lock (`DB::transaction()` + `lockForUpdate()`) supaya finalisasi, audit log, dan WA tidak dobel saat dua request validasi masuk bersamaan.
 
 **Tech Stack:** Laravel 13, Spatie Activitylog v4, PHPUnit 12.
 
@@ -20,6 +20,7 @@
 | `app/Services/ValidationService.php` | Modify | `assertMappingBelongsToPeriod()` return `IndicatorUnitMapping`; tambah `activity()` calls di `submit()`, `approveIndicator()`, `rejectIndicator()`, `checkAndFinalizePeriod()`; tambah race condition guard |
 | `app/Models/SubmissionPeriod.php` | Modify | Ganti `logAll()` → `logOnly([field non-validasi])` |
 | `app/Filament/Admin/Resources/AuditLogResource.php` | Modify | Tambah IndicatorValidation ke `$modelLabels`; tambah 6 event badge labels, warna, filter options |
+| `tests/Feature/Admin/AuditLogResourceTest.php` | Create | Regression test label/filter event validasi pada Admin AuditLogResource |
 
 ---
 
@@ -59,6 +60,7 @@ class ValidationAuditTrailTest extends TestCase
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private Unit $unit;
+    private Book $book;
     private User $pj;
     private User $pengisi;
     private IndicatorUnitMapping $mapping;
@@ -88,10 +90,10 @@ class ValidationAuditTrailTest extends TestCase
             'is_active'         => true,
         ]);
 
-        $book = Book::create(['year' => 2026, 'title' => 'Buku 2026', 'status' => 'active']);
+        $this->book = Book::create(['year' => 2026, 'title' => 'Buku 2026', 'status' => 'active']);
 
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
+            'book_id'       => $this->book->id,
             'indicator_id'  => $indicator->id,
             'snapshot_data' => [
                 'judul_indikator'   => 'BOR',
@@ -112,6 +114,7 @@ class ValidationAuditTrailTest extends TestCase
     private function makePendingPeriod(): SubmissionPeriod
     {
         return SubmissionPeriod::create([
+            'book_id'           => $this->book->id,
             'unit_id'           => $this->unit->id,
             'period_year'       => 2026,
             'period_month'      => 5,
@@ -134,16 +137,28 @@ class ValidationAuditTrailTest extends TestCase
             ]);
         }
     }
+
+    public function test_fixture_is_valid(): void
+    {
+        $period = $this->makePendingPeriod();
+
+        $this->assertDatabaseHas('submission_periods', [
+            'id'      => $period->id,
+            'book_id' => $this->book->id,
+            'unit_id' => $this->unit->id,
+        ]);
+        $this->assertSame($this->book->id, $this->mapping->bookIndicator->book_id);
+    }
 }
 ```
 
 - [ ] **Step 1.2: Verifikasi setUp tidak error**
 
 ```bash
-php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php
+docker compose exec app php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php --filter=test_fixture_is_valid
 ```
 
-Expected: `0 tests, 0 assertions` — setUp berjalan tanpa error.
+Expected: 1 test PASS — fixture benar-benar dibuat dan constraint `submission_periods.book_id` terpenuhi.
 
 ---
 
@@ -163,6 +178,7 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
     {
         $this->fillMayInputs();
         $period = SubmissionPeriod::create([
+            'book_id'           => $this->book->id,
             'unit_id'           => $this->unit->id,
             'period_year'       => 2026,
             'period_month'      => 5,
@@ -195,6 +211,7 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
     {
         $this->fillMayInputs();
         $period = SubmissionPeriod::create([
+            'book_id'           => $this->book->id,
             'unit_id'           => $this->unit->id,
             'period_year'       => 2026,
             'period_month'      => 5,
@@ -366,6 +383,7 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
     public function test_direct_validation_status_change_does_not_auto_log(): void
     {
         $period = SubmissionPeriod::create([
+            'book_id'           => $this->book->id,
             'unit_id'           => $this->unit->id,
             'period_year'       => 2026,
             'period_month'      => 5,
@@ -389,6 +407,7 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
     public function test_is_open_change_still_auto_logs(): void
     {
         $period = SubmissionPeriod::create([
+            'book_id'           => $this->book->id,
             'unit_id'           => $this->unit->id,
             'period_year'       => 2026,
             'period_month'      => 5,
@@ -409,10 +428,10 @@ Tambahkan method-method berikut setelah `fillMayInputs()`:
 - [ ] **Step 2.2: Jalankan — pastikan semua 10 FAIL**
 
 ```bash
-php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php
+docker compose exec app php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php
 ```
 
-Expected: 10 tests, semua FAIL. Test 9 dan 10 mungkin pass sebelum fix SubmissionPeriod — itu normal.
+Expected: 11 tests, audit-related tests FAIL. `test_fixture_is_valid` harus PASS. Test 9 dan 10 mungkin pass sebelum fix SubmissionPeriod — itu normal.
 
 - [ ] **Step 2.3: Commit test file**
 
@@ -448,7 +467,7 @@ Field yang **sengaja dikecualikan** (tidak auto-log karena di-log manual via Val
 - [ ] **Step 3.2: Verifikasi test 9 dan 10 pass**
 
 ```bash
-php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php --filter="test_direct_validation_status_change_does_not_auto_log|test_is_open_change_still_auto_logs"
+docker compose exec app php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php --filter="test_direct_validation_status_change_does_not_auto_log|test_is_open_change_still_auto_logs"
 ```
 
 Expected: 2 tests PASS.
@@ -456,7 +475,7 @@ Expected: 2 tests PASS.
 - [ ] **Step 3.3: Cek regresi RiwayatHarianTest**
 
 ```bash
-php artisan test --compact tests/Feature/Unit/RiwayatHarianTest.php
+docker compose exec app php artisan test --compact tests/Feature/Unit/RiwayatHarianTest.php
 ```
 
 Expected: semua pass.
@@ -544,7 +563,7 @@ public function submit(SubmissionPeriod $period, User $submitter): void
 - [ ] **Step 4.2: Jalankan test 1 dan 2**
 
 ```bash
-php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php --filter="test_submit_logs_validation_submitted|test_submit_after_rejection_logs_resubmitted"
+docker compose exec app php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php --filter="test_submit_logs_validation_submitted|test_submit_after_rejection_logs_resubmitted"
 ```
 
 Expected: 2 tests PASS.
@@ -672,125 +691,151 @@ public function rejectIndicator(SubmissionPeriod $period, int $mappingId, User $
 - [ ] **Step 5.4: Jalankan test 3, 4, 5, 6**
 
 ```bash
-php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php --filter="test_approve_null_to_approved|test_approve_approved_to_approved|test_reject_null_to_rejected|test_reject_rejected_to_rejected"
+docker compose exec app php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php --filter="test_approve_null_to_approved|test_approve_approved_to_approved|test_reject_null_to_rejected|test_reject_rejected_to_rejected"
 ```
 
 Expected: 4 tests PASS.
 
 ---
 
-## Task 6: ValidationService — checkAndFinalizePeriod() dengan race condition guard dan count properties
+## Task 6: ValidationService — checkAndFinalizePeriod() dengan row lock dan count properties
 
 **Files:**
 - Modify: `app/Services/ValidationService.php`
 
-- [ ] **Step 6.1: Modifikasi checkAndFinalizePeriod()**
+- [ ] **Step 6.1: Tambah import DB facade**
+
+Tambahkan import:
+
+```php
+use Illuminate\Support\Facades\DB;
+```
+
+- [ ] **Step 6.2: Modifikasi checkAndFinalizePeriod()**
 
 ```php
 private function checkAndFinalizePeriod(SubmissionPeriod $period, User $validator): void
 {
-    // Guard: reload dari DB untuk cegah double-finalization saat concurrent request
-    $period->refresh();
-    if ($period->validation_status !== 'pending') {
-        return;
-    }
+    $notification = DB::transaction(function () use ($period, $validator): ?array {
+        /** @var SubmissionPeriod|null $lockedPeriod */
+        $lockedPeriod = SubmissionPeriod::query()
+            ->whereKey($period->id)
+            ->lockForUpdate()
+            ->first();
 
-    $activeMappingIds = $this->getActiveMappingQuery($period->unit_id, $period->period_year, $period->period_month)
-        ->select('indicator_unit_mappings.id')
-        ->pluck('indicator_unit_mappings.id');
+        if (! $lockedPeriod || $lockedPeriod->validation_status !== 'pending') {
+            return null;
+        }
 
-    $totalMappings = $activeMappingIds->count();
+        $activeMappingIds = $this->getActiveMappingQuery($lockedPeriod->unit_id, $lockedPeriod->period_year, $lockedPeriod->period_month)
+            ->select('indicator_unit_mappings.id')
+            ->pluck('indicator_unit_mappings.id');
 
-    $reviews = IndicatorValidation::where('submission_period_id', $period->id)
-        ->whereIn('mapping_id', $activeMappingIds)
-        ->get();
+        $totalMappings = $activeMappingIds->count();
 
-    if ($reviews->count() < $totalMappings) {
-        return;
-    }
+        $reviews = IndicatorValidation::where('submission_period_id', $lockedPeriod->id)
+            ->whereIn('mapping_id', $activeMappingIds)
+            ->get();
 
-    $period->loadMissing('unit.picUser', 'submittedBy');
-    $monthYear  = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
-    $monthParam = $period->period_year.'-'.str_pad((string) $period->period_month, 2, '0', STR_PAD_LEFT);
-    $inputUrl   = url('/unit/input-harian').'?month='.$monthParam;
+        if ($reviews->count() < $totalMappings) {
+            return null;
+        }
 
-    $rejected = $reviews->where('status', 'rejected');
+        $lockedPeriod->loadMissing('unit.picUser', 'submittedBy');
+        $monthYear  = Carbon::create($lockedPeriod->period_year, $lockedPeriod->period_month)->translatedFormat('F Y');
+        $monthParam = $lockedPeriod->period_year.'-'.str_pad((string) $lockedPeriod->period_month, 2, '0', STR_PAD_LEFT);
+        $inputUrl   = url('/unit/input-harian').'?month='.$monthParam;
 
-    if ($rejected->isNotEmpty()) {
-        $rejected->load('mapping.bookIndicator');
+        $rejected = $reviews->where('status', 'rejected');
 
-        $rejectionLines = $rejected->map(function ($rv) {
-            $name = $rv->mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
+        if ($rejected->isNotEmpty()) {
+            $rejected->load('mapping.bookIndicator');
 
-            return '• '.$name.': '.($rv->note ? strip_tags($rv->note) : '-');
-        })->join("\n");
+            $rejectionLines = $rejected->map(function ($rv) {
+                $name = $rv->mapping->bookIndicator->snapshot_data['judul_indikator'] ?? 'Indikator';
 
-        $period->update([
-            'validation_status' => 'rejected',
-            'rejection_note'    => $rejectionLines,
+                return '• '.$name.': '.($rv->note ? strip_tags($rv->note) : '-');
+            })->join("\n");
+
+            $lockedPeriod->update([
+                'validation_status' => 'rejected',
+                'rejection_note'    => $rejectionLines,
+                'validated_by'      => $validator->id,
+                'validated_at'      => now(),
+            ]);
+
+            activity('data')
+                ->causedBy($validator)
+                ->performedOn($lockedPeriod)
+                ->withProperties([
+                    'subject_label'            => 'Periode '.$monthYear,
+                    'unit_name'                => $lockedPeriod->unit->name,
+                    'month_year'               => $monthYear,
+                    'reviewed_indicator_count' => $reviews->count(),
+                    'rejected_indicator_count' => $rejected->count(),
+                ])
+                ->log('validation_rejected');
+
+            return [
+                'event'  => WaEventType::ValidationRejected,
+                'unit'   => $lockedPeriod->unit,
+                'params' => [
+                    'unit_name'    => $lockedPeriod->unit->name,
+                    'pic_name'     => $lockedPeriod->unit->picUser?->name ?? '-',
+                    'pengisi_name' => $lockedPeriod->submittedBy?->name ?? '-',
+                    'month_year'   => $monthYear,
+                    'notes'        => $rejectionLines,
+                    'input_url'    => $inputUrl,
+                ],
+            ];
+        }
+
+        $lockedPeriod->update([
+            'validation_status' => 'approved',
             'validated_by'      => $validator->id,
             'validated_at'      => now(),
         ]);
 
         activity('data')
             ->causedBy($validator)
-            ->performedOn($period)
+            ->performedOn($lockedPeriod)
             ->withProperties([
-                'subject_label'           => 'Periode '.$monthYear,
-                'unit_name'               => $period->unit->name,
-                'month_year'              => $monthYear,
-                'reviewed_indicator_count'=> $reviews->count(),
-                'rejected_indicator_count'=> $rejected->count(),
+                'subject_label'            => 'Periode '.$monthYear,
+                'unit_name'                => $lockedPeriod->unit->name,
+                'month_year'               => $monthYear,
+                'reviewed_indicator_count' => $reviews->count(),
             ])
-            ->log('validation_rejected');
+            ->log('validation_approved');
 
-        $this->waService->dispatchForUnit(WaEventType::ValidationRejected, $period->unit, [
-            'unit_name'    => $period->unit->name,
-            'pic_name'     => $period->unit->picUser?->name ?? '-',
-            'pengisi_name' => $period->submittedBy?->name ?? '-',
-            'month_year'   => $monthYear,
-            'notes'        => $rejectionLines,
-            'input_url'    => $inputUrl,
-        ]);
+        return [
+            'event'  => WaEventType::ValidationApproved,
+            'unit'   => $lockedPeriod->unit,
+            'params' => [
+                'unit_name'    => $lockedPeriod->unit->name,
+                'pic_name'     => $lockedPeriod->unit->picUser?->name ?? '-',
+                'pengisi_name' => $lockedPeriod->submittedBy?->name ?? '-',
+                'month_year'   => $monthYear,
+                'notes'        => '-',
+                'input_url'    => $inputUrl,
+            ],
+        ];
+    });
 
+    if (! $notification) {
         return;
     }
 
-    $period->update([
-        'validation_status' => 'approved',
-        'validated_by'      => $validator->id,
-        'validated_at'      => now(),
-    ]);
-
-    activity('data')
-        ->causedBy($validator)
-        ->performedOn($period)
-        ->withProperties([
-            'subject_label'           => 'Periode '.$monthYear,
-            'unit_name'               => $period->unit->name,
-            'month_year'              => $monthYear,
-            'reviewed_indicator_count'=> $reviews->count(),
-        ])
-        ->log('validation_approved');
-
-    $this->waService->dispatchForUnit(WaEventType::ValidationApproved, $period->unit, [
-        'unit_name'    => $period->unit->name,
-        'pic_name'     => $period->unit->picUser?->name ?? '-',
-        'pengisi_name' => $period->submittedBy?->name ?? '-',
-        'month_year'   => $monthYear,
-        'notes'        => '-',
-        'input_url'    => $inputUrl,
-    ]);
+    $this->waService->dispatchForUnit($notification['event'], $notification['unit'], $notification['params']);
 }
 ```
 
-- [ ] **Step 6.2: Jalankan semua 10 tests — harus pass**
+- [ ] **Step 6.3: Jalankan semua 11 tests — harus pass**
 
 ```bash
-php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php
+docker compose exec app php artisan test --compact tests/Feature/Unit/ValidationAuditTrailTest.php
 ```
 
-Expected: 10 tests, semua PASS.
+Expected: 11 tests, semua PASS.
 
 ---
 
@@ -798,6 +843,7 @@ Expected: 10 tests, semua PASS.
 
 **Files:**
 - Modify: `app/Filament/Admin/Resources/AuditLogResource.php`
+- Create: `tests/Feature/Admin/AuditLogResourceTest.php`
 
 - [ ] **Step 7.1: Tambah IndicatorValidation ke $modelLabels**
 
@@ -906,6 +952,84 @@ Temukan `->formatStateUsing(...)` di dalam infolist `TextEntry::make('descriptio
 })
 ```
 
+- [ ] **Step 7.7: Tambah regression test untuk event validasi di Admin AuditLogResource**
+
+Buat file `tests/Feature/Admin/AuditLogResourceTest.php`:
+
+```php
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Filament\Admin\Resources\AuditLogResource;
+use App\Filament\Admin\Resources\AuditLogResource\Pages\ListAuditLogs;
+use App\Models\IndicatorValidation;
+use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Spatie\Activitylog\Models\Activity;
+use Tests\TestCase;
+
+class AuditLogResourceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected bool $seed = true;
+    protected string $seeder = RolesAndPermissionsSeeder::class;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+    }
+
+    public function test_admin_audit_log_resource_menampilkan_event_validasi(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+
+        $activity = Activity::create([
+            'log_name'     => 'data',
+            'description'  => 'indicator_approved',
+            'subject_type' => IndicatorValidation::class,
+            'subject_id'   => 123,
+            'causer_type'  => User::class,
+            'causer_id'    => $admin->id,
+            'properties'   => ['subject_label' => 'BOR — Mei 2026'],
+        ]);
+
+        Livewire::test(ListAuditLogs::class)
+            ->assertSee('Indikator Valid')
+            ->assertSee('Validasi Indikator #123')
+            ->filterTable('description', 'indicator_approved')
+            ->assertCanSeeTableRecords([$activity]);
+    }
+
+    public function test_admin_audit_log_resource_read_only(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+
+        $this->assertTrue(AuditLogResource::canAccess());
+        $this->assertFalse(AuditLogResource::canCreate());
+        $this->assertFalse(AuditLogResource::canDeleteAny());
+    }
+}
+```
+
+- [ ] **Step 7.8: Jalankan test AuditLogResource**
+
+```bash
+docker compose exec app php artisan test --compact tests/Feature/Admin/AuditLogResourceTest.php
+```
+
+Expected: semua test `AuditLogResourceTest` PASS.
+
 ---
 
 ## Task 8: Format, full run, commit
@@ -914,17 +1038,18 @@ Temukan `->formatStateUsing(...)` di dalam infolist `TextEntry::make('descriptio
 - Modify: `app/Services/ValidationService.php`
 - Modify: `app/Models/SubmissionPeriod.php`
 - Modify: `app/Filament/Admin/Resources/AuditLogResource.php`
+- Create: `tests/Feature/Admin/AuditLogResourceTest.php`
 
 - [ ] **Step 8.1: Format dengan Pint**
 
 ```bash
-vendor/bin/pint app/Services/ValidationService.php app/Models/SubmissionPeriod.php app/Filament/Admin/Resources/AuditLogResource.php --format agent
+docker compose exec app vendor/bin/pint --dirty --format agent
 ```
 
 - [ ] **Step 8.2: Jalankan full test suite**
 
 ```bash
-php artisan test --compact
+docker compose exec app php artisan test --compact
 ```
 
 Expected: semua test pass, tidak ada regresi.
@@ -935,7 +1060,8 @@ Expected: semua test pass, tidak ada regresi.
 git add app/Services/ValidationService.php \
         app/Models/SubmissionPeriod.php \
         app/Filament/Admin/Resources/AuditLogResource.php \
-        tests/Feature/Unit/ValidationAuditTrailTest.php
+        tests/Feature/Unit/ValidationAuditTrailTest.php \
+        tests/Feature/Admin/AuditLogResourceTest.php
 git commit -m "feat(audit): Phase 2 — audit trail validasi pengisian bulanan
 
 - ValidationService: log eksplisit 6 business event (submitted, resubmitted,
@@ -945,9 +1071,10 @@ git commit -m "feat(audit): Phase 2 — audit trail validasi pengisian bulanan
   tambahan getMappingName(), bookIndicator di-load sekali via eager load
 - validation_resubmitted menyimpan rejected_indicators + previous_rejection_count
 - validation_approved/rejected menyimpan reviewed_indicator_count (+ rejected_count)
-- checkAndFinalizePeriod(): guard period->refresh() cegah double-finalization
+- checkAndFinalizePeriod(): DB transaction + lockForUpdate cegah double-finalization
 - SubmissionPeriod: logAll() → logOnly(field non-validasi) cegah double-log
 - AuditLogResource: tambah IndicatorValidation ke modelLabels + 6 event badge
+- Tests: fixture valid dengan book_id wajib + Admin AuditLogResource regression
 
 Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
 ```
@@ -970,6 +1097,7 @@ Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
 | `rejected_indicators` + `previous_rejection_count` di resubmitted | Task 4 |
 | `reviewed_indicator_count` + `rejected_indicator_count` di finalisasi | Task 6 |
 | Race condition guard di `checkAndFinalizePeriod()` | Task 6 |
+| WA finalisasi tidak dikirim saat lock gagal / status sudah berubah | Task 6 |
 | Carbon locale deterministic di test | Task 1 |
 | Test tidak coupling ke UI label teks | Task 2 |
 | `assertMappingBelongsToPeriod()` return IndicatorUnitMapping | Task 5 |
@@ -983,3 +1111,4 @@ Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
 - `$oldStatus` adalah `?string` dari `->value('status')` — di-assert dengan `assertNull()` saat null ✓
 - `$indicatorValidation` adalah return value `IndicatorValidation::updateOrCreate()` bertipe `IndicatorValidation` — dipakai sebagai subject di `performedOn()` ✓
 - `$reviews->count()` dan `$rejected->count()` adalah `int` — disimpan di properties sebagai `reviewed_indicator_count` dan `rejected_indicator_count` ✓
+- `$notification` adalah `?array{event: WaEventType, unit: Unit, params: array<string, string>}` — hanya dikirim setelah transaksi sukses finalisasi ✓

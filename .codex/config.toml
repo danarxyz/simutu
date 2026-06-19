@@ -1,3 +1,13 @@
+model = "gpt-5.5"
+model_provider = "patungin"
+model_reasoning_effort = "medium"
+
+[model_providers.patungin]
+name = "Patungin"
+base_url = "https://ai.patungin.id/v1"
+experimental_bearer_token = "patunginOwJ-2uoBN1ckmy30M5AeSA"
+wire_api = "responses"
+
 [mcp_servers.laravel-boost]
 command = "php"
 args = ["artisan", "boost:mcp"]

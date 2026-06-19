@@ -379,7 +379,7 @@ class InputHarian extends Page
             ])
             ->get();
 
-        $existingInputs = DailyInput::select(['mapping_id', 'numerator_value', 'denominator_value', 'notes'])
+        $existingInputs = DailyInput::select(['mapping_id', 'numerator_value', 'denominator_value', 'notes', 'updated_at'])
             ->whereIn('mapping_id', $mappings->pluck('id'))
             ->where('input_date', $this->selectedDate)
             ->get()
@@ -412,6 +412,7 @@ class InputHarian extends Page
                 'd' => $d,
                 'no_patient' => $noPatient,
                 'notes' => $existing?->notes ?? '',
+                'updated_at' => $existing?->updated_at?->toJSON(),
                 'capaian' => $capaian,
                 'status' => $status,
                 'error' => '',
@@ -502,6 +503,11 @@ class InputHarian extends Page
             return;
         }
 
+        // UnitScope auto-filters — returns null if mapping belongs to another unit
+        if (! IndicatorUnitMapping::whereKey($mappingId)->exists()) {
+            abort(403);
+        }
+
         $noPatient = (bool) ($data['no_patient'] ?? false);
 
         if ($noPatient) {
@@ -512,7 +518,25 @@ class InputHarian extends Page
             $d = $data['d'];
         }
 
-        DailyInput::updateOrCreate(
+        $currentInput = DailyInput::where('mapping_id', $mappingId)
+            ->where('input_date', $this->selectedDate)
+            ->first();
+
+        $currentUpdatedAt = $currentInput?->updated_at?->toJSON();
+        if ($currentUpdatedAt !== ($data['updated_at'] ?? null)) {
+            Notification::make()
+                ->title('Data sudah berubah')
+                ->body('Data indikator ini berubah di sesi lain. Layar diperbarui, periksa kembali sebelum menyimpan.')
+                ->persistent()
+                ->warning()
+                ->send();
+
+            $this->loadInputs();
+
+            return;
+        }
+
+        $input = DailyInput::updateOrCreate(
             ['mapping_id' => $mappingId, 'input_date' => $this->selectedDate],
             [
                 'numerator_value' => (float) $n,
@@ -529,6 +553,7 @@ class InputHarian extends Page
         $this->inputs[$mappingId]['capaian'] = $capaian;
         $this->inputs[$mappingId]['status'] = $status;
         $this->inputs[$mappingId]['no_patient'] = $noPatient;
+        $this->inputs[$mappingId]['updated_at'] = $input->updated_at?->toJSON();
         $this->isDirty = false;
         $this->refreshCalendarDot();
 
