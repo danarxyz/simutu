@@ -7,6 +7,7 @@ enum WaEventType: string
     case GracePeriodReminder = 'grace_period_reminder';
     case SubmissionLocked = 'submission_locked';
     case SubmissionOpened = 'submission_opened';
+    case PeriodReopened = 'period_reopened';
     case ManualReminder = 'manual_reminder';
     case AdminDataEdited = 'admin_data_edited';
     case RevisionRequestSubmitted = 'revision_request_submitted';
@@ -28,6 +29,7 @@ enum WaEventType: string
             self::GracePeriodReminder => 'Pengingat Deadline Pengisian',
             self::SubmissionLocked => 'Periode Dikunci',
             self::SubmissionOpened => 'Periode Dibuka',
+            self::PeriodReopened => 'Periode Dibuka Kembali',
             self::ManualReminder => 'Pengingat Manual',
             self::AdminDataEdited => 'Data Diubah Admin',
             self::RevisionRequestSubmitted => 'Pengajuan Buka Periode',
@@ -45,20 +47,36 @@ enum WaEventType: string
         };
     }
 
+    public function mode(): string
+    {
+        return match ($this) {
+            self::GracePeriodReminder => 'scheduled',
+            self::ManualReminder => 'manual',
+            default => 'automatic',
+        };
+    }
+
     public function availableVars(): array
     {
         return match ($this) {
-            self::GracePeriodReminder => ['unit_name', 'pic_name', 'deadline', 'month_year', 'incomplete_count'],
-            self::SubmissionLocked => ['unit_name', 'pic_name', 'month_year'],
-            self::SubmissionOpened => ['unit_name', 'pic_name', 'month_year'],
-            self::ManualReminder => ['unit_name', 'pic_name', 'deadline', 'month_year', 'incomplete_count'],
-            self::AdminDataEdited => ['unit_name', 'pic_name', 'date', 'old_n', 'old_d', 'new_n', 'new_d', 'reason'],
+            self::GracePeriodReminder => ['unit_name', 'pic_name', 'deadline', 'month_year', 'incomplete_count', 'app_url'],
+            self::SubmissionLocked => ['unit_name', 'pic_name', 'month_year', 'app_url'],
+            self::SubmissionOpened => ['unit_name', 'pic_name', 'month_year', 'app_url'],
+            self::PeriodReopened => ['unit_name', 'pic_name', 'month_year', 'reason', 'opened_by', 'app_url'],
+            self::ManualReminder => ['unit_name', 'pic_name', 'deadline', 'month_year', 'incomplete_count', 'app_url'],
+            self::AdminDataEdited => ['unit_name', 'pic_name', 'date', 'old_n', 'old_d', 'new_n', 'new_d', 'reason', 'app_url'],
             self::RevisionRequestSubmitted => ['requester_name', 'unit_name', 'month_year', 'reason', 'admin_url'],
             self::ValidationRequested => ['unit_name', 'pic_name', 'pengisi_name', 'month_year', 'pj_url'],
             self::ValidationApproved => ['unit_name', 'pic_name', 'pengisi_name', 'month_year', 'input_url'],
             self::ValidationRejected => ['unit_name', 'pic_name', 'pengisi_name', 'month_year', 'notes', 'input_url'],
-            self::PdsaGenerated, self::PdsaSubmitted, self::PdsaApproved, self::PdsaReturned => ['unit_name', 'pic_name', 'month_year'],
-            self::AtlGenerated, self::AtlSubmitted, self::AtlApproved, self::AtlReturned => ['unit_name', 'pic_name', 'month_year'],
+            self::PdsaGenerated => ['unit_name', 'pic_name', 'periode', 'app_url'],
+            self::PdsaSubmitted => ['unit_name', 'submitter_name', 'periode', 'app_url'],
+            self::PdsaApproved => ['unit_name', 'pic_name', 'periode', 'app_url'],
+            self::PdsaReturned => ['unit_name', 'pic_name', 'periode', 'admin_note', 'app_url'],
+            self::AtlGenerated => ['unit_name', 'pic_name', 'periode', 'app_url'],
+            self::AtlSubmitted => ['unit_name', 'submitter_name', 'periode', 'app_url'],
+            self::AtlApproved => ['unit_name', 'pic_name', 'periode', 'app_url'],
+            self::AtlReturned => ['unit_name', 'pic_name', 'periode', 'admin_note', 'app_url'],
         };
     }
 
@@ -68,32 +86,69 @@ enum WaEventType: string
             self::GracePeriodReminder => 'Dikirim otomatis setiap pagi selama masa tenggang ke unit yang belum melengkapi data bulan lalu.',
             self::SubmissionLocked => 'Dikirim otomatis saat admin mengunci periode input setelah masa tenggang berakhir.',
             self::SubmissionOpened => 'Dikirim otomatis saat admin membuka atau membuka ulang periode input.',
+            self::PeriodReopened => 'Dikirim otomatis saat admin membuka kembali periode terkunci dengan alasan.',
             self::ManualReminder => 'Dikirim manual oleh admin dari halaman Monitoring Pengisian — bisa kapan saja ke unit manapun.',
             self::AdminDataEdited => 'Dikirim otomatis ke penanggung jawab unit saat admin mengubah data harian lewat Mode Lanjutan.',
             self::RevisionRequestSubmitted => 'Dikirim otomatis ke admin saat unit mengajukan permintaan untuk membuka periode yang terkunci.',
             self::ValidationRequested => 'Dikirim ke penanggung jawab unit saat pengisi mengajukan validasi pengisian bulanan.',
             self::ValidationApproved => 'Dikirim ke pengisi data saat penanggung jawab unit menyatakan pengisian valid.',
             self::ValidationRejected => 'Dikirim ke pengisi data saat penanggung jawab unit menyatakan pengisian tidak valid.',
-            self::PdsaGenerated, self::PdsaSubmitted, self::PdsaApproved, self::PdsaReturned,
-            self::AtlGenerated, self::AtlSubmitted, self::AtlApproved, self::AtlReturned => 'Notifikasi alur PDSA/ATL.',
+            self::PdsaGenerated => 'Dikirim otomatis ke unit_manager saat PDSA triwulanan baru di-generate — perlu segera diisi.',
+            self::PdsaSubmitted => 'Dikirim otomatis ke admin saat unit_manager mengumpulkan dokumen PDSA untuk ditinjau.',
+            self::PdsaApproved => 'Dikirim otomatis ke unit_manager saat admin memverifikasi dokumen PDSA.',
+            self::PdsaReturned => 'Dikirim otomatis ke unit_manager saat admin mengembalikan PDSA karena perlu diperbaiki.',
+            self::AtlGenerated => 'Dikirim otomatis ke unit_manager saat ATL bulanan baru di-generate karena ada indikator tidak tercapai.',
+            self::AtlSubmitted => 'Dikirim otomatis ke admin saat unit_manager mengumpulkan dokumen ATL untuk ditinjau.',
+            self::AtlApproved => 'Dikirim otomatis ke unit_manager saat admin memverifikasi dokumen ATL.',
+            self::AtlReturned => 'Dikirim otomatis ke unit_manager saat admin mengembalikan ATL karena perlu diperbaiki.',
         };
     }
 
     public function exampleBody(): string
     {
         return match ($this) {
-            self::GracePeriodReminder => "Halo {{pic_name}},\n\nKami mengingatkan bahwa data mutu unit *{{unit_name}}* untuk bulan *{{month_year}}* belum lengkap.\n\nBatas waktu pengisian: *{{deadline}}*\nHari yang belum terisi: *{{incomplete_count}} hari*\n\nMohon segera dilengkapi. Terima kasih 🙏",
-            self::SubmissionLocked => "Halo {{pic_name}},\n\nPeriode input data mutu *{{month_year}}* untuk unit *{{unit_name}}* telah dikunci.\n\nHubungi admin jika membutuhkan koreksi data.",
-            self::SubmissionOpened => "Halo {{pic_name}},\n\nPeriode input data mutu *{{month_year}}* untuk unit *{{unit_name}}* telah dibuka.\n\nSilakan lengkapi data melalui aplikasi SIMUTU.",
-            self::ManualReminder => "Halo {{pic_name}},\n\nIni adalah pengingat untuk melengkapi data mutu unit *{{unit_name}}* bulan *{{month_year}}*.\n\nBatas waktu: *{{deadline}}*\nHari yang belum terisi: *{{incomplete_count}} hari*\n\nTerima kasih 🙏",
-            self::AdminDataEdited => "Halo {{pic_name}},\n\nData mutu unit *{{unit_name}}* tanggal *{{date}}* telah diubah oleh admin.\n\nPerubahan:\nN: {{old_n}} → {{new_n}}\nD: {{old_d}} → {{new_d}}\n\nAlasan: {{reason}}\n\nHubungi admin jika ada pertanyaan.",
+            self::GracePeriodReminder => "Halo {{pic_name}},\n\nData mutu unit *{{unit_name}}* untuk bulan *{{month_year}}* belum lengkap.\n\nBatas waktu: *{{deadline}}*\nHari belum terisi: *{{incomplete_count}} hari*\n\nLengkapi sekarang:\n{{app_url}}",
+            self::SubmissionLocked => "Halo {{pic_name}},\n\nPeriode input data mutu *{{month_year}}* untuk unit *{{unit_name}}* telah dikunci.\n\nHubungi admin jika membutuhkan koreksi data.\n\nCek laporan bulan ini:\n{{app_url}}",
+            self::SubmissionOpened => "Halo {{pic_name}},\n\nPeriode input data mutu *{{month_year}}* untuk unit *{{unit_name}}* telah dibuka.\n\nInput data sekarang:\n{{app_url}}",
+            self::PeriodReopened => "Halo {{pic_name}},\n\nPeriode input data mutu *{{month_year}}* untuk unit *{{unit_name}}* telah dibuka kembali oleh {{opened_by}}.\n\nAlasan: {{reason}}\n\nSilakan lakukan koreksi data yang diperlukan. Periode akan terkunci otomatis setelah 48 jam.\n\nInput data sekarang:\n{{app_url}}",
+            self::ManualReminder => "Halo {{pic_name}},\n\nData mutu unit *{{unit_name}}* bulan *{{month_year}}* belum lengkap.\n\nBatas waktu: *{{deadline}}*\nHari belum terisi: *{{incomplete_count}} hari*\n\nLengkapi sekarang:\n{{app_url}}",
+            self::AdminDataEdited => "Halo {{pic_name}},\n\nData mutu unit *{{unit_name}}* tanggal *{{date}}* telah diubah admin.\n\nPerubahan:\nN: {{old_n}} → {{new_n}}\nD: {{old_d}} → {{new_d}}\n\nAlasan: {{reason}}\n\nCek riwayat pengisian:\n{{app_url}}",
             self::RevisionRequestSubmitted => "📋 *Pengajuan Buka Periode*\n\nDari: *{{requester_name}}*\nUnit: *{{unit_name}}*\nPeriode: *{{month_year}}*\n\nAlasan:\n{{reason}}\n\nTinjau & proses di sini:\n{{admin_url}}",
             self::ValidationRequested => "📋 *Validasi Pengisian Diajukan*\n\nDari: *{{pengisi_name}}*\nUnit: *{{unit_name}}*\nPeriode: *{{month_year}}*\n\nTinjau dan validasi di sini:\n{{pj_url}}",
             self::ValidationApproved => "✅ *Pengisian {{month_year}} Valid*\n\nHalo {{pengisi_name}},\n\nPengisian data mutu unit *{{unit_name}}* untuk bulan *{{month_year}}* telah dinyatakan valid oleh penanggung jawab.\n\nLihat laporan:\n{{input_url}}",
             self::ValidationRejected => "❌ *Pengisian {{month_year}} Tidak Valid*\n\nHalo {{pengisi_name}},\n\nPengisian data mutu unit *{{unit_name}}* untuk bulan *{{month_year}}* dinyatakan tidak valid.\n\nCatatan:\n{{notes}}\n\nSilakan perbaiki dan ajukan ulang:\n{{input_url}}",
-            self::PdsaGenerated, self::PdsaSubmitted, self::PdsaApproved, self::PdsaReturned,
-            self::AtlGenerated, self::AtlSubmitted, self::AtlApproved, self::AtlReturned => "Halo {{pic_name}},\n\nTerdapat pembaruan PDSA/ATL untuk unit *{{unit_name}}* periode *{{month_year}}*.",
+            self::PdsaGenerated => "Halo {{pic_name}},\n\nDokumen PDSA baru untuk unit *{{unit_name}}* periode *{{periode}}* sudah tersedia dan perlu segera diisi.\n\nBuka PDSA:\n{{app_url}}",
+            self::PdsaSubmitted => "📋 *PDSA Menunggu Tinjauan*\n\nUnit: *{{unit_name}}*\nPeriode: *{{periode}}*\nDisubmit oleh: *{{submitter_name}}*\n\nTinjau & beri keputusan:\n{{app_url}}",
+            self::PdsaApproved => "Halo {{pic_name}},\n\nDokumen PDSA unit *{{unit_name}}* periode *{{periode}}* telah *DISETUJUI* oleh admin.\n\nLihat PDSA:\n{{app_url}}",
+            self::PdsaReturned => "Halo {{pic_name}},\n\nDokumen PDSA unit *{{unit_name}}* periode *{{periode}}* perlu diperbaiki.\n\nCatatan admin:\n{{admin_note}}\n\nPerbaiki sekarang:\n{{app_url}}",
+            self::AtlGenerated => "Halo {{pic_name}},\n\nAda indikator tidak tercapai di unit *{{unit_name}}* periode *{{periode}}*. Dokumen analisa tindak lanjut (ATL) perlu segera diisi.\n\nBuka ATL:\n{{app_url}}",
+            self::AtlSubmitted => "📋 *ATL Menunggu Tinjauan*\n\nUnit: *{{unit_name}}*\nPeriode: *{{periode}}*\nDisubmit oleh: *{{submitter_name}}*\n\nTinjau & beri keputusan:\n{{app_url}}",
+            self::AtlApproved => "Halo {{pic_name}},\n\nDokumen ATL unit *{{unit_name}}* periode *{{periode}}* telah *DISETUJUI* oleh admin.\n\nLihat ATL:\n{{app_url}}",
+            self::AtlReturned => "Halo {{pic_name}},\n\nDokumen ATL unit *{{unit_name}}* periode *{{periode}}* perlu diperbaiki.\n\nCatatan admin:\n{{admin_note}}\n\nPerbaiki sekarang:\n{{app_url}}",
         };
+    }
+
+    public function appPath(): string
+    {
+        return match ($this) {
+            self::AdminDataEdited => '/unit/riwayat-harian',
+            self::SubmissionLocked => '/unit/laporan-unit',
+            self::RevisionRequestSubmitted => '/admin/revision-requests',
+            self::PdsaGenerated => '/unit/pdsa-records',
+            self::PdsaSubmitted => '/admin/pdsa-records',
+            self::PdsaApproved,
+            self::PdsaReturned => '/unit/pdsa-records',
+            self::AtlGenerated => '/unit/atl-records',
+            self::AtlSubmitted => '/admin/atl-records',
+            self::AtlApproved,
+            self::AtlReturned => '/unit/atl-records',
+            default => '/unit/input-harian',
+        };
+    }
+
+    public function appUrl(): string
+    {
+        return config('app.url').$this->appPath();
     }
 
     public function varExamples(): array
@@ -110,12 +165,17 @@ enum WaEventType: string
             'new_n' => ['Nilai N Setelah Diubah',  '4'],
             'new_d' => ['Nilai D Setelah Diubah',  '10'],
             'reason' => ['Alasan Perubahan',        'Salah input oleh petugas'],
+            'opened_by' => ['Dibuka Oleh',             'Admin Komite Mutu'],
             'requester_name' => ['Nama Pengaju',            'Siti Aminah'],
             'admin_url' => ['Tautan Halaman Admin',    'https://simutu.rs/admin/revision-requests/5/edit'],
             'pengisi_name' => ['Nama Pengisi Data',       'Siti Aminah'],
             'pj_url' => ['Tautan Validasi (PJ)',    'https://simutu.rs/unit/validasi-pengisian?unit_id=3&month=2026-05'],
             'input_url' => ['Tautan Input Harian',     'https://simutu.rs/unit/input-harian?month=2026-05'],
             'notes' => ['Catatan Penolakan',       'Data BOR tidak sesuai laporan unit.'],
+            'periode' => ['Periode',                 'Triwulan 2 2026'],
+            'submitter_name' => ['Nama Pengumpul',          'Siti Aminah'],
+            'admin_note' => ['Catatan Admin',           'Bagian Plan perlu lebih spesifik.'],
+            'app_url' => ['Tautan',  config('app.url').$this->appPath()],
         ];
 
         return collect($this->availableVars())
