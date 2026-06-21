@@ -6,6 +6,7 @@ use App\Enums\ExportStatus;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Export;
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -13,6 +14,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 
 class ExportHistory extends Page implements HasTable
@@ -20,15 +22,20 @@ class ExportHistory extends Page implements HasTable
     use InteractsWithTable;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-document-arrow-down';
+
     protected static ?string $navigationLabel = 'Riwayat Ekspor';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Pelaporan & Dokumen';
+
     protected static ?int $navigationSort = 21;
+
     protected string $view = 'filament.unit.pages.export-history';
 
     public static function canAccess(): bool
     {
         $user = auth()->user();
-        return $user instanceof \App\Models\User && $user->hasRole('penanggungjawab_unit');
+
+        return $user instanceof User && $user->hasRole('penanggungjawab_unit');
     }
 
     public array $trackedProcessingIds = [];
@@ -81,11 +88,12 @@ class ExportHistory extends Page implements HasTable
                     ->description(function (Export $record): string {
                         $jenis = match (true) {
                             str_contains($record->type, 'unit') => 'Laporan Unit',
-                            str_contains($record->type, 'rs')   => 'Laporan RS',
-                            $record->type === 'pdsa_pdf'        => 'PDSA',
-                            default                             => $record->type,
+                            str_contains($record->type, 'rs') => 'Laporan RS',
+                            $record->type === 'pdsa_pdf' => 'PDSA',
+                            default => $record->type,
                         };
                         $format = str_ends_with($record->type, '_pdf') ? 'PDF' : 'Excel';
+
                         return "{$jenis} · {$format}";
                     })
                     ->formatStateUsing(fn (Export $record): string => $record->getPeriodeLabel())
@@ -96,33 +104,33 @@ class ExportHistory extends Page implements HasTable
                     ->badge()
                     ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
                         'processing' => 'Sedang Diproses...',
-                        'rendering'  => 'Render TTD...',
-                        'ready'      => 'Siap Unduh',
-                        'signed'     => 'Ditandatangani',
-                        'failed'     => 'Gagal',
-                        'expired'    => 'Kadaluarsa',
+                        'rendering' => 'Render TTD...',
+                        'ready' => 'Siap Unduh',
+                        'signed' => 'Ditandatangani',
+                        'failed' => 'Gagal',
+                        'expired' => 'Kadaluarsa',
                         'superseded' => 'Digantikan',
-                        default      => $state,
+                        default => $state,
                     })
                     ->icon(fn ($state) => match ($state?->value ?? $state) {
                         'processing' => 'heroicon-o-arrow-path',
-                        'rendering'  => 'heroicon-o-arrow-path',
-                        'ready'      => 'heroicon-o-check-circle',
-                        'signed'     => 'heroicon-o-check-badge',
-                        'failed'     => 'heroicon-o-x-circle',
-                        'expired'    => 'heroicon-o-clock',
+                        'rendering' => 'heroicon-o-arrow-path',
+                        'ready' => 'heroicon-o-check-circle',
+                        'signed' => 'heroicon-o-check-badge',
+                        'failed' => 'heroicon-o-x-circle',
+                        'expired' => 'heroicon-o-clock',
                         'superseded' => 'heroicon-o-archive-box',
-                        default      => null,
+                        default => null,
                     })
                     ->color(fn ($state) => match ($state?->value ?? $state) {
                         'processing' => 'warning',
-                        'rendering'  => 'warning',
-                        'ready'      => 'success',
-                        'signed'     => 'primary',
-                        'failed'     => 'danger',
-                        'expired'    => 'gray',
+                        'rendering' => 'warning',
+                        'ready' => 'success',
+                        'signed' => 'primary',
+                        'failed' => 'danger',
+                        'expired' => 'gray',
                         'superseded' => 'gray',
-                        default      => 'gray',
+                        default => 'gray',
                     })
                     ->sortable(),
 
@@ -136,19 +144,33 @@ class ExportHistory extends Page implements HasTable
                     ->label('Dibuat')
                     ->formatStateUsing(fn ($state) => $state?->format('d/m/Y H:i'))
                     ->description(fn (Export $record) => $record->status === ExportStatus::Processing
-                        ? 'Diproses ' . $record->created_at->diffForHumans()
+                        ? 'Diproses '.$record->created_at->diffForHumans()
                         : null
                     )
                     ->sortable(),
+
+                TextColumn::make('data_hash')
+                    ->label('Hash')
+                    ->state(fn (Export $record): string => $record->data_hash
+                        ? substr($record->data_hash, 0, 8).'...'
+                        : 'Tanpa hash'
+                    )
+                    ->tooltip(fn (Export $record): string => $record->data_hash
+                        ?? 'Laporan digenerate sebelum fitur hash aktif'
+                    )
+                    ->badge()
+                    ->color(fn (Export $record): string => $record->data_hash ? 'success' : 'gray')
+                    ->searchable(false)
+                    ->sortable(false),
             ])
             ->filtersTriggerAction(
-                fn (\Filament\Actions\Action $action) => $action
+                fn (Action $action) => $action
                     ->button()
                     ->label('Filter Status')
                     ->icon('heroicon-m-funnel')
             )
             ->filters([
-                \Filament\Tables\Filters\TernaryFilter::make('show_superseded')
+                TernaryFilter::make('show_superseded')
                     ->label('Tampilkan yang Digantikan')
                     ->placeholder('Sembunyikan')
                     ->trueLabel('Tampilkan')
@@ -164,10 +186,10 @@ class ExportHistory extends Page implements HasTable
                     ->indicator('Status')
                     ->options([
                         'processing' => 'Diproses',
-                        'ready'      => 'Siap Unduh',
-                        'signed'     => 'Ditandatangani',
-                        'failed'     => 'Gagal',
-                        'expired'    => 'Kadaluarsa',
+                        'ready' => 'Siap Unduh',
+                        'signed' => 'Ditandatangani',
+                        'failed' => 'Gagal',
+                        'expired' => 'Kadaluarsa',
                         'superseded' => 'Digantikan',
                     ]),
             ])
@@ -180,6 +202,7 @@ class ExportHistory extends Page implements HasTable
                             ->where('user_id', auth()->id())
                             ->whereNull('signed_at')
                             ->isNotEmpty();
+
                         return $hasPending ? 'Tanda Tangani' : 'Lihat Dokumen';
                     })
                     ->icon(function (Export $record): string {
@@ -187,6 +210,7 @@ class ExportHistory extends Page implements HasTable
                             ->where('user_id', auth()->id())
                             ->whereNull('signed_at')
                             ->isNotEmpty();
+
                         return $hasPending ? 'heroicon-o-pencil-square' : 'heroicon-o-eye';
                     })
                     ->color(function (Export $record): string {
@@ -194,6 +218,7 @@ class ExportHistory extends Page implements HasTable
                             ->where('user_id', auth()->id())
                             ->whereNull('signed_at')
                             ->isNotEmpty();
+
                         return $hasPending ? 'success' : 'gray';
                     })
                     ->url(fn (Export $record) => route('exports.view', $record))
@@ -220,8 +245,8 @@ class ExportHistory extends Page implements HasTable
                     ->action(function (Export $record): void {
                         $newExport = Export::create([
                             'user_id' => auth()->id(),
-                            'type'    => $record->type,
-                            'status'  => ExportStatus::Processing,
+                            'type' => $record->type,
+                            'status' => ExportStatus::Processing,
                             'filters' => $record->filters,
                         ]);
 
