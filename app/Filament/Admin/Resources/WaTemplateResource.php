@@ -8,7 +8,6 @@ use App\Filament\Admin\Resources\WaTemplateResource\Pages;
 use App\Models\WaTemplate;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Actions\Action as FormAction;
 use Filament\Schemas\Components\View;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -28,6 +27,8 @@ class WaTemplateResource extends Resource
     protected static ?string $model = WaTemplate::class;
 
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-chat-bubble-left-ellipsis';
+
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?string $modelLabel = 'Template Pesan';
 
@@ -52,6 +53,7 @@ class WaTemplateResource extends Resource
                         if ($state) {
                             $event = WaEventType::from($state);
                             $set('available_vars', $event->availableVars());
+                            $set('body', $event->exampleBody());
                         }
                     })
                     ->helperText(fn ($get) => $get('event_type')
@@ -73,44 +75,28 @@ class WaTemplateResource extends Resource
                 Toggle::make('is_active')
                     ->label('Aktif')
                     ->default(true)
-                    ->helperText('Template tidak aktif disimpan sebagai draft dan tidak akan dikirim. Beberapa template aktif per event diizinkan — masing-masing dikontrol lewat Aturan Notifikasi.'),
+                    ->helperText('Nonaktifkan jika belum siap digunakan — pesan tidak akan dikirim.'),
             ]),
 
             Section::make('Isi Pesan')->schema([
-                View::make('filament.schemas.wa-vars-hint')
+                View::make('filament.schemas.wa-body-editor')
                     ->viewData(function ($get) {
-                        $eventVal = $get('event_type');
+                        $eventVal    = $get('event_type');
                         $vars = [];
                         if ($eventVal) {
                             foreach (WaEventType::from($eventVal)->varExamples() as $var => $meta) {
                                 $vars[] = ['key' => $var, 'label' => $meta[0], 'example' => $meta[1]];
                             }
                         }
+
                         return ['eventType' => $eventVal, 'vars' => $vars];
                     }),
 
-                View::make('filament.schemas.wa-format-toolbar')
-                    ->viewData(['targetId' => 'wa-body-textarea']),
-
                 Textarea::make('body')
-                    ->label('Teks Pesan')
+                    ->label('')
                     ->required()
                     ->live(debounce: 400)
-                    ->rows(7)
-                    ->id('wa-body-textarea')
-                    ->extraInputAttributes(['class' => '!rounded-t-none !border-t-0 -mt-2'])
-                    ->helperText('Klik variabel di atas untuk menyisipkannya ke posisi kursor.')
-                    ->hintActions([
-                        FormAction::make('fillExample')
-                            ->label('Gunakan Contoh')
-                            ->icon('heroicon-o-sparkles')
-                            ->action(function ($get, $set) {
-                                $eventVal = $get('event_type');
-                                if ($eventVal) {
-                                    $set('body', WaEventType::from($eventVal)->exampleBody());
-                                }
-                            }),
-                    ]),
+                    ->extraAttributes(['class' => 'hidden']),
 
                 View::make('filament.schemas.wa-body-preview')
                     ->viewData(function ($get) {
@@ -132,7 +118,6 @@ class WaTemplateResource extends Resource
                             $preview = preg_replace('/\*([^*\n]+)\*/', '<strong>$1</strong>', $preview);
                             $preview = preg_replace('/_([^_\n]+)_/', '<em>$1</em>', $preview);
                             $preview = preg_replace('/~([^~\n]+)~/', '<del>$1</del>', $preview);
-                            $preview = nl2br($preview);
                         }
 
                         return ['body' => $body, 'eventType' => $eventVal, 'preview' => $preview];
