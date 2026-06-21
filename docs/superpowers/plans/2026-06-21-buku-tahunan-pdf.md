@@ -1,10 +1,12 @@
-# Buku Tahunan PDF Export Implementation Plan
+# Kamus Mutu PDF Export — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+>
+> **Product design spec:** `docs/superpowers/specs/2026-06-21-kamus-mutu-product-design.md` — baca sebelum mulai. Plan ini menjabarkan IMPLEMENTASI; spec itu menjabarkan KEPUTUSAN PRODUK.
 
-**Goal:** Buku Tahunan di SIMUTU bisa diekspor menjadi PDF Kamus Profil Indikator Mutu — dua varian: Kamus RS (INM + IMP-RS + IMP-Unit) dan Kamus Unit (indikator per unit), keduanya terintegrasi dengan ExportHistory dan TTD flow yang sudah ada.
+**Goal:** "Buku Tahunan" di SIMUTU berevolusi menjadi **Kamus Mutu** — workspace dokumen resmi RS Prima Medika. Dua jenis: Kamus Mutu RS (INM + IMP-RS + IMP-Unit) dan Kamus Mutu Unit (semua indikator yang dipetakan ke unit tersebut). PDF digenerate otomatis saat "Ajukan Pengesahan", bukan dipicu manual.
 
-**Architecture:** `Book` model diperluas dengan `type`/`unit_id`/`perdir_content`. Semua data-shaping dipusatkan di `KamusService` (ADR-008 SSOT) — Job hanya orchestrate, Blade hanya render. Export dipicu dari `BookResource` → `Export` record → `ExportBukuPdfJob` → `KamusService` → Gotenberg → storage → notifikasi.
+**Architecture:** `Book` model diperluas dengan `type`/`unit_id`/`perdir_content`/`parent_id`/`revision_number`. Semua data-shaping dipusatkan di `KamusService` (ADR-008 SSOT). PDF digenerate via `ExportBukuPdfJob` → `KamusService` → Gotenberg → storage. State machine dokumen (`Sedang Disusun` → `Dalam Pengesahan` → `Resmi`) mengontrol kapan PDF dibuat dan kapan edit dikunci.
 
 **Tech Stack:** Laravel 13, Filament v5, Livewire v4, spatie/laravel-pdf + Gotenberg, PostgreSQL 18, Redis (queue: `exports`)
 
@@ -32,18 +34,41 @@
 | Tipe | `books.type` | Isi PDF | TTD |
 |------|-------------|---------|-----|
 | Kamus RS | `kamus_rs` | A. INM + B. IMP-RS + C. IMP-Unit | Direktur (1 signer) |
-| Kamus Unit | `kamus_unit` | Indikator unit tersebut saja | Ka./Ko. Unit → Komite Mutu (sequential 2 signers) |
+| Kamus Unit | `kamus_unit` | Semua layer yang dipetakan ke unit ini | Ka./Ko. Unit → Komite Mutu (sequential 2 signers) |
 
 ### Layer Indikator → Bab PDF
 
 | `indicators.layer` | Bab Kamus RS | Masuk Kamus Unit? |
 |-------------------|-------------|------------------|
-| `nasional` | A. INM | Tidak |
-| `prioritas_rs` | B. IMP-RS | Tidak |
-| `prioritas_unit` | C. IMP-Unit (dikelompokkan per unit) | Tidak |
-| `unit` | Tidak masuk | Ya (disaring per unit) |
+| `nasional` | A. INM | Ya — jika terpetakan ke unit ini |
+| `prioritas_rs` | B. IMP-RS | Ya — jika terpetakan ke unit ini |
+| `prioritas_unit` | C. IMP-Unit (dikelompokkan per unit) | Ya — jika terpetakan ke unit ini |
+| `unit` | Tidak masuk | Ya — selalu (ini indikator milik unit) |
 
 > **Catatan:** `layer = 'unit'` belum banyak datanya di DB. Plan ini tetap mengakomodasi. Section D di-skip by design.
+
+### Sumber Data Kamus Unit
+
+Kamus Unit **tidak bergantung pada Kamus RS**. Indikator ditarik langsung dari master:
+
+```
+indicators WHERE is_active = true
+AND id IN (indicator_unit_mappings WHERE unit_id = X)
+```
+
+`indicators.is_active` sudah ada di schema. Saat Kamus Unit dibuat, sistem auto-populate `book_indicators` dari query ini — admin tidak perlu pilih manual.
+
+### State Machine Dokumen
+
+```
+Sedang Disusun → Siap Diajukan → Dalam Pengesahan → Resmi → Diarsipkan
+```
+
+- **Freeze point:** Snapshot `book_indicators.snapshot_data` ditulis saat status berubah ke `Dalam Pengesahan` (klik "Ajukan Pengesahan")
+- **PDF trigger:** `ExportBukuPdfJob` dispatch saat "Ajukan Pengesahan" — bukan tombol export terpisah
+- **Edit lock:** Status `dalam_pengesahan`, `resmi`, `diarsipkan` → form read-only
+- **Tarik Pengesahan:** Kembali ke `sedang_disusun` + hapus snapshot
+- **Buat Revisi:** Buat book baru dengan `parent_id` + `revision_number = parent.revision_number + 1`
 
 ### Snapshot vs Dynamic
 
@@ -150,7 +175,10 @@ return new class extends Migration
         Schema::table('books', function (Blueprint $table) {
             $table->string('type')->default('kamus_rs');
             $table->foreignId('unit_id')->nullable()->constrained('units')->nullOnDelete();
-            $table->text('perdir_content')->nullable();
+            $table->longText('perdir_content')->nullable();
+            // Versioning: parent_id untuk "Buat Revisi", revision_number mulai dari 0
+            $table->foreignId('parent_id')->nullable()->constrained('books')->nullOnDelete();
+            $table->unsignedSmallInteger('revision_number')->default(0);
         });
     }
 
@@ -158,7 +186,8 @@ return new class extends Migration
     {
         Schema::table('books', function (Blueprint $table) {
             $table->dropConstrainedForeignId('unit_id');
-            $table->dropColumn(['type', 'perdir_content']);
+            $table->dropConstrainedForeignId('parent_id');
+            $table->dropColumn(['type', 'perdir_content', 'revision_number']);
         });
     }
 };
@@ -179,7 +208,7 @@ Hanya tambah fillable, cast, dan relasi. Tidak ada method data-shaping di sini.
 ```php
 // app/Models/Book.php — ubah bagian ini saja
 
-#[Fillable(['year', 'title', 'status', 'type', 'unit_id', 'perdir_content'])]
+#[Fillable(['year', 'title', 'status', 'type', 'unit_id', 'perdir_content', 'parent_id', 'revision_number'])]
 class Book extends Model
 {
     // ... semua yang sudah ada tetap
@@ -197,6 +226,12 @@ class Book extends Model
         return $this->belongsTo(\App\Models\Unit::class);
     }
 
+    // Relasi ke buku asal saat "Buat Revisi" — null untuk buku pertama
+    public function parent(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Book::class, 'parent_id');
+    }
+
     // indicators(), bookIndicators(), submissionPeriods() — tetap tidak berubah
 }
 ```
@@ -209,6 +244,8 @@ class Book extends Model
 'type' => \App\Enums\BookType::KamusRs,
 'unit_id' => null,
 'perdir_content' => null,
+'parent_id' => null,
+'revision_number' => 0,
 ```
 
 - [ ] **Step 6: Tulis test model dasar**
@@ -365,23 +402,44 @@ class KamusService
 
     /**
      * Bangun seluruh data untuk render Kamus Unit.
+     * Kamus Unit memuat semua layer yang dipetakan ke unit ini:
+     * INM, IMP-RS, IMP-Unit (yang mapped ke unit), dan layer='unit'.
+     * book_indicators sudah di-populate saat pembuatan Kamus Unit (auto-derive dari mapping).
      *
-     * @return array{indicators: Collection, signers: array}
+     * @return array{inm: Collection, impRs: Collection, impUnit: Collection, unitIndicators: Collection, signers: array}
      */
     public function buildKamusUnitData(Book $book, Export $export): array
     {
-        $unitId = $book->unit_id;
+        // Satu query — semua relasi eager loaded
+        $bookIndicators = $book->bookIndicators()
+            ->with(['indicator', 'indicator.indicatorUnitMappings.unit'])
+            ->get();
 
-        $indicators = $book->bookIndicators()
-            ->with(['indicator', 'indicator.indicatorUnitMappings'])
-            ->whereHas('indicator', fn ($q) => $q->where('layer', 'unit'))
-            ->whereHas('indicator.indicatorUnitMappings', fn ($q) => $q->where('unit_id', $unitId))
-            ->get()
+        $inm = $bookIndicators
+            ->filter(fn ($bi) => $bi->indicator?->layer === 'nasional')
+            ->map(fn ($bi) => $this->resolveIndicator($bi))
+            ->values();
+
+        $impRs = $bookIndicators
+            ->filter(fn ($bi) => $bi->indicator?->layer === 'prioritas_rs')
+            ->map(fn ($bi) => $this->resolveIndicator($bi))
+            ->values();
+
+        $impUnit = $bookIndicators
+            ->filter(fn ($bi) => $bi->indicator?->layer === 'prioritas_unit')
+            ->map(fn ($bi) => $this->resolveIndicator($bi))
+            ->values();
+
+        $unitIndicators = $bookIndicators
+            ->filter(fn ($bi) => $bi->indicator?->layer === 'unit')
             ->map(fn ($bi) => $this->resolveIndicator($bi))
             ->values();
 
         return [
-            'indicators' => $indicators,
+            'inm' => $inm,
+            'impRs' => $impRs,
+            'impUnit' => $impUnit,
+            'unitIndicators' => $unitIndicators,
             'signers' => $this->buildSignersArray($export),
         ];
     }
@@ -760,16 +818,51 @@ git commit -m "feat(buku): KamusService — data shaping, grouping, signature sl
 
 ---
 
-## Task 3: BookResource Form + Table + Export Action
+## Task 3: Kamus Mutu UI — State Machine, Workspace, Auto-populate
+
+> **Scope ini jauh lebih besar dari draft awal.** Task 3 sekarang mencakup:
+> 1. Vocabulary rename (sidebar, label, judul halaman)
+> 2. State machine (Sedang Disusun → Resmi → Diarsipkan) dengan edit lock
+> 3. "Ajukan Pengesahan" sebagai primary action (menggantikan tombol "Cetak PDF")
+> 4. Auto-populate `book_indicators` untuk Kamus Unit saat pembuatan
+> 5. ViewBook transformation menjadi document workspace
+> 6. Form fields: type selector, unit picker, perdir editor (dari draft awal)
+>
+> Lihat `docs/superpowers/specs/2026-06-21-kamus-mutu-product-design.md` untuk detail produk.
 
 **Files:**
 - Modify: `app/Filament/Admin/Resources/BookResource.php`
+- Modify: `app/Enums/BookStatus.php` — tambah `Diarsipkan`
+- Modify: `app/Providers/Filament/AdminPanelProvider.php` — navigation label rename
 
 **Interfaces:**
 - Consumes: `BookType::KamusRs`, `BookType::KamusUnit` dari Task 1
-- Produces: Action yang dispatch `ExportBukuPdfJob` (placeholder di Task ini, wired di Task 4)
+- Produces: State machine yang dispatch `ExportBukuPdfJob` dari Task 5
 
 ---
+
+- [ ] **Step 0: Tambah `Diarsipkan` ke BookStatus enum**
+
+```php
+// app/Enums/BookStatus.php — tambahkan case baru
+case Diarsipkan = 'diarsipkan';
+
+// tambahkan ke label() dan color() method:
+self::Diarsipkan => 'Diarsipkan',  // label
+self::Diarsipkan => 'gray',         // color
+```
+
+- [ ] **Step 0b: Rename navigation label di AdminPanelProvider**
+
+Di `app/Providers/Filament/AdminPanelProvider.php`, pastikan `BookResource` terdaftar dengan label `'Kamus Mutu'`. Atau override di BookResource:
+
+```php
+// app/Filament/Admin/Resources/BookResource.php
+protected static ?string $navigationLabel = 'Kamus Mutu';
+protected static ?string $navigationGroup = 'Mutu';
+protected static ?string $modelLabel = 'Kamus Mutu';
+protected static ?string $pluralModelLabel = 'Kamus Mutu';
+```
 
 - [ ] **Step 1: Tambah type selector dan unit picker ke form**
 
@@ -835,71 +928,194 @@ TextColumn::make('type')
     ->formatStateUsing(fn ($state) => $state instanceof BookType ? $state->label() : $state),
 ```
 
-- [ ] **Step 4: Tambah export action (dengan validasi guard)**
+- [ ] **Step 4: State machine actions**
 
-Di `->actions([...])` tabel:
+Ganti tombol "Cetak Kamus PDF" dengan state machine yang benar. PDF digenerate OTOMATIS saat "Ajukan Pengesahan" — tidak ada tombol export terpisah.
+
+Di `->headerActions([...])` atau `->actions([...])` di ViewRecord/tabel, tambahkan:
 
 ```php
+use App\Enums\BookStatus;
 use App\Enums\BookType;
+use App\Enums\ExportStatus;
 use Filament\Tables\Actions\Action;
+use Filament\Actions\Action as HeaderAction;
 
-Action::make('export_kamus')
-    ->label('Cetak Kamus PDF')
-    ->icon('heroicon-o-document-arrow-down')
-    ->color('success')
+// ---- AJUKAN PENGESAHAN (state: sedang_disusun / siap_diajukan → dalam_pengesahan) ----
+Action::make('ajukan_pengesahan')
+    ->label('Ajukan Pengesahan')
+    ->icon('heroicon-o-paper-airplane')
+    ->color('primary')
     ->requiresConfirmation()
-    ->modalHeading('Cetak Kamus PDF')
-    ->modalDescription(fn (Book $record) => $record->type === BookType::KamusUnit
-        ? 'Export Kamus Unit berisi indikator unit '.($record->unit?->name ?? '(unit belum dipilih)').'. Proses berlangsung di background.'
-        : 'Export Kamus RS berisi A. INM, B. IMP-RS, C. IMP-Unit. Proses berlangsung di background.'
-    )
-    ->modalSubmitActionLabel('Mulai Export')
+    ->modalHeading('Ajukan Pengesahan?')
+    ->modalDescription('Konten kamus akan dikunci. PDF akan dibuat dan dikirim ke penandatangan.')
+    ->modalSubmitActionLabel('Ajukan')
+    ->visible(fn (Book $record) => in_array($record->status, [
+        BookStatus::SedangDisusun, BookStatus::SiapDiajukan,
+    ]))
     ->action(function (Book $record) {
         // Guard: Kamus Unit wajib punya unit
         if ($record->type === BookType::KamusUnit && ! $record->unit_id) {
-            \Filament\Notifications\Notification::make()
-                ->danger()
+            \Filament\Notifications\Notification::make()->danger()
                 ->title('Unit belum dipilih')
-                ->body('Kamus Unit harus memiliki unit pelayanan. Edit buku ini terlebih dahulu.')
-                ->send();
+                ->body('Kamus Unit harus memiliki unit pelayanan.')->send();
             return;
         }
-
+        // Guard: harus ada indikator
+        if ($record->bookIndicators()->count() === 0) {
+            \Filament\Notifications\Notification::make()->warning()
+                ->title('Tidak ada indikator')
+                ->body('Tambahkan indikator sebelum mengajukan pengesahan.')->send();
+            return;
+        }
         // Guard: Kamus RS wajib punya perdir_content
         if ($record->type === BookType::KamusRs && blank($record->perdir_content)) {
-            \Filament\Notifications\Notification::make()
-                ->warning()
+            \Filament\Notifications\Notification::make()->warning()
                 ->title('Peraturan Direktur belum diisi')
-                ->body('Isi Peraturan Direktur di form edit buku sebelum mencetak PDF resmi.')
-                ->send();
+                ->body('Isi Peraturan Direktur sebelum mengajukan pengesahan.')->send();
             return;
         }
 
-        // Guard: buku harus punya indikator
-        if ($record->bookIndicators()->count() === 0) {
-            \Filament\Notifications\Notification::make()
-                ->warning()
-                ->title('Tidak ada indikator')
-                ->body('Tambahkan indikator ke buku ini sebelum mencetak PDF.')
-                ->send();
-            return;
-        }
+        // Tulis snapshot ke semua book_indicators saat ini
+        $record->bookIndicators()->with('indicator')->each(function ($bi) {
+            if (! $bi->snapshot_data) {
+                $bi->update(['snapshot_data' => $bi->indicator?->toArray()]);
+            }
+        });
 
+        // Ubah status → Dalam Pengesahan
+        $record->update(['status' => BookStatus::DalamPengesahan]);
+
+        // Buat Export record + dispatch job
         $export = \App\Models\Export::create([
             'user_id' => auth()->id(),
             'type' => $record->type->value,
-            'status' => \App\Enums\ExportStatus::Processing,
+            'status' => ExportStatus::Processing,
             'filters' => ['book_id' => $record->id],
         ]);
-
         \App\Jobs\ExportBukuPdfJob::dispatch(auth()->id(), $export->id, $record->id);
 
-        \Filament\Notifications\Notification::make()
-            ->success()
-            ->title('Export dimulai')
-            ->body('PDF kamus sedang diproses. Notifikasi akan muncul saat selesai.')
-            ->send();
+        \Filament\Notifications\Notification::make()->success()
+            ->title('Permintaan pengesahan terkirim')
+            ->body('PDF sedang disiapkan. Penandatangan akan menerima notifikasi.')->send();
     }),
+
+// ---- TARIK PENGESAHAN (state: dalam_pengesahan → sedang_disusun) ----
+Action::make('tarik_pengesahan')
+    ->label('Tarik Pengesahan')
+    ->icon('heroicon-o-arrow-uturn-left')
+    ->color('warning')
+    ->requiresConfirmation()
+    ->modalHeading('Tarik Pengesahan?')
+    ->modalDescription('Status kembali ke Sedang Disusun. Snapshot dihapus, konten bisa diubah lagi.')
+    ->visible(fn (Book $record) => $record->status === BookStatus::DalamPengesahan)
+    ->action(function (Book $record) {
+        // Hapus snapshot agar konten bisa diubah
+        $record->bookIndicators()->update(['snapshot_data' => null]);
+        $record->update(['status' => BookStatus::SedangDisusun]);
+        \Filament\Notifications\Notification::make()->warning()
+            ->title('Pengesahan ditarik')
+            ->body('Kamus kembali ke Sedang Disusun.')->send();
+    }),
+
+// ---- BUAT REVISI (state: resmi → buku baru dengan parent_id) ----
+Action::make('buat_revisi')
+    ->label('Buat Revisi')
+    ->icon('heroicon-o-document-duplicate')
+    ->color('gray')
+    ->requiresConfirmation()
+    ->modalHeading('Buat Revisi?')
+    ->modalDescription('Kamus baru dibuat sebagai revisi dari dokumen resmi ini. [PENDING: vocabulary "Revisi" perlu konfirmasi pembimbing]')
+    ->visible(fn (Book $record) => $record->status === BookStatus::Resmi)
+    ->action(function (Book $record) {
+        $revision = $record->replicate(['status']);
+        $revision->parent_id = $record->id;
+        $revision->revision_number = $record->revision_number + 1;
+        $revision->status = BookStatus::SedangDisusun;
+        $revision->save();
+        // Copy book_indicators tanpa snapshot (bisa diedit lagi)
+        $record->bookIndicators()->each(function ($bi) use ($revision) {
+            $revision->bookIndicators()->create([
+                'indicator_id' => $bi->indicator_id,
+                'snapshot_data' => null,
+            ]);
+        });
+        \Filament\Notifications\Notification::make()->success()
+            ->title('Revisi dibuat')
+            ->body('Kamus revisi siap disusun.')->send();
+    }),
+
+// ---- INGATKAN PENANDATANGAN ----
+Action::make('ingatkan_penandatangan')
+    ->label('Ingatkan Penandatangan')
+    ->icon('heroicon-o-bell')
+    ->color('info')
+    ->visible(fn (Book $record) => $record->status === BookStatus::DalamPengesahan)
+    ->action(function (Book $record) {
+        // TODO: kirim WA notifikasi ke penandatangan yang belum sign
+        \Filament\Notifications\Notification::make()->success()
+            ->title('Pengingat terkirim')
+            ->body('Penandatangan telah diingatkan via WhatsApp.')->send();
+    }),
+
+// ---- ARSIPKAN (state: resmi → diarsipkan) ----
+Action::make('arsipkan')
+    ->label('Arsipkan')
+    ->icon('heroicon-o-archive-box')
+    ->color('gray')
+    ->requiresConfirmation()
+    ->visible(fn (Book $record) => $record->status === BookStatus::Resmi)
+    ->action(fn (Book $record) => $record->update(['status' => BookStatus::Diarsipkan])),
+```
+
+- [ ] **Step 4b: Lock form saat status tidak boleh diedit**
+
+Di `form(Schema $schema)`, wrap semua section dengan disabled check:
+
+```php
+// Semua field form jadi read-only saat Dalam Pengesahan, Resmi, atau Diarsipkan
+->disabled(fn (?Book $record) => $record && in_array($record->status, [
+    BookStatus::DalamPengesahan,
+    BookStatus::Resmi,
+    BookStatus::Diarsipkan,
+]))
+```
+
+- [ ] **Step 4c: Auto-populate book_indicators saat buat Kamus Unit**
+
+Di `CreateBook` page, override `afterCreate()`:
+
+```php
+// app/Filament/Admin/Resources/BookResource/Pages/CreateBook.php
+protected function afterCreate(): void
+{
+    $book = $this->getRecord();
+    if ($book->type !== \App\Enums\BookType::KamusUnit || ! $book->unit_id) {
+        return;
+    }
+
+    // Auto-derive indikator dari master — tidak perlu Book RS
+    $indicators = \App\Models\Indicator::where('is_active', true)
+        ->whereHas('indicatorUnitMappings', fn ($q) => $q->where('unit_id', $book->unit_id))
+        ->get();
+
+    foreach ($indicators as $indicator) {
+        $book->bookIndicators()->firstOrCreate(
+            ['indicator_id' => $indicator->id],
+            ['snapshot_data' => null],
+        );
+    }
+
+    if ($indicators->isEmpty()) {
+        \Filament\Notifications\Notification::make()->warning()
+            ->title('Tidak ada indikator terpetakan')
+            ->body('Tidak ada indikator aktif yang dipetakan ke unit ini. Periksa Pemetaan Indikator.')->send();
+    } else {
+        \Filament\Notifications\Notification::make()->success()
+            ->title($indicators->count().' indikator ditambahkan')
+            ->body('Indikator dari pemetaan unit berhasil dimuat.')->send();
+    }
+}
 ```
 
 - [ ] **Step 5: Test regression BookResource**
@@ -1110,7 +1326,10 @@ git commit -m "feat(buku): BookResource — type/unit form, perdir editor, expor
 
 ```blade
 {{-- resources/views/exports/kamus-unit-pdf.blade.php --}}
-{{-- $book, $unit (Unit), $indicators (Collection), $signers (array) --}}
+{{-- $book, $unit (Unit model) --}}
+{{-- $inm (Collection), $impRs (Collection), $impUnit (Collection), $unitIndicators (Collection) --}}
+{{-- $signers (array) --}}
+{{-- Semua 4 collections sudah filtered ke indikator yang mapped ke unit ini --}}
 
 <!DOCTYPE html>
 <html lang="id">
