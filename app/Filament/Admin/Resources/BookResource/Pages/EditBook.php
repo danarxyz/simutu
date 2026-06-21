@@ -3,9 +3,13 @@
 namespace App\Filament\Admin\Resources\BookResource\Pages;
 
 use App\Enums\BookStatus;
+use App\Enums\ExportStatus;
 use App\Filament\Admin\Resources\BookResource;
+use App\Jobs\ExportKamusPdfJob;
+use App\Models\Export;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Enums\Width;
 
@@ -48,6 +52,38 @@ class EditBook extends EditRecord
                 ->action(function (): void {
                     BookResource::archiveBook($this->getRecord());
                     $this->redirect($this->getResource()::getUrl('index'), navigate: true);
+                }),
+            Action::make('buat_kamus_rs')
+                ->label('Buat PDF Kamus RS')
+                ->icon('heroicon-o-document-arrow-down')
+                ->color('primary')
+                ->requiresConfirmation()
+                ->modalHeading('Buat Kamus Profil Mutu RS')
+                ->modalDescription(fn () => 'Akan men-generate PDF Kamus RS Tahun '.$this->getRecord()->year.' yang berisi seluruh indikator (INM, IMP-RS, IMP-Unit). File tersedia di Export History setelah selesai diproses.')
+                ->modalSubmitActionLabel('Ya, Buat PDF')
+                ->action(function (): void {
+                    $book = $this->getRecord();
+
+                    $export = Export::create([
+                        'user_id' => auth()->id(),
+                        'type' => 'kamus_rs',
+                        'status' => ExportStatus::Processing,
+                        'filters' => ['book_id' => $book->id, 'tahun' => $book->year],
+                    ]);
+
+                    ExportKamusPdfJob::dispatch(
+                        bookId: $book->id,
+                        type: 'rs',
+                        userId: auth()->id(),
+                        exportId: $export->id,
+                    );
+
+                    Notification::make()
+                        ->title('Kamus RS sedang diproses')
+                        ->body('PDF Kamus Profil Mutu RS sedang di-generate. Notifikasi dikirim saat selesai.')
+                        ->duration(5000)
+                        ->info()
+                        ->send();
                 }),
             DeleteAction::make()
                 ->visible(fn () => $this->getRecord()->status === BookStatus::Draft),
