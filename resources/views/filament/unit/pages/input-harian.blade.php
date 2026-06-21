@@ -533,6 +533,7 @@
                             <label class="block text-sm font-semibold text-gray-600 mb-2">Numerator (N)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 wire:model="inputs.{{ $selectedMappingId }}.n"
+                                data-draft-field="n_{{ $selectedMappingId }}"
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold focus:ring-4 focus:ring-primary-100 transition shadow-sm
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
@@ -542,6 +543,7 @@
                             <label class="block text-sm font-semibold text-gray-600 mb-2">Denominator (D)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 wire:model="inputs.{{ $selectedMappingId }}.d"
+                                data-draft-field="d_{{ $selectedMappingId }}"
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold focus:ring-4 focus:ring-primary-100 transition shadow-sm
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
@@ -754,8 +756,93 @@
     </template>
 </div>
 
+{{-- Draft Autosave --}}
+<div x-data="inputHarianDraft()" x-init="init()" class="hidden"></div>
+
 @script
 <script>
+    function inputHarianDraft() {
+        return {
+            draftKey: null,
+
+            init() {
+                const userId = {{ auth()->id() }};
+                this.draftKey = `simutu_draft_inputharian_${userId}`;
+
+                this.maybeRestoreDraft();
+
+                setInterval(() => this.saveDraft(), 15000);
+
+                window.addEventListener('beforeunload', () => this.saveDraft());
+
+                window.addEventListener('livewire:dispatched', (e) => {
+                    if (e.detail?.name === 'input-harian-saved') {
+                        this.clearDraft();
+                    }
+                });
+            },
+
+            saveDraft() {
+                const inputs = {};
+                document.querySelectorAll('[data-draft-field]').forEach(el => {
+                    inputs[el.dataset.draftField] = el.value;
+                });
+
+                if (Object.keys(inputs).length === 0) return;
+
+                localStorage.setItem(this.draftKey, JSON.stringify({
+                    savedAt: new Date().toISOString(),
+                    inputs,
+                }));
+            },
+
+            maybeRestoreDraft() {
+                const raw = localStorage.getItem(this.draftKey);
+                if (!raw) return;
+
+                let draft;
+                try {
+                    draft = JSON.parse(raw);
+                } catch {
+                    localStorage.removeItem(this.draftKey);
+                    return;
+                }
+
+                const savedAt = new Date(draft.savedAt);
+                const ageMinutes = (Date.now() - savedAt) / 60000;
+
+                if (ageMinutes > 240) {
+                    localStorage.removeItem(this.draftKey);
+                    return;
+                }
+
+                const formattedTime = savedAt.toLocaleString('id-ID', {
+                    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+                });
+
+                const shouldRestore = confirm(
+                    `Ada draft yang belum disimpan (${formattedTime}). Pulihkan draft ini?`
+                );
+
+                if (shouldRestore) {
+                    Object.entries(draft.inputs).forEach(([field, value]) => {
+                        const el = document.querySelector(`[data-draft-field="${field}"]`);
+                        if (el) {
+                            el.value = value;
+                            el.dispatchEvent(new Event('input', { bubbles: true }));
+                        }
+                    });
+                } else {
+                    this.clearDraft();
+                }
+            },
+
+            clearDraft() {
+                localStorage.removeItem(this.draftKey);
+            },
+        };
+    }
+
     document.addEventListener('livewire:navigate', (event) => {
         if (!$wire.selectedMappingId) return;
         if (!$wire.isDirty && !$wire.$dirty('inputs') && !$wire.showConfirmModal) return;

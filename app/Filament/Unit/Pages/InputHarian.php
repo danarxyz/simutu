@@ -4,8 +4,8 @@ namespace App\Filament\Unit\Pages;
 
 use App\Enums\SettingKey;
 use App\Models\DailyInput;
-use App\Models\IndicatorValidation;
 use App\Models\IndicatorUnitMapping;
+use App\Models\IndicatorValidation;
 use App\Models\RevisionRequest;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
@@ -555,6 +555,7 @@ class InputHarian extends Page
         $this->inputs[$mappingId]['no_patient'] = $noPatient;
         $this->inputs[$mappingId]['updated_at'] = $input->updated_at?->toJSON();
         $this->isDirty = false;
+        $this->dispatch('input-harian-saved');
         $this->refreshCalendarDot();
 
         if ($this->pendingNavUrl) {
