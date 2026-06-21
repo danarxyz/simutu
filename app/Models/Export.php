@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
-#[Fillable(['user_id', 'type', 'status', 'filters', 'file_path', 'signed_file_path', 'expires_at'])]
+#[Fillable(['user_id', 'type', 'status', 'filters', 'file_path', 'signed_file_path', 'data_hash', 'expires_at'])]
 class Export extends Model
 {
     use HasFactory;

@@ -60,6 +60,9 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
         $tmpPath = storage_path('app/private/exports/tmp_'.uniqid().'.pdf');
 
         $this->createSignatureSlots();
+        $reportData = $laporanService->buildCanonicalReportData($export);
+        $dataHash = $laporanService->computeReportHash($reportData);
+
         $laporanService->renderLaporanPdf($export, $export->getSignersForPdf(), $tmpPath);
 
         $periodeType = $this->filters['tampilan_periode'] ?? 'bulanan';
@@ -72,6 +75,7 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
         $export->update([
             'status' => ExportStatus::Ready,
             'file_path' => $path,
+            'data_hash' => $export->data_hash ?? $dataHash,
             'expires_at' => now()->addDays(30),
         ]);
 

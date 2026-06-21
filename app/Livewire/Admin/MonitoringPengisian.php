@@ -9,6 +9,7 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
 use App\Models\Setting;
+use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\WaTemplate;
 use App\Services\WaNotificationService;
@@ -684,6 +685,116 @@ class MonitoringPengisian extends Component
             ->send();
     }
 
+    // ─── Reopen Period ───────────────────────────────────────────────────────
+
+    public ?int $selectedPeriodId = null;
+
+    public string $reopenReason = '';
+
+    public bool $showReopenModal = false;
+
+    public function openReopenModal(int $unitId): void
+    {
+        $date = Carbon::parse($this->currentMonth.'-01');
+        $period = SubmissionPeriod::withoutGlobalScopes()
+            ->where('unit_id', $unitId)
+            ->where('period_month', $date->month)
+            ->where('period_year', $date->year)
+            ->first();
+
+        if (! $period) {
+            Notification::make()->title('Periode belum ditemukan')->warning()->send();
+
+            return;
+        }
+
+        $this->selectedPeriodId = $period->id;
+        $this->reopenReason = '';
+        $this->unlockPassword = '';
+        $this->showReopenModal = true;
+    }
+
+    public function confirmUnlock(): void
+    {
+        $this->validate(
+            ['reopenReason' => ['required', 'string', 'min:10']],
+            ['reopenReason.required' => 'Alasan wajib diisi.', 'reopenReason.min' => 'Alasan minimal 10 karakter.']
+        );
+
+        $key = 'reopen-attempt:'.Auth::id();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $seconds = RateLimiter::availableIn($key);
+            $this->addError('unlockPassword', "Terlalu banyak percobaan. Coba lagi dalam {$seconds} detik.");
+
+            return;
+        }
+
+        $this->validate(['unlockPassword' => ['required']], ['unlockPassword.required' => 'Password wajib diisi.']);
+
+        if (! Auth::validate(['email' => Auth::user()->email, 'password' => $this->unlockPassword])) {
+            RateLimiter::hit($key, 900);
+            $remaining = max(0, 5 - RateLimiter::attempts($key));
+            $hint = $remaining > 0 ? " Sisa {$remaining} percobaan." : ' Akun terkunci 15 menit.';
+            $this->addError('unlockPassword', 'Password salah.'.$hint);
+
+            return;
+        }
+
+        RateLimiter::clear($key);
+
+        $period = SubmissionPeriod::withoutGlobalScopes()->find($this->selectedPeriodId);
+
+        if ($period) {
+            $period->update([
+                'is_open' => true,
+                'opened_at' => now(),
+                'opened_by' => Auth::id(),
+                'open_reason' => $this->reopenReason,
+                'open_until' => now()->addDays(2),
+            ]);
+
+            activity('data')
+                ->performedOn($period)
+                ->causedBy(Auth::user())
+                ->withProperties([
+                    'subject_label' => "Periode {$period->period_month}/{$period->period_year}",
+                    'change_reason' => $this->reopenReason,
+                    'attributes' => ['is_open' => true],
+                ])
+                ->log('updated');
+
+            $unit = $period->unit()->withoutGlobalScopes()->first();
+
+            if ($unit) {
+                app(WaNotificationService::class)->dispatchForUnit(
+                    WaEventType::PeriodReopened,
+                    $unit,
+                    [
+                        'unit_name' => $unit->name,
+                        'pic_name' => $unit->picUser?->name ?? '-',
+                        'month_year' => Carbon::create($period->period_year, $period->period_month, 1)->locale('id')->translatedFormat('F Y'),
+                        'reason' => $this->reopenReason,
+                        'opened_by' => Auth::user()->name,
+                    ]
+                );
+            }
+        }
+
+        $this->showReopenModal = false;
+        $this->selectedPeriodId = null;
+        $this->reopenReason = '';
+        $this->unlockPassword = '';
+
+        Notification::make()
+            ->title('Periode berhasil dibuka')
+            ->body('Unit operator dapat mengisi data kembali selama 48 jam.')
+            ->success()
+            ->send();
+
+        unset($this->unitStats);
+    }
+
     // ─── Admin Edit ──────────────────────────────────────────────────────────
 
     public bool $editModeUnlocked = false;
@@ -707,6 +818,31 @@ class MonitoringPengisian extends Component
     public string $editReason = '';
 
     public bool $showEditModal = false;
+
+    public ?int $timelinePeriodId = null;
+
+    public bool $showTimelineModal = false;
+
+    public function openTimeline(int $unitId): void
+    {
+        $date = Carbon::parse($this->currentMonth.'-01');
+        $period = SubmissionPeriod::withoutGlobalScopes()
+            ->where('unit_id', $unitId)
+            ->where('period_month', $date->month)
+            ->where('period_year', $date->year)
+            ->first();
+
+        if ($period) {
+            $this->timelinePeriodId = $period->id;
+            $this->showTimelineModal = true;
+        }
+    }
+
+    public function closeTimeline(): void
+    {
+        $this->showTimelineModal = false;
+        $this->timelinePeriodId = null;
+    }
 
     public function openUnlock(): void
     {

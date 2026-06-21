@@ -214,6 +214,16 @@
                                                 WA
                                             </span>
                                         @endif
+                                        <button wire:click="openTimeline({{ $stat['unit']->id }})"
+                                                class="inline-flex items-center gap-1 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 px-3 py-1.5 text-xs font-medium transition">
+                                            @svg('heroicon-o-clock', 'w-4 h-4')
+                                            Timeline
+                                        </button>
+                                        <button wire:click="openReopenModal({{ $stat['unit']->id }})"
+                                                class="inline-flex items-center gap-1 rounded-lg border border-amber-200 hover:bg-amber-50 text-amber-600 px-3 py-1.5 text-xs font-medium transition">
+                                            @svg('heroicon-o-lock-open', 'w-4 h-4')
+                                            Buka
+                                        </button>
                                     </div>
                                 @endif
                             </td>
@@ -745,6 +755,63 @@
                     <button wire:click="saveEdit"
                             class="px-4 py-2 text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition">
                         Simpan
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if($showTimelineModal && $timelinePeriodId)
+        <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center"
+             wire:click.self="closeTimeline">
+            <div class="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[80vh] overflow-y-auto">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-base font-semibold text-gray-800 dark:text-gray-200">Timeline Periode</h3>
+                    <button wire:click="closeTimeline" class="text-gray-400 hover:text-gray-600 transition">
+                        <x-heroicon-m-x-mark class="w-5 h-5" />
+                    </button>
+                </div>
+                <livewire:admin.period-timeline :submissionPeriodId="$timelinePeriodId"
+                                                :key="'timeline-'.$timelinePeriodId" />
+            </div>
+        </div>
+    @endif
+
+    @if($showReopenModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+             wire:click.self="$set('showReopenModal', false)">
+            <div class="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-sm mx-4 p-6">
+                <h3 class="font-semibold text-gray-900 dark:text-gray-100 text-base mb-1">Buka Kembali Periode</h3>
+                <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Periode terkunci akan dibuka selama 48 jam. Wajib isi alasan.</p>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Alasan pembukaan periode <span class="text-red-500">*</span>
+                        </label>
+                        <textarea wire:model="reopenReason" rows="3"
+                            placeholder="Contoh: Koreksi data BOR minggu kedua karena ada entry ganda yang baru diketahui"
+                            class="w-full rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm focus:ring-primary-500 focus:border-primary-500 px-3 py-2"></textarea>
+                        @error('reopenReason') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
+                        <input type="password" wire:model="unlockPassword"
+                               wire:keydown.enter="confirmUnlock"
+                               placeholder="Password Anda"
+                               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none">
+                        @error('unlockPassword') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 mt-6">
+                    <button wire:click="$set('showReopenModal', false)"
+                            class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 transition">
+                        Batal
+                    </button>
+                    <button wire:click="confirmUnlock"
+                            class="px-4 py-2 text-sm font-medium bg-amber-600 hover:bg-amber-700 text-white rounded-lg transition">
+                        Buka Periode
                     </button>
                 </div>
             </div>

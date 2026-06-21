@@ -685,11 +685,8 @@ class LaporanService
     {
         $filters = $export->filters ?? [];
         $type = str_contains($export->type, 'unit') ? 'unit' : 'rs';
-        $layerFilter = $filters['layer_filter'] ?? $filters['layer'] ?? 'nasional';
 
-        [$columns, $tableData] = $type === 'unit'
-            ? $this->buildUnitData($filters)
-            : $this->buildRsData($filters, $layerFilter);
+        ['columns' => $columns, 'tableData' => $tableData] = $this->buildCanonicalReportData($export);
 
         $periodeType = $filters['tampilan_periode'] ?? 'bulanan';
         $hasCharts = $periodeType !== 'bulanan';
@@ -730,6 +727,45 @@ class LaporanService
             ->format('a4')
             ->landscape()
             ->save($tmpPath);
+    }
+
+    /**
+     * Build the exact report payload used by PDF rendering.
+     *
+     * @return array{columns: array, tableData: array}
+     */
+    public function buildCanonicalReportData(Export $export): array
+    {
+        $filters = $export->filters ?? [];
+        $type = str_contains($export->type, 'unit') ? 'unit' : 'rs';
+        $layerFilter = $filters['layer_filter'] ?? $filters['layer'] ?? 'nasional';
+
+        [$columns, $tableData] = $type === 'unit'
+            ? $this->buildUnitData($filters)
+            : $this->buildRsData($filters, $layerFilter);
+
+        return ['columns' => $columns, 'tableData' => $tableData];
+    }
+
+    public function computeReportHash(array $reportData): string
+    {
+        $this->ksortRecursive($reportData);
+
+        return hash('sha256', json_encode(
+            $reportData,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+        ));
+    }
+
+    private function ksortRecursive(array &$array): void
+    {
+        ksort($array);
+
+        foreach ($array as &$value) {
+            if (is_array($value)) {
+                $this->ksortRecursive($value);
+            }
+        }
     }
 
     private function enrichSignersWithDataUris(array $signers): array
