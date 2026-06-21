@@ -39,6 +39,43 @@ User tidak perlu memahami perbedaan teknis ini. Yang mereka tahu: mereka **menge
 
 Ditentukan saat pembuatan dokumen — user menjawab "Untuk siapa?" bukan memilih "type".
 
+### Cara Kamus Unit Mendapatkan Indikator
+
+Kamus Unit **tidak bergantung pada Kamus RS**. Keduanya independen.
+
+```
+Kamus RS
+= admin memilih indikator secara eksplisit dari master library
+
+Kamus Unit [X]
+= sistem otomatis query:
+  indicators WHERE is_active = true
+  AND id IN (indicator_unit_mappings WHERE unit_id = X)
+```
+
+`indicators.is_active` sudah ada di schema — tidak perlu field baru.
+
+Saat admin membuat "Kamus Mutu Unit Farmasi 2026", sistem langsung menampilkan:
+```
+Berdasarkan pemetaan aktif:
+
+INM                 2 indikator
+IMP-RS              1 indikator
+IMP-Unit            1 indikator
+Indikator Unit      8 indikator
+
+[ Buat Kamus ]
+```
+
+Admin tidak perlu memilih satu per satu. Satu konfirmasi, langsung workspace.
+
+**Prerequisite:** Mapping indikator ke unit harus sudah diisi di MappingMatrix sebelum Kamus Unit dapat dibuat. Jika mapping kosong, sistem menampilkan:
+```
+⚠ Tidak ada indikator yang terpetakan ke unit ini.
+Periksa Pemetaan Indikator terlebih dahulu.
+[ Buka Pemetaan ]
+```
+
 ---
 
 ## Navigation
