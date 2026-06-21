@@ -172,6 +172,7 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 - [x] `unsavedChangesAlerts()` aktif di kedua panel
 - [x] Bug Fixes E2E: Enforced form validation, toast feedback, scheduler stuck export recovery, Carbon addDays TypeError fix, empty cells tooltips, filter persistence, clean URL query parameters, dashboard deadline context, and table footer summary row.
 - [x] UI/UX Fix: Changed the report export ActionGroup color from `gray` to `primary` (theme color) and removed the `gray` color from child actions to prevent the button from looking disabled.
+- [x] UI/UX & Validation Fix (User Management): Fixed 5 remaining items on user management: disabled autocomplete and changed placeholder for `jabatan_ttd` field, customized breadcrumbs for Create/Edit/View User pages, implemented real-time password confirmation validation, restricted NIP text field client-side using Alpine.js (blocking typing more than 10 digits/non-digits), and disabled HTML5 native validation globally (using a `novalidate` layout injection).
 
 ### Catatan
 
@@ -395,6 +396,17 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
   5. **Hapus Indikator**: Menghapus indikator dari buku melalui `DetachAction` yang kini di-override menggunakan pemanggilan `delete()` pada model Eloquent pivot `BookIndicator` agar memicu event deleted (description `'indicator_removed'`).
 - Memperbarui `AuditLogResource` (Admin) untuk menampilkan label aksi dalam bahasa Indonesia yang sesuai beserta badge warna yang pas untuk `activated`, `archived`, `copied`, `indicator_added`, dan `indicator_removed`.
 - Menambahkan feature test `test_book_audit_logging_events` pada `BookResourceTest` untuk memvalidasi kelima event di atas.
+
+### 2026-06-21 — Trust Chain Sprint (docs/superpowers/plans/2026-06-20-trust-chain.md)
+- **Task 0: Export Data Hash** — SHA-256 hash digenerate saat PDF laporan dibuat di `ExportLaporanPdfJob`, disimpan ke `exports.data_hash` (immutable: `$export->data_hash ?? $dataHash`). Hash dibangun via `LaporanService::buildCanonicalReportData()` + `computeReportHash()`.
+- **Task 1: Period Timeline** — `App\Livewire\Admin\PeriodTimeline` menampilkan kronologi event (lock/unlock/export) per periode. Tombol Timeline di MonitoringPengisian Level 1 membuka modal. PHP-side Collection filtering dipakai (bukan PostgreSQL JSON operators `->>'column'`) karena tidak kompatibel di test environment.
+- **Task 2: Draft Autosave** — Alpine.js `inputHarianDraft()` di blade InputHarian menyimpan nilai N/D ke localStorage setiap 15 detik. Key: `simutu_draft_inputharian_{userId}`. Auto-clear saat event `input-harian-saved` diterima. Dispatch event di method saveInput() InputHarian.php.
+- **Task 3: Reopen Governance** — Method `confirmUnlock()` baru di MonitoringPengisian. Wajib isi alasan (min 10 karakter) + verifikasi password. Menyimpan ke `SubmissionPeriod.open_reason`, mencatat activity log dengan `change_reason`, mengirim WA `PeriodReopened`. Tombol "Buka" di Level 1 unit rows. Modal reopen terpisah dari modal edit mode admin.
+- **Task 4: Integrity UI** — Kolom `data_hash` di Admin dan Unit ExportHistory. Badge hijau untuk laporan dengan hash, badge abu "Tanpa hash" untuk laporan lama. Menggunakan `->state()` (bukan `->formatStateUsing()`) agar null tetap dirender.
+
+### 2026-06-21 — Bug Fix: Undefined method WaEventType::mode()
+- Menambahkan method `mode(): string` pada enum `WaEventType` untuk mengelompokkan jenis event WhatsApp menjadi `scheduled` (GracePeriodReminder), `manual` (ManualReminder), dan `automatic` (sisanya). Hal ini memperbaiki error `Call to undefined method App\Enums\WaEventType::mode()` saat me-render tabel resource `WaNotificationRuleResource`.
+- Membuat unit test `tests/Unit/Enums/WaEventTypeTest.php` untuk memvalidasi pengelompokan mode pada enum `WaEventType`.
 
 ---
 
