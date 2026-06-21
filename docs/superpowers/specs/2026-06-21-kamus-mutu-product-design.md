@@ -229,7 +229,7 @@ Keputusan dari konfirmasi pembimbing (17:06, 21 Jun 2026):
 
 **Implementation:**
 - Field: `books.perdir_content` LONGTEXT nullable
-- Editor: Filament `RichEditor` (CKEditor)
+- Editor: Filament `RichEditor` (Tiptap — built-in, tidak perlu plugin tambahan, konsisten dengan `IndicatorResource`)
 - Behaviour: editable saat Sedang Disusun dan Siap Diajukan; read-only saat Dalam Pengesahan ke atas
 - Copy antar tahun: manual — user salin sendiri dari tahun sebelumnya
 
