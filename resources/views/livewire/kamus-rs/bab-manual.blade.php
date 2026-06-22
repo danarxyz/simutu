@@ -1,14 +1,27 @@
 {{-- $kunci: 'sampul' | 'pengantar' | 'perdir'   $judul: string --}}
-@php $section = $this->manualSections[$kunci] ?? null; @endphp
+@php
+    $section  = $this->manualSections[$kunci] ?? null;
+    $formName = $kunci . 'Form';
+@endphp
 
 <div>
     <h2 class="text-lg font-bold mb-4 text-gray-900 dark:text-gray-100">{{ $judul }}</h2>
 
     @if($modeSunting && $this->canEdit())
-        {{-- Mode Sunting: TinyEditor (diisi Task 4) --}}
-        <div class="text-center py-8 text-gray-400 border-2 border-dashed border-gray-200 rounded">
-            <p class="text-sm">Editor akan tersedia setelah TinyEditor diinstall (Task 4).</p>
-        </div>
+        {{-- Mode Sunting --}}
+        <form wire:submit.prevent="simpanBab('{{ $kunci }}')">
+            {{ $this->{$formName} }}
+            <div class="mt-4 flex gap-2">
+                <button type="submit"
+                    class="bg-primary-500 hover:bg-primary-600 text-white rounded px-4 py-2 text-sm font-medium">
+                    Simpan
+                </button>
+                <button type="button" wire:click="$set('modeSunting', false)"
+                    class="bg-gray-100 hover:bg-gray-200 text-gray-700 rounded px-4 py-2 text-sm dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600">
+                    Pratinjau
+                </button>
+            </div>
+        </form>
     @else
         {{-- Mode Baca --}}
         @if($section?->konten)

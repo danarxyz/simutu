@@ -23,7 +23,13 @@
             ] as $label => $nilai)
             <tr class="border-b border-gray-100 dark:border-gray-700">
                 <td class="bg-gray-50 px-3 py-2 font-medium w-2/5 text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ $label }}</td>
-                <td class="px-3 py-2 text-gray-900 dark:text-gray-100">{!! $nilai ?? '<span class="text-gray-400">-</span>' !!}</td>
+                <td class="px-3 py-2 text-gray-900 dark:text-gray-100">
+                    @if($nilai !== null)
+                        {{ $nilai }}
+                    @else
+                        <span class="text-gray-400">-</span>
+                    @endif
+                </td>
             </tr>
             @endforeach
         </table>

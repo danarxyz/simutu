@@ -2,16 +2,23 @@
 
 namespace App\Livewire;
 
+use AmidEsfahani\FilamentTinyEditor\TinyEditor;
 use App\Models\Book;
 use App\Models\BookKamusSection;
 use App\Models\SignatureRole;
 use App\Services\KamusService;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
-class KamusRsComposer extends Component
+class KamusRsComposer extends Component implements HasForms
 {
+    use InteractsWithForms;
+
     public int $bookId;
 
     public string $babAktif = 'sampul';
@@ -22,16 +29,24 @@ class KamusRsComposer extends Component
 
     public bool $cabangImpUnit = true;
 
-    // Editor properties — diisi Task 4
-    public string $editKontenSampul = '';
+    public ?string $editKontenSampul = null;
 
-    public string $editKontenPengantar = '';
+    public ?string $editKontenPengantar = null;
 
-    public string $editKontenPerdir = '';
+    public ?string $editKontenPerdir = null;
 
     public function mount(int $bookId): void
     {
         $this->bookId = $bookId;
+        $this->loadKonten();
+    }
+
+    private function loadKonten(): void
+    {
+        $sections = app(KamusService::class)->getManualSections($this->book, 'rs');
+        $this->editKontenSampul = $sections['sampul']?->konten ?? '';
+        $this->editKontenPengantar = $sections['pengantar']?->konten ?? '';
+        $this->editKontenPerdir = $sections['perdir']?->konten ?? '';
     }
 
     #[Computed]
@@ -61,6 +76,40 @@ class KamusRsComposer extends Component
             ->keyBy('slot');
     }
 
+    // Each form binds to a single property directly (no statePath prefix needed)
+    public function sampulForm(Form $form): Form
+    {
+        return $form->schema([
+            TinyEditor::make('editKontenSampul')
+                ->label('Konten Sampul')
+                ->profile('kamus')
+                ->minHeight(400)
+                ->columnSpanFull(),
+        ]);
+    }
+
+    public function pengantarForm(Form $form): Form
+    {
+        return $form->schema([
+            TinyEditor::make('editKontenPengantar')
+                ->label('Kata Pengantar')
+                ->profile('kamus')
+                ->minHeight(500)
+                ->columnSpanFull(),
+        ]);
+    }
+
+    public function perdirForm(Form $form): Form
+    {
+        return $form->schema([
+            TinyEditor::make('editKontenPerdir')
+                ->label('Peraturan Direktur')
+                ->profile('kamus')
+                ->minHeight(500)
+                ->columnSpanFull(),
+        ]);
+    }
+
     public function setBabAktif(string $kunci, ?string $unit = null): void
     {
         $this->babAktif = $kunci;
@@ -70,6 +119,41 @@ class KamusRsComposer extends Component
     public function toggleCabangImpUnit(): void
     {
         $this->cabangImpUnit = ! $this->cabangImpUnit;
+    }
+
+    public function simpanBab(string $kunci): void
+    {
+        if (! $this->canEdit()) {
+            return;
+        }
+
+        $konten = match ($kunci) {
+            'sampul'    => $this->editKontenSampul,
+            'pengantar' => $this->editKontenPengantar,
+            'perdir'    => $this->editKontenPerdir,
+            default     => null,
+        };
+
+        if ($konten === null) {
+            return;
+        }
+
+        BookKamusSection::updateOrCreate(
+            [
+                'book_id'     => $this->bookId,
+                'jenis_kamus' => 'rs',
+                'unit_id'     => null,
+                'kunci_bab'   => $kunci,
+            ],
+            ['konten' => $konten]
+        );
+
+        unset($this->manualSections);
+
+        Notification::make()
+            ->title('Bab disimpan')
+            ->success()
+            ->send();
     }
 
     public function canEdit(): bool

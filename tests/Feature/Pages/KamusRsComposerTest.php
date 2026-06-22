@@ -3,6 +3,7 @@
 namespace Tests\Feature\Pages;
 
 use App\Models\Book;
+use App\Models\BookKamusSection;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -80,5 +81,53 @@ class KamusRsComposerTest extends TestCase
             ->test(\App\Livewire\KamusRsComposer::class, ['bookId' => $this->book->id]);
 
         $this->assertTrue($component->instance()->canEdit());
+    }
+
+    public function test_simpan_bab_sampul_creates_record(): void
+    {
+        Livewire::actingAs($this->admin)
+            ->test(\App\Livewire\KamusRsComposer::class, ['bookId' => $this->book->id])
+            ->set('editKontenSampul', '<h1>Kamus Profil Mutu</h1>')
+            ->call('simpanBab', 'sampul');
+
+        $this->assertDatabaseHas('book_kamus_sections', [
+            'book_id'     => $this->book->id,
+            'jenis_kamus' => 'rs',
+            'unit_id'     => null,
+            'kunci_bab'   => 'sampul',
+            'konten'      => '<h1>Kamus Profil Mutu</h1>',
+        ]);
+    }
+
+    public function test_simpan_bab_updates_existing(): void
+    {
+        BookKamusSection::create([
+            'book_id'     => $this->book->id,
+            'jenis_kamus' => 'rs',
+            'unit_id'     => null,
+            'kunci_bab'   => 'pengantar',
+            'konten'      => '<p>Lama</p>',
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(\App\Livewire\KamusRsComposer::class, ['bookId' => $this->book->id])
+            ->set('editKontenPengantar', '<p>Baru</p>')
+            ->call('simpanBab', 'pengantar');
+
+        $this->assertDatabaseHas('book_kamus_sections', ['kunci_bab' => 'pengantar', 'konten' => '<p>Baru</p>']);
+        $this->assertDatabaseCount('book_kamus_sections', 1);
+    }
+
+    public function test_simpan_bab_ditolak_jika_bukan_admin(): void
+    {
+        $direktur = User::factory()->create();
+        $direktur->assignRole('direktur');
+
+        Livewire::actingAs($direktur)
+            ->test(\App\Livewire\KamusRsComposer::class, ['bookId' => $this->book->id])
+            ->set('editKontenSampul', '<h1>Tidak Boleh</h1>')
+            ->call('simpanBab', 'sampul');
+
+        $this->assertDatabaseMissing('book_kamus_sections', ['book_id' => $this->book->id]);
     }
 }
