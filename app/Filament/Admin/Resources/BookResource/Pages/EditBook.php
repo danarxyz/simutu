@@ -17,6 +17,10 @@ class EditBook extends EditRecord
 {
     protected static string $resource = BookResource::class;
 
+    protected static ?string $navigationLabel = 'Informasi';
+
+    protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-information-circle';
+
     public function getMaxContentWidth(): Width|string|null
     {
         return Width::Full;

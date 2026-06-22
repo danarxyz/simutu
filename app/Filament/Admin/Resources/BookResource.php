@@ -6,7 +6,6 @@ use App\Enums\BookStatus;
 use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\BookResource\Pages;
 use App\Filament\Admin\Resources\BookResource\RelationManagers\BookIndicatorsRelationManager;
-use App\Livewire\PemetaanMatrix;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\IndicatorUnitMapping;
@@ -20,7 +19,6 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Callout;
-use Filament\Schemas\Components\Livewire;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
@@ -107,16 +105,6 @@ class BookResource extends Resource
                 ])
                 ->columns(2),
 
-            Section::make('Matrix Pemetaan Indikator → Unit')
-                ->description('Eagle view: klik cell untuk toggle pemetaan. Filter kategori wajib dipilih dulu.')
-                ->icon('heroicon-o-table-cells')
-                ->columnSpanFull()
-                ->hidden(fn (?Model $record) => $record === null)
-                ->schema([
-                    Livewire::make(PemetaanMatrix::class, fn (?Model $record) => ['bookId' => $record?->id ?? 0])
-                        ->key(fn (?Model $record) => 'pemetaan-matrix-'.($record?->id ?? 'new'))
-                        ->columnSpanFull(),
-                ]),
         ]);
     }
 
@@ -314,12 +302,27 @@ class BookResource extends Resource
         return [BookIndicatorsRelationManager::class];
     }
 
+    public static function getRecordSubNavigation(\Filament\Resources\Pages\Page $page): array
+    {
+        return $page->generateNavigationItems([
+            Pages\EditBook::class,
+            Pages\BookMatrixPage::class,
+            Pages\KamusRsPage::class,
+            Pages\KamusUnitPage::class,
+            Pages\BookEksporPage::class,
+        ]);
+    }
+
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ListBooks::route('/'),
-            'create' => Pages\CreateBook::route('/create'),
-            'edit' => Pages\EditBook::route('/{record}/edit'),
+            'index'      => Pages\ListBooks::route('/'),
+            'create'     => Pages\CreateBook::route('/create'),
+            'edit'       => Pages\EditBook::route('/{record}/edit'),
+            'matrix'     => Pages\BookMatrixPage::route('/{record}/matrix'),
+            'kamus-rs'   => Pages\KamusRsPage::route('/{record}/kamus-rs'),
+            'kamus-unit' => Pages\KamusUnitPage::route('/{record}/kamus-unit/{unitId?}'),
+            'ekspor'     => Pages\BookEksporPage::route('/{record}/ekspor'),
         ];
     }
 
