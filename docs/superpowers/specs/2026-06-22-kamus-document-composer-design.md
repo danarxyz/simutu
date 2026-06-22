@@ -122,22 +122,50 @@ Terisi Otomatis:
 
 ---
 
-## Alur Navigasi dari EditBook
+## Alur Navigasi — Pola "Masuk Dulu, Jelajahi"
 
-Di halaman EditBook, tambahkan section kartu "Kamus Profil Mutu" di bawah Matrix Pemetaan:
+### Daftar Buku → Halaman Buku (Hub)
+
+Daftar Buku hanya punya **satu aksi**: klik baris untuk masuk ke Halaman Buku. Semua kompleksitas tersembunyi di dalam, terungkap bertahap via tab.
 
 ```
-┌──────────────────────────────────────────────────────┐
-│  Kamus Profil Mutu                                   │
-│  Susun dan terbitkan kamus indikator mutu tahunan.   │
-│                                                      │
-│  [ Buka Kamus RS ]       [ Buka Kamus Unit ]         │
-└──────────────────────────────────────────────────────┘
+Daftar Buku
+   └── klik baris → /admin/books/{id}  (Halaman Buku — hub)
 ```
 
-Route:
-- `/admin/books/{id}/kamus-rs` → `KamusRsPage`
-- `/admin/books/{id}/kamus-unit` → `KamusUnitPage` (pilih unit via modal/dropdown)
+### Halaman Buku — Struktur Tab
+
+```
+Buku 2026 — Buku Indikator Mutu 2026        [Aktifkan] [Arsipkan] [Hapus]
+─────────────────────────────────────────────────────────────────────────
+[ Informasi ] [ Matrix Pemetaan ] [ Kamus RS ] [ Kamus Unit ] [ Riwayat Ekspor ]
+
+  ↑ tab aktif menentukan konten area di bawahnya
+```
+
+| Tab | Konten | Sumber |
+|-----|--------|--------|
+| Informasi | Sunting metadata buku + daftar indikator (RelationManager) | EditRecord saat ini |
+| Matrix Pemetaan | PemetaanMatrix Livewire | Section dalam form saat ini |
+| Kamus RS | Document Composer — panel navigasi + area konten | Baru |
+| Kamus Unit | Document Composer — dropdown unit + panel navigasi + area konten | Baru |
+| Riwayat Ekspor | Tabel ekspor difilter by `book_id` | ExportHistory yang sudah ada |
+| Statistik | Grafik capaian per indikator *(V2, di luar cakupan)* | — |
+
+### URL & State Tab
+
+Tab aktif tercermin di URL via query param:
+```
+/admin/books/1               → default ke tab Informasi
+/admin/books/1?tab=kamus-rs  → tab Kamus RS
+/admin/books/1?tab=kamus-unit&unit=5  → tab Kamus Unit, unit IGD
+```
+
+Sharable link, back button bekerja benar, reload halaman mempertahankan tab aktif.
+
+### Implementasi Teknis
+
+`EditBook` (EditRecord) dikonversi menjadi **custom Filament Page** dengan komponen `Tabs` di level schema. RelationManager "Daftar Indikator" tetap berjalan di dalam tab Informasi. Tidak ada sub-route terpisah untuk Kamus — semua dalam satu halaman dengan tab.
 
 ---
 
@@ -393,13 +421,14 @@ Mengikuti RBAC yang sudah ada:
 
 ## Urutan Implementasi
 
-1. Migration + Model `BookKamusSection`
-2. `KamusRsPage` — struktur halaman, panel navigasi, area konten
-3. Mode Baca — render bab otomatis (INM/IMP-RS/IMP-Unit) + bab manual
-4. Mode Sunting — editor teks kaya untuk Sampul & Kata Pengantar, unggah Perdir
-5. Update `kamus-rs-pdf.blade.php` — integrasikan konten manual
-6. `kamus-unit-pdf.blade.php` — buat blade baru
-7. `KamusUnitPage` — sama seperti KamusRsPage, 4 lapisan
-8. Section kartu di EditBook — navigasi ke KamusRsPage & KamusUnitPage
-9. Hapus tombol "Buat PDF Kamus RS" dari header actions EditBook
-10. Tests
+1. **Migration + Model** `BookKamusSection` + unique index
+2. **Konversi EditBook → BookPage** (custom Page dengan Tabs) — tab Informasi + Matrix Pemetaan dulu, isi existing behavior
+3. **Tab Kamus RS** — panel navigasi bab, area konten, Mode Baca (bab otomatis)
+4. **Mode Sunting Kamus RS** — editor teks kaya (Sampul, Kata Pengantar), unggah Perdir
+5. **Update `kamus-rs-pdf.blade.php`** — integrasikan konten manual dari `book_kamus_sections`
+6. **Tab Kamus Unit** — dropdown unit, panel navigasi 4 lapisan, Mode Baca
+7. **`kamus-unit-pdf.blade.php`** — buat blade baru
+8. **Mode Sunting Kamus Unit** — sama seperti Kamus RS
+9. **Tab Riwayat Ekspor** — filter tabel ExportHistory by `book_id`
+10. **Hapus** tombol "Buat PDF Kamus RS" dari header actions lama
+11. **Tests**
