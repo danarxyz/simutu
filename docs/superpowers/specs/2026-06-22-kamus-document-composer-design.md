@@ -276,6 +276,111 @@ Semua error state mengarahkan ke Riwayat Ekspor untuk melihat detail.
 
 ---
 
+## State Lengkap
+
+### 1. Status Buku → Perilaku Halaman
+
+| Status Buku | Kamus RS/Unit | Mode Sunting | Tombol Terbitkan |
+|-------------|---------------|--------------|------------------|
+| Draft | Bisa dibuka | Aktif penuh | Tersedia (boleh terbitkan draft) |
+| Active | Bisa dibuka | Aktif penuh | Tersedia |
+| Archived | Bisa dibuka | **Nonaktif** — semua bab hanya baca | **Tersembunyi** |
+
+Buku Archived menampilkan callout di atas halaman: *"Buku ini telah diarsipkan. Kamus hanya dapat dilihat, tidak dapat disunting atau diterbitkan."*
+
+---
+
+### 2. Bab Kosong di Sidebar
+
+Bab otomatis dengan 0 indikator **tetap ditampilkan** di sidebar dengan badge "(0)" dan warna teks abu — tidak disembunyikan. Alasan: user perlu tahu ada bab yang belum terisi agar bisa mengambil tindakan.
+
+Klik bab kosong → area konten menampilkan empty state:
+
+```
+A. INM   (0 indikator)
+─────────────────────────────────────────────────
+  Belum ada indikator mutu nasional di buku ini.
+  [ Kelola Indikator → ]
+```
+
+Khusus Kamus RS — sub-bab "Belum Dipetakan" (dari KamusService) **disembunyikan** dari sidebar. Hanya unit yang sudah punya nama nyata yang ditampilkan.
+
+---
+
+### 3. Tombol "Terbitkan" — Guard Kondisi
+
+```
+Klik "Terbitkan"
+      │
+      ├── Ada Export status 'processing' untuk buku ini?
+      │   └── YA → blokir + toast: "Penerbitan sedang berjalan.
+      │              Tunggu hingga selesai atau cek Riwayat Ekspor."
+      │
+      ├── Tampilkan modal konfirmasi:
+      │   "Terbitkan Kamus RS Tahun 2026?
+      │    PDF akan dibuat dan tersedia di Riwayat Ekspor."
+      │   [Batal] [Ya, Terbitkan]
+      │
+      └── Dispatch ExportKamusPdfJob → toast info → selesai
+```
+
+Boleh terbitkan berkali-kali — setiap penerbitan membuat Export baru yang independen. Tidak ada batasan jumlah penerbitan.
+
+---
+
+### 4. Mode Sunting — Scope & Dirty State
+
+Mode Sunting bersifat **global per halaman** (toggle di header mempengaruhi semua bab). Bab otomatis tetap hanya baca meski di Mode Sunting.
+
+**Simpan:** Setiap bab manual punya tombol "Simpan Bab" kontekstual di bawah editor. Tidak ada auto-save — sengaja, agar user tidak kehilangan draft yang belum selesai.
+
+**Dirty state:** Jika konten editor berubah dan belum disimpan:
+- Navigasi ke bab lain dalam halaman → **tidak ada peringatan** (konten tidak hilang — ini SPA, state Livewire tetap ada)
+- Navigasi meninggalkan halaman (link ke halaman lain) → **peringatan unsaved changes** via `unsavedChangesAlerts()` panel
+
+---
+
+### 5. Perdir — Kondisi Belum Diunggah
+
+| Kondisi | Mode Baca | Mode Sunting |
+|---------|-----------|--------------|
+| Belum diunggah | Empty state: *"Perdir belum diunggah."* + ikon dokumen abu | Form upload + field nomor & tanggal |
+| Sudah diunggah | Pratinjau PDF inline (iframe) + nama berkas + nomor & tanggal | Ganti berkas + update metadata |
+
+Di Mode Baca dengan Perdir belum diunggah, tidak ada peringatan error — hanya info state yang tenang.
+
+---
+
+### 6. Kamus Unit — Kondisi Tidak Ada Unit Aktif
+
+Kartu "Buka Kamus Unit" di EditBook menampilkan state berbeda berdasarkan kondisi:
+
+```
+Ada unit aktif dengan mapping:
+  [ Buka Kamus Unit → ]   ← link ke /kamus-unit/{unit_pertama}
+
+Tidak ada unit aktif:
+  [ Buka Kamus Unit ]     ← disabled, tooltip:
+                             "Belum ada unit aktif yang dipetakan ke buku ini."
+```
+
+Di `KamusUnitPage`, jika `unit_id` di URL tidak valid atau tidak punya mapping → redirect ke EditBook dengan toast: *"Unit tidak ditemukan atau tidak memiliki indikator di buku ini."*
+
+---
+
+### 7. Akses Kontrol
+
+Mengikuti RBAC yang sudah ada:
+
+| Role | Mode Baca | Mode Sunting | Terbitkan |
+|------|-----------|--------------|-----------|
+| `admin` | Ya | Ya | Ya |
+| `direktur` | Ya | **Tidak** (toggle disembunyikan) | **Tidak** (tombol disembunyikan) |
+
+`direktur` melihat halaman Kamus dalam Mode Baca permanen tanpa toggle.
+
+---
+
 ## Di Luar Cakupan (V1)
 
 - Penggabungan PDF Perdir ke dalam file ekspor (merge)
