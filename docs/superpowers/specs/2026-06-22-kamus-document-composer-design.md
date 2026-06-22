@@ -69,7 +69,7 @@ Menghadirkan antarmuka **Document Composer** — halaman khusus per buku yang me
 |-----|-------|-----------|--------------|
 | Sampul | Dapat disunting | Render HTML | Editor teks kaya |
 | Kata Pengantar | Dapat disunting | Render HTML | Editor teks kaya |
-| Perdir | Unggahan | Pratinjau PDF inline + nomor & tanggal | Ganti berkas + metadata |
+| Perdir | Dapat disunting | Render HTML | Editor teks kaya (sama dengan Sampul) |
 | Lembar Pengesahan | Terisi otomatis | Tampil tanda tangan | Hanya baca |
 | Daftar Isi | Terisi otomatis | Dibangkitkan live | Hanya baca |
 | A. INM | Terisi otomatis | Profil indikator | Hanya baca |
@@ -204,8 +204,7 @@ jenis_kamus     ENUM('rs', 'unit')
 unit_id         INT FK → units.id (nullable, hanya untuk jenis_kamus = 'unit')
 kunci_bab       VARCHAR(50)   -- 'sampul' | 'pengantar' | 'perdir'
 konten          LONGTEXT      -- HTML dari editor teks kaya (nullable)
-jalur_berkas    VARCHAR(255)  -- path PDF Perdir di storage (nullable)
-metadata        JSON          -- {"nomor_perdir": "001/DIR/2026", "tanggal": "2026-01-15"}
+-- jalur_berkas dan metadata tidak dipakai V1 (Perdir = teks langsung)
 created_at, updated_at
 
 UNIQUE KEY unique_section (book_id, jenis_kamus, unit_id, kunci_bab)
@@ -263,27 +262,15 @@ Kondisi kosong:
 - `SignatureRole` belum dikonfigurasi → tampil callout peringatan: *"Penanda tangan belum diatur. Konfigurasi di Pengaturan Tanda Tangan."* + link ke halaman SignatureRole.
 - Setelah diterbitkan dan ditandatangani, versi final tersedia di Riwayat Ekspor (bukan di halaman ini).
 
-### Perdir — Halaman Placeholder di PDF
+### Perdir — Teks Langsung di PDF
 
-Bab Perdir tidak digabungkan ke PDF ekspor. Sebagai gantinya, disisipkan satu halaman penuh yang bermakna:
+Perdir adalah **teks yang dapat diedit bebas** via editor teks kaya (TinyMCE), sama persis dengan Sampul dan Kata Pengantar. Tidak ada file upload, tidak ada iframe preview.
 
-```
-┌─────────────────────────────────────────────────┐
-│                                                 │
-│         PERATURAN DIREKTUR                      │
-│                                                 │
-│  Kamus ini disusun mengacu pada:                │
-│                                                 │
-│  Peraturan Direktur No. 001/DIR/2026            │
-│  Tanggal: 15 Januari 2026                       │
-│                                                 │
-│  Dokumen Peraturan Direktur terlampir           │
-│  sebagai berkas terpisah.                       │
-│                                                 │
-└─────────────────────────────────────────────────┘
-```
+Di PDF ekspor, konten Perdir di-render langsung sebagai HTML — sama seperti bab manual lainnya.
 
-Jika Perdir belum diunggah, halaman placeholder tetap disisipkan dengan nomor & tanggal kosong.
+Untuk tahun berikutnya (misal 2027): admin buka kamus buku 2027, edit bab Perdir, sesuaikan teks nomor dan tanggal. Tidak ada ketergantungan ke file eksternal.
+
+Jika Perdir belum diisi: di PDF tetap muncul halaman kosong dengan heading "Peraturan Direktur" agar struktur dokumen lengkap.
 
 ### Isyarat "Hanya Baca" pada Bab Otomatis
 
@@ -372,10 +359,10 @@ Mode Sunting bersifat **global per halaman** (toggle di header mempengaruhi semu
 
 | Kondisi | Mode Baca | Mode Sunting |
 |---------|-----------|--------------|
-| Belum diunggah | Empty state: *"Perdir belum diunggah."* + ikon dokumen abu | Form upload + field nomor & tanggal |
-| Sudah diunggah | Pratinjau PDF inline (iframe) + nama berkas + nomor & tanggal | Ganti berkas + update metadata |
+| Belum diisi | Empty state: *"Perdir belum diisi."* + teks abu | TinyEditor kosong siap diketik |
+| Sudah diisi | Render HTML langsung | TinyEditor dengan konten tersimpan |
 
-Di Mode Baca dengan Perdir belum diunggah, tidak ada peringatan error — hanya info state yang tenang.
+Tidak ada file upload, tidak ada iframe preview. Perdir = teks biasa seperti bab manual lainnya.
 
 ---
 

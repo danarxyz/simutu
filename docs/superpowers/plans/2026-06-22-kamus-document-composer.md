@@ -82,9 +82,7 @@ public function up(): void
         $table->enum('jenis_kamus', ['rs', 'unit']);
         $table->foreignId('unit_id')->nullable()->constrained()->nullOnDelete();
         $table->string('kunci_bab', 50); // sampul | pengantar | perdir
-        $table->longText('konten')->nullable();
-        $table->string('jalur_berkas', 255)->nullable();
-        $table->json('metadata')->nullable(); // {"nomor_perdir": "001/DIR/2026", "tanggal": "2026-01-15"}
+        $table->longText('konten')->nullable(); // HTML dari TinyEditor — dipakai semua bab termasuk Perdir
         $table->timestamps();
 
         $table->unique(['book_id', 'jenis_kamus', 'unit_id', 'kunci_bab'], 'unique_kamus_section');
@@ -982,138 +980,139 @@ git commit -m "feat(kamus): KamusRsComposer Mode Baca — panel navigasi, area k
 
 ---
 
-### Task 4: Kamus RS — Mode Sunting (Simpan Bab Manual + Perdir)
+### Task 4: Kamus RS — Mode Sunting (TinyEditor untuk semua bab manual)
 
 **Files:**
 - Modify: `app/Livewire/KamusRsComposer.php`
 - Create: `resources/views/livewire/kamus-rs/bab-manual.blade.php`
-- Create: `resources/views/livewire/kamus-rs/bab-perdir.blade.php`
+
+**Perubahan dari spec awal:** Perdir bukan lagi file upload — sekarang teks HTML via TinyEditor sama seperti Sampul dan Kata Pengantar. Tidak ada `simpanPerdir()` terpisah, tidak ada route preview, tidak ada `WithFileUploads`.
 
 **Interfaces:**
 - Consumes: `BookKamusSection::updateOrCreate()` (Task 1)
-- Produces: metode `simpanBab(string)` dan `simpanPerdir()` di KamusRsComposer
+- Consumes: `amidesfahani/filament-tinyeditor` — install dulu sebelum task ini
+- Produces: metode `simpanBab(string $kunci)` di KamusRsComposer, berlaku untuk `sampul`, `pengantar`, `perdir`
 
-- [ ] **Step 1: Tambah properti dan metode simpan ke KamusRsComposer**
+- [ ] **Step 0: Install TinyEditor**
 
-```php
-// Tambah ke app/Livewire/KamusRsComposer.php — setelah property yang ada
-
-use Livewire\Attributes\Validate;
-use Livewire\WithFileUploads;
-
-// Di dalam class, tambah trait dan properties:
-use WithFileUploads;
-
-public string $editKontenSampul = '';
-public string $editKontenPengantar = '';
-public string $editNomorPerdir = '';
-public string $editTanggalPerdir = '';
-public $editBerkasPerdir = null; // file upload
-
-public function loadBabManual(string $kunci): void
-{
-    $section = $this->manualSections[$kunci] ?? null;
-    if ($kunci === 'sampul') {
-        $this->editKontenSampul = $section?->konten ?? '';
-    } elseif ($kunci === 'pengantar') {
-        $this->editKontenPengantar = $section?->konten ?? '';
-    } elseif ($kunci === 'perdir') {
-        $meta = $section?->metadata ?? [];
-        $this->editNomorPerdir = $meta['nomor_perdir'] ?? '';
-        $this->editTanggalPerdir = $meta['tanggal'] ?? '';
-    }
-}
-
-public function simpanBab(string $kunci): void
-{
-    if (! $this->canEdit()) {
-        return;
-    }
-
-    $konten = match ($kunci) {
-        'sampul'    => $this->editKontenSampul,
-        'pengantar' => $this->editKontenPengantar,
-        default     => '',
-    };
-
-    \App\Models\BookKamusSection::updateOrCreate(
-        ['book_id' => $this->bookId, 'jenis_kamus' => 'rs', 'unit_id' => null, 'kunci_bab' => $kunci],
-        ['konten' => $konten]
-    );
-
-    unset($this->manualSections); // reset computed
-
-    \Filament\Notifications\Notification::make()
-        ->title('Bab berhasil disimpan')
-        ->duration(2000)->success()->send();
-}
-
-public function simpanPerdir(): void
-{
-    if (! $this->canEdit()) {
-        return;
-    }
-
-    $jalurBerkas = null;
-
-    if ($this->editBerkasPerdir) {
-        $path = $this->editBerkasPerdir->store('kamus/perdir', 'local');
-        $jalurBerkas = $path;
-    }
-
-    $data = [
-        'metadata' => [
-            'nomor_perdir' => $this->editNomorPerdir,
-            'tanggal'      => $this->editTanggalPerdir,
-        ],
-    ];
-
-    if ($jalurBerkas) {
-        $data['jalur_berkas'] = $jalurBerkas;
-    }
-
-    \App\Models\BookKamusSection::updateOrCreate(
-        ['book_id' => $this->bookId, 'jenis_kamus' => 'rs', 'unit_id' => null, 'kunci_bab' => 'perdir'],
-        $data
-    );
-
-    unset($this->manualSections);
-    $this->editBerkasPerdir = null;
-
-    \Filament\Notifications\Notification::make()
-        ->title('Perdir berhasil disimpan')
-        ->duration(2000)->success()->send();
-}
+```bash
+composer require amidesfahani/filament-tinyeditor --no-interaction
+php artisan vendor:publish --provider="AmidEsfahani\FilamentTinyEditor\TinyeditorServiceProvider" --tag="public" --no-interaction
 ```
 
-- [ ] **Step 2: Buat partial bab-manual (Mode Sunting + Baca)**
+- [ ] **Step 1: Tambah `HasForms` + TinyEditor ke KamusRsComposer**
+
+```php
+// app/Livewire/KamusRsComposer.php — tambah use dan implementasi
+
+use AmidEsfahani\FilamentTinyEditor\TinyEditor;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Forms\Form;
+
+class KamusRsComposer extends Component implements HasForms
+{
+    use InteractsWithForms;
+
+    // Tambah properties editor
+    public string $editKontenSampul = '';
+    public string $editKontenPengantar = '';
+    public string $editKontenPerdir = '';
+
+    public function sampulForm(Form $form): Form
+    {
+        return $form->schema([
+            TinyEditor::make('editKontenSampul')
+                ->label('Konten Sampul')
+                ->profile('default')
+                ->columnSpanFull(),
+        ])->statePath('');
+    }
+
+    public function pengantarForm(Form $form): Form
+    {
+        return $form->schema([
+            TinyEditor::make('editKontenPengantar')
+                ->label('Kata Pengantar')
+                ->profile('default')
+                ->columnSpanFull(),
+        ])->statePath('');
+    }
+
+    public function perdirForm(Form $form): Form
+    {
+        return $form->schema([
+            TinyEditor::make('editKontenPerdir')
+                ->label('Peraturan Direktur')
+                ->profile('default')
+                ->helperText('Ketik langsung isi teks Perdir. Untuk tahun berikutnya, cukup edit bagian nomor dan tanggal.')
+                ->columnSpanFull(),
+        ])->statePath('');
+    }
+
+    public function loadBabManual(string $kunci): void
+    {
+        $section = $this->manualSections[$kunci] ?? null;
+        match ($kunci) {
+            'sampul'    => $this->editKontenSampul    = $section?->konten ?? '',
+            'pengantar' => $this->editKontenPengantar = $section?->konten ?? '',
+            'perdir'    => $this->editKontenPerdir    = $section?->konten ?? '',
+            default     => null,
+        };
+    }
+
+    public function simpanBab(string $kunci): void
+    {
+        if (! $this->canEdit()) {
+            return;
+        }
+
+        $konten = match ($kunci) {
+            'sampul'    => $this->editKontenSampul,
+            'pengantar' => $this->editKontenPengantar,
+            'perdir'    => $this->editKontenPerdir,
+            default     => '',
+        };
+
+        \App\Models\BookKamusSection::updateOrCreate(
+            ['book_id' => $this->bookId, 'jenis_kamus' => 'rs', 'unit_id' => null, 'kunci_bab' => $kunci],
+            ['konten' => $konten]
+        );
+
+        unset($this->manualSections);
+
+        \Filament\Notifications\Notification::make()
+            ->title('Bab berhasil disimpan')
+            ->duration(2000)->success()->send();
+    }
+```
+
+- [ ] **Step 2: Buat partial bab-manual (berlaku untuk sampul, pengantar, DAN perdir)**
 
 ```blade
 {{-- resources/views/livewire/kamus-rs/bab-manual.blade.php --}}
-{{-- $kunci: 'sampul' | 'pengantar'  $judul: string --}}
-@php
-    $section = $this->manualSections[$kunci] ?? null;
-    $editProp = $kunci === 'sampul' ? 'editKontenSampul' : 'editKontenPengantar';
-@endphp
+{{-- $kunci: 'sampul' | 'pengantar' | 'perdir'   $judul: string --}}
+@php $section = $this->manualSections[$kunci] ?? null; @endphp
 
 <div>
     <h2 class="text-lg font-bold mb-4">{{ $judul }}</h2>
 
     @if($modeSunting && $this->canEdit())
-        {{-- Mode Sunting --}}
-        <div x-data="{ loaded: false }" x-init="$wire.loadBabManual('{{ $kunci }}'); loaded = true">
-            <x-filament::input.wrapper class="mb-4">
-                <div
-                    x-data="richEditor($wire.entangle('{{ $editProp }}'))"
-                    class="border rounded min-h-[200px] p-2"
-                    contenteditable="true"
-                    @input="update($event.target.innerHTML)"
-                    x-html="value">
-                </div>
-            </x-filament::input.wrapper>
-            <x-filament::button wire:click="simpanBab('{{ $kunci }}')" color="primary" size="sm">
-                Simpan Bab
-            </x-filament::button>
+        {{-- Mode Sunting: TinyEditor via Filament HasForms --}}
+        <div x-init="$wire.loadBabManual('{{ $kunci }}')">
+            @if($kunci === 'sampul')
+                {{ $this->sampulForm }}
+            @elseif($kunci === 'pengantar')
+                {{ $this->pengantarForm }}
+            @elseif($kunci === 'perdir')
+                {{ $this->perdirForm }}
+            @endif
+
+            <div class="mt-4">
+                <x-filament::button wire:click="simpanBab('{{ $kunci }}')" color="primary" size="sm">
+                    Simpan Bab
+                </x-filament::button>
+            </div>
         </div>
     @else
         {{-- Mode Baca --}}
@@ -1123,7 +1122,7 @@ public function simpanPerdir(): void
             <div class="text-center py-12 text-gray-400">
                 <p>Belum ada konten untuk bab ini.</p>
                 @if($this->canEdit())
-                <p class="text-sm mt-1">Klik <strong>Sunting</strong> untuk mulai menyusun.</p>
+                    <p class="text-sm mt-1">Klik <strong>Sunting</strong> untuk mulai menyusun.</p>
                 @endif
             </div>
         @endif
@@ -1131,84 +1130,21 @@ public function simpanPerdir(): void
 </div>
 ```
 
-> **Catatan:** `x-data="richEditor(...)"` adalah placeholder Alpine.js. Gunakan Filament `RichEditor` yang diembed via Livewire form, atau query Context7 untuk cara menyertakan RichEditor dalam Livewire non-form:
-> `mcp__context7__query-docs("/websites/filamentphp_5_x", "RichEditor outside form schema livewire")`
-> Alternatif sederhana: gunakan `<textarea wire:model="{{ $editProp }}" class="w-full border rounded p-2 min-h-[200px]">` untuk V1, upgrade ke rich editor kemudian.
+- [ ] **Step 3: Update blade KamusRsComposer — gunakan partial yang sama untuk semua bab manual**
 
-- [ ] **Step 3: Buat partial bab-perdir**
+Di `resources/views/livewire/kamus-rs-composer.blade.php`, routing area konten untuk bab manual:
 
 ```blade
-{{-- resources/views/livewire/kamus-rs/bab-perdir.blade.php --}}
-@php $section = $this->manualSections['perdir'] ?? null; @endphp
-
-<div>
-    <h2 class="text-lg font-bold mb-4">Peraturan Direktur</h2>
-
-    @if($modeSunting && $this->canEdit())
-        <div x-init="$wire.loadBabManual('perdir')">
-            <div class="grid grid-cols-2 gap-4 mb-4">
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Nomor Perdir</label>
-                    <input type="text" wire:model="editNomorPerdir"
-                        placeholder="Contoh: 001/DIR/2026"
-                        class="w-full border border-gray-300 rounded px-3 py-2 text-sm">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal</label>
-                    <input type="date" wire:model="editTanggalPerdir"
-                        class="w-full border border-gray-300 rounded px-3 py-2 text-sm">
-                </div>
-            </div>
-            <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-1">Unggah Berkas Perdir (PDF)</label>
-                <input type="file" wire:model="editBerkasPerdir" accept=".pdf"
-                    class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-primary-50 file:text-primary-700">
-                @if($section?->jalur_berkas)
-                <p class="text-xs text-gray-500 mt-1">Berkas sebelumnya: {{ basename($section->jalur_berkas) }}</p>
-                @endif
-            </div>
-            <x-filament::button wire:click="simpanPerdir" color="primary" size="sm">
-                Simpan Perdir
-            </x-filament::button>
-        </div>
-    @else
-        {{-- Mode Baca --}}
-        @if($section)
-            <div class="mb-4 p-4 border rounded bg-gray-50">
-                <p class="text-sm"><strong>Nomor Perdir:</strong> {{ $section->metadata['nomor_perdir'] ?? '-' }}</p>
-                <p class="text-sm"><strong>Tanggal:</strong> {{ $section->metadata['tanggal'] ?? '-' }}</p>
-            </div>
-            @if($section->jalur_berkas && \Illuminate\Support\Facades\Storage::disk('local')->exists($section->jalur_berkas))
-                <iframe
-                    src="{{ route('kamus.perdir.preview', ['section' => $section->id]) }}"
-                    class="w-full h-[600px] border rounded">
-                </iframe>
-            @endif
-        @else
-            <div class="text-center py-12 text-gray-400">
-                <p>Perdir belum diunggah.</p>
-                @if($this->canEdit())
-                <p class="text-sm mt-1">Klik <strong>Sunting</strong> untuk mengunggah.</p>
-                @endif
-            </div>
-        @endif
-    @endif
-</div>
+@if($babAktif === 'sampul')
+    @include('livewire.kamus-rs.bab-manual', ['kunci' => 'sampul', 'judul' => 'Sampul'])
+@elseif($babAktif === 'pengantar')
+    @include('livewire.kamus-rs.bab-manual', ['kunci' => 'pengantar', 'judul' => 'Kata Pengantar'])
+@elseif($babAktif === 'perdir')
+    @include('livewire.kamus-rs.bab-manual', ['kunci' => 'perdir', 'judul' => 'Peraturan Direktur'])
+{{-- ... bab lainnya tetap sama --}}
 ```
 
-- [ ] **Step 4: Tambah route preview Perdir di `routes/web.php`**
-
-```php
-// Tambah ke routes/web.php
-Route::get('/kamus/perdir/{section}/preview', function (\App\Models\BookKamusSection $section) {
-    abort_if(! auth()->check(), 403);
-    abort_if(! $section->jalur_berkas, 404);
-
-    $path = storage_path('app/private/'.$section->jalur_berkas);
-    abort_if(! file_exists($path), 404);
-
-    return response()->file($path, ['Content-Type' => 'application/pdf']);
-})->name('kamus.perdir.preview')->middleware('auth');
+Hapus referensi ke `bab-perdir.blade.php` — tidak ada lagi file terpisah untuk Perdir.
 ```
 
 - [ ] **Step 5: Tambah test Mode Sunting**
@@ -1360,26 +1296,16 @@ Tambahkan setelah blok `{{-- COVER --}}`:
 </div>
 @endif
 
-{{-- HALAMAN REFERENSI PERDIR --}}
+{{-- PERDIR — render langsung dari konten TinyEditor --}}
 <div class="page-break">
-    <div style="text-align:center; padding: 60px 40px; border: 2px solid #000; margin: 40px 0;">
-        <div style="font-size: 14px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 24px;">
-            Peraturan Direktur
-        </div>
-        <p style="font-size: 11px; margin-bottom: 16px;">Kamus ini disusun mengacu pada:</p>
-        @php
-            $perdirMeta = $manualSections['perdir']?->metadata ?? [];
-        @endphp
-        <p style="font-size: 13px; font-weight: bold;">
-            Peraturan Direktur No. {{ $perdirMeta['nomor_perdir'] ?? '___________' }}
-        </p>
-        <p style="font-size: 11px; margin-top: 8px;">
-            Tanggal: {{ $perdirMeta['tanggal'] ? \Carbon\Carbon::parse($perdirMeta['tanggal'])->isoFormat('D MMMM Y') : '___________' }}
-        </p>
-        <p style="font-size: 10px; color: #666; margin-top: 32px; font-style: italic;">
-            Dokumen Peraturan Direktur terlampir sebagai berkas terpisah.
-        </p>
+    <div style="text-align:center; font-size:14px; font-weight:bold; text-transform:uppercase; margin-bottom:24px; letter-spacing:0.5px;">
+        Peraturan Direktur
     </div>
+    @if(!empty($manualSections['perdir']?->konten))
+        <div style="font-size: 11px; line-height: 1.8;">
+            {!! $manualSections['perdir']->konten !!}
+        </div>
+    @endif
 </div>
 ```
 
@@ -1490,11 +1416,14 @@ use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use Livewire\WithFileUploads;
+use AmidEsfahani\FilamentTinyEditor\TinyEditor;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Forms\Form;
 
-class KamusUnitComposer extends Component
+class KamusUnitComposer extends Component implements HasForms
 {
-    use WithFileUploads;
+    use InteractsWithForms;
 
     public int $bookId;
 
@@ -1505,9 +1434,7 @@ class KamusUnitComposer extends Component
     public bool $modeSunting = false;
     public string $editKontenSampul = '';
     public string $editKontenPengantar = '';
-    public string $editNomorPerdir = '';
-    public string $editTanggalPerdir = '';
-    public $editBerkasPerdir = null;
+    public string $editKontenPerdir = '';
 
     public function mount(int $bookId, ?int $unitId = null): void
     {
@@ -1587,6 +1514,7 @@ class KamusUnitComposer extends Component
         $konten = match ($kunci) {
             'sampul'    => $this->editKontenSampul,
             'pengantar' => $this->editKontenPengantar,
+            'perdir'    => $this->editKontenPerdir,
             default     => '',
         };
         BookKamusSection::updateOrCreate(
@@ -1595,24 +1523,6 @@ class KamusUnitComposer extends Component
         );
         unset($this->manualSections);
         \Filament\Notifications\Notification::make()->title('Bab berhasil disimpan')->duration(2000)->success()->send();
-    }
-
-    public function simpanPerdir(): void
-    {
-        if (! $this->canEdit() || ! $this->unitId) {
-            return;
-        }
-        $data = ['metadata' => ['nomor_perdir' => $this->editNomorPerdir, 'tanggal' => $this->editTanggalPerdir]];
-        if ($this->editBerkasPerdir) {
-            $data['jalur_berkas'] = $this->editBerkasPerdir->store('kamus/perdir', 'local');
-        }
-        BookKamusSection::updateOrCreate(
-            ['book_id' => $this->bookId, 'jenis_kamus' => 'unit', 'unit_id' => $this->unitId, 'kunci_bab' => 'perdir'],
-            $data
-        );
-        unset($this->manualSections);
-        $this->editBerkasPerdir = null;
-        \Filament\Notifications\Notification::make()->title('Perdir berhasil disimpan')->duration(2000)->success()->send();
     }
 
     public function terbitkan(): void
