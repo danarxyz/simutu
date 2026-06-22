@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Book;
 use App\Models\BookIndicator;
+use App\Models\BookKamusSection;
 use App\Models\Unit;
 use Illuminate\Support\Collection;
 
@@ -66,6 +67,27 @@ class KamusService
             'inm' => $inm,
             'imp_rs' => $impRs,
             'imp_unit' => $impUnit,
+        ];
+    }
+
+    /**
+     * Ambil konten bab manual (sampul, pengantar, perdir) untuk Kamus RS atau Unit.
+     *
+     * @return array{sampul: ?BookKamusSection, pengantar: ?BookKamusSection, perdir: ?BookKamusSection}
+     */
+    public function getManualSections(Book $book, string $jenisKamus, ?int $unitId = null): array
+    {
+        $sections = BookKamusSection::where('book_id', $book->id)
+            ->where('jenis_kamus', $jenisKamus)
+            ->where('unit_id', $unitId)
+            ->whereIn('kunci_bab', ['sampul', 'pengantar', 'perdir'])
+            ->get()
+            ->keyBy('kunci_bab');
+
+        return [
+            'sampul'    => $sections->get('sampul'),
+            'pengantar' => $sections->get('pengantar'),
+            'perdir'    => $sections->get('perdir'),
         ];
     }
 

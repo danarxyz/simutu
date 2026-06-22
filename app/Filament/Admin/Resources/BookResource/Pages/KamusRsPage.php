@@ -3,7 +3,9 @@
 namespace App\Filament\Admin\Resources\BookResource\Pages;
 
 use App\Filament\Admin\Resources\BookResource;
+use App\Livewire\KamusRsComposer;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Schemas\Components\Livewire;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 
@@ -22,7 +24,11 @@ class KamusRsPage extends EditRecord
 
     public function form(Schema $schema): Schema
     {
-        return $schema->components([]);
+        return $schema->components([
+            Livewire::make(KamusRsComposer::class, fn () => ['bookId' => $this->getRecord()->id])
+                ->key('kamus-rs-'.$this->getRecord()->id)
+                ->columnSpanFull(),
+        ]);
     }
 
     protected function getFormActions(): array
