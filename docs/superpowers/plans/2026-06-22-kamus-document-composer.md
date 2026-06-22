@@ -1025,6 +1025,7 @@ class KamusRsComposer extends Component implements HasForms
             TinyEditor::make('editKontenSampul')
                 ->label('Konten Sampul')
                 ->profile('default')
+                ->customConfigs(self::tinyEditorConfig())
                 ->columnSpanFull(),
         ])->statePath('');
     }
@@ -1035,6 +1036,7 @@ class KamusRsComposer extends Component implements HasForms
             TinyEditor::make('editKontenPengantar')
                 ->label('Kata Pengantar')
                 ->profile('default')
+                ->customConfigs(self::tinyEditorConfig())
                 ->columnSpanFull(),
         ])->statePath('');
     }
@@ -1045,9 +1047,41 @@ class KamusRsComposer extends Component implements HasForms
             TinyEditor::make('editKontenPerdir')
                 ->label('Peraturan Direktur')
                 ->profile('default')
+                ->customConfigs(self::tinyEditorConfig())
                 ->helperText('Ketik langsung isi teks Perdir. Untuk tahun berikutnya, cukup edit bagian nomor dan tanggal.')
                 ->columnSpanFull(),
         ])->statePath('');
+    }
+
+    /**
+     * Konfigurasi TinyMCE yang mencerminkan tipografi PDF kamus.
+     * content_css mengarah ke public/css/tinymce-kamus.css yang SAMA
+     * dengan style yang dipakai di blade PDF — WYSIWYG sejati.
+     */
+    private static function tinyEditorConfig(): array
+    {
+        return [
+            'content_css'         => asset('css/tinymce-kamus.css'),
+            'body_class'          => 'kamus-content',
+            'font_size_formats'   => '9px 10px 11px 12px 13px 14px 16px',
+            'font_family_formats' => 'Arial=arial,helvetica,sans-serif',
+            'style_formats' => [
+                ['title' => 'Judul Bab',       'block' => 'h1'],
+                ['title' => 'Sub Judul',        'block' => 'h2'],
+                ['title' => 'Teks Isi',         'block' => 'p'],
+                ['title' => 'Teks Tebal',       'inline' => 'strong'],
+                ['title' => 'Pasal',            'block' => 'p', 'classes' => 'pasal'],
+                ['title' => 'Ayat / Butir',     'block' => 'p', 'classes' => 'ayat'],
+                ['title' => 'Area Tanda Tangan','block' => 'div', 'classes' => 'ttd-area'],
+            ],
+            'toolbar' => 'undo redo | styleselect | bold italic underline | alignleft aligncenter alignright | bullist numlist | table | removeformat',
+            'plugins' => 'lists table wordcount',
+            'table_default_styles' => [
+                'border-collapse' => 'collapse',
+                'width'           => '100%',
+            ],
+            'table_default_attributes' => ['border' => '1'],
+        ];
     }
 
     public function loadBabManual(string $kunci): void
@@ -1302,11 +1336,12 @@ Tambahkan setelah blok `{{-- COVER --}}`:
         Peraturan Direktur
     </div>
     @if(!empty($manualSections['perdir']?->konten))
-        <div style="font-size: 11px; line-height: 1.8;">
-            {!! $manualSections['perdir']->konten !!}
-        </div>
+        @include('exports.partials.kamus-manual-content', ['html' => $manualSections['perdir']->konten])
     @endif
 </div>
+
+{{-- Template rendering: Sampul + Kata Pengantar juga pakai partial yang sama --}}
+{{-- @include('exports.partials.kamus-manual-content', ['html' => $html]) --}}
 ```
 
 Dan ganti bagian "KATA PENGANTAR" yang kosong (jika ada) dengan:
