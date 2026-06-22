@@ -178,12 +178,19 @@ kunci_bab       VARCHAR(50)   -- 'sampul' | 'pengantar' | 'perdir'
 konten          LONGTEXT      -- HTML dari editor teks kaya (nullable)
 jalur_berkas    VARCHAR(255)  -- path PDF Perdir di storage (nullable)
 metadata        JSON          -- {"nomor_perdir": "001/DIR/2026", "tanggal": "2026-01-15"}
-urutan          INT           -- urutan tampil (1, 2, 3, ...)
 created_at, updated_at
+
+UNIQUE KEY unique_section (book_id, jenis_kamus, unit_id, kunci_bab)
 ```
 
 **Catatan:** Hanya bab "Dapat Disunting" yang disimpan di tabel ini.
 Bab A/B/C/D selalu dibangkitkan live dari `KamusService` — tidak pernah disimpan ulang.
+
+Kolom `urutan` dihapus — urutan bab bersifat tetap (fixed), ditentukan oleh enum mapping di aplikasi:
+```php
+const BAB_ORDER = ['sampul' => 1, 'pengantar' => 2, 'perdir' => 3];
+// Bab otomatis (pengesahan, daftar_isi, A, B, C/D) mengikuti setelahnya.
+```
 
 ---
 
@@ -198,6 +205,74 @@ Bab A/B/C/D selalu dibangkitkan live dari `KamusService` — tidak pernah disimp
 | `kamus-rs-pdf.blade.php` | Sudah ada | Update untuk terima konten manual |
 | `kamus-unit-pdf.blade.php` | Baru | Blade untuk Kamus Unit |
 | Editor teks kaya | `awcodes/filament-tiptap-editor` | Untuk bab Sampul & Kata Pengantar |
+
+---
+
+## Klarifikasi Desain
+
+### KamusUnitPage — URL & Pemilihan Unit
+
+Route: `/admin/books/{id}/kamus-unit/{unit_id}`
+
+Unit tercermin di URL — sharable link, back button bekerja benar. Navigasi antar unit via **dropdown di dalam halaman** (bukan modal saat masuk), URL diperbarui via Livewire navigate saat unit berganti.
+
+```
+/admin/books/1/kamus-unit/5   ← unit IGD
+/admin/books/1/kamus-unit/8   ← unit ICU (setelah ganti dropdown)
+```
+
+Dari EditBook, kartu "Kamus Unit" membuka halaman dengan unit pertama yang aktif sebagai default.
+
+### Daftar Isi — Nomor Halaman
+
+Mode Baca menampilkan **daftar judul bab saja** tanpa nomor halaman — Gotenberg tidak mengekspos nomor halaman sebelum render selesai. Di PDF ekspor, nomor halaman dibangkitkan via CSS counter (`counter(page)`). User perlu tahu ini: ada callout kecil di bab Daftar Isi saat Mode Baca: *"Nomor halaman hanya tersedia di PDF yang diterbitkan."*
+
+### Lembar Pengesahan — Sumber Data & Kondisi Kosong
+
+Lembar Pengesahan di Mode Baca **tidak terhubung ke Export spesifik** (Export baru dibuat saat "Terbitkan" diklik). Mode Baca menampilkan slot penanda tangan dari `SignatureRole::forExportType('kamus_rs')` — menunjukkan *siapa yang akan menandatangani*, dengan kotak tanda tangan kosong sebagai placeholder.
+
+Kondisi kosong:
+- `SignatureRole` belum dikonfigurasi → tampil callout peringatan: *"Penanda tangan belum diatur. Konfigurasi di Pengaturan Tanda Tangan."* + link ke halaman SignatureRole.
+- Setelah diterbitkan dan ditandatangani, versi final tersedia di Riwayat Ekspor (bukan di halaman ini).
+
+### Perdir — Halaman Placeholder di PDF
+
+Bab Perdir tidak digabungkan ke PDF ekspor. Sebagai gantinya, disisipkan satu halaman penuh yang bermakna:
+
+```
+┌─────────────────────────────────────────────────┐
+│                                                 │
+│         PERATURAN DIREKTUR                      │
+│                                                 │
+│  Kamus ini disusun mengacu pada:                │
+│                                                 │
+│  Peraturan Direktur No. 001/DIR/2026            │
+│  Tanggal: 15 Januari 2026                       │
+│                                                 │
+│  Dokumen Peraturan Direktur terlampir           │
+│  sebagai berkas terpisah.                       │
+│                                                 │
+└─────────────────────────────────────────────────┘
+```
+
+Jika Perdir belum diunggah, halaman placeholder tetap disisipkan dengan nomor & tanggal kosong.
+
+### Isyarat "Hanya Baca" pada Bab Otomatis
+
+Bab otomatis (A/B/C/D) menampilkan banner isyarat di bagian atas area konten:
+
+> *"Profil indikator diisi otomatis dari data master. Untuk mengubah, buka* **[Indikator Mutu →]** *"*
+
+Teks adalah link langsung ke `IndicatorResource::getUrl('index')` — bukan teks mati.
+
+### Kondisi Gagal Saat Penerbitan
+
+Error state yang perlu ditangani `ExportKamusPdfJob::failed()`:
+- Gotenberg tidak merespons → notifikasi database: *"Penerbitan gagal. Server PDF tidak merespons. Coba lagi atau hubungi administrator."* + tombol "Coba Lagi"
+- Storage error → *"Penerbitan gagal. Gagal menyimpan berkas. Periksa kapasitas penyimpanan."*
+- Timeout → *"Penerbitan memakan waktu terlalu lama. Kemungkinan karena jumlah indikator yang besar. Coba lagi."*
+
+Semua error state mengarahkan ke Riwayat Ekspor untuk melihat detail.
 
 ---
 
