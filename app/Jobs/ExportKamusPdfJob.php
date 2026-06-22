@@ -65,18 +65,21 @@ class ExportKamusPdfJob implements ShouldQueue
 
         if ($this->type === 'rs') {
             $data = $kamusService->buildRsData($book);
+            $manualSections = $kamusService->getManualSections($book, 'rs');
             $view = 'exports.kamus-rs-pdf';
         } else {
             $unit = Unit::findOrFail($this->unitId);
             $data = $kamusService->buildUnitData($book, $unit);
+            $manualSections = $kamusService->getManualSections($book, 'unit', $unit->id);
             $view = 'exports.kamus-unit-pdf';
         }
 
         $driver = new GotenbergDriver(config('laravel-pdf.gotenberg'));
 
         Pdf::view($view, array_merge($data, [
-            'signers' => $signers,
-            'generatedAt' => now()->format('d/m/Y H:i'),
+            'signers'         => $signers,
+            'manualSections'  => $manualSections,
+            'generatedAt'     => now()->format('d/m/Y H:i'),
         ]))
             ->setDriver($driver)
             ->format('a4')

@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Pages;
 
+use App\Enums\ExportStatus;
+use App\Jobs\ExportKamusPdfJob;
 use App\Models\Book;
 use App\Models\BookKamusSection;
+use App\Models\Export;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -129,5 +133,36 @@ class KamusRsComposerTest extends TestCase
             ->call('simpanBab', 'sampul');
 
         $this->assertDatabaseMissing('book_kamus_sections', ['book_id' => $this->book->id]);
+    }
+
+    public function test_terbitkan_dispatches_job_dan_creates_export(): void
+    {
+        Queue::fake();
+
+        Livewire::actingAs($this->admin)
+            ->test(\App\Livewire\KamusRsComposer::class, ['bookId' => $this->book->id])
+            ->call('terbitkan');
+
+        $this->assertDatabaseHas('exports', [
+            'user_id' => $this->admin->id,
+            'type'    => 'kamus_rs',
+        ]);
+
+        Queue::assertPushed(ExportKamusPdfJob::class);
+    }
+
+    public function test_terbitkan_ditolak_jika_bukan_admin(): void
+    {
+        Queue::fake();
+
+        $direktur = User::factory()->create();
+        $direktur->assignRole('direktur');
+
+        Livewire::actingAs($direktur)
+            ->test(\App\Livewire\KamusRsComposer::class, ['bookId' => $this->book->id])
+            ->call('terbitkan');
+
+        $this->assertDatabaseCount('exports', 0);
+        Queue::assertNotPushed(ExportKamusPdfJob::class);
     }
 }

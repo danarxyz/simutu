@@ -90,7 +90,12 @@
         : null;
 @endphp
 
-{{-- COVER --}}
+{{-- COVER: gunakan konten manual jika ada, fallback ke cover otomatis --}}
+@if(!empty($manualSections['sampul']?->konten))
+<div style="min-height:260mm;">
+    @include('exports.partials.kamus-manual-content', ['html' => $manualSections['sampul']->konten])
+</div>
+@else
 <div class="cover">
     @if($logoDataUri)
         <div class="cover-logo"><img src="{{ $logoDataUri }}" alt="Logo RS"></div>
@@ -106,6 +111,7 @@
     <div class="cover-year">TAHUN {{ $book->year }}</div>
     <div class="cover-generated">Digenerate pada: {{ $generatedAt }}</div>
 </div>
+@endif
 
 @php
     function renderProfil($indicator, $no): string
@@ -155,6 +161,110 @@
     }
 @endphp
 
+{{-- KATA PENGANTAR (manual) --}}
+@if(!empty($manualSections['pengantar']?->konten))
+<div class="page-break">
+    <div style="text-align:center; font-size:14px; font-weight:bold; text-transform:uppercase; margin-bottom:20px; letter-spacing:0.5px;">
+        Kata Pengantar
+    </div>
+    @include('exports.partials.kamus-manual-content', ['html' => $manualSections['pengantar']->konten])
+</div>
+@endif
+
+{{-- PERATURAN DIREKTUR (manual) --}}
+@if(!empty($manualSections['perdir']?->konten))
+<div class="page-break">
+    @include('exports.partials.kamus-manual-content', ['html' => $manualSections['perdir']->konten])
+</div>
+@endif
+
+{{-- LEMBAR PENGESAHAN --}}
+<div class="page-break">
+    @php $direktur = $signers->get('mengetahui'); @endphp
+    <div style="text-align:center; font-size:14px; font-weight:bold; text-transform:uppercase; margin-bottom:24px; letter-spacing:0.5px;">
+        Lembar Pengesahan
+    </div>
+    <div style="font-size:11px; line-height:1.8; margin-bottom:32px;">
+        Kamus Profil Indikator Mutu Tahun {{ $book->year }} Rumah Sakit Umum Prima Medika
+        telah disusun dan disahkan sebagai pedoman pengukuran dan pemantauan indikator mutu
+        di lingkungan RSU Prima Medika.
+    </div>
+    <div class="ttd-section" style="margin-top:0;">
+        <div class="ttd-title">Disahkan di Denpasar, {{ now()->isoFormat('D MMMM Y') }}</div>
+        <div class="ttd-row">
+            <div class="ttd-block" style="max-width:280px; margin:0 auto;">
+                <div class="ttd-role">Direktur</div>
+                <div class="ttd-jabatan">{{ $direktur?->label_jabatan ?? 'Direktur RSU Prima Medika' }}</div>
+                <div class="ttd-space">
+                    @if(!empty($direktur?->signature_data_uri))
+                        <img src="{{ $direktur->signature_data_uri }}" alt="ttd">
+                    @endif
+                </div>
+                <div class="ttd-name">{{ $direktur?->user?->name ?? '________________________________' }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- DAFTAR ISI --}}
+<div class="page-break">
+    <div style="text-align:center; font-size:14px; font-weight:bold; text-transform:uppercase; margin-bottom:20px; letter-spacing:0.5px;">
+        Daftar Isi
+    </div>
+    <table style="width:100%; font-size:11px; border-collapse:collapse;">
+        <tr>
+            <td style="padding:3px 0;">Lembar Pengesahan</td>
+            <td style="text-align:right; padding:3px 0; white-space:nowrap;">i</td>
+        </tr>
+        <tr>
+            <td style="padding:3px 0;">Daftar Isi</td>
+            <td style="text-align:right; padding:3px 0;">ii</td>
+        </tr>
+        @if($inm->isNotEmpty())
+        <tr>
+            <td style="padding:6px 0 3px; font-weight:bold;">A. Indikator Mutu Nasional (INM)</td>
+            <td></td>
+        </tr>
+        @foreach($inm as $i => $indicator)
+        <tr>
+            <td style="padding:2px 0 2px 16px;">{{ $i + 1 }}. {{ $indicator->judul_indikator }}</td>
+            <td></td>
+        </tr>
+        @endforeach
+        @endif
+        @if($imp_rs->isNotEmpty())
+        <tr>
+            <td style="padding:6px 0 3px; font-weight:bold;">B. Indikator Mutu Prioritas Rumah Sakit (IMP-RS)</td>
+            <td></td>
+        </tr>
+        @foreach($imp_rs as $i => $indicator)
+        <tr>
+            <td style="padding:2px 0 2px 16px;">{{ $i + 1 }}. {{ $indicator->judul_indikator }}</td>
+            <td></td>
+        </tr>
+        @endforeach
+        @endif
+        @if(!empty($imp_unit))
+        <tr>
+            <td style="padding:6px 0 3px; font-weight:bold;">C. Indikator Mutu Prioritas Unit Pelayanan (IMP-Unit)</td>
+            <td></td>
+        </tr>
+        @foreach($imp_unit as $unitName => $indicators)
+        <tr>
+            <td style="padding:3px 0 2px 16px; font-weight:bold;">{{ $unitName }}</td>
+            <td></td>
+        </tr>
+        @foreach($indicators as $i => $indicator)
+        <tr>
+            <td style="padding:1px 0 1px 32px;">{{ $i + 1 }}. {{ $indicator->judul_indikator }}</td>
+            <td></td>
+        </tr>
+        @endforeach
+        @endforeach
+        @endif
+    </table>
+</div>
+
 {{-- SECTION A: INM --}}
 @if($inm->isNotEmpty())
 <div class="page-break">
@@ -188,27 +298,8 @@
 </div>
 @endif
 
-{{-- TTD DIREKTUR --}}
-<div class="page-break">
-    <div class="ttd-section">
-        <div class="ttd-title">Disahkan di Denpasar, {{ now()->format('d F Y') }}</div>
-        <div class="ttd-row">
-            @php $direktur = $signers->get('mengetahui'); @endphp
-            <div class="ttd-block">
-                <div class="ttd-role">Direktur</div>
-                <div class="ttd-jabatan">{{ $direktur?->label_jabatan ?? 'Direktur RSU Prima Medika' }}</div>
-                <div class="ttd-space">
-                    @if(!empty($direktur?->signature_data_uri))
-                        <img src="{{ $direktur->signature_data_uri }}" alt="ttd">
-                    @endif
-                </div>
-                <div class="ttd-name">{{ $direktur?->user?->name ?? '________________________________' }}</div>
-            </div>
-        </div>
-    </div>
-    <div style="text-align:right; font-size:9px; color:#aaa; margin-top:8px;">
-        Digenerate oleh SIMUTU pada {{ $generatedAt }}
-    </div>
+<div style="text-align:right; font-size:9px; color:#aaa; margin-top:16px;">
+    Digenerate oleh SIMUTU pada {{ $generatedAt }}
 </div>
 
 </body>

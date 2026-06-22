@@ -3,8 +3,11 @@
 namespace App\Livewire;
 
 use AmidEsfahani\FilamentTinyEditor\TinyEditor;
+use App\Enums\ExportStatus;
+use App\Jobs\ExportKamusPdfJob;
 use App\Models\Book;
 use App\Models\BookKamusSection;
+use App\Models\Export;
 use App\Models\SignatureRole;
 use App\Services\KamusService;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -153,6 +156,31 @@ class KamusRsComposer extends Component implements HasForms
         Notification::make()
             ->title('Bab disimpan')
             ->success()
+            ->send();
+    }
+
+    public function terbitkan(): void
+    {
+        if (! $this->canEdit()) {
+            return;
+        }
+
+        $user = auth()->user();
+
+        $export = Export::create([
+            'user_id'    => $user->id,
+            'type'       => 'kamus_rs',
+            'status'     => ExportStatus::Processing,
+            'filters'    => ['book_id' => $this->bookId],
+            'created_at' => now(),
+        ]);
+
+        ExportKamusPdfJob::dispatch($this->bookId, 'rs', $user->id, $export->id);
+
+        Notification::make()
+            ->title('Kamus RS sedang diterbitkan')
+            ->body('PDF akan tersedia di Riwayat Ekspor dalam beberapa momen.')
+            ->info()
             ->send();
     }
 
