@@ -10,6 +10,7 @@ use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -149,17 +150,18 @@ class ExportHistory extends Page implements HasTable
                     )
                     ->sortable(),
 
-                TextColumn::make('data_hash')
-                    ->label('Hash')
-                    ->state(fn (Export $record): string => $record->data_hash
-                        ? substr($record->data_hash, 0, 8).'...'
-                        : 'Tanpa hash'
-                    )
+                IconColumn::make('data_hash')
+                    ->label('Aman')
+                    ->state(fn (Export $record): bool => (bool) $record->data_hash)
+                    ->boolean()
+                    ->trueIcon('heroicon-o-shield-check')
+                    ->falseIcon('heroicon-o-minus-circle')
+                    ->trueColor('success')
+                    ->falseColor('gray')
                     ->tooltip(fn (Export $record): string => $record->data_hash
-                        ?? 'Laporan digenerate sebelum fitur hash aktif'
+                        ? 'Integritas data terverifikasi'
+                        : 'Laporan lama, belum memiliki sidik jari data'
                     )
-                    ->badge()
-                    ->color(fn (Export $record): string => $record->data_hash ? 'success' : 'gray')
                     ->searchable(false)
                     ->sortable(false),
             ])

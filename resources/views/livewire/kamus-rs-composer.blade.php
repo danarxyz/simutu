@@ -1,98 +1,143 @@
-<div class="flex h-full min-h-[600px]">
+<div class="flex min-h-[600px] overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
 
-    {{-- PANEL NAVIGASI --}}
-    <div class="w-64 shrink-0 border-r border-gray-200 dark:border-gray-700 overflow-y-auto p-4 space-y-1">
+    {{-- SIDEBAR KIRI --}}
+    <div class="flex w-52 shrink-0 flex-col border-r border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
 
-        {{-- Mode toggle --}}
+        {{-- Mode toggle + Terbitkan --}}
         @if($this->canEdit())
-        <div class="flex gap-2 mb-4">
-            <button wire:click="$set('modeSunting', false)"
-                class="flex-1 rounded px-2 py-1 text-sm {{ !$modeSunting ? 'bg-primary-500 text-white' : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300' }}">
-                Baca
-            </button>
-            <button wire:click="$set('modeSunting', true)"
-                class="flex-1 rounded px-2 py-1 text-sm {{ $modeSunting ? 'bg-primary-500 text-white' : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300' }}">
-                Sunting
-            </button>
-        </div>
+            <div class="space-y-2 border-b border-gray-100 p-3 dark:border-gray-800">
+                <div class="flex overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+                    <button type="button" wire:click="$set('modeSunting', false)"
+                        class="flex flex-1 items-center justify-center gap-1 py-1.5 text-xs font-medium transition-colors
+                            {{ !$modeSunting
+                                ? 'bg-gray-800 text-white dark:bg-gray-600'
+                                : 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700' }}">
+                        <x-heroicon-o-eye class="h-3.5 w-3.5" />
+                        Baca
+                    </button>
+                    <button type="button" wire:click="$set('modeSunting', true)"
+                        class="flex flex-1 items-center justify-center gap-1 py-1.5 text-xs font-medium transition-colors
+                            {{ $modeSunting
+                                ? 'bg-primary-500 text-white'
+                                : 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700' }}">
+                        <x-heroicon-o-pencil-square class="h-3.5 w-3.5" />
+                        Sunting
+                    </button>
+                </div>
+                <button type="button" wire:click="terbitkan"
+                    wire:confirm="Terbitkan Kamus RS Tahun {{ $this->book->year }}? PDF akan dibuat dan tersedia di Riwayat Ekspor."
+                    class="w-full rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-600">
+                    Terbitkan PDF
+                </button>
+            </div>
         @endif
 
-        {{-- Bab Dapat Disunting --}}
-        <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-2 mb-1">Dapat Disunting</p>
-        @foreach(['sampul' => 'Sampul', 'pengantar' => 'Kata Pengantar', 'perdir' => 'Peraturan Direktur'] as $kunci => $label)
-        <button wire:click="setBabAktif('{{ $kunci }}')"
-            class="w-full text-left px-3 py-1.5 rounded text-sm {{ $babAktif === $kunci ? 'bg-primary-50 text-primary-700 font-medium dark:bg-primary-900/20 dark:text-primary-400' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }}">
-            {{ $label }}
-        </button>
-        @endforeach
+        {{-- Navigasi --}}
+        <nav class="flex-1 overflow-y-auto p-2">
 
-        {{-- Bab Terisi Otomatis --}}
-        <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-2 mb-1 mt-4">Terisi Otomatis</p>
-        @foreach(['pengesahan' => 'Lembar Pengesahan', 'daftar_isi' => 'Daftar Isi'] as $kunci => $label)
-        <button wire:click="setBabAktif('{{ $kunci }}')"
-            class="w-full text-left px-3 py-1.5 rounded text-sm {{ $babAktif === $kunci ? 'bg-primary-50 text-primary-700 font-medium dark:bg-primary-900/20 dark:text-primary-400' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }}">
-            {{ $label }}
-        </button>
-        @endforeach
-
-        <div class="border-t border-gray-200 dark:border-gray-700 my-2"></div>
-
-        {{-- A. INM --}}
-        <button wire:click="setBabAktif('inm')"
-            class="w-full text-left px-3 py-1.5 rounded text-sm {{ $babAktif === 'inm' ? 'bg-primary-50 text-primary-700 font-medium dark:bg-primary-900/20 dark:text-primary-400' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }}">
-            A. INM
-            <span class="text-xs text-gray-400">({{ $this->rsData['inm']->count() }})</span>
-        </button>
-
-        {{-- B. IMP-RS --}}
-        <button wire:click="setBabAktif('imp_rs')"
-            class="w-full text-left px-3 py-1.5 rounded text-sm {{ $babAktif === 'imp_rs' ? 'bg-primary-50 text-primary-700 font-medium dark:bg-primary-900/20 dark:text-primary-400' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }}">
-            B. IMP-RS
-            <span class="text-xs text-gray-400">({{ $this->rsData['imp_rs']->count() }})</span>
-        </button>
-
-        {{-- C. IMP-Unit collapsible --}}
-        <div>
-            <button wire:click="toggleCabangImpUnit"
-                class="w-full text-left px-3 py-1.5 rounded text-sm text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800 flex justify-between items-center">
-                <span>C. IMP-Unit</span>
-                <span class="text-xs">{{ $cabangImpUnit ? '▼' : '▶' }}</span>
-            </button>
-            @if($cabangImpUnit)
-            <div class="ml-4 mt-1 space-y-0.5">
-                @forelse($this->rsData['imp_unit'] as $unitNama => $indicators)
-                    @if($unitNama !== 'Belum Dipetakan')
-                    <button wire:click="setBabAktif('imp_unit', '{{ addslashes($unitNama) }}')"
-                        class="w-full text-left px-3 py-1 rounded text-xs {{ $babAktif === 'imp_unit' && $unitAktif === $unitNama ? 'bg-primary-50 text-primary-700 font-medium dark:bg-primary-900/20 dark:text-primary-400' : 'text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800' }}">
-                        {{ $unitNama }}
-                        <span class="text-gray-400">({{ count($indicators) }})</span>
+            {{-- Dapat Disunting --}}
+            <div class="mb-4">
+                <p class="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider
+                    {{ $modeSunting ? 'text-primary-500 dark:text-primary-400' : 'text-gray-400 dark:text-gray-500' }}">
+                    {{ $modeSunting ? 'Sedang Disunting' : 'Dapat Disunting' }}
+                </p>
+                @foreach(['sampul' => 'Sampul', 'pengantar' => 'Kata Pengantar', 'perdir' => 'Peraturan Direktur'] as $kunci => $label)
+                    <button type="button" wire:click="setBabAktif('{{ $kunci }}')"
+                        class="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors
+                            {{ $babAktif === $kunci
+                                ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-900/20 dark:text-primary-400'
+                                : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800' }}">
+                        @if($babAktif === $kunci && $modeSunting)
+                            <x-heroicon-o-pencil class="mr-1.5 h-3.5 w-3.5 shrink-0 text-primary-500" />
+                        @else
+                            <span class="mr-1.5 h-3.5 w-3.5 shrink-0"></span>
+                        @endif
+                        {{ $label }}
                     </button>
-                    @endif
-                @empty
-                    <p class="px-3 py-1 text-xs text-gray-400">Belum ada unit dipetakan</p>
-                @endforelse
+                @endforeach
             </div>
-            @endif
-        </div>
 
-        {{-- Tombol Terbitkan --}}
-        <div class="mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
-            @if($this->canEdit())
-            <button
-                wire:click="terbitkan"
-                wire:confirm="Terbitkan Kamus RS Tahun {{ $this->book->year }}? PDF akan dibuat dan tersedia di Riwayat Ekspor."
-                class="w-full bg-primary-500 hover:bg-primary-600 text-white rounded px-3 py-2 text-sm font-medium">
-                Terbitkan PDF
-            </button>
-            @endif
-        </div>
+            {{-- Terisi Otomatis --}}
+            <div>
+                <p class="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                    Terisi Otomatis
+                </p>
+                @foreach(['pengesahan' => 'Lembar Pengesahan', 'daftar_isi' => 'Daftar Isi'] as $kunci => $label)
+                    <button type="button" wire:click="setBabAktif('{{ $kunci }}')"
+                        class="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors
+                            {{ $babAktif === $kunci
+                                ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-900/20 dark:text-primary-400'
+                                : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800' }}">
+                        <span class="mr-1.5 h-3.5 w-3.5 shrink-0"></span>
+                        {{ $label }}
+                    </button>
+                @endforeach
+
+                <button type="button" wire:click="setBabAktif('inm')"
+                    class="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors
+                        {{ $babAktif === 'inm'
+                            ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-900/20 dark:text-primary-400'
+                            : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800' }}">
+                    <span class="mr-1.5 h-3.5 w-3.5 shrink-0"></span>
+                    <span class="flex-1">A. INM</span>
+                    <span class="ml-1 text-xs text-gray-400">({{ $this->rsData['inm']->count() }})</span>
+                </button>
+
+                <button type="button" wire:click="setBabAktif('imp_rs')"
+                    class="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors
+                        {{ $babAktif === 'imp_rs'
+                            ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-900/20 dark:text-primary-400'
+                            : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800' }}">
+                    <span class="mr-1.5 h-3.5 w-3.5 shrink-0"></span>
+                    <span class="flex-1">B. IMP-RS</span>
+                    <span class="ml-1 text-xs text-gray-400">({{ $this->rsData['imp_rs']->count() }})</span>
+                </button>
+
+                <button type="button" wire:click="toggleCabangImpUnit"
+                    class="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors
+                        {{ $babAktif === 'imp_unit'
+                            ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-900/20 dark:text-primary-400'
+                            : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800' }}">
+                    <x-heroicon-o-chevron-down class="mr-1.5 h-3.5 w-3.5 shrink-0 transition-transform {{ $cabangImpUnit ? '' : '-rotate-90' }}" />
+                    <span class="flex-1">C. IMP-Unit</span>
+                </button>
+
+                @if($cabangImpUnit)
+                    <div class="ml-4 mt-0.5 space-y-0.5 border-l border-gray-200 pl-2 dark:border-gray-700">
+                        @forelse($this->rsData['imp_unit'] as $unitNama => $indicators)
+                            @if($unitNama !== 'Belum Dipetakan')
+                                <button type="button" wire:click="setBabAktif('imp_unit', '{{ addslashes($unitNama) }}')"
+                                    class="flex w-full items-center rounded-md px-2 py-1 text-left text-xs transition-colors
+                                        {{ $babAktif === 'imp_unit' && $unitAktif === $unitNama
+                                            ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-900/20 dark:text-primary-400'
+                                            : 'text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800' }}">
+                                    <span class="flex-1 truncate">{{ $unitNama }}</span>
+                                    <span class="ml-1 text-gray-400">({{ count($indicators) }})</span>
+                                </button>
+                            @endif
+                        @empty
+                            <p class="px-2 py-1 text-xs text-gray-400">Belum ada unit</p>
+                        @endforelse
+                    </div>
+                @endif
+            </div>
+        </nav>
     </div>
 
     {{-- AREA KONTEN --}}
-    <div class="flex-1 overflow-y-auto p-6">
+    <div class="min-w-0 flex-1 overflow-y-auto bg-white p-6 dark:bg-gray-900">
+
         @if($this->book->status->value === 'archived')
-            <div class="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded text-sm text-yellow-800 dark:bg-yellow-900/20 dark:border-yellow-800 dark:text-yellow-300">
+            <div class="mb-4 rounded-lg border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300">
                 Buku ini telah diarsipkan. Kamus hanya dapat dilihat, tidak dapat disunting atau diterbitkan.
+            </div>
+        @endif
+
+        {{-- Banner mode sunting (hanya untuk bagian yang bisa disunting) --}}
+        @if($modeSunting && in_array($babAktif, ['sampul', 'pengantar', 'perdir']))
+            <div class="mb-4 flex items-center gap-2 rounded-lg border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-primary-700 dark:border-primary-800 dark:bg-primary-900/20 dark:text-primary-400">
+                <x-heroicon-o-pencil-square class="h-4 w-4 shrink-0" />
+                Mode Sunting aktif. Simpan perubahan setelah selesai mengedit.
             </div>
         @endif
 

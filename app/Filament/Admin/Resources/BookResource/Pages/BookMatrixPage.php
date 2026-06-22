@@ -35,4 +35,9 @@ class BookMatrixPage extends EditRecord
     {
         return [];
     }
+
+    public function getRelationManagers(): array
+    {
+        return [];
+    }
 }

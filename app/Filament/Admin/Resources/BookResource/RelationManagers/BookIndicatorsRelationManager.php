@@ -21,13 +21,20 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
 
+#[Lazy]
 class BookIndicatorsRelationManager extends RelationManager
 {
     protected static string $relationship = 'indicators';
 
     protected static ?string $title = 'Indikator dalam Buku';
+
+    public function placeholder(): \Illuminate\View\View
+    {
+        return view('livewire.placeholders.book-indicators-skeleton');
+    }
 
     #[On('mapping-updated')]
     public function refreshTable(): void
@@ -42,7 +49,16 @@ class BookIndicatorsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
+        $bookId = $this->getOwnerRecord()->id;
+
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->addSelect([
+                'unit_mapping_count' => IndicatorUnitMapping::withoutGlobalScopes()
+                    ->selectRaw('count(*)')
+                    ->join('book_indicators', 'indicator_unit_mappings.book_indicator_id', '=', 'book_indicators.id')
+                    ->whereColumn('book_indicators.indicator_id', 'indicators.id')
+                    ->where('book_indicators.book_id', $bookId),
+            ]))
             ->columns([
                 TextColumn::make('judul_indikator')
                     ->label('Nama Indikator')
@@ -69,24 +85,9 @@ class BookIndicatorsRelationManager extends RelationManager
                     ->suffix('%')
                     ->sortable()
                     ->placeholder('-'),
-                TextColumn::make('mapped_units_count')
+                TextColumn::make('unit_mapping_count')
                     ->label('Unit')
-                    ->state(function (Indicator $record): string {
-                        $bookIndicator = $this->getOwnerRecord()
-                            ->bookIndicators()
-                            ->where('indicator_id', $record->id)
-                            ->first();
-
-                        if (! $bookIndicator) {
-                            return '0 unit';
-                        }
-
-                        $count = IndicatorUnitMapping::withoutGlobalScopes()
-                            ->where('book_indicator_id', $bookIndicator->id)
-                            ->count();
-
-                        return $count.' unit';
-                    })
+                    ->state(fn (Indicator $record): string => ($record->unit_mapping_count ?? 0).' unit')
                     ->badge()
                     ->color(fn (string $state): string => (int) $state > 0 ? 'success' : 'gray'),
             ])
@@ -206,13 +207,13 @@ class BookIndicatorsRelationManager extends RelationManager
                         }
 
                         $newUnitIds = array_map('intval', $data['unit_ids'] ?? []);
-                        $currentMappings = $bookIndicator->mappings()->get();
+                        $currentMappings = $bookIndicator->mappings()->with('dailyInputs')->get();
 
                         // Remove unchecked units (only if no daily inputs)
                         $blocked = 0;
                         foreach ($currentMappings as $mapping) {
                             if (! in_array($mapping->unit_id, $newUnitIds)) {
-                                if ($mapping->dailyInputs()->exists()) {
+                                if ($mapping->dailyInputs->isNotEmpty()) {
                                     $blocked++;
                                 } else {
                                     $mapping->delete();

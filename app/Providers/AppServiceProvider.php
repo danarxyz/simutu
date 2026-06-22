@@ -25,9 +25,12 @@ use Filament\Auth\Http\Responses\Contracts\LoginResponse as LoginResponseContrac
 use Filament\Forms\Components\Select;
 use Illuminate\Cache\Console\ClearCommand as CacheClearCommand;
 use Illuminate\Foundation\Console\KeyGenerateCommand;
+use Illuminate\Http\Request;
 use Illuminate\Queue\Worker;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Validation\Rules\Password;
 use Spatie\Activitylog\Models\Activity;
 
@@ -41,6 +44,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        RateLimiter::for('fonnte-webhook', function (Request $request) {
+            $limit = (int) config('services.fonnte.webhook_rate_limit', 60);
+            return Limit::perMinute($limit)->by($request->ip());
+        });
+
         Select::configureUsing(function (Select $select) {
             $select->native(false);
         });

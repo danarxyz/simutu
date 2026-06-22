@@ -43,6 +43,7 @@ class UserResourceTest extends TestCase
             ->set('data.username', 'suster_ana')
             ->set('data.email', 'ana@rs.id')
             ->set('data.password', 'rahasia123')
+            ->set('data.password_confirmation', 'rahasia123')
             ->set('data.phone_number', '081234567890')
             ->set('data.roles', 'pengisi_data_unit')
             ->call('create')
@@ -63,7 +64,8 @@ class UserResourceTest extends TestCase
             ->set('data.nip', '87654321')
             ->set('data.username', 'budi123')
             ->set('data.email', 'budi@rs.id')
-            ->set('data.password', 'pass1234')
+            ->set('data.password', 'pass123456')
+            ->set('data.password_confirmation', 'pass123456')
             ->set('data.phone_number', '082345678901')
             ->set('data.roles', 'pengisi_data_unit')
             ->set('data.unit_assignments', [
@@ -96,7 +98,7 @@ class UserResourceTest extends TestCase
             ->set('data.name', 'Orang Lain')
             ->set('data.username', 'duplikat')
             ->set('data.email', 'lain@rs.id')
-            ->set('data.password', 'pass1234')
+            ->set('data.password', 'pass123456')
             ->call('create')
             ->assertHasFormErrors(['username']);
     }
@@ -143,7 +145,7 @@ class UserResourceTest extends TestCase
             ->set('data.name', 'Pegawai Lain')
             ->set('data.username', 'pegawai_lain')
             ->set('data.nip', '12345678')
-            ->set('data.password', 'pass1234')
+            ->set('data.password', 'pass123456')
             ->set('data.phone_number', '081234567891')
             ->call('create')
             ->assertHasFormErrors(['nip']);
@@ -166,6 +168,63 @@ class UserResourceTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas('users', ['id' => $user->id, 'name' => 'Nama Baru']);
+    }
+
+    public function test_create_user_fails_if_password_confirmation_mismatch(): void
+    {
+        Livewire::test(CreateUser::class)
+            ->set('data.name', 'Test User')
+            ->set('data.nip', '11111111')
+            ->set('data.username', 'test_user')
+            ->set('data.phone_number', '081111111111')
+            ->set('data.roles', 'pengisi_data_unit')
+            ->set('data.password', 'password123')
+            ->set('data.password_confirmation', 'berbeda456')
+            ->call('create')
+            ->assertHasFormErrors(['password']);
+    }
+
+    public function test_create_user_fails_if_nip_exceeds_10_digits(): void
+    {
+        Livewire::test(CreateUser::class)
+            ->set('data.name', 'Test NIP')
+            ->set('data.nip', '12345678901')
+            ->set('data.username', 'test_nip')
+            ->set('data.phone_number', '081111111112')
+            ->set('data.roles', 'pengisi_data_unit')
+            ->set('data.password', 'password123')
+            ->set('data.password_confirmation', 'password123')
+            ->call('create')
+            ->assertHasFormErrors(['nip']);
+    }
+
+    public function test_create_user_fails_if_jabatan_ttd_missing_for_unit_assignment(): void
+    {
+        $unit = Unit::factory()->create();
+
+        Livewire::test(CreateUser::class)
+            ->set('data.name', 'Test Jabatan')
+            ->set('data.nip', '99999999')
+            ->set('data.username', 'test_jabatan')
+            ->set('data.phone_number', '081111111113')
+            ->set('data.roles', 'pengisi_data_unit')
+            ->set('data.password', 'password123')
+            ->set('data.password_confirmation', 'password123')
+            ->set('data.unit_assignments', [
+                ['unit_id' => $unit->id, 'jabatan_ttd' => ''],
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['unit_assignments.0.jabatan_ttd']);
+    }
+
+    public function test_edit_user_does_not_have_manual_reset_password_action(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole('pengisi_data_unit');
+
+        $component = Livewire::test(EditUser::class, ['record' => $user->getRouteKey()]);
+
+        $component->assertActionDoesNotExist('resetPassword');
     }
 
     public function test_unit_assignment_service_prevents_duplicate_pic_per_unit(): void

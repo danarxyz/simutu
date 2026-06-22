@@ -121,4 +121,51 @@ class FonnteWebhookTest extends TestCase
 
         $response->assertOk();
     }
+
+    public function test_status_webhook_rate_limits_excessive_requests(): void
+    {
+        config(['services.fonnte.webhook_rate_limit' => 2]);
+
+        $payload = ['id' => 'msg-rl-001', 'status' => 'sent', 'device' => '628123456789'];
+
+        $this->postJson("/webhook/fonnte/{$this->secret}/status", $payload)->assertOk();
+        $this->postJson("/webhook/fonnte/{$this->secret}/status", $payload)->assertOk();
+        $this->postJson("/webhook/fonnte/{$this->secret}/status", $payload)->assertStatus(429);
+    }
+
+    public function test_device_webhook_rate_limits_excessive_requests(): void
+    {
+        config(['services.fonnte.webhook_rate_limit' => 2]);
+
+        $payload = ['device' => '628123456789', 'status' => 'connect'];
+
+        $this->postJson("/webhook/fonnte/{$this->secret}/device", $payload)->assertOk();
+        $this->postJson("/webhook/fonnte/{$this->secret}/device", $payload)->assertOk();
+        $this->postJson("/webhook/fonnte/{$this->secret}/device", $payload)->assertStatus(429);
+    }
+
+    public function test_status_webhook_skips_duplicate_message_id(): void
+    {
+        Redis::flushdb();
+
+        $log = WaSendLog::factory()->create([
+            'status'            => 'queued',
+            'fonnte_message_id' => 'msg-dedup-001',
+        ]);
+
+        $payload = ['id' => 'msg-dedup-001', 'status' => 'sent', 'device' => '628123456789'];
+
+        // First call processes and updates status to sent
+        $this->postJson("/webhook/fonnte/{$this->secret}/status", $payload)->assertOk();
+        $this->assertDatabaseHas('wa_send_logs', ['id' => $log->id, 'status' => 'sent']);
+
+        // Refresh first so Eloquent sees status='sent', then update to 'queued' marks it dirty
+        $log->refresh();
+        $log->update(['status' => 'queued']);
+
+        // Second call with same message_id must be skipped (dedup)
+        $this->postJson("/webhook/fonnte/{$this->secret}/status", $payload)->assertOk();
+        $this->assertDatabaseHas('wa_send_logs', ['id' => $log->id, 'status' => 'queued']);
+    }
+
 }

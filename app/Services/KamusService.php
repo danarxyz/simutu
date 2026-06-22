@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\BookKamusSection;
+use App\Models\IndicatorUnitMapping;
 use App\Models\Unit;
 use Illuminate\Support\Collection;
 
@@ -20,7 +21,7 @@ class KamusService
     {
         $bookIndicators = BookIndicator::withoutGlobalScopes()
             ->where('book_id', $book->id)
-            ->with('indicator')
+            ->with(['indicator', 'mappings' => fn ($q) => $q->withoutGlobalScopes()->where('is_active', true)->with('unit')])
             ->get();
 
         $inm = $bookIndicators
@@ -47,7 +48,7 @@ class KamusService
                 continue;
             }
 
-            $unitMappings = $bookIndicator->mappings()->withoutGlobalScopes()->with('unit')->where('is_active', true)->get();
+            $unitMappings = $bookIndicator->mappings;
 
             foreach ($unitMappings as $mapping) {
                 $unitName = $mapping->unit?->name ?? 'Unit Lain';
@@ -92,6 +93,32 @@ class KamusService
     }
 
     /**
+     * @return Collection<int, Unit>
+     */
+    public function getMappedUnits(Book $book): Collection
+    {
+        return Unit::query()
+            ->where('is_active', true)
+            ->whereHas('mappings', function ($query) use ($book): void {
+                $query->withoutGlobalScopes()
+                    ->where('is_active', true)
+                    ->whereHas('bookIndicator', fn ($bookIndicatorQuery) => $bookIndicatorQuery->where('book_id', $book->id));
+            })
+            ->orderBy('name')
+            ->get(['id', 'name']);
+    }
+
+    public function unitHasMapping(Book $book, int $unitId): bool
+    {
+        return IndicatorUnitMapping::withoutGlobalScopes()
+            ->where('unit_id', $unitId)
+            ->where('is_active', true)
+            ->whereHas('unit', fn ($query) => $query->where('is_active', true))
+            ->whereHas('bookIndicator', fn ($query) => $query->where('book_id', $book->id))
+            ->exists();
+    }
+
+    /**
      * Build data untuk Kamus Profil Mutu Unit.
      * Includes semua indikator dari semua layer yang dipetakan ke unit ini.
      *
@@ -104,7 +131,7 @@ class KamusService
             ->with(['indicator', 'mappings' => fn ($q) => $q->withoutGlobalScopes()->where('unit_id', $unit->id)->where('is_active', true)])
             ->get();
 
-        // Indikator yang dipetakan ke unit ini (nasional, prioritas_rs, prioritas_unit)
+        // Indikator yang dipetakan ke unit ini.
         $mapped = $bookIndicators->filter(fn (BookIndicator $bi) => $bi->mappings->isNotEmpty());
 
         $inm = $mapped
@@ -122,8 +149,7 @@ class KamusService
             ->map(fn (BookIndicator $bi) => $bi->indicator)
             ->values();
 
-        // layer = 'unit': indikator milik unit ini
-        $unitIndicators = $bookIndicators
+        $unitIndicators = $mapped
             ->filter(fn (BookIndicator $bi) => $bi->indicator?->layer === 'unit')
             ->map(fn (BookIndicator $bi) => $bi->indicator)
             ->values();

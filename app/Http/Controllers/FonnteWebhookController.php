@@ -23,9 +23,22 @@ class FonnteWebhookController extends Controller
         $messageId = $request->input('id');
         $status    = $request->input('status');
 
+        Log::info('Fonnte status webhook received', [
+            'message_id' => $messageId,
+            'status'     => $status,
+            'ip'         => $request->ip(),
+        ]);
+
         if (! $messageId || ! $status) {
             return response()->json(['ok' => true]);
         }
+
+        // Dedup: skip if same message_id already processed within 5 minutes
+        $dedupeKey = "fonnte:status:dedup:{$messageId}";
+        if (! Redis::setnx($dedupeKey, 1)) {
+            return response()->json(['ok' => true]);
+        }
+        Redis::expire($dedupeKey, 300);
 
         $mapped = match ($status) {
             'sent'                             => 'sent',
@@ -71,6 +84,12 @@ class FonnteWebhookController extends Controller
 
         $status  = strtolower((string) $request->input('status', ''));
         $reason  = (string) $request->input('reason', '');
+
+        Log::info('Fonnte device webhook received', [
+            'status' => $status,
+            'reason' => $reason,
+            'ip'     => $request->ip(),
+        ]);
         $breaker = app(WaCircuitBreaker::class);
 
         if ($status === 'connect') {

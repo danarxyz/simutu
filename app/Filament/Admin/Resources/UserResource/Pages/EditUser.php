@@ -13,10 +13,10 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Components\View;
+use Filament\Support\Enums\Width;
 
 class EditUser extends EditRecord
 {
@@ -24,39 +24,20 @@ class EditUser extends EditRecord
 
     protected static string $resource = UserResource::class;
 
+    public function getBreadcrumb(): string
+    {
+        return 'Ubah: ' . $this->record->name;
+    }
+
+    public function getMaxContentWidth(): Width|string|null
+    {
+        return Width::Full;
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             $this->getCancelFormAction(),
-            Action::make('resetPassword')
-                ->label('Reset Password')
-                ->icon('heroicon-o-key')
-                ->color('gray')
-                ->schema([
-                    TextInput::make('new_password')
-                        ->label('Password Baru')
-                        ->password()
-                        ->revealable()
-                        ->required()
-                        ->minLength(8),
-                    TextInput::make('new_password_confirmation')
-                        ->label('Konfirmasi Password')
-                        ->password()
-                        ->revealable()
-                        ->required()
-                        ->same('new_password'),
-                ])
-                ->modalWidth('xl')
-                ->modalSubmitActionLabel('Ya, Reset Password')
-                ->modalCancelActionLabel('Tidak, Batal')
-                ->action(function (array $data): void {
-                    $this->record->update(['password' => $data['new_password']]);
-
-                    Notification::make()
-                        ->title('Password berhasil direset')
-                        ->duration(3000)->success()
-                        ->send();
-                }),
             Action::make('deactivate')
                 ->label('Nonaktifkan Pengguna')
                 ->icon('heroicon-o-no-symbol')

@@ -172,6 +172,7 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 - [x] `unsavedChangesAlerts()` aktif di kedua panel
 - [x] Bug Fixes E2E: Enforced form validation, toast feedback, scheduler stuck export recovery, Carbon addDays TypeError fix, empty cells tooltips, filter persistence, clean URL query parameters, dashboard deadline context, and table footer summary row.
 - [x] UI/UX Fix: Changed the report export ActionGroup color from `gray` to `primary` (theme color) and removed the `gray` color from child actions to prevent the button from looking disabled.
+- [x] UI/UX Theme Customization: Configured sidebar navigation menu items to use a soft orange background (`var(--color-brand-100)`) on hover and solid brand orange (`#F3900F` / `var(--color-brand-500)`) with white text/icon/bullets when active. Added to both admin and unit custom CSS files. *Perbaikan: Menyelaraskan nilai OKLCH `--color-brand-*` agar menggunakan hue `63.055` agar persis sama dengan warna primary `#F3900F` yang di-generate dinamis oleh Filament (sebelumnya menggunakan hue `55` yang cenderung lebih kemerahan).*
 - [x] UI/UX & Validation Fix (User Management): Fixed 5 remaining items on user management: disabled autocomplete and changed placeholder for `jabatan_ttd` field, customized breadcrumbs for Create/Edit/View User pages, implemented real-time password confirmation validation, restricted NIP text field client-side using Alpine.js (blocking typing more than 10 digits/non-digits), and disabled HTML5 native validation globally (using a `novalidate` layout injection).
 
 ### Catatan
@@ -599,3 +600,11 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - To filter on a particular test name: `php artisan test --compact --filter=testName` (recommended after making a change to a related file).
 
 </laravel-boost-guidelines>
+
+## Catatan Implementasi 2026-06-22 — Kamus Document Composer
+
+- Melengkapi guard penerbitan Kamus RS/Unit agar export baru diblokir saat masih ada export kamus untuk buku yang sama dengan status `processing` atau `rendering`.
+- Kamus Unit sekarang hanya menawarkan unit aktif yang punya mapping aktif pada buku terkait, memakai route `/{unitId}` saat unit dipilih, dan mencegah indikator unit lain muncul di data kamus unit.
+- Tombol lama "Buat PDF Kamus RS" di halaman Informasi Buku dihapus agar penerbitan terpusat lewat Document Composer.
+- `ExportKamusPdfJob::failed()` sekarang memberi pesan berbeda untuk PDF server, storage, dan timeout, lalu mengarah ke Riwayat Ekspor buku.
+- Verifikasi: `docker compose exec -T app vendor/bin/pint --dirty --format agent`; `docker compose exec -T app php artisan test --compact tests/Feature/KamusComposerCompletionTest.php`; `docker compose exec -T app php artisan test --compact tests/Feature/Pages/KamusRsComposerTest.php`.

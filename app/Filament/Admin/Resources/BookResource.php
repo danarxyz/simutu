@@ -17,6 +17,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
+use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
@@ -46,6 +47,8 @@ class BookResource extends Resource
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
 
     protected static ?int $navigationSort = 4;
+
+    protected static ?SubNavigationPosition $subNavigationPosition = SubNavigationPosition::Top;
 
     public static function form(Schema $schema): Schema
     {
@@ -192,7 +195,7 @@ class BookResource extends Resource
                         $sourceBook = Book::findOrFail($data['source_book_id']);
                         $copied = 0;
 
-                        foreach ($sourceBook->bookIndicators()->with('indicator', 'mappings')->get() as $sourceBookIndicator) {
+                        foreach ($sourceBook->bookIndicators()->with('indicator', 'mappings.unit')->get() as $sourceBookIndicator) {
                             $indicator = $sourceBookIndicator->indicator;
                             if (! $indicator || ! $indicator->is_active) {
                                 continue;

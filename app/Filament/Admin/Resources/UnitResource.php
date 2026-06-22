@@ -49,46 +49,69 @@ class UnitResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([
-            Callout::make('Unit nonaktif — operator tidak dapat menginput data dan unit tidak tampil di laporan. Klik tombol "Aktifkan" di kanan atas untuk mengaktifkan kembali.')
+        return $schema->columns(1)->components([
+            Callout::make('Unit ini sedang nonaktif. Operator tidak dapat menginput data dan unit tidak tampil di laporan. Klik tombol "Aktifkan" di kanan atas untuk mengaktifkan kembali.')
                 ->warning()
-                ->columnSpanFull()
                 ->visible(fn (?Unit $record) => $record && ! $record->is_active),
-            TextInput::make('name')
-                ->label('Nama Unit')
-                ->helperText('Nama lengkap unit kerja. Contoh: Instalasi Gawat Darurat, Ruang ICU.')
-                ->required()
-                ->maxLength(100)
-                ->live(onBlur: true)
-                ->rules(['regex:/^[^<>]+$/'])
-                ->validationMessages([
-                    'required' => 'Nama Unit wajib diisi.',
-                    'max' => 'Nama Unit tidak boleh lebih dari 100 karakter.',
-                    'regex' => 'Nama Unit tidak boleh mengandung karakter < atau >.',
-                ]),
-            TextInput::make('code')
-                ->label('Kode Unit')
-                ->helperText('Singkatan unik unit, tampil di tabel & laporan. Contoh: IGD, ICU, POLI-UM.')
-                ->required()
-                ->unique(Unit::class, 'code', ignoreRecord: true)
-                ->maxLength(10)
-                ->live(onBlur: true)
-                ->afterStateUpdated(fn ($state, callable $set) => $set('code', strtoupper(trim((string) $state))))
-                ->dehydrateStateUsing(fn ($state) => strtoupper(trim((string) $state)))
-                ->rules(['alpha_dash', 'max:10'])
-                ->validationMessages([
-                    'required' => 'Kode Unit wajib diisi.',
-                    'alpha_dash' => 'Kode Unit hanya boleh berisi huruf, angka, dan tanda hubung.',
-                    'max' => 'Kode Unit tidak boleh lebih dari 10 karakter.',
-                    'unique' => 'Kode Unit ini sudah digunakan.',
-                ]),
-            Select::make('pic_user_id')
-                ->label('PIC Unit')
-                ->helperText('Person In Charge — penanggung jawab mutu unit yang bertanggung jawab atas unit ini. Opsional.')
-                ->relationship('picUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at')->role('penanggungjawab_unit'))
-                ->searchable()
-                ->preload()
-                ->nullable(),
+
+            Grid::make(12)->schema([
+
+                // ── Kiri (7/12): Identitas Unit ──────────────────────────────────
+                Section::make('1. Identitas Unit')
+                    ->description('Nama dan kode unik unit kerja di rumah sakit.')
+                    ->icon('heroicon-o-building-office-2')
+                    ->schema([
+                        Grid::make(2)->schema([
+                            TextInput::make('name')
+                                ->label('Nama Unit')
+                                ->helperText('Nama lengkap unit kerja. Contoh: Instalasi Gawat Darurat, Ruang ICU.')
+                                ->required()
+                                ->maxLength(100)
+                                ->live(onBlur: true)
+                                ->rules(['regex:/^[^<>]+$/'])
+                                ->validationMessages([
+                                    'required' => 'Nama Unit wajib diisi.',
+                                    'max' => 'Nama Unit tidak boleh lebih dari 100 karakter.',
+                                    'regex' => 'Nama Unit tidak boleh mengandung karakter < atau >.',
+                                ]),
+                            TextInput::make('code')
+                                ->label('Kode Unit')
+                                ->helperText('Singkatan unik, tampil di tabel dan laporan. Contoh: IGD, ICU, POLI-UM.')
+                                ->required()
+                                ->unique(Unit::class, 'code', ignoreRecord: true)
+                                ->maxLength(10)
+                                ->live(onBlur: true)
+                                ->afterStateUpdated(fn ($state, callable $set) => $set('code', strtoupper(trim((string) $state))))
+                                ->dehydrateStateUsing(fn ($state) => strtoupper(trim((string) $state)))
+                                ->rules(['alpha_dash', 'max:10'])
+                                ->validationMessages([
+                                    'required' => 'Kode Unit wajib diisi.',
+                                    'alpha_dash' => 'Kode Unit hanya boleh berisi huruf, angka, dan tanda hubung.',
+                                    'max' => 'Kode Unit tidak boleh lebih dari 10 karakter.',
+                                    'unique' => 'Kode Unit ini sudah digunakan.',
+                                ]),
+                        ]),
+                    ])
+                    ->columnSpan(['default' => 12, 'lg' => 7]),
+
+                // ── Kanan (5/12): Penanggung Jawab ───────────────────────────────
+                Section::make('2. Penanggung Jawab Mutu')
+                    ->description('Person In Charge yang bertanggung jawab atas mutu unit ini.')
+                    ->icon('heroicon-o-user-circle')
+                    ->schema([
+                        Select::make('pic_user_id')
+                            ->label('PIC Unit')
+                            ->helperText('Opsional. Hanya pengguna dengan role Penanggung Jawab Mutu Unit yang tampil.')
+                            ->relationship('picUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at')->role('penanggungjawab_unit'))
+                            ->searchable()
+                            ->preload()
+                            ->nullable(),
+                        Callout::make('Jika belum ada PIC, unit tetap dapat digunakan. PIC dapat ditambahkan kapan saja.')
+                            ->info(),
+                    ])
+                    ->columnSpan(['default' => 12, 'lg' => 5]),
+
+            ]),
         ]);
     }
 

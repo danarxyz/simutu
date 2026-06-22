@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Enums\ExportStatus;
+use App\Filament\Admin\Resources\BookResource;
 use App\Models\Book;
 use App\Models\Export;
 use App\Models\ExportSignature;
@@ -20,8 +21,11 @@ use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\UnableToWriteFile;
 use Spatie\LaravelPdf\Drivers\GotenbergDriver;
 use Spatie\LaravelPdf\Facades\Pdf;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Throwable;
 
 #[Tries(3)]
 #[FailOnTimeout]
@@ -139,22 +143,51 @@ class ExportKamusPdfJob implements ShouldQueue
         }
     }
 
-    public function failed(?\Throwable $e): void
+    public function failed(?Throwable $e): void
     {
         Export::where('id', $this->exportId)->update(['status' => ExportStatus::Failed]);
 
         $user = User::find($this->userId);
         if ($user) {
+            $message = $this->failureMessage($e);
+
             Notification::make()
-                ->title('Export Kamus PDF Gagal')
-                ->body('Server gagal memproses file Kamus. Coba export ulang.')
+                ->title('Penerbitan gagal')
+                ->body($message)
                 ->danger()
                 ->actions([
                     NotificationAction::make('lihat')
-                        ->label('Buka Export History')
-                        ->url(url('/admin/export-history')),
+                        ->label('Buka Riwayat Ekspor')
+                        ->url(BookResource::getUrl('ekspor', ['record' => $this->bookId])),
                 ])
                 ->sendToDatabase($user);
         }
+    }
+
+    private function failureMessage(?Throwable $e): string
+    {
+        if ($e instanceof ProcessTimedOutException) {
+            return 'Penerbitan memakan waktu terlalu lama. Kemungkinan karena jumlah indikator yang besar. Coba lagi.';
+        }
+
+        if ($e instanceof UnableToWriteFile) {
+            return 'Penerbitan gagal. Gagal menyimpan berkas. Periksa kapasitas penyimpanan.';
+        }
+
+        $message = mb_strtolower($e?->getMessage() ?? '');
+
+        if (str_contains($message, 'timeout') || str_contains($message, 'timed out')) {
+            return 'Penerbitan memakan waktu terlalu lama. Kemungkinan karena jumlah indikator yang besar. Coba lagi.';
+        }
+
+        if (str_contains($message, 'storage') || str_contains($message, 'write') || str_contains($message, 'disk')) {
+            return 'Penerbitan gagal. Gagal menyimpan berkas. Periksa kapasitas penyimpanan.';
+        }
+
+        if (str_contains($message, 'gotenberg') || str_contains($message, 'connection') || str_contains($message, 'connect')) {
+            return 'Penerbitan gagal. Server PDF tidak merespons. Coba lagi atau hubungi administrator.';
+        }
+
+        return 'Penerbitan gagal. Server PDF tidak merespons. Coba lagi atau hubungi administrator.';
     }
 }

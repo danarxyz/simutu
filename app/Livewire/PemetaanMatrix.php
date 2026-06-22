@@ -8,6 +8,7 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\Unit;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
@@ -17,7 +18,9 @@ class PemetaanMatrix extends Component
 {
     public int $bookId;
 
-    public ?string $selectedLayer = null;
+    public string $selectedLayer = 'nasional';
+
+    public bool $dataLoaded = false;
 
     /** Set of "bookIndicatorId_unitId" strings for O(1) lookup */
     public array $mappedSet = [];
@@ -25,10 +28,22 @@ class PemetaanMatrix extends Component
     /** Track which cells are currently being toggled */
     public array $loadingCells = [];
 
+    public static array $layers = [
+        'nasional'       => 'Nasional (INM)',
+        'prioritas_rs'   => 'Prioritas RS (IMP-RS)',
+        'prioritas_unit' => 'Prioritas Unit (IMP-Unit)',
+        'unit'           => 'Unit (IM-Unit)',
+    ];
+
     public function mount(int $bookId): void
     {
         $this->bookId = $bookId;
+    }
+
+    public function initialize(): void
+    {
         $this->loadMappedSet();
+        $this->dataLoaded = true;
     }
 
     #[Computed]
@@ -46,22 +61,37 @@ class PemetaanMatrix extends Component
     #[Computed]
     public function bookIndicators(): Collection
     {
-        if (! $this->selectedLayer) {
-            return collect();
-        }
-
         return BookIndicator::withoutGlobalScopes()
             ->where('book_id', $this->bookId)
             ->whereHas('indicator', fn ($q) => $q->where('layer', $this->selectedLayer))
             ->with('indicator')
             ->get()
-            ->sortBy('indicator.judul_indikator');
+            ->sortBy('indicator.judul_indikator')
+            ->values();
+    }
+
+    #[Computed]
+    public function layerCounts(): array
+    {
+        return Cache::remember(
+            "matrix_book_{$this->bookId}_layer_counts",
+            now()->addHours(4),
+            fn () => BookIndicator::withoutGlobalScopes()
+                ->where('book_id', $this->bookId)
+                ->join('indicators', 'book_indicators.indicator_id', '=', 'indicators.id')
+                ->selectRaw('indicators.layer, count(*) as total')
+                ->groupBy('indicators.layer')
+                ->pluck('total', 'layer')
+                ->toArray()
+        );
     }
 
     public function updatedSelectedLayer(): void
     {
+        $this->dataLoaded = false;
         unset($this->bookIndicators);
         $this->loadMappedSet();
+        $this->dataLoaded = true;
     }
 
     public function toggleMapping(int $bookIndicatorId, int $unitId, bool $isUndo = false): void
@@ -94,18 +124,18 @@ class PemetaanMatrix extends Component
         } else {
             IndicatorUnitMapping::firstOrCreate([
                 'book_indicator_id' => $bookIndicatorId,
-                'unit_id' => $unitId,
+                'unit_id'           => $unitId,
             ]);
             $this->mappedSet[] = $cellKey;
             $msg = "Pemetaan unit {$unit?->code} ditambahkan.";
         }
 
+        Cache::forget("matrix_book_{$this->bookId}_mapped_set_{$this->selectedLayer}");
+
         unset($this->loadingCells[$cellKey]);
         $this->dispatch('mapping-updated');
 
-        $notification = Notification::make()
-            ->success()
-            ->duration(4000);
+        $notification = Notification::make()->success()->duration(4000);
 
         if (! $isUndo) {
             $notification->title($msg)
@@ -135,25 +165,34 @@ class PemetaanMatrix extends Component
         return in_array("{$bookIndicatorId}_{$unitId}", $this->mappedSet);
     }
 
+    public static function bustBookCache(int $bookId): void
+    {
+        foreach (array_keys(static::$layers) as $layer) {
+            Cache::forget("matrix_book_{$bookId}_layer_{$layer}");
+            Cache::forget("matrix_book_{$bookId}_mapped_set_{$layer}");
+        }
+        Cache::forget("matrix_book_{$bookId}_layer_counts");
+    }
+
     private function loadMappedSet(): void
     {
-        if (! $this->selectedLayer) {
-            $this->mappedSet = [];
+        $this->mappedSet = Cache::remember(
+            "matrix_book_{$this->bookId}_mapped_set_{$this->selectedLayer}",
+            now()->addHours(1),
+            function () {
+                $bookIndicatorIds = BookIndicator::withoutGlobalScopes()
+                    ->where('book_id', $this->bookId)
+                    ->whereHas('indicator', fn ($q) => $q->where('layer', $this->selectedLayer))
+                    ->pluck('id')
+                    ->toArray();
 
-            return;
-        }
-
-        $bookIndicatorIds = BookIndicator::withoutGlobalScopes()
-            ->where('book_id', $this->bookId)
-            ->whereHas('indicator', fn ($q) => $q->where('layer', $this->selectedLayer))
-            ->pluck('id')
-            ->toArray();
-
-        $this->mappedSet = IndicatorUnitMapping::withoutGlobalScopes()
-            ->whereIn('book_indicator_id', $bookIndicatorIds)
-            ->get()
-            ->map(fn ($m) => "{$m->book_indicator_id}_{$m->unit_id}")
-            ->toArray();
+                return IndicatorUnitMapping::withoutGlobalScopes()
+                    ->whereIn('book_indicator_id', $bookIndicatorIds)
+                    ->get()
+                    ->map(fn ($m) => "{$m->book_indicator_id}_{$m->unit_id}")
+                    ->toArray();
+            }
+        );
     }
 
     public function render(): View

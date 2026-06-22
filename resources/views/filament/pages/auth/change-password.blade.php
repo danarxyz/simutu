@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <form wire:submit.prevent="save" class="space-y-6">
+    <form wire:submit.prevent="save" novalidate class="space-y-6">
         <x-filament::section>
             <x-slot name="heading">Ganti Password</x-slot>
             <x-slot name="description">

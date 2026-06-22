@@ -31,6 +31,11 @@ class WaDefaultRulesSeeder extends Seeder
                 'timing' => null,
                 'conditions' => null,
             ],
+            WaEventType::PeriodReopened->value => [
+                'recipients' => ['type' => 'pic'],
+                'timing' => null,
+                'conditions' => null,
+            ],
             WaEventType::AdminDataEdited->value => [
                 'recipients' => ['type' => 'pic'],
                 'timing' => null,

@@ -62,8 +62,10 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
         $this->createSignatureSlots();
         $reportData = $laporanService->buildCanonicalReportData($export);
         $dataHash = $laporanService->computeReportHash($reportData);
+        \Log::info('[ExportJob] hash computed', ['export_id' => $this->exportId, 'hash' => $dataHash]);
 
         $laporanService->renderLaporanPdf($export, $export->getSignersForPdf(), $tmpPath);
+        \Log::info('[ExportJob] pdf rendered, export->data_hash now=' . var_export($export->data_hash, true));
 
         $periodeType = $this->filters['tampilan_periode'] ?? 'bulanan';
         $filename = sprintf('laporan-%s-%s-%s.pdf', $this->type, $periodeType, now()->format('YmdHis'));
@@ -72,12 +74,13 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
         Storage::disk('local')->put($path, file_get_contents($tmpPath));
         @unlink($tmpPath);
 
-        $export->update([
+        $updateResult = $export->update([
             'status' => ExportStatus::Ready,
             'file_path' => $path,
             'data_hash' => $export->data_hash ?? $dataHash,
             'expires_at' => now()->addDays(30),
         ]);
+        \Log::info('[ExportJob] update result', ['result' => $updateResult, 'final_hash' => $export->fresh()->data_hash]);
 
         // Supersede previous exports for same type + periode + unit
         $this->supersedePreviousExports($this->exportId);

@@ -22,7 +22,7 @@
             </div>
 
             {{-- FORM --}}
-            <form wire:submit="authenticate" class="space-y-6">
+            <form wire:submit="authenticate" novalidate class="space-y-6">
                 {{ $this->form }}
 
                 @error('auth')

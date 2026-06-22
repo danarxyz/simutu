@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use AmidEsfahani\FilamentTinyEditor\TinyEditor;
 use App\Enums\ExportStatus;
+use App\Filament\Admin\Resources\BookResource;
 use App\Jobs\ExportKamusPdfJob;
 use App\Models\Book;
 use App\Models\BookKamusSection;
@@ -12,7 +13,7 @@ use App\Models\SignatureRole;
 use App\Services\KamusService;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use Filament\Notifications\Notification;
 use Illuminate\View\View;
 use Livewire\Attributes\Computed;
@@ -73,16 +74,18 @@ class KamusRsComposer extends Component implements HasForms
     #[Computed]
     public function signers(): \Illuminate\Support\Collection
     {
-        return SignatureRole::where('export_type', 'kamus_rs')
-            ->with('user')
-            ->get()
+        return SignatureRole::forExportType('kamus_rs')
             ->keyBy('slot');
     }
 
-    // Each form binds to a single property directly (no statePath prefix needed)
-    public function sampulForm(Form $form): Form
+    protected function getForms(): array
     {
-        return $form->schema([
+        return ['sampulForm', 'pengantarForm', 'perdirForm'];
+    }
+
+    public function sampulForm(Schema $schema): Schema
+    {
+        return $schema->components([
             TinyEditor::make('editKontenSampul')
                 ->label('Konten Sampul')
                 ->profile('kamus')
@@ -91,9 +94,9 @@ class KamusRsComposer extends Component implements HasForms
         ]);
     }
 
-    public function pengantarForm(Form $form): Form
+    public function pengantarForm(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             TinyEditor::make('editKontenPengantar')
                 ->label('Kata Pengantar')
                 ->profile('kamus')
@@ -102,9 +105,9 @@ class KamusRsComposer extends Component implements HasForms
         ]);
     }
 
-    public function perdirForm(Form $form): Form
+    public function perdirForm(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             TinyEditor::make('editKontenPerdir')
                 ->label('Peraturan Direktur')
                 ->profile('kamus')
@@ -165,6 +168,21 @@ class KamusRsComposer extends Component implements HasForms
             return;
         }
 
+        if ($this->hasRunningExport()) {
+            Notification::make()
+                ->title('Penerbitan sedang berjalan')
+                ->body('Tunggu hingga selesai atau cek Riwayat Ekspor.')
+                ->warning()
+                ->actions([
+                    \Filament\Actions\Action::make('riwayat')
+                        ->label('Buka Riwayat Ekspor')
+                        ->url(BookResource::getUrl('ekspor', ['record' => $this->book])),
+                ])
+                ->send();
+
+            return;
+        }
+
         $user = auth()->user();
 
         $export = Export::create([
@@ -188,6 +206,15 @@ class KamusRsComposer extends Component implements HasForms
     {
         return auth()->user()?->hasRole('admin')
             && $this->book->status->value !== 'archived';
+    }
+
+    private function hasRunningExport(): bool
+    {
+        return Export::query()
+            ->whereIn('type', ['kamus_rs', 'kamus_unit'])
+            ->whereIn('status', [ExportStatus::Processing, ExportStatus::Rendering])
+            ->whereJsonContains('filters->book_id', $this->bookId)
+            ->exists();
     }
 
     public function render(): View

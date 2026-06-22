@@ -39,6 +39,11 @@ class BookEksporPage extends EditRecord implements HasTable
         return [];
     }
 
+    public function getRelationManagers(): array
+    {
+        return [];
+    }
+
     public function table(Table $table): Table
     {
         $bookId = $this->getRecord()->id;

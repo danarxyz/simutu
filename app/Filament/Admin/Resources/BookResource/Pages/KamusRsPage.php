@@ -35,4 +35,9 @@ class KamusRsPage extends EditRecord
     {
         return [];
     }
+
+    public function getRelationManagers(): array
+    {
+        return [];
+    }
 }

@@ -85,6 +85,10 @@ class UnitPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
+                fn () => view('components.novalidate'),
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
                 fn () => view('components.drag-scroll'),
             )
             ->renderHook(

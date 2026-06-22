@@ -9,6 +9,7 @@ use App\Jobs\ProcessSignatureImageJob;
 use App\Services\UnitAssignmentService;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
+use Filament\Support\Enums\Width;
 
 class CreateUser extends CreateRecord
 {
@@ -18,9 +19,19 @@ class CreateUser extends CreateRecord
 
     protected static bool $canCreateAnother = false;
 
+    public function getMaxContentWidth(): Width|string|null
+    {
+        return Width::Full;
+    }
+
     public function getTitle(): string
     {
         return 'Tambah Pengguna';
+    }
+
+    public function getBreadcrumb(): string
+    {
+        return 'Tambah';
     }
 
     protected function mutateFormDataBeforeCreate(array $data): array

@@ -20,12 +20,12 @@
 @theme {
   /* --- Brand Color — orange RS Prima Medika --- */
   /* Dipakai: tombol primary, nav aktif, focus ring, link */
-  --color-brand-50:  oklch(0.97 0.04 55);
-  --color-brand-100: oklch(0.94 0.07 55);
-  --color-brand-200: oklch(0.89 0.10 55);
-  --color-brand-500: oklch(0.70 0.18 55);   /* #F3900F */
-  --color-brand-600: oklch(0.63 0.17 55);
-  --color-brand-700: oklch(0.56 0.16 55);
+  --color-brand-50:  oklch(0.977 0.014 63.055);
+  --color-brand-100: oklch(0.950 0.033 63.055);
+  --color-brand-200: oklch(0.905 0.063 63.055);
+  --color-brand-500: oklch(0.683 0.170 63.055);   /* #F3900F */
+  --color-brand-600: oklch(0.598 0.169 63.055);
+  --color-brand-700: oklch(0.515 0.149 63.055);
 
   /* --- Warning — amber, distinctly lighter dari brand --- */
   /* Dipakai: deadline mepet, grace period, item perlu perhatian */
@@ -161,7 +161,7 @@
 .fi-checkbox-input:focus-visible,
 .fi-radio-input:focus-visible,
 .fi-tabs-tab:focus-visible,
-.fi-sidebar-nav-item-button:focus-visible {
+.fi-sidebar-item-btn:focus-visible {
   outline: 2px solid var(--color-brand-500);
   outline-offset: 2px;
   box-shadow: none;
@@ -196,10 +196,36 @@
   transition: background-color var(--duration-fast) ease;
 }
 
-/* --- Sidebar Nav Item: hover --- */
-.fi-sidebar-nav-item-button:hover:not(.fi-active) {
-  background-color: var(--color-background-secondary);
+/* --- Sidebar Nav Item: Hover & Active States --- */
+
+/* Hover state for non-active items: soft orange background and orange text/icon */
+.fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover {
+  background-color: var(--color-brand-100) !important;
   transition: background-color var(--duration-fast) ease;
+}
+
+.fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover .fi-sidebar-item-label,
+.fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover .fi-sidebar-item-icon {
+  color: var(--color-brand-700) !important;
+}
+
+/* Active state: bright orange background and white text/icon/bullet */
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+  background-color: var(--color-brand-500) !important;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label,
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-icon {
+  color: #ffffff !important;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-grouped-border-part {
+  background-color: #ffffff !important;
+}
+
+/* Hover state for active items: keep it bright orange or slightly darker */
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover {
+  background-color: var(--color-brand-600) !important;
 }
 
 /* --- Triage Item Utility Classes (home page) --- */

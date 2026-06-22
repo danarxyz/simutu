@@ -21,26 +21,25 @@ class ExportHistoryIntegrityTest extends TestCase
         $this->seed(RolesAndPermissionsSeeder::class);
     }
 
-    public function test_export_history_shows_hash_fingerprint_for_hashed_exports(): void
+    public function test_export_history_shows_verified_icon_for_hashed_exports(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('admin');
         $this->actingAs($admin);
 
-        $hashValue = str_repeat('a', 64);
         Export::factory()->create([
             'user_id' => $admin->id,
             'type' => 'laporan_unit_pdf',
             'status' => ExportStatus::Ready,
-            'data_hash' => $hashValue,
+            'data_hash' => str_repeat('a', 64),
             'filters' => ['unit_id' => 1, 'tahun' => 2026, 'tampilan_periode' => 'bulanan', 'dinamis' => 3],
         ]);
 
         Livewire::test(ExportHistory::class)
-            ->assertSee(substr($hashValue, 0, 8));
+            ->assertSee('Integritas data terverifikasi', escape: false);
     }
 
-    public function test_export_history_shows_no_hash_indicator_for_old_exports(): void
+    public function test_export_history_shows_unverified_icon_for_old_exports(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('admin');
@@ -55,6 +54,6 @@ class ExportHistoryIntegrityTest extends TestCase
         ]);
 
         Livewire::test(ExportHistory::class)
-            ->assertSee('Tanpa hash');
+            ->assertSee('Laporan lama, belum memiliki sidik jari data', escape: false);
     }
 }
