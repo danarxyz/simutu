@@ -295,11 +295,13 @@
                                             default          => 'text-gray-700 dark:text-gray-300',
                                         };
                                     @endphp
-                                    <div class="flex flex-col items-center justify-center h-10"
-                                         title="N: {{ $row['numerator_label'] }} = {{ $nFmt }}&#10;D: {{ $row['denominator_label'] }} = {{ $dFmt }}&#10;Capaian: {{ $pct }}%">
-                                        <span class="text-sm font-semibold leading-none {{ $color }}">{{ $pct }}%</span>
+                                    <a href="{{ $inputUrl }}"
+                                       wire:navigate
+                                       class="flex flex-col items-center justify-center h-10 group/link rounded hover:bg-primary-50 dark:hover:bg-primary-500/10 transition"
+                                       title="N: {{ $row['numerator_label'] }} = {{ $nFmt }}&#10;D: {{ $row['denominator_label'] }} = {{ $dFmt }}&#10;Capaian: {{ $pct }}%&#10;Klik untuk edit">
+                                        <span class="text-sm font-semibold leading-none {{ $color }} group-hover/link:underline">{{ $pct }}%</span>
                                         <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
-                                    </div>
+                                    </a>
                                 @endif
 
                             </td>

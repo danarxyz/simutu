@@ -114,8 +114,18 @@ class Login extends BaseLogin
         return TextInput::make('username')
             ->label('Username atau NIP')
             ->required()
-            ->autocomplete('username')
+            ->autocomplete('off')
             ->autofocus();
+    }
+
+    protected function getPasswordFormComponent(): Component
+    {
+        return TextInput::make('password')
+            ->label(__('filament-panels::auth/pages/login.form.password.label'))
+            ->password()
+            ->revealable(filament()->arePasswordsRevealable())
+            ->autocomplete('current-password')
+            ->required();
     }
 
     /**

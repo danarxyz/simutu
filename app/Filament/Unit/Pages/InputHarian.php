@@ -558,6 +558,11 @@ class InputHarian extends Page
         $this->dispatch('input-harian-saved');
         $this->refreshCalendarDot();
 
+        Notification::make()
+            ->title('Data berhasil disimpan')
+            ->success()
+            ->send();
+
         if ($this->pendingNavUrl) {
             $this->redirect($this->pendingNavUrl);
 

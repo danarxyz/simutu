@@ -438,7 +438,9 @@
                             };
                         @endphp
                         <span class="w-3 h-3 rounded-full {{ $dotColor }} shadow-sm"></span>
-                        @svg('heroicon-o-chevron-right', 'w-5 h-5 text-gray-400', ['aria-hidden' => 'true'])
+                        @if($currentPeriodOpen)
+                            @svg('heroicon-o-chevron-right', 'w-5 h-5 text-gray-400', ['aria-hidden' => 'true'])
+                        @endif
                     </div>
                 </button>
             @empty
@@ -764,12 +766,19 @@
     function inputHarianDraft() {
         return {
             draftKey: null,
+            restoreFlagKey: null,
 
             init() {
                 const userId = {{ auth()->id() }};
                 this.draftKey = `simutu_draft_inputharian_${userId}`;
+                this.restoreFlagKey = `simutu_draft_restoring_${userId}`;
 
-                this.maybeRestoreDraft();
+                if (sessionStorage.getItem(this.restoreFlagKey)) {
+                    sessionStorage.removeItem(this.restoreFlagKey);
+                    this.applyDraftInputs();
+                } else {
+                    this.maybeRestoreDraft();
+                }
 
                 setInterval(() => this.saveDraft(), 15000);
 
@@ -792,6 +801,7 @@
 
                 localStorage.setItem(this.draftKey, JSON.stringify({
                     savedAt: new Date().toISOString(),
+                    url: window.location.href,
                     inputs,
                 }));
             },
@@ -824,17 +834,37 @@
                     `Ada draft yang belum disimpan (${formattedTime}). Pulihkan draft ini?`
                 );
 
-                if (shouldRestore) {
-                    Object.entries(draft.inputs).forEach(([field, value]) => {
-                        const el = document.querySelector(`[data-draft-field="${field}"]`);
-                        if (el) {
-                            el.value = value;
-                            el.dispatchEvent(new Event('input', { bubbles: true }));
-                        }
-                    });
-                } else {
+                if (!shouldRestore) {
                     this.clearDraft();
+                    return;
                 }
+
+                const hasFields = document.querySelectorAll('[data-draft-field]').length > 0;
+                if (!hasFields && draft.url) {
+                    // Form fields not in DOM yet (no date/indicator selected) — navigate first
+                    sessionStorage.setItem(this.restoreFlagKey, '1');
+                    window.location.href = draft.url;
+                    return;
+                }
+
+                this.applyDraftInputs();
+            },
+
+            applyDraftInputs() {
+                const raw = localStorage.getItem(this.draftKey);
+                if (!raw) return;
+                let draft;
+                try { draft = JSON.parse(raw); } catch { return; }
+
+                Object.entries(draft.inputs).forEach(([field, value]) => {
+                    const el = document.querySelector(`[data-draft-field="${field}"]`);
+                    if (el) {
+                        el.value = value;
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                });
+
+                this.clearDraft();
             },
 
             clearDraft() {

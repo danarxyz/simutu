@@ -22,6 +22,7 @@ enum WaEventType: string
     case AtlSubmitted = 'atl_submitted';
     case AtlApproved = 'atl_approved';
     case AtlReturned = 'atl_returned';
+    case SubmissionComplete = 'submission_complete';
 
     public function label(): string
     {
@@ -44,6 +45,7 @@ enum WaEventType: string
             self::AtlSubmitted => 'ATL Diajukan',
             self::AtlApproved => 'ATL Disetujui',
             self::AtlReturned => 'ATL Dikembalikan',
+            self::SubmissionComplete => 'Data Bulan Lengkap',
         };
     }
 
@@ -77,6 +79,7 @@ enum WaEventType: string
             self::AtlSubmitted => ['unit_name', 'submitter_name', 'periode', 'app_url'],
             self::AtlApproved => ['unit_name', 'pic_name', 'periode', 'app_url'],
             self::AtlReturned => ['unit_name', 'pic_name', 'periode', 'admin_note', 'app_url'],
+            self::SubmissionComplete => ['unit_name', 'pic_name', 'month_year', 'app_url'],
         };
     }
 
@@ -101,6 +104,7 @@ enum WaEventType: string
             self::AtlSubmitted => 'Dikirim otomatis ke admin saat unit_manager mengumpulkan dokumen ATL untuk ditinjau.',
             self::AtlApproved => 'Dikirim otomatis ke unit_manager saat admin memverifikasi dokumen ATL.',
             self::AtlReturned => 'Dikirim otomatis ke unit_manager saat admin mengembalikan ATL karena perlu diperbaiki.',
+            self::SubmissionComplete => 'Dikirim otomatis ke penanggung jawab unit saat semua hari dalam periode sudah terisi — pengingat satu kali untuk segera ajukan validasi.',
         };
     }
 
@@ -125,6 +129,7 @@ enum WaEventType: string
             self::AtlSubmitted => "📋 *ATL Menunggu Tinjauan*\n\nUnit: *{{unit_name}}*\nPeriode: *{{periode}}*\nDisubmit oleh: *{{submitter_name}}*\n\nTinjau & beri keputusan:\n{{app_url}}",
             self::AtlApproved => "Halo {{pic_name}},\n\nDokumen ATL unit *{{unit_name}}* periode *{{periode}}* telah *DISETUJUI* oleh admin.\n\nLihat ATL:\n{{app_url}}",
             self::AtlReturned => "Halo {{pic_name}},\n\nDokumen ATL unit *{{unit_name}}* periode *{{periode}}* perlu diperbaiki.\n\nCatatan admin:\n{{admin_note}}\n\nPerbaiki sekarang:\n{{app_url}}",
+            self::SubmissionComplete => "Halo {{pic_name}},\n\nData harian unit *{{unit_name}}* untuk bulan *{{month_year}}* sudah terisi lengkap.\n\nSilakan ajukan validasi jika data sudah final:\n{{app_url}}",
         };
     }
 

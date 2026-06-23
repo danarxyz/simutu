@@ -18,7 +18,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 #[ScopedBy([UnitScope::class])]
 #[Fillable([
     'book_id', 'unit_id', 'period_month', 'period_year',
-    'is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason', 'open_until',
+    'is_open', 'opened_at', 'locked_at', 'opened_by', 'open_reason', 'open_until', 'auto_reminded_at',
     'validation_status', 'submitted_at', 'submitted_by', 'validated_by', 'validated_at', 'rejection_note',
 ])]
 class SubmissionPeriod extends Model
@@ -53,6 +53,7 @@ class SubmissionPeriod extends Model
             'open_until' => 'datetime',
             'submitted_at' => 'datetime',
             'validated_at' => 'datetime',
+            'auto_reminded_at' => 'datetime',
         ];
     }
 

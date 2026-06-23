@@ -25,6 +25,11 @@ class SubmissionPeriodObserver
             ]);
         }
 
+        // Reset one-time nudge flag so reminder fires again after admin unlocks
+        if ($period->auto_reminded_at !== null) {
+            $period->updateQuietly(['auto_reminded_at' => null]);
+        }
+
         $period->loadMissing('unit.picUser');
 
         if (! $period->unit) {

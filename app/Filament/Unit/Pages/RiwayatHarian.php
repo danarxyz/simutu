@@ -194,11 +194,10 @@ class RiwayatHarian extends Page implements HasActions, HasForms
                 Hidden::make('mapping_id'),
                 Textarea::make('note')
                     ->label('Catatan')
-                    ->helperText('Wajib diisi jika menyatakan tidak valid.')
                     ->placeholder('Tambahkan catatan jika diperlukan...')
                     ->rows(3),
             ])
-            ->modalSubmitActionLabel('Valid')
+            ->modalSubmitAction(fn (Action $action) => $action->label('Valid')->color('success'))
             ->extraModalFooterActions([
                 Action::make('tidak_valid')
                     ->label('Tidak Valid')
@@ -400,10 +399,10 @@ class RiwayatHarian extends Page implements HasActions, HasForms
         $pending = max(0, $total - $approved - $rejected);
 
         return [
-            'total'        => $total,
-            'approved'     => $approved,
-            'rejected'     => $rejected,
-            'pending'      => $pending,
+            'total' => $total,
+            'approved' => $approved,
+            'rejected' => $rejected,
+            'pending' => $pending,
             'all_reviewed' => $pending === 0,
         ];
     }
@@ -445,6 +444,11 @@ class RiwayatHarian extends Page implements HasActions, HasForms
             ->action(function (): void {
                 $period = $this->findOwnedPendingPeriod();
                 if (! $period) {
+                    Notification::make()
+                        ->title('Periode tidak ditemukan')
+                        ->body('Periode sudah tidak dalam status menunggu validasi, atau Anda tidak memiliki akses ke periode ini.')
+                        ->danger()->send();
+
                     return;
                 }
 
