@@ -20,10 +20,23 @@
             <p class="mt-0.5 text-sm text-gray-400">Belum diunggah</p>
             <p class="text-xs text-gray-400">{{ $desc }}</p>
         @endif
-        @error("upload_{$type}") <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
+
+        <p wire:loading wire:target="{{ $tmpProp }}" class="mt-1 text-sm text-primary-600 flex items-center gap-1">
+            <svg class="animate-spin h-3 w-3 inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            Mengunggah dan memvalidasi PDF...
+        </p>
+
+        @error("upload_{$type}")
+        <div class="mt-2 rounded-md bg-danger-50 border border-danger-200 px-3 py-2">
+            <p class="text-sm text-danger-700">{{ $message }}</p>
+        </div>
+        @enderror
     </div>
     @unless ($this->isReadOnly)
-    <div class="shrink-0 flex gap-2">
+    <div class="shrink-0 flex gap-2" wire:loading.remove wire:target="{{ $tmpProp }}">
         @if ($doc)
             <x-filament::button color="gray" size="sm" tag="a" :href="route('admin.kamus-documents.preview', $doc)" target="_blank">Preview</x-filament::button>
             <label for="upload-{{ $type }}" class="cursor-pointer">

@@ -119,6 +119,18 @@ class KamusRsAssemblyPanelTest extends TestCase
         return BookKamusDocument::createForUpload($this->book, $type, "kamus/{$type}.pdf", "{$type}.pdf", 1000, 1, $this->admin->id);
     }
 
+    public function test_non_pdf_upload_shows_validation_error(): void
+    {
+        $jpegFile = UploadedFile::fake()->image('photo.jpg');
+
+        Livewire::actingAs($this->admin)
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->set('tmpCover', $jpegFile)
+            ->assertHasErrors('upload_cover');
+
+        $this->assertDatabaseMissing('book_kamus_documents', ['document_type' => 'cover']);
+    }
+
     private function seedAllThree(): void
     {
         foreach (["cover", "approval", "director_regulation"] as $type) {
