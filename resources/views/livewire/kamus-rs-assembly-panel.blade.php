@@ -5,22 +5,34 @@
             <p class="mt-1 text-sm text-gray-500">Siapkan dokumen pendukung, pratinjau PDF final, lalu terbitkan Kamus Mutu RS.</p>
         </div>
         @unless ($this->isReadOnly)
-        <div class="flex gap-2 shrink-0">
-            @if ($this->isReadyToPublish)
-            <x-filament::button color="gray" wire:click="previewGabungan" wire:loading.attr="disabled">
-                Preview PDF Final
-            </x-filament::button>
-            @endif
-            <x-filament::button
-                color="primary"
-                wire:click="openPublishModal"
-                :disabled="! $this->isReadyToPublish || $this->hasProcessingExport"
-            >
-                @if ($this->hasProcessingExport) Sedang Diproses...
-                @elseif ($this->latestExport) Terbitkan Ulang
-                @else Terbitkan PDF Final
+        <div class="flex flex-col items-end gap-2 shrink-0">
+            <div class="flex gap-2">
+                @if ($this->isReadyToPublish)
+                <x-filament::button color="gray" wire:click="previewGabungan" wire:loading.attr="disabled" wire:target="previewGabungan">
+                    <span wire:loading.remove wire:target="previewGabungan">Preview PDF Final</span>
+                    <span wire:loading wire:target="previewGabungan">Sedang membuat preview...</span>
+                </x-filament::button>
                 @endif
-            </x-filament::button>
+                <x-filament::button
+                    color="primary"
+                    wire:click="openPublishModal"
+                    :disabled="! $this->isReadyToPublish || $this->hasProcessingExport"
+                >
+                    @if ($this->hasProcessingExport) Sedang Diproses...
+                    @elseif ($this->latestExport) Terbitkan Ulang
+                    @else Terbitkan PDF Final
+                    @endif
+                </x-filament::button>
+            </div>
+            @if ($previewUrl)
+            <div class="flex items-center gap-2 rounded-lg bg-success-50 border border-success-200 px-3 py-2 text-sm">
+                <x-filament::icon icon="heroicon-o-document-check" class="w-4 h-4 text-success-600" />
+                <span class="text-success-700">Preview siap.</span>
+                <a href="{{ $previewUrl }}" target="_blank" class="font-medium text-success-800 underline hover:no-underline">
+                    Buka PDF &rarr;
+                </a>
+            </div>
+            @endif
         </div>
         @endunless
     </div>
@@ -75,10 +87,4 @@
 
     @include('livewire.kamus-rs.partials.generated-summary')
     @include('livewire.kamus-rs.partials.action-panel')
-
-    @script
-    <script>
-        $wire.on('open-preview-url', ({ url }) => { window.open(url, '_blank'); });
-    </script>
-    @endscript
 </div>

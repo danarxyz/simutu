@@ -8,6 +8,7 @@ use App\Models\Book;
 use App\Models\BookKamusDocument;
 use App\Models\Export;
 use App\Services\KamusService;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -36,6 +37,8 @@ class KamusRsAssemblyPanel extends Component
     public ?int $pendingReplaceSize = null;
 
     public bool $showPublishModal = false;
+
+    public ?string $previewUrl = null;
 
     #[Computed]
     public function book(): Book
@@ -138,7 +141,17 @@ class KamusRsAssemblyPanel extends Component
         }
 
         $prop = $this->tmpPropFor($type);
-        $this->validateOnly($prop, [$prop => ['required', 'file', 'mimes:pdf', 'max:10240']]);
+
+        try {
+            $this->validateOnly($prop, [$prop => ['required', 'file', 'mimes:pdf', 'max:10240']]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            foreach ($e->errors()[$prop] ?? [] as $msg) {
+                $this->addError('upload_'.$type, $msg);
+            }
+            $this->clearTmp($type);
+
+            return;
+        }
 
         if (! $this->isValidPdf($tmpFile->getRealPath())) {
             $this->addError('upload_'.$type, $this->errorMsg($type));
@@ -193,7 +206,7 @@ class KamusRsAssemblyPanel extends Component
         $this->cancelReplace();
         unset($this->documents, $this->isReadyToPublish, $this->missingDocuments);
 
-        $this->dispatch('filament-notification', ['status' => 'success', 'body' => "{$label} berhasil diganti."]);
+        Notification::make()->title("{$label} berhasil diganti.")->success()->send();
     }
 
     public function cancelReplace(): void
@@ -210,16 +223,17 @@ class KamusRsAssemblyPanel extends Component
     {
         abort_unless($this->isReadyToPublish, 422);
 
+        $this->previewUrl = null;
+
         try {
             $destPath = app(\App\Services\KamusPdfAssembler::class)->assemble($this->book, isPreview: true);
-            $signedUrl = URL::temporarySignedRoute(
+            $this->previewUrl = URL::temporarySignedRoute(
                 'admin.kamus-documents.preview-temp',
                 now()->addMinutes(30),
                 ['path' => $destPath],
             );
-            $this->dispatch('open-preview-url', url: $signedUrl);
         } catch (\Throwable $e) {
-            $this->addError('preview', 'Preview gagal dibuat. '.$e->getMessage());
+            Notification::make()->title('Preview gagal dibuat.')->body($e->getMessage())->danger()->send();
         }
     }
 
@@ -252,10 +266,7 @@ class KamusRsAssemblyPanel extends Component
         $this->showPublishModal = false;
         unset($this->latestExport, $this->hasProcessingExport);
 
-        $this->dispatch('filament-notification', [
-            'status' => 'info',
-            'body'   => 'Penerbitan Kamus RS dimulai. Hasil akan tersedia di Riwayat Ekspor.',
-        ]);
+        Notification::make()->title('Penerbitan Kamus RS dimulai.')->body('Hasil akan tersedia di Riwayat Ekspor.')->info()->send();
     }
 
     private function processUpload(string $type, $tmpFile): void
@@ -283,7 +294,7 @@ class KamusRsAssemblyPanel extends Component
         }
 
         unset($this->documents, $this->isReadyToPublish, $this->missingDocuments);
-        $this->dispatch('filament-notification', ['status' => 'success', 'body' => $this->typeLabel($type).' berhasil diunggah.']);
+        Notification::make()->title($this->typeLabel($type).' berhasil diunggah.')->success()->send();
     }
 
     private function buildStoragePath(string $type): string

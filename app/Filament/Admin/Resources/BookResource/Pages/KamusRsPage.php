@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources\BookResource\Pages;
 
 use App\Filament\Admin\Resources\BookResource;
 use App\Livewire\KamusRsAssemblyPanel;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Components\Livewire;
 use Filament\Schemas\Schema;
@@ -34,6 +35,11 @@ class KamusRsPage extends EditRecord
     protected function getFormActions(): array
     {
         return [];
+    }
+
+    protected function getSavedNotification(): ?Notification
+    {
+        return null;
     }
 
     public function getRelationManagers(): array
