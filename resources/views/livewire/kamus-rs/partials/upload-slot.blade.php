@@ -19,6 +19,7 @@
         @else
             <p class="mt-0.5 text-sm text-gray-400">Belum diunggah</p>
             <p class="text-xs text-gray-400">{{ $desc }}</p>
+            <p class="mt-1 text-xs text-gray-400">Gunakan PDF ukuran A4. Format letter atau lainnya akan membuat ukuran halaman tidak seragam di PDF final.</p>
         @endif
 
         <p wire:loading wire:target="{{ $tmpProp }}" class="mt-1 text-sm text-primary-600 flex items-center gap-1">
