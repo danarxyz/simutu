@@ -7,11 +7,11 @@
 html { counter-reset: page 1; }
 body { font-family: 'Times New Roman', Times, serif; font-size: 10.5pt; line-height: 1.7; margin: 0; }
 h2 { text-align: center; font-size: 14pt; margin: 0 0 20px; text-transform: uppercase; }
-/* Entry dengan nomor halaman: judul fleksibel wrap + titik-titik + nomor */
+/* Entry dengan nomor halaman: judul auto-size, titik-titik isi sisa ruang */
 .entry { display: flex; align-items: flex-end; margin-bottom: 3px; }
-.title { flex: 1; min-width: 0; word-break: break-word; padding-right: 4px; }
-.gap { flex: 0 0 40px; border-bottom: 1px dotted #999; margin-bottom: 4px; }
-.pg { flex: 0 0 28px; text-align: right; white-space: nowrap; }
+.title { flex: 0 0 auto; max-width: 82%; word-break: break-word; }
+.gap { flex: 1; border-bottom: 1px dotted #999; margin: 0 4px 4px; min-width: 10px; }
+.pg { flex: 0 0 auto; min-width: 24px; text-align: right; white-space: nowrap; }
 /* Entry tanpa nomor halaman: tidak ada titik-titik, hanya judul */
 .entry-nopage { margin-bottom: 3px; }
 .entry-nopage .title { word-break: break-word; }
