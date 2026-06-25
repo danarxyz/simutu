@@ -143,7 +143,13 @@ class KamusRsAssemblyPanel extends Component
         $prop = $this->tmpPropFor($type);
 
         try {
-            $this->validateOnly($prop, [$prop => ['required', 'file', 'mimes:pdf', 'max:10240']]);
+            $label = $this->typeLabel($type);
+            $this->validateOnly($prop, [$prop => ['required', 'file', 'mimes:pdf', 'max:10240']], [
+                "$prop.mimes"    => "{$label} harus berupa file PDF.",
+                "$prop.max"      => "{$label} maksimal 10 MB.",
+                "$prop.required" => "{$label} harus diunggah.",
+                "$prop.file"     => "{$label} harus berupa file.",
+            ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             foreach ($e->errors()[$prop] ?? [] as $msg) {
                 $this->addError('upload_'.$type, $msg);
