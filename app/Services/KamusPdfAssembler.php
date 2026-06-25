@@ -42,9 +42,9 @@ class KamusPdfAssembler
         $impUnit = $rsData['imp_unit']; // array<string, array<Indicator>>
 
         // Pass 1: render all with startPage=1 to count pages
-        $inmP1 = $this->batchIndicators($inm, 1, $tmpDir, 'p1-inm');
-        $impRsP1 = $this->batchIndicators($impRs, 1, $tmpDir, 'p1-imprs');
-        $impUnitP1 = $this->batchUnits($impUnit, 1, $tmpDir, 'p1-unit');
+        $inmP1 = $this->batchIndicators($inm, 1, $tmpDir, 'p1-inm', [], 'A. INDIKATOR MUTU NASIONAL', true);
+        $impRsP1 = $this->batchIndicators($impRs, 1, $tmpDir, 'p1-imprs', [], 'B. INDIKATOR MUTU PRIORITAS RUMAH SAKIT');
+        $impUnitP1 = $this->batchUnits($impUnit, 1, $tmpDir, 'p1-unit', [], true);
 
         $inmCounts = array_map([$this, 'countPages'], $inmP1);
         $impRsCounts = array_map([$this, 'countPages'], $impRsP1);
@@ -58,9 +58,9 @@ class KamusPdfAssembler
         $impUnitStarts = $this->calculatePageStarts($impUnitCounts, startAt: $impUnitStart);
 
         // Pass 2: render with correct startPage
-        $inmFinal = $this->batchIndicators($inm, null, $tmpDir, 'p2-inm', $inmStarts);
-        $impRsFinal = $this->batchIndicators($impRs, null, $tmpDir, 'p2-imprs', $impRsStarts);
-        $impUnitFinal = $this->batchUnits($impUnit, null, $tmpDir, 'p2-unit', $impUnitStarts);
+        $inmFinal = $this->batchIndicators($inm, null, $tmpDir, 'p2-inm', $inmStarts, 'A. INDIKATOR MUTU NASIONAL', true);
+        $impRsFinal = $this->batchIndicators($impRs, null, $tmpDir, 'p2-imprs', $impRsStarts, 'B. INDIKATOR MUTU PRIORITAS RUMAH SAKIT');
+        $impUnitFinal = $this->batchUnits($impUnit, null, $tmpDir, 'p2-unit', $impUnitStarts, true);
 
         // Daftar Isi data — per unit name only
         $impUnitData = array_map(fn ($name) => ['name' => $name], array_keys($impUnit));
@@ -126,15 +126,26 @@ class KamusPdfAssembler
 
     // Private
 
-    private function batchIndicators(iterable $indicators, ?int $defaultStart, string $tmpDir, string $prefix, array $starts = []): array
-    {
+    private function batchIndicators(
+        iterable $indicators,
+        ?int $defaultStart,
+        string $tmpDir,
+        string $prefix,
+        array $starts = [],
+        string $categoryLabel = '',
+        bool $showLampiranHeader = false,
+    ): array {
         $paths = [];
         $i = 0;
         foreach ($indicators as $indicator) {
             $path = $tmpDir."/{$prefix}-{$i}.pdf";
             $this->renderToPdf('exports.kamus-rs-indicator', [
-                'indicator' => $indicator,
-                'startPage' => $starts[$i] ?? $defaultStart ?? 1,
+                'indicator'          => $indicator,
+                'startPage'          => $starts[$i] ?? $defaultStart ?? 1,
+                'number'             => $i + 1,
+                'categoryLabel'      => $categoryLabel,
+                'isFirstInCategory'  => $i === 0,
+                'showLampiranHeader' => $i === 0 && $showLampiranHeader,
             ], $path);
             $paths[] = $path;
             $i++;
@@ -143,16 +154,23 @@ class KamusPdfAssembler
         return $paths;
     }
 
-    private function batchUnits(array $impUnit, ?int $defaultStart, string $tmpDir, string $prefix, array $starts = []): array
-    {
+    private function batchUnits(
+        array $impUnit,
+        ?int $defaultStart,
+        string $tmpDir,
+        string $prefix,
+        array $starts = [],
+        bool $isFirstCategory = false,
+    ): array {
         $paths = [];
         $i = 0;
         foreach ($impUnit as $unitName => $indicators) {
             $path = $tmpDir."/{$prefix}-{$i}.pdf";
             $this->renderToPdf('exports.kamus-rs-imp-unit-section', [
-                'unitName'   => $unitName,
-                'indicators' => $indicators,
-                'startPage'  => $starts[$i] ?? $defaultStart ?? 1,
+                'unitName'            => $unitName,
+                'indicators'          => $indicators,
+                'startPage'           => $starts[$i] ?? $defaultStart ?? 1,
+                'showCategoryHeader'  => $i === 0 && $isFirstCategory,
             ], $path);
             $paths[] = $path;
             $i++;

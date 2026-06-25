@@ -165,4 +165,5 @@ class KamusRsComposerTest extends TestCase
         $this->assertDatabaseCount('exports', 0);
         Queue::assertNotPushed(ExportKamusPdfJob::class);
     }
+
 }
