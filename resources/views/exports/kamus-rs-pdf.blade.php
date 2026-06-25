@@ -8,7 +8,7 @@
 
     * { margin: 0; padding: 0; box-sizing: border-box;
         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    body { font-family: Arial, sans-serif; font-size: 11px; color: #000; }
+    body { font-family: 'Times New Roman', Times, serif; font-size: 11px; color: #000; }
 
     /* ===== PAGE BREAKS ===== */
     .page-break { page-break-before: always; break-before: page; }

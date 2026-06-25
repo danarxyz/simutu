@@ -8,7 +8,7 @@
 
     * { margin: 0; padding: 0; box-sizing: border-box;
         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    body { font-family: Arial, sans-serif; font-size: 13px; color: #000; }
+    body { font-family: 'Times New Roman', Times, serif; font-size: 13px; color: #000; }
 
     /* ===== PAGE BREAKS ===== */
     .section-2, .section-3 { page-break-before: always; break-before: page; }
@@ -269,7 +269,7 @@
             @foreach($yTicks as $tick)
                 @php $ty = $yFn($tick); @endphp
                 <line x1="{{ $padL }}" y1="{{ $ty }}" x2="{{ $padL + $cW }}" y2="{{ $ty }}" stroke="#e5e7eb" stroke-width="1"/>
-                <text x="{{ $padL - 5 }}" y="{{ $ty + 4 }}" font-size="11" font-family="Arial,sans-serif" fill="#6b7280" text-anchor="end">{{ $tick }}%</text>
+                <text x="{{ $padL - 5 }}" y="{{ $ty + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#6b7280" text-anchor="end">{{ $tick }}%</text>
             @endforeach
             {{-- Axes --}}
             <line x1="{{ $padL }}" y1="{{ $padT }}" x2="{{ $padL }}" y2="{{ $padT + $cH }}" stroke="#d1d5db" stroke-width="1.5"/>
@@ -277,7 +277,7 @@
             {{-- X labels + tick marks --}}
             @foreach($columns as $ci => $col)
                 <line x1="{{ $xFn($ci) }}" y1="{{ $padT + $cH }}" x2="{{ $xFn($ci) }}" y2="{{ $padT + $cH + 5 }}" stroke="#9ca3af" stroke-width="1.5"/>
-                <text x="{{ $xFn($ci) }}" y="{{ $padT + $cH + 20 }}" font-size="12" font-family="Arial,sans-serif" fill="#374151" font-weight="bold" text-anchor="middle">{{ $col }}</text>
+                <text x="{{ $xFn($ci) }}" y="{{ $padT + $cH + 20 }}" font-size="12" font-family="Times New Roman,serif" fill="#374151" font-weight="bold" text-anchor="middle">{{ $col }}</text>
             @endforeach
             {{-- Drop lines from dots to x-axis --}}
             @foreach($chartPts as $idx => $v)
@@ -318,7 +318,7 @@
                         $labelY  = $p[1] - 10;
                     @endphp
                     <circle cx="{{ $p[0] }}" cy="{{ $p[1] }}" r="5" fill="{{ $dotColor }}" stroke="white" stroke-width="2"/>
-                    <text x="{{ $p[0] }}" y="{{ $labelY }}" font-size="10.5" font-family="Arial,sans-serif" fill="{{ $labelColor }}" font-weight="bold" text-anchor="middle">{{ $pLabel }}</text>
+                    <text x="{{ $p[0] }}" y="{{ $labelY }}" font-size="10.5" font-family="Times New Roman,serif" fill="{{ $labelColor }}" font-weight="bold" text-anchor="middle">{{ $pLabel }}</text>
                 @endforeach
             @endforeach
             {{-- Legend (tengah bawah) --}}
@@ -327,14 +327,14 @@
                 {{-- Dua item: Capaian + Target, centered bersama --}}
                 <line x1="390" y1="{{ $legY }}" x2="410" y2="{{ $legY }}" stroke="#d97706" stroke-width="2.5"/>
                 <circle cx="400" cy="{{ $legY }}" r="4.5" fill="#d97706" stroke="white" stroke-width="1.5"/>
-                <text x="416" y="{{ $legY + 4 }}" font-size="11" font-family="Arial,sans-serif" fill="#374151">Capaian</text>
+                <text x="416" y="{{ $legY + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#374151">Capaian</text>
                 <line x1="490" y1="{{ $legY }}" x2="510" y2="{{ $legY }}" stroke="#1e3a5f" stroke-width="2" stroke-dasharray="5,3"/>
-                <text x="516" y="{{ $legY + 4 }}" font-size="11" font-family="Arial,sans-serif" fill="#374151">Target ({{ $row['target_value'] }}%)</text>
+                <text x="516" y="{{ $legY + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#374151">Target ({{ $row['target_value'] }}%)</text>
             @else
                 {{-- Satu item: Capaian saja, centered --}}
                 <line x1="470" y1="{{ $legY }}" x2="490" y2="{{ $legY }}" stroke="#d97706" stroke-width="2.5"/>
                 <circle cx="480" cy="{{ $legY }}" r="4.5" fill="#d97706" stroke="white" stroke-width="1.5"/>
-                <text x="496" y="{{ $legY + 4 }}" font-size="11" font-family="Arial,sans-serif" fill="#374151">Capaian</text>
+                <text x="496" y="{{ $legY + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#374151">Capaian</text>
             @endif
         </svg>
 
@@ -459,14 +459,14 @@
         <rect width="{{ $bW }}" height="{{ $bH }}" fill="white"/>
         {{-- Legend --}}
         <rect x="{{ $bPadL }}" y="10" width="12" height="12" fill="#1e3a5f" rx="2"/>
-        <text x="{{ $bPadL + 16 }}" y="20" font-size="11" font-family="Arial,sans-serif" fill="#333">Target</text>
+        <text x="{{ $bPadL + 16 }}" y="20" font-size="11" font-family="Times New Roman,serif" fill="#333">Target</text>
         <rect x="{{ $bPadL + 65 }}" y="10" width="12" height="12" fill="#d97706" rx="2"/>
-        <text x="{{ $bPadL + 81 }}" y="20" font-size="11" font-family="Arial,sans-serif" fill="#333">Capaian</text>
+        <text x="{{ $bPadL + 81 }}" y="20" font-size="11" font-family="Times New Roman,serif" fill="#333">Capaian</text>
         {{-- X grid + labels --}}
         @foreach($bTicks as $tick)
             @php $bx = $bPadL + $bXFn($tick); @endphp
             <line x1="{{ $bx }}" y1="{{ $bPadT }}" x2="{{ $bx }}" y2="{{ $bH - $bPadB }}" stroke="#e5e7eb" stroke-width="1"/>
-            <text x="{{ $bx }}" y="{{ $bH - $bPadB + 14 }}" font-size="10" font-family="Arial,sans-serif" fill="#888" text-anchor="middle">{{ $tick }}%</text>
+            <text x="{{ $bx }}" y="{{ $bH - $bPadB + 14 }}" font-size="10" font-family="Times New Roman,serif" fill="#888" text-anchor="middle">{{ $tick }}%</text>
         @endforeach
         {{-- X axis line --}}
         <line x1="{{ $bPadL }}" y1="{{ $bH - $bPadB }}" x2="{{ $bPadL + $bCW }}" y2="{{ $bH - $bPadB }}" stroke="#ccc" stroke-width="1"/>
@@ -482,11 +482,11 @@
                     : '-';
             @endphp
             {{-- Y label --}}
-            <text x="{{ $bPadL - 5 }}" y="{{ $gy + $bBarH - 1 }}" font-size="11" font-family="Arial,sans-serif" fill="#333" text-anchor="end">{{ $label }}</text>
+            <text x="{{ $bPadL - 5 }}" y="{{ $gy + $bBarH - 1 }}" font-size="11" font-family="Times New Roman,serif" fill="#333" text-anchor="end">{{ $label }}</text>
             {{-- Target bar --}}
             <rect x="{{ $bPadL }}" y="{{ $gy }}" width="{{ $tw }}" height="{{ $bBarH }}" fill="#1e3a5f" rx="2"/>
             @if($brow['target_value'] !== null)
-                <text x="{{ $bPadL + $tw + 4 }}" y="{{ $gy + $bBarH - 2 }}" font-size="10" font-family="Arial,sans-serif" fill="#1e3a5f">{{ $brow['target_value'] }}%</text>
+                <text x="{{ $bPadL + $tw + 4 }}" y="{{ $gy + $bBarH - 2 }}" font-size="10" font-family="Times New Roman,serif" fill="#1e3a5f">{{ $brow['target_value'] }}%</text>
             @endif
             {{-- Capaian bar --}}
             <rect x="{{ $bPadL }}" y="{{ $gy + $bBarH + $bBarGap }}" width="{{ $cw }}" height="{{ $bBarH }}" fill="#d97706" rx="2"/>
@@ -496,7 +496,7 @@
                 $bSvgTVal   = $brow['target_value'] !== null ? (float)$brow['target_value'] : null;
                 $bSvgMissed = $bSvgTVal !== null && ($bSvgMin ? $brow['akumulasi_capaian'] > $bSvgTVal : $brow['akumulasi_capaian'] < $bSvgTVal);
             @endphp
-                <text x="{{ $bPadL + $cw + 4 }}" y="{{ $gy + $bBarH * 2 + $bBarGap - 2 }}" font-size="10" font-family="Arial,sans-serif" fill="{{ $bSvgMissed ? '#dc2626' : '#d97706' }}">{{ $capaianFmt }}</text>
+                <text x="{{ $bPadL + $cw + 4 }}" y="{{ $gy + $bBarH * 2 + $bBarGap - 2 }}" font-size="10" font-family="Times New Roman,serif" fill="{{ $bSvgMissed ? '#dc2626' : '#d97706' }}">{{ $capaianFmt }}</text>
             @endif
         @endforeach
     </svg>

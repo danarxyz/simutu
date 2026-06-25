@@ -5,7 +5,7 @@
 <style>
 @page { size: A4; margin: 2cm 2cm 2.5cm 2cm; @bottom-center { content: counter(page, decimal); font-size: 9pt; color: #333; } }
 html { counter-reset: page {{ $startPage - 1 }}; }
-body { font-family: Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; margin: 0; }
+body { font-family: 'Times New Roman', Times, serif; font-size: 10.5pt; line-height: 1.5; margin: 0; }
 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 td { border: 1px solid #333; padding: 5px 8px; vertical-align: top; }
 .label { background: #f5f5f5; font-weight: bold; width: 42%; }

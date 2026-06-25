@@ -165,6 +165,8 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
 
     public function styles(Worksheet $sheet): array
     {
+        $sheet->getParent()->getDefaultStyle()->getFont()->setName('Times New Roman');
+
         $lastColIdx = $this->colIdx('total');
         $lastColLetter = Coordinate::stringFromColumnIndex($lastColIdx);
         $lastRow = $sheet->getHighestRow();

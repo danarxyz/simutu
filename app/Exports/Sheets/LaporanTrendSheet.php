@@ -137,6 +137,8 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
 
     public function styles(Worksheet $sheet): array
     {
+        $sheet->getParent()->getDefaultStyle()->getFont()->setName('Times New Roman');
+
         $lastColLetter = Coordinate::stringFromColumnIndex($this->totalCols);
 
         // Merge title rows

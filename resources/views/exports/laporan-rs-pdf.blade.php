@@ -6,7 +6,7 @@
 <title>Laporan Indikator Mutu RS</title>
 <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Arial', sans-serif; font-size: 10px; color: #1f2937; }
+    body { font-family: 'Times New Roman', Times, serif; font-size: 10px; color: #1f2937; }
 
     .header { background: #1e3a5f; color: white; padding: 12px 16px; margin-bottom: 16px; }
     .header h1 { font-size: 14px; font-weight: bold; }
