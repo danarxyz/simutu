@@ -19,6 +19,9 @@ use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
+/**
+ * @deprecated Diganti oleh KamusRsAssemblyPanel sejak 2026-06-24. Jangan gunakan untuk flow baru.
+ */
 class KamusRsComposer extends Component implements HasForms
 {
     use InteractsWithForms;

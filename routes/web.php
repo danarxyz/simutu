@@ -239,3 +239,11 @@ Route::get('/private/signatures/{user}', function (User $user) {
     return $response;
 })->name('private.signature')->middleware(['web', 'auth']);
 
+Route::middleware(['web', 'auth'])->prefix('admin')->group(function () {
+    // preview-temp HARUS sebelum {document} agar tidak ditangkap model binding
+    Route::get('kamus-documents/preview-temp', [\App\Http\Controllers\Admin\KamusDocumentController::class, 'previewTemp'])
+        ->name('admin.kamus-documents.preview-temp');
+    Route::get('kamus-documents/{document}/preview', [\App\Http\Controllers\Admin\KamusDocumentController::class, 'preview'])
+        ->name('admin.kamus-documents.preview');
+});
+
