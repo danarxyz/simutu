@@ -8,12 +8,12 @@ class UserPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole(['admin', 'direktur']);
+        return $user->hasAnyRole(['admin', 'manajemen']);
     }
 
     public function view(User $user, User $model): bool
     {
-        return $user->hasAnyRole(['admin', 'direktur']);
+        return $user->hasAnyRole(['admin', 'manajemen']);
     }
 
     public function create(User $user): bool

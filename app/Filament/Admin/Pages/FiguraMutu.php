@@ -11,13 +11,14 @@ use App\Models\Unit;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\View;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\View;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
@@ -190,7 +191,7 @@ class FiguraMutu extends Page implements HasForms
 
                     $fields[] = FileUpload::make('bg_image')
                         ->label($hasBg ? 'Ganti dengan Gambar Baru' : 'Gambar Background PDF')
-                        ->helperText('PNG/JPG/WEBP, maks 3 MB. Ditampilkan transparan di belakang teks.')
+                        ->helperText('PNG/JPG/WEBP portrait, maks 3 MB. Gambar menjadi frame halaman penuh di belakang konten.')
                         ->image()
                         ->disk('public')
                         ->directory('figura-mutu')
@@ -216,6 +217,99 @@ class FiguraMutu extends Page implements HasForms
                     );
 
                     Notification::make()->title('Background Figura Mutu disimpan')->duration(3000)->success()->send();
+                    $this->refresh();
+                }),
+
+            Action::make('aturLayout')
+                ->label('Atur Posisi Konten')
+                ->icon('heroicon-o-arrows-pointing-out')
+                ->color('gray')
+                ->modalHeading('Atur Area Isi Figura Mutu')
+                ->modalDescription('Gunakan satuan mm untuk menempatkan konten portrait di kotak kosong pada frame.')
+                ->modalSubmitActionLabel('Simpan Pengaturan')
+                ->fillForm(fn (): array => [
+                    'content_x' => Setting::get(SettingKey::FiguraMutuContentX),
+                    'content_y' => Setting::get(SettingKey::FiguraMutuContentY),
+                    'content_width' => Setting::get(SettingKey::FiguraMutuContentWidth),
+                    'content_height' => Setting::get(SettingKey::FiguraMutuContentHeight),
+                    'content_scale' => Setting::get(SettingKey::FiguraMutuContentScale),
+                ])
+                ->form([
+                    Grid::make(2)->schema([
+                        TextInput::make('content_x')
+                            ->label('Posisi X')
+                            ->suffix('mm')
+                            ->numeric()
+                            ->minValue(0)
+                            ->maxValue(210)
+                            ->required(),
+
+                        TextInput::make('content_y')
+                            ->label('Posisi Y')
+                            ->suffix('mm')
+                            ->numeric()
+                            ->minValue(0)
+                            ->maxValue(297)
+                            ->required(),
+
+                        TextInput::make('content_width')
+                            ->label('Lebar Area Isi')
+                            ->suffix('mm')
+                            ->numeric()
+                            ->minValue(40)
+                            ->maxValue(210)
+                            ->required(),
+
+                        TextInput::make('content_height')
+                            ->label('Tinggi Area Isi')
+                            ->suffix('mm')
+                            ->numeric()
+                            ->minValue(40)
+                            ->maxValue(297)
+                            ->required(),
+
+                        TextInput::make('content_scale')
+                            ->label('Skala Konten')
+                            ->suffix('%')
+                            ->numeric()
+                            ->minValue(50)
+                            ->maxValue(150)
+                            ->required()
+                            ->columnSpan(2),
+                    ]),
+                ])
+                ->action(function (array $data) {
+                    $settings = [
+                        SettingKey::FiguraMutuContentX->value => [
+                            'value' => (string) (int) $data['content_x'],
+                            'description' => 'Posisi horizontal area isi Figura Mutu dari kiri halaman dalam mm',
+                        ],
+                        SettingKey::FiguraMutuContentY->value => [
+                            'value' => (string) (int) $data['content_y'],
+                            'description' => 'Posisi vertikal area isi Figura Mutu dari atas halaman dalam mm',
+                        ],
+                        SettingKey::FiguraMutuContentWidth->value => [
+                            'value' => (string) (int) $data['content_width'],
+                            'description' => 'Lebar area isi Figura Mutu dalam mm',
+                        ],
+                        SettingKey::FiguraMutuContentHeight->value => [
+                            'value' => (string) (int) $data['content_height'],
+                            'description' => 'Tinggi area isi Figura Mutu dalam mm',
+                        ],
+                        SettingKey::FiguraMutuContentScale->value => [
+                            'value' => (string) (int) $data['content_scale'],
+                            'description' => 'Skala konten Figura Mutu dalam persen',
+                        ],
+                    ];
+
+                    foreach ($settings as $key => $payload) {
+                        Setting::updateOrCreate(
+                            ['key' => $key],
+                            $payload + ['updated_by' => auth()->id()],
+                        );
+                    }
+
+                    Notification::make()->title('Posisi konten Figura Mutu disimpan')->duration(3000)->success()->send();
                     $this->refresh();
                 }),
 

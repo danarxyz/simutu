@@ -68,12 +68,12 @@ class KamusRsComposerTest extends TestCase
         $this->assertFalse($component->instance()->canEdit());
     }
 
-    public function test_direktur_tidak_bisa_sunting(): void
+    public function test_manajemen_tidak_bisa_sunting(): void
     {
-        $direktur = User::factory()->create();
-        $direktur->assignRole('direktur');
+        $manajemen = User::factory()->create();
+        $manajemen->assignRole('manajemen');
 
-        $component = Livewire::actingAs($direktur)
+        $component = Livewire::actingAs($manajemen)
             ->test(\App\Livewire\KamusRsComposer::class, ['bookId' => $this->book->id]);
 
         $this->assertFalse($component->instance()->canEdit());
@@ -124,10 +124,10 @@ class KamusRsComposerTest extends TestCase
 
     public function test_simpan_bab_ditolak_jika_bukan_admin(): void
     {
-        $direktur = User::factory()->create();
-        $direktur->assignRole('direktur');
+        $manajemen = User::factory()->create();
+        $manajemen->assignRole('manajemen');
 
-        Livewire::actingAs($direktur)
+        Livewire::actingAs($manajemen)
             ->test(\App\Livewire\KamusRsComposer::class, ['bookId' => $this->book->id])
             ->set('editKontenSampul', '<h1>Tidak Boleh</h1>')
             ->call('simpanBab', 'sampul');
@@ -155,10 +155,10 @@ class KamusRsComposerTest extends TestCase
     {
         Queue::fake();
 
-        $direktur = User::factory()->create();
-        $direktur->assignRole('direktur');
+        $manajemen = User::factory()->create();
+        $manajemen->assignRole('manajemen');
 
-        Livewire::actingAs($direktur)
+        Livewire::actingAs($manajemen)
             ->test(\App\Livewire\KamusRsComposer::class, ['bookId' => $this->book->id])
             ->call('terbitkan');
 

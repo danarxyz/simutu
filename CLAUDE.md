@@ -608,3 +608,30 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Tombol lama "Buat PDF Kamus RS" di halaman Informasi Buku dihapus agar penerbitan terpusat lewat Document Composer.
 - `ExportKamusPdfJob::failed()` sekarang memberi pesan berbeda untuk PDF server, storage, dan timeout, lalu mengarah ke Riwayat Ekspor buku.
 - Verifikasi: `docker compose exec -T app vendor/bin/pint --dirty --format agent`; `docker compose exec -T app php artisan test --compact tests/Feature/KamusComposerCompletionTest.php`; `docker compose exec -T app php artisan test --compact tests/Feature/Pages/KamusRsComposerTest.php`.
+
+### 2026-06-25 — Kamus RS PDF Structure Alignment
+- Mengubah layout ekspor PDF Kamus RS dan Kamus Unit agar kategori indikator (INM, IMP-RS, IMP-Unit) tidak menggunakan box border, berlatar belakang polos, dan rata kiri (`text-align: left`).
+- Mengatur agar judul indikator beserta tabel profilnya ter-indentasi secara hierarkis (menjorok ke kanan) sehingga kategori di atasnya tampak menjorok ke kiri sebagai parent. Indikator normal bergeser 20px/24px ke kanan, unit title bergeser 20px/24px ke kanan, dan indikator unit bergeser 40px/48px ke kanan.
+- View templates yang diubah: [kamus-rs-all-indicators-final.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-all-indicators-final.blade.php), [kamus-rs-indicators-final.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-indicators-final.blade.php), [kamus-rs-indicator.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-indicator.blade.php), [kamus-rs-imp-unit-section.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-imp-unit-section.blade.php), [kamus-rs-imp-units-final.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-imp-units-final.blade.php), [kamus-rs-pdf.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-pdf.blade.php), dan [kamus-unit-pdf.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-unit-pdf.blade.php).
+
+### 2026-06-26 — Figura Mutu Times New Roman Typography & Kop Letterhead Refactor
+- Mengubah font utama pada ekspor PDF Figura Mutu menjadi 'Times New Roman' dengan fallback font 'Tinos' dari Google Fonts agar dokumen tampil konsisten di semua sistem operasi dan server Gotenberg.
+- Menghapus override font 'Merriweather' pada sub-elemen kop surat, judul, dan nilai standar agar mewarisi jenis font utama yang seragam.
+- Menghapus penggunaan em-dash (`&mdash;`) di dalam template PDF Figura Mutu sesuai aturan penulisan teks UI & template, digantikan dengan tanda hubung biasa (`-`) dan tanda koma (`,`).
+- Merefaktor kop surat (letterhead) Figura Mutu agar posisinya berada di tengah-tengah (center) halaman secara horizontal menggunakan flex row container:
+  - Kolom kiri: Logo resmi RS Prima Medika (lewat `@include('exports.partials.rs-logo')`) dengan ukuran 90px.
+  - Kolom kanan: Teks bertumpuk berisi nama rumah sakit "PRIMA MEDIKA HOSPITAL" (Bold, Uppercase, 16pt, Times New Roman) dan tagline "“care with quality and hospitality”" (Bold, Italic, 12pt, Times New Roman).
+  - Mengatur jarak horizontal (gap) antara logo dan teks sebesar 0,5 cm secara visual.
+  - Menghilangkan garis pembatas horizontal (*divider*) di bawah kop surat `.header` dan menyatukan sisa ruang kosong ke dalam `margin-bottom: 24px` agar jarak vertikal tetap proporsional.
+- Menggabungkan informasi tersebut ke dalam judul dokumen utama yang dipusatkan (*centered*): `Figura Indikator Mutu Unit [Nama Unit] Tahun [Tahun]`.
+- Mengatur agar judul dokumen secara otomatis terbagi menjadi 2 baris yang seimbang (rata kanan-kiri/sama rata secara baris) menggunakan tag `<br>` pemisah logis di antara jenis dokumen dan unit, serta ditambahkan properti CSS `text-wrap: balance;`.
+- Mengatur ukuran font judul utama menjadi `22px` tanpa garis bawah (*underline*) dan dengan line-height `1.4` agar responsif jika judul meluncur panjang pada ukuran kertas A4.
+- Menghapus bingkai ganda halaman (*double border frame*) dari elemen `.frame` pada template PDF, serta mengubah padding atas halaman menjadi sangat tipis (`padding-top: 6mm` pada `body` dan `0` pada `.frame`) untuk mendorong posisi kop surat ke atas seperti *header* di MS Word.
+- Menghapus bagian kaki halaman (*footer*) secara keseluruhan, baik dari markup HTML maupun definisi gaya CSS.
+- Merefaktor dan menskalakan naik tipografi serta kontras warna pada tabel indikator agar memiliki visibilitas tinggi saat dicetak dan dipajang di dinding (dapat dibaca dari jarak ~2 meter):
+  - **Teks Judul Indikator (`.col-judul`):** Menggunakan ukuran besar `16px` dengan ketebalan tebal (*font-weight: bold* / 700) dan warna hitam pekat agar terbaca jelas dari jauh.
+  - **Header Tabel (`th`):** Ukuran dinaikkan menjadi `14px` (tebal, uppercase, warna hitam pekat).
+  - **Kategori (`.col-kat`):** Menggunakan ukuran besar `15px` (tebal, warna hitam pekat `#000` tanpa efek abu-abu) dengan penyesuaian lebar kolom menjadi `110px` agar terbaca jelas dari jauh.
+  - **Nilai Target/Standar (`.std-val`):** Menggunakan ukuran besar `18px` (sangat tebal / 900) agar target mutu terlihat menonjol dengan penyesuaian lebar kolom menjadi `120px`.
+  - **Nomor (`.col-no`):** Menggunakan ukuran `15px` (tebal, warna `#333`) dengan penyesuaian lebar kolom menjadi `50px`.
+  - **Jarak Sel (`td` & `th`):** Padding sel ditambah dari `10px 12px` menjadi `12px 14px` agar teks besar tidak berhimpitan dan tata letak tetap seimbang.

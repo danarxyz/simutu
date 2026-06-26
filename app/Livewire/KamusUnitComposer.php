@@ -2,42 +2,49 @@
 
 namespace App\Livewire;
 
-use AmidEsfahani\FilamentTinyEditor\TinyEditor;
 use App\Enums\ExportStatus;
 use App\Filament\Admin\Resources\BookResource;
 use App\Jobs\ExportKamusPdfJob;
 use App\Models\Book;
-use App\Models\BookKamusSection;
+use App\Models\BookKamusDocument;
 use App\Models\Export;
 use App\Models\Unit;
 use App\Services\KamusService;
+use App\Services\KamusUnitPdfService;
 use Filament\Actions\Action;
-use Filament\Forms\Concerns\InteractsWithForms;
-use Filament\Forms\Contracts\HasForms;
-use Filament\Schemas\Schema;
 use Filament\Notifications\Notification;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
+use Livewire\WithFileUploads;
+use setasign\Fpdi\Fpdi;
 
-class KamusUnitComposer extends Component implements HasForms
+class KamusUnitComposer extends Component
 {
-    use InteractsWithForms;
+    use WithFileUploads;
 
     public int $bookId;
 
     public ?int $selectedUnitId = null;
 
-    public string $babAktif = 'sampul';
+    public string $babAktif = 'daftar_isi';
 
-    public bool $modeSunting = false;
+    public $tmpCover;
 
-    public ?string $editKontenSampul = null;
+    public ?string $replacingType = null;
 
-    public ?string $editKontenPengantar = null;
+    public ?string $pendingReplaceName = null;
 
-    public ?string $editKontenPerdir = null;
+    public ?int $pendingReplaceSize = null;
+
+    public ?string $previewUrl = null;
 
     public function mount(int $bookId, ?int $unitId = null): void
     {
@@ -62,19 +69,6 @@ class KamusUnitComposer extends Component implements HasForms
             return;
         }
 
-        $this->loadKonten();
-    }
-
-    private function loadKonten(): void
-    {
-        if (! $this->selectedUnitId) {
-            return;
-        }
-
-        $sections = app(KamusService::class)->getManualSections($this->book, 'unit', $this->selectedUnitId);
-        $this->editKontenSampul = $sections['sampul']?->konten ?? '';
-        $this->editKontenPengantar = $sections['pengantar']?->konten ?? '';
-        $this->editKontenPerdir = $sections['perdir']?->konten ?? '';
     }
 
     #[Computed]
@@ -106,17 +100,75 @@ class KamusUnitComposer extends Component implements HasForms
     }
 
     #[Computed]
-    public function manualSections(): array
+    public function documents(): \Illuminate\Database\Eloquent\Collection
     {
         if (! $this->selectedUnitId) {
-            return ['sampul' => null, 'pengantar' => null, 'perdir' => null];
+            return new \Illuminate\Database\Eloquent\Collection;
         }
 
-        return app(KamusService::class)->getManualSections($this->book, 'unit', $this->selectedUnitId);
+        return BookKamusDocument::where('book_id', $this->book->id)
+            ->where('jenis_kamus', 'unit')
+            ->where('unit_id', $this->selectedUnitId)
+            ->where('status', 'active')
+            ->get()
+            ->keyBy('document_type');
     }
 
-    public function selectUnit(int $unitId): void
+    #[Computed]
+    public function isReadyToPublish(): bool
     {
+        return $this->selectedUnitId !== null && isset($this->documents['cover']);
+    }
+
+    #[Computed]
+    public function missingDocuments(): array
+    {
+        return isset($this->documents['cover']) ? [] : ['Cover'];
+    }
+
+    #[Computed]
+    public function isReadOnly(): bool
+    {
+        return ! $this->canEdit();
+    }
+
+    #[Computed]
+    public function hasProcessingExport(): bool
+    {
+        if (! $this->selectedUnitId) {
+            return false;
+        }
+
+        return Export::where('type', 'kamus_unit')
+            ->whereIn('status', [ExportStatus::Processing, ExportStatus::Rendering])
+            ->whereJsonContains('filters->book_id', $this->bookId)
+            ->whereJsonContains('filters->unit_id', $this->selectedUnitId)
+            ->exists();
+    }
+
+    #[Computed]
+    public function latestExport(): ?Export
+    {
+        if (! $this->selectedUnitId) {
+            return null;
+        }
+
+        return Export::where('type', 'kamus_unit')
+            ->whereIn('status', [ExportStatus::Ready, ExportStatus::Processing, ExportStatus::Rendering, ExportStatus::Failed])
+            ->whereJsonContains('filters->book_id', $this->bookId)
+            ->whereJsonContains('filters->unit_id', $this->selectedUnitId)
+            ->latest()
+            ->first();
+    }
+
+    public function selectUnit(int|string|null $unitId): void
+    {
+        $unitId = filled($unitId) ? (int) $unitId : null;
+
+        if ($unitId === null) {
+            return;
+        }
+
         if (! app(KamusService::class)->unitHasMapping($this->book, $unitId)) {
             Notification::make()
                 ->title('Unit tidak ditemukan atau tidak memiliki indikator di buku ini.')
@@ -127,9 +179,8 @@ class KamusUnitComposer extends Component implements HasForms
         }
 
         $this->selectedUnitId = $unitId;
-        $this->babAktif = 'sampul';
-        $this->loadKonten();
-        unset($this->unitData, $this->manualSections, $this->selectedUnit);
+        $this->babAktif = 'daftar_isi';
+        unset($this->unitData, $this->documents, $this->isReadyToPublish, $this->missingDocuments, $this->selectedUnit);
 
         $this->redirect(BookResource::getUrl('kamus-unit', [
             'record' => $this->book,
@@ -137,87 +188,200 @@ class KamusUnitComposer extends Component implements HasForms
         ]), navigate: true);
     }
 
-    protected function getForms(): array
-    {
-        return ['sampulForm', 'pengantarForm', 'perdirForm'];
-    }
-
-    public function sampulForm(Schema $schema): Schema
-    {
-        return $schema->components([
-            TinyEditor::make('editKontenSampul')
-                ->label('Konten Sampul')
-                ->profile('kamus')
-                ->minHeight(400)
-                ->columnSpanFull(),
-        ]);
-    }
-
-    public function pengantarForm(Schema $schema): Schema
-    {
-        return $schema->components([
-            TinyEditor::make('editKontenPengantar')
-                ->label('Kata Pengantar')
-                ->profile('kamus')
-                ->minHeight(500)
-                ->columnSpanFull(),
-        ]);
-    }
-
-    public function perdirForm(Schema $schema): Schema
-    {
-        return $schema->components([
-            TinyEditor::make('editKontenPerdir')
-                ->label('Peraturan Direktur')
-                ->profile('kamus')
-                ->minHeight(500)
-                ->columnSpanFull(),
-        ]);
-    }
-
     public function setBabAktif(string $kunci): void
     {
-        $this->babAktif = $kunci;
+        if (in_array($kunci, ['daftar_isi', 'inm', 'imp_rs', 'imp_unit', 'unit_indicators'], true)) {
+            $this->babAktif = $kunci;
+        }
     }
 
-    public function simpanBab(string $kunci): void
+    public function updatedTmpCover(): void
     {
-        if (! $this->canEdit() || ! $this->selectedUnitId) {
+        abort_unless($this->canEdit(), 403);
+
+        if (! $this->selectedUnitId) {
+            $this->tmpCover = null;
+
             return;
         }
 
-        $konten = match ($kunci) {
-            'sampul' => $this->editKontenSampul,
-            'pengantar' => $this->editKontenPengantar,
-            'perdir' => $this->editKontenPerdir,
-            default => null,
-        };
+        $this->handleUpload($this->tmpCover);
+    }
 
-        if ($konten === null) {
+    private function handleUpload($tmpFile): void
+    {
+        if (! $tmpFile) {
             return;
         }
 
-        BookKamusSection::updateOrCreate(
-            [
-                'book_id' => $this->bookId,
-                'jenis_kamus' => 'unit',
-                'unit_id' => $this->selectedUnitId,
-                'kunci_bab' => $kunci,
-            ],
-            ['konten' => $konten]
+        try {
+            $this->validateOnly('tmpCover', ['tmpCover' => ['required', 'file', 'mimes:pdf', 'max:10240']], [
+                'tmpCover.mimes' => 'Cover harus berupa file PDF.',
+                'tmpCover.max' => 'Cover maksimal 10 MB.',
+                'tmpCover.required' => 'Cover harus diunggah.',
+                'tmpCover.file' => 'Cover harus berupa file.',
+            ]);
+        } catch (ValidationException $e) {
+            foreach ($e->errors()['tmpCover'] ?? [] as $message) {
+                $this->addError('upload_cover', $message);
+            }
+            $this->tmpCover = null;
+
+            return;
+        }
+
+        if (! $this->isValidPdf($tmpFile->getRealPath())) {
+            $this->addError('upload_cover', 'Cover gagal diunggah. File harus berupa PDF yang dapat dibuka.');
+            $this->tmpCover = null;
+
+            return;
+        }
+
+        $existing = BookKamusDocument::activeFor($this->book, 'cover', 'unit', $this->selectedUnitId);
+
+        if ($existing) {
+            $this->replacingType = 'cover';
+            $this->pendingReplaceName = $tmpFile->getClientOriginalName();
+            $this->pendingReplaceSize = $tmpFile->getSize();
+
+            return;
+        }
+
+        $this->processUpload($tmpFile);
+        $this->tmpCover = null;
+    }
+
+    public function confirmReplace(): void
+    {
+        abort_unless($this->canEdit(), 403);
+        abort_unless($this->selectedUnitId, 422);
+
+        $old = BookKamusDocument::activeFor($this->book, 'cover', 'unit', $this->selectedUnitId);
+
+        if (! $old || ! $this->tmpCover) {
+            $this->cancelReplace();
+
+            return;
+        }
+
+        $pageCount = $this->countPdfPages($this->tmpCover->getRealPath());
+        $storagePath = $this->buildStoragePath();
+
+        Storage::disk('local')->putFileAs(dirname($storagePath), $this->tmpCover, basename($storagePath));
+
+        BookKamusDocument::replaceDocument(
+            old: $old,
+            filePath: $storagePath,
+            originalName: $this->tmpCover->getClientOriginalName(),
+            fileSize: $this->tmpCover->getSize(),
+            pageCount: $pageCount,
+            replacedBy: Auth::id(),
         );
 
-        unset($this->manualSections);
+        $this->cancelReplace();
+        unset($this->documents, $this->isReadyToPublish, $this->missingDocuments);
 
-        Notification::make()
-            ->title('Bab disimpan')
-            ->success()
-            ->send();
+        Notification::make()->title('Cover berhasil diganti.')->success()->send();
+    }
+
+    public function cancelReplace(): void
+    {
+        $this->tmpCover = null;
+        $this->replacingType = null;
+        $this->pendingReplaceName = null;
+        $this->pendingReplaceSize = null;
+    }
+
+    private function processUpload($tmpFile): void
+    {
+        $pageCount = $this->countPdfPages($tmpFile->getRealPath());
+        $storagePath = $this->buildStoragePath();
+
+        Storage::disk('local')->putFileAs(dirname($storagePath), $tmpFile, basename($storagePath));
+
+        try {
+            BookKamusDocument::createForUpload(
+                book: $this->book,
+                documentType: 'cover',
+                filePath: $storagePath,
+                originalName: $tmpFile->getClientOriginalName(),
+                fileSize: $tmpFile->getSize(),
+                pageCount: $pageCount,
+                uploadedBy: Auth::id(),
+                jenisKamus: 'unit',
+                unitId: $this->selectedUnitId,
+            );
+        } catch (UniqueConstraintViolationException) {
+            Storage::disk('local')->delete($storagePath);
+            $this->addError('upload_cover', 'Cover sudah diunggah oleh proses lain. Muat ulang halaman untuk melihat status terbaru.');
+
+            return;
+        }
+
+        unset($this->documents, $this->isReadyToPublish, $this->missingDocuments);
+        Notification::make()->title('Cover berhasil diunggah.')->success()->send();
+    }
+
+    private function buildStoragePath(): string
+    {
+        $uuid8 = substr((string) Str::uuid(), 0, 8);
+        $filename = now()->format('Ymd-His').'-'.$uuid8.'.pdf';
+
+        return "kamus/documents/{$this->bookId}/unit/{$this->selectedUnitId}/cover/{$filename}";
+    }
+
+    private function isValidPdf(string $filePath): bool
+    {
+        try {
+            (new Fpdi)->setSourceFile($filePath);
+
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function countPdfPages(string $filePath): ?int
+    {
+        try {
+            return (new Fpdi)->setSourceFile($filePath);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    public function previewGabungan(): void
+    {
+        abort_unless($this->isReadyToPublish, 422);
+        abort_unless($this->selectedUnit, 422);
+
+        $this->previewUrl = null;
+
+        try {
+            $destPath = app(KamusUnitPdfService::class)->generate($this->book, $this->selectedUnit, isPreview: true);
+            $this->previewUrl = URL::temporarySignedRoute(
+                'admin.kamus-documents.preview-temp',
+                now()->addMinutes(30),
+                ['path' => $destPath],
+            );
+        } catch (\Throwable $e) {
+            Notification::make()->title('Preview gagal dibuat.')->body($e->getMessage())->danger()->send();
+        }
     }
 
     public function terbitkan(): void
     {
         if (! $this->canEdit() || ! $this->selectedUnitId) {
+            return;
+        }
+
+        if (! $this->isReadyToPublish) {
+            Notification::make()
+                ->title('Cover belum diunggah')
+                ->body('Upload Cover PDF sebelum menerbitkan Kamus Unit.')
+                ->warning()
+                ->send();
+
             return;
         }
 
@@ -247,6 +411,8 @@ class KamusUnitComposer extends Component implements HasForms
         ]);
 
         ExportKamusPdfJob::dispatch($this->bookId, 'unit', $user->id, $export->id, $this->selectedUnitId);
+
+        unset($this->latestExport, $this->hasProcessingExport);
 
         Notification::make()
             ->title('Kamus Unit sedang diterbitkan')

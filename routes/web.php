@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\SettingKey;
 use App\Livewire\ExportPreview;
 use App\Models\Export;
 use App\Models\IndicatorUnitMapping;
@@ -118,7 +119,7 @@ Route::middleware(['web', 'auth'])->group(function () {
 Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
     $user = Auth::user();
 
-    $hasAccess = $user->hasAnyRole(['admin', 'direktur'])
+    $hasAccess = $user->hasAnyRole(['admin', 'manajemen'])
         || $user->units->contains($unit->id);
 
     if (! $hasAccess) {
@@ -163,7 +164,7 @@ Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
     @mkdir(dirname($tmpPath), 0755, true);
 
     $bgDataUri = null;
-    $bgPath = Setting::where('key', 'figura_mutu_bg')->value('value');
+    $bgPath = Setting::get(SettingKey::FiguraMutuBg);
     if ($bgPath) {
         $fullPath = storage_path('app/public/' . $bgPath);
         if (file_exists($fullPath)) {
@@ -172,12 +173,21 @@ Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
         }
     }
 
+    $contentLayout = [
+        'x'      => Setting::get(SettingKey::FiguraMutuContentX),
+        'y'      => Setting::get(SettingKey::FiguraMutuContentY),
+        'width'  => Setting::get(SettingKey::FiguraMutuContentWidth),
+        'height' => Setting::get(SettingKey::FiguraMutuContentHeight),
+        'scale'  => Setting::get(SettingKey::FiguraMutuContentScale),
+    ];
+
     Pdf::view('exports.figura-mutu-pdf', [
-        'unitName'    => $unit->name,
-        'tahun'       => $year,
-        'rows'        => $rows,
-        'generatedAt' => now()->format('d/m/Y H:i'),
-        'bgDataUri'   => $bgDataUri,
+        'unitName'      => $unit->name,
+        'tahun'         => $year,
+        'rows'          => $rows,
+        'generatedAt'   => now()->format('d/m/Y H:i'),
+        'bgDataUri'     => $bgDataUri,
+        'contentLayout' => $contentLayout,
     ])
         ->format('a4')
         ->margins(0, 0, 0, 0)
@@ -246,4 +256,3 @@ Route::middleware(['web', 'auth'])->prefix('admin')->group(function () {
     Route::get('kamus-documents/{document}/preview', [\App\Http\Controllers\Admin\KamusDocumentController::class, 'preview'])
         ->name('admin.kamus-documents.preview');
 });
-

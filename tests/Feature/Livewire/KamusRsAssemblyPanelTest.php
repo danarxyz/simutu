@@ -94,22 +94,22 @@ class KamusRsAssemblyPanelTest extends TestCase
         $this->assertDatabaseHas("book_kamus_documents", ["document_type" => "cover", "status" => "active", "original_name" => "revisi.pdf"]);
     }
 
-    public function test_direktur_cannot_upload(): void
+    public function test_manajemen_cannot_upload(): void
     {
-        $direktur = User::factory()->create();
-        $direktur->assignRole("direktur");
+        $manajemen = User::factory()->create();
+        $manajemen->assignRole("manajemen");
         $file = UploadedFile::fake()->createWithContent("cover.pdf", file_get_contents(base_path("tests/Fixtures/minimal.pdf")));
-        Livewire::actingAs($direktur)
+        Livewire::actingAs($manajemen)
             ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
             ->set("tmpCover", $file)
             ->assertForbidden();
     }
 
-    public function test_direktur_is_read_only(): void
+    public function test_manajemen_is_read_only(): void
     {
-        $direktur = User::factory()->create();
-        $direktur->assignRole("direktur");
-        Livewire::actingAs($direktur)
+        $manajemen = User::factory()->create();
+        $manajemen->assignRole("manajemen");
+        Livewire::actingAs($manajemen)
             ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
             ->assertSet("isReadOnly", true);
     }

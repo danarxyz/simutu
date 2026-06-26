@@ -12,7 +12,7 @@ class KamusDocumentController extends Controller
 {
     public function preview(Request $request, BookKamusDocument $document): Response
     {
-        abort_unless(auth()->user()?->hasAnyRole(['admin', 'direktur']), 403);
+        abort_unless(auth()->user()?->hasAnyRole(['admin', 'manajemen']), 403);
         abort_unless(Storage::disk('local')->exists($document->file_path), 404);
 
         return Storage::disk('local')->response($document->file_path, $document->original_name, [

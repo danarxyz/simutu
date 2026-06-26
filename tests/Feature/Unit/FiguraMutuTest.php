@@ -109,4 +109,34 @@ class FiguraMutuTest extends TestCase
         // 200 (PDF generated) atau 500 jika Gotenberg tidak jalan — bukan 403
         $this->assertNotEquals(403, $response->status());
     }
+
+    public function test_template_pdf_memakai_background_frame_dan_layout_konten(): void
+    {
+        $html = view('exports.figura-mutu-pdf', [
+            'unitName' => 'Rawat Inap',
+            'tahun' => 2026,
+            'rows' => [
+                [
+                    'judul' => 'Kepatuhan Identifikasi Pasien',
+                    'kategori' => 'INM',
+                    'target' => 100,
+                    'target_type' => 'maximize',
+                ],
+            ],
+            'generatedAt' => '26/06/2026 10:00',
+            'bgDataUri' => 'data:image/png;base64,abc',
+            'contentLayout' => [
+                'x' => 24,
+                'y' => 42,
+                'width' => 150,
+                'height' => 210,
+                'scale' => 85,
+            ],
+        ])->render();
+
+        $this->assertStringContainsString('class="bg-layer"', $html);
+        $this->assertStringContainsString("background-image: url('data:image/png;base64,abc')", $html);
+        $this->assertStringContainsString('left:24mm;top:42mm;width:150mm;height:210mm;transform:scale(0.850);', $html);
+        $this->assertStringNotContainsString('opacity: 0.08', $html);
+    }
 }

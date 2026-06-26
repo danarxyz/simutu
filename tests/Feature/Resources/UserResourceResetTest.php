@@ -84,7 +84,7 @@ class UserResourceResetTest extends TestCase
     public function test_manajemen_cannot_reset_password(): void
     {
         $manajemen = User::factory()->create(['is_active' => true]);
-        $manajemen->assignRole('direktur');
+        $manajemen->assignRole('manajemen');
         $target = User::factory()->create();
 
         $this->actingAs($manajemen);

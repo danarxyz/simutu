@@ -1,13 +1,71 @@
-<div class="flex min-h-[600px] overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+<div class="space-y-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <h2 class="text-xl font-semibold text-gray-900 dark:text-gray-100">
+                Kamus Unit Tahun {{ $this->book->year }}
+            </h2>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Pilih unit kerja, tinjau isi otomatis, lalu terbitkan Kamus Mutu Unit.
+            </p>
+        </div>
 
-    {{-- SIDEBAR KIRI --}}
-    <div class="flex w-52 shrink-0 flex-col border-r border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        @unless ($this->isReadOnly)
+            <div class="flex shrink-0 flex-col items-end gap-2">
+                <div class="flex gap-2">
+                    @if ($this->isReadyToPublish)
+                        <x-filament::button color="gray" wire:click="previewGabungan" wire:loading.attr="disabled" wire:target="previewGabungan">
+                            <span wire:loading.remove wire:target="previewGabungan">Preview PDF Final</span>
+                            <span wire:loading wire:target="previewGabungan">Sedang membuat preview...</span>
+                        </x-filament::button>
+                    @endif
+                    <x-filament::button
+                        color="primary"
+                        wire:click="terbitkan"
+                        wire:confirm="Terbitkan Kamus Unit '{{ $this->selectedUnit?->name }}' Tahun {{ $this->book->year }}? PDF akan dibuat di Riwayat Ekspor."
+                        :disabled="! $this->isReadyToPublish || $this->hasProcessingExport"
+                    >
+                        Terbitkan PDF Final
+                    </x-filament::button>
+                </div>
+                @if ($previewUrl)
+                    <div class="flex items-center gap-2 rounded-lg border border-success-200 bg-success-50 px-3 py-2 text-sm">
+                        <x-filament::icon icon="heroicon-o-document-check" class="h-4 w-4 text-success-600" />
+                        <span class="text-success-700">Preview siap.</span>
+                        <a href="{{ $previewUrl }}" target="_blank" class="font-medium text-success-800 underline hover:no-underline">
+                            Buka PDF &rarr;
+                        </a>
+                    </div>
+                @endif
+            </div>
+        @endunless
+    </div>
 
-        {{-- Unit selector --}}
-        <div class="border-b border-gray-100 p-3 dark:border-gray-800">
-            <p class="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">Unit Kerja</p>
-            <select wire:change="selectUnit($event.target.value)"
-                class="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-800 focus:border-primary-400 focus:outline-none focus:ring-1 focus:ring-primary-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200">
+    @if ($this->isReadOnly)
+        <x-filament::section>
+            <p class="text-sm text-gray-600 dark:text-gray-300">
+                @if ($this->book->status->value === 'archived')
+                    Buku ini telah diarsipkan. Kamus Unit hanya dapat dilihat.
+                @else
+                    Anda memiliki akses baca. Penerbitan Kamus Unit hanya dapat dilakukan oleh admin.
+                @endif
+            </p>
+        </x-filament::section>
+    @endif
+
+    <x-filament::section heading="Unit Kerja">
+        <x-slot name="description">
+            Kamus Unit memuat indikator yang dipetakan aktif ke unit terpilih.
+        </x-slot>
+
+        <div class="max-w-md">
+            <label class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-200" for="kamus-unit-selector">
+                Unit kerja
+            </label>
+            <select
+                id="kamus-unit-selector"
+                wire:change="selectUnit($event.target.value)"
+                class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+            >
                 <option value="">Pilih Unit</option>
                 @foreach($this->availableUnits as $unit)
                     <option value="{{ $unit->id }}" {{ $selectedUnitId == $unit->id ? 'selected' : '' }}>
@@ -16,134 +74,157 @@
                 @endforeach
             </select>
         </div>
+    </x-filament::section>
 
-        @if($selectedUnitId)
-            {{-- Mode toggle + Terbitkan --}}
-            @if($this->canEdit())
-                <div class="space-y-2 border-b border-gray-100 p-3 dark:border-gray-800">
-                    <div class="flex overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-                        <button type="button" wire:click="$set('modeSunting', false)"
-                            class="flex flex-1 items-center justify-center gap-1 py-1.5 text-xs font-medium transition-colors
-                                {{ !$modeSunting
-                                    ? 'bg-gray-800 text-white dark:bg-gray-600'
-                                    : 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700' }}">
-                            <x-heroicon-o-eye class="h-3.5 w-3.5" />
-                            Baca
-                        </button>
-                        <button type="button" wire:click="$set('modeSunting', true)"
-                            class="flex flex-1 items-center justify-center gap-1 py-1.5 text-xs font-medium transition-colors
-                                {{ $modeSunting
-                                    ? 'bg-primary-500 text-white'
-                                    : 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700' }}">
-                            <x-heroicon-o-pencil-square class="h-3.5 w-3.5" />
-                            Sunting
-                        </button>
+    @if (! $selectedUnitId)
+        <x-filament::section>
+            <div class="flex items-center gap-3 text-sm text-gray-500 dark:text-gray-400">
+                <x-filament::icon icon="heroicon-o-building-office" class="h-5 w-5" />
+                <span>Pilih unit kerja untuk melihat isi Kamus Unit.</span>
+            </div>
+        </x-filament::section>
+    @else
+        @if ($this->isReadyToPublish)
+            <x-filament::section>
+                <p class="text-sm font-medium text-success-700 dark:text-success-400">
+                    Kamus Unit siap diterbitkan. Cover dan isi otomatis tersedia untuk unit {{ $this->selectedUnit?->name }}.
+                </p>
+            </x-filament::section>
+        @else
+            <x-filament::section>
+                <p class="text-sm font-medium text-warning-700 dark:text-warning-400">Belum siap diterbitkan. Lengkapi dokumen upload di bawah.</p>
+                @if (count($this->missingDocuments))
+                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Belum diunggah: {{ implode(', ', $this->missingDocuments) }}</p>
+                @endif
+            </x-filament::section>
+        @endif
+
+        @if ($this->latestExport)
+            @php $export = $this->latestExport; @endphp
+            <div
+                @if ($this->hasProcessingExport) wire:poll.4000ms @endif
+                class="flex items-start gap-3 rounded-lg border px-4 py-3 text-sm
+                    {{ $export->status->value === 'ready' ? 'border-success-200 bg-success-50' : '' }}
+                    {{ in_array($export->status->value, ['processing', 'rendering']) ? 'border-blue-200 bg-blue-50' : '' }}
+                    {{ $export->status->value === 'failed' ? 'border-danger-200 bg-danger-50' : '' }}"
+            >
+                @if ($export->status->value === 'ready')
+                    <x-filament::icon icon="heroicon-o-check-circle" class="mt-0.5 h-5 w-5 shrink-0 text-success-600" />
+                    <div class="flex-1">
+                        <p class="font-medium text-success-800">PDF final tersedia</p>
+                        <p class="mt-0.5 text-success-700">Diterbitkan {{ $export->created_at->diffForHumans() }}.</p>
                     </div>
-                    <button type="button" wire:click="terbitkan"
-                        wire:confirm="Terbitkan Kamus Unit '{{ $this->selectedUnit?->name }}' Tahun {{ $this->book->year }}? PDF akan dibuat di Riwayat Ekspor."
-                        class="w-full rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-600">
-                        Terbitkan PDF
+                    <a
+                        href="{{ route('exports.download', $export) }}"
+                        target="_blank"
+                        class="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-success-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-success-700"
+                    >
+                        <x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-4 w-4" />
+                        Unduh PDF
+                    </a>
+                @elseif (in_array($export->status->value, ['processing', 'rendering']))
+                    <x-filament::loading-indicator class="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
+                    <div>
+                        <p class="font-medium text-blue-800">Sedang diproses...</p>
+                        <p class="mt-0.5 text-blue-700">Dimulai {{ $export->created_at->diffForHumans() }}. Halaman ini otomatis diperbarui setiap beberapa detik.</p>
+                    </div>
+                @elseif ($export->status->value === 'failed')
+                    <x-filament::icon icon="heroicon-o-x-circle" class="mt-0.5 h-5 w-5 shrink-0 text-danger-600" />
+                    <div>
+                        <p class="font-medium text-danger-800">Penerbitan gagal</p>
+                        <p class="mt-0.5 text-danger-700">Percobaan {{ $export->created_at->diffForHumans() }} tidak berhasil. Periksa log atau coba terbitkan ulang.</p>
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        <x-filament::section heading="Urutan PDF Final">
+            <p class="text-sm text-gray-500 dark:text-gray-400">
+                Cover berasal dari file yang diunggah. Daftar isi dan profil indikator dibuat otomatis dari data pemetaan unit.
+            </p>
+            <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+                @foreach (['Cover', 'Daftar Isi', 'INM', 'IMP-RS', 'IMP-Unit', 'Indikator Unit'] as $i => $label)
+                    @if ($i > 0)
+                        <span class="text-gray-400">lalu</span>
+                    @endif
+                    <span class="rounded-md bg-gray-100 px-2 py-0.5 font-medium dark:bg-gray-800">{{ $label }}</span>
+                @endforeach
+            </div>
+        </x-filament::section>
+
+        <x-filament::section heading="Dokumen dari Upload">
+            <x-slot name="description">File berikut akan digabung apa adanya ke PDF final.</x-slot>
+            <div class="divide-y divide-gray-100 dark:divide-gray-800">
+                @php
+                    $type = 'cover';
+                    $tmpProp = 'tmpCover';
+                    $label = 'Cover';
+                    $desc = 'Halaman pertama PDF final.';
+                @endphp
+                @include('livewire.kamus-rs.partials.upload-slot', compact('type', 'tmpProp', 'label', 'desc'))
+            </div>
+        </x-filament::section>
+
+        @if($this->unitData)
+            <x-filament::section heading="Isi Otomatis">
+                <x-slot name="description">
+                    Ringkasan indikator yang akan masuk ke Kamus Unit {{ $this->selectedUnit?->name }}.
+                </x-slot>
+
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    @foreach([
+                        ['A', 'Indikator Mutu Nasional', 'INM', $this->unitData['inm']],
+                        ['B', 'Indikator Mutu Prioritas RS', 'IMP-RS', $this->unitData['imp_rs']],
+                        ['C', 'Indikator Mutu Prioritas Unit', 'IMP-Unit', $this->unitData['imp_unit']],
+                        ['D', 'Indikator Mutu Unit', 'Indikator Unit', $this->unitData['unit_indicators']],
+                    ] as [$letter, $title, $shortTitle, $indicators])
+                        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <p class="text-xs font-semibold uppercase tracking-wider text-gray-400">{{ $letter }}. {{ $shortTitle }}</p>
+                                    <h3 class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $title }}</h3>
+                                </div>
+                                <span class="rounded-md bg-primary-50 px-2 py-1 text-xs font-semibold text-primary-700 dark:bg-primary-900/20 dark:text-primary-300">
+                                    {{ $indicators->count() }}
+                                </span>
+                            </div>
+                            <div class="mt-3 space-y-1.5">
+                                @forelse($indicators->take(4) as $i => $indicator)
+                                    <p class="line-clamp-2 text-sm text-gray-600 dark:text-gray-300">{{ $i + 1 }}. {{ $indicator->judul_indikator }}</p>
+                                @empty
+                                    <p class="text-sm text-gray-400">Belum ada indikator.</p>
+                                @endforelse
+                                @if($indicators->count() > 4)
+                                    <p class="text-xs font-medium text-gray-400">+{{ $indicators->count() - 4 }} indikator lainnya</p>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </x-filament::section>
+        @endif
+    @endif
+
+    @if ($replacingType)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" wire:click.self="cancelReplace">
+            <div class="mx-4 w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-gray-900">
+                <h3 class="mb-4 text-base font-semibold text-gray-900 dark:text-gray-100">
+                    Ganti Cover?
+                </h3>
+                <div class="space-y-2 text-sm text-gray-700 dark:text-gray-300">
+                    <p>File saat ini: <span class="font-medium">{{ $this->documents['cover']?->original_name }}</span></p>
+                    <p>File baru: <span class="font-medium">{{ $pendingReplaceName }}</span></p>
+                    <p class="mt-2 text-xs text-gray-500">PDF final berikutnya akan menggunakan file baru ini. File lama tetap tersimpan di riwayat.</p>
+                </div>
+                <div class="mt-6 flex justify-end gap-2">
+                    <button wire:click="cancelReplace" class="px-4 py-2 text-sm text-gray-600 transition hover:text-gray-800">
+                        Batal
+                    </button>
+                    <button wire:click="confirmReplace" class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-primary-700">
+                        Ganti File
                     </button>
                 </div>
-            @endif
-
-            {{-- Navigasi --}}
-            <nav class="flex-1 overflow-y-auto p-2">
-
-                {{-- Dapat Disunting --}}
-                <div class="mb-4">
-                    <p class="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider
-                        {{ $modeSunting ? 'text-primary-500 dark:text-primary-400' : 'text-gray-400 dark:text-gray-500' }}">
-                        {{ $modeSunting ? 'Sedang Disunting' : 'Dapat Disunting' }}
-                    </p>
-                    @foreach(['sampul' => 'Sampul', 'pengantar' => 'Kata Pengantar', 'perdir' => 'Peraturan Direktur'] as $kunci => $label)
-                        <button type="button" wire:click="setBabAktif('{{ $kunci }}')"
-                            class="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors
-                                {{ $babAktif === $kunci
-                                    ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-900/20 dark:text-primary-400'
-                                    : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800' }}">
-                            @if($babAktif === $kunci && $modeSunting)
-                                <x-heroicon-o-pencil class="mr-1.5 h-3.5 w-3.5 shrink-0 text-primary-500" />
-                            @else
-                                <span class="mr-1.5 h-3.5 w-3.5 shrink-0"></span>
-                            @endif
-                            {{ $label }}
-                        </button>
-                    @endforeach
-                </div>
-
-                {{-- Terisi Otomatis --}}
-                <div>
-                    <p class="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                        Terisi Otomatis
-                    </p>
-                    @foreach([
-                        'inm'              => 'INM',
-                        'imp_rs'           => 'IMP-RS',
-                        'imp_unit'         => 'IMP-Unit',
-                        'unit_indicators'  => 'Indikator Unit',
-                    ] as $kunci => $label)
-                        <button type="button" wire:click="setBabAktif('{{ $kunci }}')"
-                            class="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors
-                                {{ $babAktif === $kunci
-                                    ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-900/20 dark:text-primary-400'
-                                    : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800' }}">
-                            <span class="mr-1.5 h-3.5 w-3.5 shrink-0"></span>
-                            <span class="flex-1">{{ $label }}</span>
-                            @if($this->unitData)
-                                <span class="ml-1 text-xs text-gray-400">({{ $this->unitData[$kunci]->count() }})</span>
-                            @endif
-                        </button>
-                    @endforeach
-                </div>
-            </nav>
-        @else
-            <div class="flex flex-1 flex-col items-center justify-center p-4 text-center text-gray-400">
-                <x-heroicon-o-building-office class="mb-2 h-8 w-8 opacity-30" />
-                <p class="text-xs">Pilih unit kerja di atas</p>
             </div>
-        @endif
-    </div>
-
-    {{-- AREA KONTEN --}}
-    <div class="min-w-0 flex-1 overflow-y-auto bg-white p-6 dark:bg-gray-900">
-
-        @if(! $selectedUnitId)
-            <div class="flex h-full flex-col items-center justify-center text-gray-400">
-                <x-heroicon-o-building-office class="mb-3 h-12 w-12 opacity-30" />
-                <p class="text-sm font-medium">Pilih unit kerja untuk menyusun kamus.</p>
-            </div>
-        @else
-            @if($this->book->status->value === 'archived')
-                <div class="mb-4 rounded-lg border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300">
-                    Buku ini telah diarsipkan. Kamus hanya dapat dilihat, tidak dapat disunting atau diterbitkan.
-                </div>
-            @endif
-
-            {{-- Banner mode sunting --}}
-            @if($modeSunting && in_array($babAktif, ['sampul', 'pengantar', 'perdir']))
-                <div class="mb-4 flex items-center gap-2 rounded-lg border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-primary-700 dark:border-primary-800 dark:bg-primary-900/20 dark:text-primary-400">
-                    <x-heroicon-o-pencil-square class="h-4 w-4 shrink-0" />
-                    Mode Sunting aktif. Simpan perubahan setelah selesai mengedit.
-                </div>
-            @endif
-
-            @if(in_array($babAktif, ['sampul', 'pengantar', 'perdir']))
-                @include('livewire.kamus-unit.bab-manual', [
-                    'kunci' => $babAktif,
-                    'judul' => ['sampul' => 'Sampul', 'pengantar' => 'Kata Pengantar', 'perdir' => 'Peraturan Direktur'][$babAktif],
-                ])
-            @elseif($this->unitData)
-                @if($babAktif === 'inm')
-                    @include('livewire.kamus-rs.bab-indikator', ['judul' => 'Indikator Mutu Nasional (INM)', 'indicators' => $this->unitData['inm']])
-                @elseif($babAktif === 'imp_rs')
-                    @include('livewire.kamus-rs.bab-indikator', ['judul' => 'Indikator Mutu Prioritas RS (IMP-RS)', 'indicators' => $this->unitData['imp_rs']])
-                @elseif($babAktif === 'imp_unit')
-                    @include('livewire.kamus-rs.bab-indikator', ['judul' => 'Indikator Mutu Prioritas Unit (IMP-Unit)', 'indicators' => $this->unitData['imp_unit']])
-                @elseif($babAktif === 'unit_indicators')
-                    @include('livewire.kamus-rs.bab-indikator', ['judul' => 'Indikator Mutu Unit', 'indicators' => $this->unitData['unit_indicators']])
-                @endif
-            @endif
-        @endif
-    </div>
+        </div>
+    @endif
 </div>

@@ -12,6 +12,11 @@ enum SettingKey: string
     case LaporanFormPrefix = 'laporan_form_prefix';
     case AdminWaNumber = 'admin_wa_number';
     case FiguraMutuBg = 'figura_mutu_bg';
+    case FiguraMutuContentX = 'figura_mutu_content_x_mm';
+    case FiguraMutuContentY = 'figura_mutu_content_y_mm';
+    case FiguraMutuContentWidth = 'figura_mutu_content_width_mm';
+    case FiguraMutuContentHeight = 'figura_mutu_content_height_mm';
+    case FiguraMutuContentScale = 'figura_mutu_content_scale';
     case WaMonthlyCap = 'wa_monthly_cap';
     case WaQuotaWarningThreshold = 'wa_quota_warning_threshold';
     case WaStaggerSeconds = 'wa_stagger_seconds';
@@ -29,6 +34,11 @@ enum SettingKey: string
             self::LaporanFormPrefix => '02',
             self::AdminWaNumber => '',
             self::FiguraMutuBg => null,
+            self::FiguraMutuContentX => 12,
+            self::FiguraMutuContentY => 6,
+            self::FiguraMutuContentWidth => 186,
+            self::FiguraMutuContentHeight => 279,
+            self::FiguraMutuContentScale => 100,
             self::WaMonthlyCap => 800,
             self::WaQuotaWarningThreshold => 300,
             self::WaStaggerSeconds => 5,

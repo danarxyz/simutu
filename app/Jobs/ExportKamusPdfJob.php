@@ -11,6 +11,7 @@ use App\Models\SignatureRole;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\KamusService;
+use App\Services\KamusUnitPdfService;
 use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
@@ -50,7 +51,7 @@ class ExportKamusPdfJob implements ShouldQueue
         return [30, 60, 120];
     }
 
-    public function handle(KamusService $kamusService): void
+    public function handle(KamusService $kamusService, KamusUnitPdfService $kamusUnitPdfService): void
     {
         $user = User::find($this->userId);
         if (! $user) {
@@ -73,17 +74,25 @@ class ExportKamusPdfJob implements ShouldQueue
             $view = 'exports.kamus-rs-pdf';
         } else {
             $unit = Unit::findOrFail($this->unitId);
-            $data = $kamusService->buildUnitData($book, $unit);
-            $manualSections = $kamusService->getManualSections($book, 'unit', $unit->id);
-            $view = 'exports.kamus-unit-pdf';
+            $path = $kamusUnitPdfService->generate($book, $unit);
+
+            $export->update([
+                'status' => ExportStatus::Ready,
+                'file_path' => $path,
+                'expires_at' => now()->addDays(365),
+            ]);
+
+            $this->notifySuccess($user);
+
+            return;
         }
 
         $driver = new GotenbergDriver(config('laravel-pdf.gotenberg'));
 
         Pdf::view($view, array_merge($data, [
-            'signers'         => $signers,
-            'manualSections'  => $manualSections,
-            'generatedAt'     => now()->format('d/m/Y H:i'),
+            'signers' => $signers,
+            'manualSections' => $manualSections,
+            'generatedAt' => now()->format('d/m/Y H:i'),
         ]))
             ->setDriver($driver)
             ->format('a4')
@@ -101,6 +110,11 @@ class ExportKamusPdfJob implements ShouldQueue
             'expires_at' => now()->addDays(365),
         ]);
 
+        $this->notifySuccess($user);
+    }
+
+    private function notifySuccess(User $user): void
+    {
         Notification::make()
             ->title('Kamus PDF Selesai')
             ->body('File Kamus Profil Mutu siap diunduh di Export History.')

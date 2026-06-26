@@ -158,11 +158,11 @@ class AtlRecordResourceTest extends TestCase
         );
     }
 
-    public function test_direktur_can_view_atl_list(): void
+    public function test_manajemen_can_view_atl_list(): void
     {
-        $direktur = User::factory()->create(['is_active' => true]);
-        $direktur->assignRole('manajemen');
-        $this->actingAs($direktur);
+        $manajemen = User::factory()->create(['is_active' => true]);
+        $manajemen->assignRole('manajemen');
+        $this->actingAs($manajemen);
         Filament::setCurrentPanel('admin');
 
         $unit = Unit::factory()->create();
