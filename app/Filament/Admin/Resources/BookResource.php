@@ -167,12 +167,12 @@ class BookResource extends Resource
             ->actions([
                 EditAction::make(),
                 DeleteAction::make()
-                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft || $record->status === 'draft' || ($record->status instanceof BookStatus && $record->status->value === 'draft')),
+                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft),
                 Action::make('salinDariBukuSebelumnya')
                     ->label('Salin dari Buku')
                     ->icon('heroicon-o-document-duplicate')
                     ->color('gray')
-                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft || $record->status === 'draft' || ($record->status instanceof BookStatus && $record->status->value === 'draft'))
+                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft)
                     ->modalHeading('Salin Indikator & Pemetaan dari Buku Lain')
                     ->form([
                         Select::make('source_book_id')
@@ -250,7 +250,7 @@ class BookResource extends Resource
                     ->label('Aktifkan')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft || $record->status === 'draft' || ($record->status instanceof BookStatus && $record->status->value === 'draft'))
+                    ->visible(fn (Book $record) => $record->status === BookStatus::Draft)
                     ->modalHeading(fn (Book $record) => static::getActivationConfirmation($record)['heading'])
                     ->modalDescription(fn (Book $record) => static::getActivationConfirmation($record)['description'])
                     ->modalSubmitActionLabel(fn (Book $record) => static::getActivationConfirmation($record)['submit_label'])

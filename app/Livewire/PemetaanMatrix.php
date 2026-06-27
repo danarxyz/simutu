@@ -168,7 +168,6 @@ class PemetaanMatrix extends Component
     public static function bustBookCache(int $bookId): void
     {
         foreach (array_keys(static::$layers) as $layer) {
-            Cache::forget("matrix_book_{$bookId}_layer_{$layer}");
             Cache::forget("matrix_book_{$bookId}_mapped_set_{$layer}");
         }
         Cache::forget("matrix_book_{$bookId}_layer_counts");
