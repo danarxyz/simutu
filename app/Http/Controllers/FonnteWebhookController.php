@@ -33,12 +33,11 @@ class FonnteWebhookController extends Controller
             return response()->json(['ok' => true]);
         }
 
-        // Dedup: skip if same message_id already processed within 5 minutes
-        $dedupeKey = "fonnte:status:dedup:{$messageId}";
-        if (! Redis::setnx($dedupeKey, 1)) {
+        // Dedup: skip if same message_id+status already processed within 5 minutes
+        $dedupeKey = "fonnte:status:dedup:{$messageId}:{$status}";
+        if (! Redis::set($dedupeKey, 1, 'EX', 300, 'NX')) {
             return response()->json(['ok' => true]);
         }
-        Redis::expire($dedupeKey, 300);
 
         $mapped = match ($status) {
             'sent'                             => 'sent',
