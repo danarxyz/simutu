@@ -234,9 +234,9 @@ class BookResource extends Resource
                                     'termasuk_pemetaan' => $data['include_mappings'] ? 'Ya' : 'Tidak',
                                 ],
                                 'old' => [
-                                    'salin_dari' => '—',
+                                    'salin_dari' => '-',
                                     'jumlah_indikator' => 0,
-                                    'termasuk_pemetaan' => '—',
+                                    'termasuk_pemetaan' => '-',
                                 ],
                             ])
                             ->log('copied');

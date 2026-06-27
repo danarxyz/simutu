@@ -258,7 +258,7 @@ class BookResourceTest extends TestCase
 
         $this->assertSame('Indikator Kinerja (Buku 2026)', $log->properties->get('subject_label'));
         $this->assertSame('Indikator Kinerja', $log->properties->get('attributes')['nama_indikator']);
-        $this->assertSame('—', $log->properties->get('old')['nama_indikator']);
+        $this->assertSame('-', $log->properties->get('old')['nama_indikator']);
 
         // 2. Hapus Indikator (indicator_removed)
         $bookIndicator->delete();
@@ -274,7 +274,7 @@ class BookResourceTest extends TestCase
             ->where('description', 'indicator_removed')
             ->first();
 
-        $this->assertSame('—', $logDelete->properties->get('attributes')['nama_indikator']);
+        $this->assertSame('-', $logDelete->properties->get('attributes')['nama_indikator']);
         $this->assertSame('Indikator Kinerja', $logDelete->properties->get('old')['nama_indikator']);
 
         // Recreate relationship and map a unit for activation test
