@@ -78,6 +78,25 @@ class BookResource extends Resource
                 ->columnSpanFull()
                 ->visible(fn (?Model $record) => $record === null || $record->status === BookStatus::Draft),
 
+            Callout::make()
+                ->description(function (?Model $record): string {
+                    if ($record === null) {
+                        return '';
+                    }
+                    $total = $record->bookIndicators()->count();
+                    if ($total === 0) {
+                        return '';
+                    }
+                    $mapped = $record->bookIndicators()->whereHas('mappings')->count();
+
+                    return "{$mapped} dari {$total} indikator sudah dipetakan ke unit";
+                })
+                ->info()
+                ->columnSpanFull()
+                ->visible(fn (?Model $record) => $record !== null
+                    && $record->status === BookStatus::Draft
+                    && $record->bookIndicators()->exists()),
+
             Section::make('Informasi Buku Tahunan')
                 ->description('Satu buku merepresentasikan satu periode tahunan.')
                 ->columnSpanFull()
