@@ -193,49 +193,21 @@ class BookResource extends Resource
                     ])
                     ->action(function (Book $record, array $data) {
                         $sourceBook = Book::findOrFail($data['source_book_id']);
-                        $copied = 0;
-
-                        foreach ($sourceBook->bookIndicators()->with('indicator', 'mappings.unit')->get() as $sourceBookIndicator) {
-                            $indicator = $sourceBookIndicator->indicator;
-                            if (! $indicator || ! $indicator->is_active) {
-                                continue;
-                            }
-
-                            $targetBookIndicator = BookIndicator::firstOrCreate(
-                                ['book_id' => $record->id, 'indicator_id' => $indicator->id],
-                                ['snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR)],
-                            );
-
-                            if ($data['include_mappings']) {
-                                foreach ($sourceBookIndicator->mappings as $sourceMapping) {
-                                    $unit = $sourceMapping->unit;
-                                    if (! $unit?->is_active) {
-                                        continue;
-                                    }
-
-                                    IndicatorUnitMapping::firstOrCreate([
-                                        'book_indicator_id' => $targetBookIndicator->id,
-                                        'unit_id' => $sourceMapping->unit_id,
-                                    ]);
-                                }
-                            }
-
-                            $copied++;
-                        }
+                        $copied = static::copyFromBook($record, $sourceBook, $data['include_mappings']);
 
                         activity('master')
                             ->causedBy(auth()->user())
                             ->performedOn($record)
                             ->withProperties([
                                 'subject_label' => "{$record->title} ({$record->year})",
-                                'attributes' => [
-                                    'salin_dari' => "Buku {$sourceBook->year} ({$sourceBook->title})",
-                                    'jumlah_indikator' => $copied,
+                                'attributes'    => [
+                                    'salin_dari'        => "Buku {$sourceBook->year} ({$sourceBook->title})",
+                                    'jumlah_indikator'  => $copied,
                                     'termasuk_pemetaan' => $data['include_mappings'] ? 'Ya' : 'Tidak',
                                 ],
                                 'old' => [
-                                    'salin_dari' => '-',
-                                    'jumlah_indikator' => 0,
+                                    'salin_dari'        => '-',
+                                    'jumlah_indikator'  => 0,
                                     'termasuk_pemetaan' => '-',
                                 ],
                             ])
@@ -371,6 +343,71 @@ class BookResource extends Resource
             ->duration(3000)
             ->success()
             ->send();
+    }
+
+    /**
+     * Salin indikator (dan opsional pemetaan unit) dari $source ke $target.
+     * Mengembalikan jumlah indikator yang berhasil disalin.
+     */
+    public static function copyFromBook(Book $target, Book $source, bool $includeMappings): int
+    {
+        $sourceBookIndicators = $source->bookIndicators()
+            ->with(['indicator', 'mappings' => fn ($q) => $q->withoutGlobalScopes()->with('unit')])
+            ->get();
+
+        // Pre-load existing records untuk menghindari N+1 SELECT
+        $existingTargetBIMap = BookIndicator::where('book_id', $target->id)
+            ->pluck('id', 'indicator_id');
+
+        $existingMappingSet = $includeMappings && $existingTargetBIMap->isNotEmpty()
+            ? IndicatorUnitMapping::withoutGlobalScopes()
+                ->whereIn('book_indicator_id', $existingTargetBIMap->values())
+                ->get(['book_indicator_id', 'unit_id'])
+                ->map(fn ($m) => "{$m->book_indicator_id}_{$m->unit_id}")
+                ->flip()
+                ->toArray()
+            : [];
+
+        $copied = 0;
+
+        foreach ($sourceBookIndicators as $sourceBookIndicator) {
+            $indicator = $sourceBookIndicator->indicator;
+            if (! $indicator || ! $indicator->is_active) {
+                continue;
+            }
+
+            if ($existingTargetBIMap->has($indicator->id)) {
+                $targetBIId = $existingTargetBIMap->get($indicator->id);
+            } else {
+                $targetBI = BookIndicator::create([
+                    'book_id'       => $target->id,
+                    'indicator_id'  => $indicator->id,
+                    'snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR),
+                ]);
+                $targetBIId = $targetBI->id;
+                $existingTargetBIMap->put($indicator->id, $targetBIId);
+            }
+
+            if ($includeMappings) {
+                foreach ($sourceBookIndicator->mappings as $sourceMapping) {
+                    if (! $sourceMapping->unit?->is_active) {
+                        continue;
+                    }
+                    $mapKey = "{$targetBIId}_{$sourceMapping->unit_id}";
+                    if (! isset($existingMappingSet[$mapKey])) {
+                        IndicatorUnitMapping::create([
+                            'book_indicator_id' => $targetBIId,
+                            'unit_id'           => $sourceMapping->unit_id,
+                        ]);
+                        $existingMappingSet[$mapKey] = true;
+                    }
+                }
+            }
+
+            $copied++;
+        }
+
+        return $copied;
     }
 
     public static function archiveBook(Book $record, ?string $reason = null): void

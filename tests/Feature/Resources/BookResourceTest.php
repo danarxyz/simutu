@@ -350,4 +350,73 @@ class BookResourceTest extends TestCase
         $this->assertSame(1, $logCopy->properties->get('attributes')['jumlah_indikator']);
         $this->assertSame('Ya', $logCopy->properties->get('attributes')['termasuk_pemetaan']);
     }
+
+    public function test_salin_indikator_tanpa_pemetaan(): void
+    {
+        $sourceBook = Book::factory()->create(['year' => 2025, 'status' => 'draft']);
+        $indicator = Indicator::factory()->create(['is_active' => true]);
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $sourceBi = BookIndicator::create([
+            'book_id'       => $sourceBook->id,
+            'indicator_id'  => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+        IndicatorUnitMapping::create([
+            'book_indicator_id' => $sourceBi->id,
+            'unit_id'           => $unit->id,
+        ]);
+
+        $targetBook = Book::factory()->create(['year' => 2026, 'status' => 'draft']);
+
+        Livewire::test(ListBooks::class)
+            ->mountTableAction('salinDariBukuSebelumnya', $targetBook)
+            ->set('mountedActions.0.data.source_book_id', $sourceBook->id)
+            ->set('mountedActions.0.data.include_mappings', false)
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame(1, $targetBook->bookIndicators()->count());
+        $this->assertSame(
+            0,
+            IndicatorUnitMapping::whereIn(
+                'book_indicator_id',
+                $targetBook->bookIndicators()->pluck('id')
+            )->count(),
+            'include_mappings=false harus skip semua pemetaan unit'
+        );
+    }
+
+    public function test_salin_skip_indikator_tidak_aktif(): void
+    {
+        $sourceBook = Book::factory()->create(['year' => 2025, 'status' => 'draft']);
+        $activeIndicator   = Indicator::factory()->create(['is_active' => true]);
+        $inactiveIndicator = Indicator::factory()->create(['is_active' => false]);
+
+        BookIndicator::create([
+            'book_id'       => $sourceBook->id,
+            'indicator_id'  => $activeIndicator->id,
+            'snapshot_data' => $activeIndicator->toArray(),
+        ]);
+        BookIndicator::create([
+            'book_id'       => $sourceBook->id,
+            'indicator_id'  => $inactiveIndicator->id,
+            'snapshot_data' => $inactiveIndicator->toArray(),
+        ]);
+
+        $targetBook = Book::factory()->create(['year' => 2026, 'status' => 'draft']);
+
+        Livewire::test(ListBooks::class)
+            ->mountTableAction('salinDariBukuSebelumnya', $targetBook)
+            ->set('mountedActions.0.data.source_book_id', $sourceBook->id)
+            ->set('mountedActions.0.data.include_mappings', false)
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame(1, $targetBook->bookIndicators()->count());
+        $this->assertSame(
+            $activeIndicator->id,
+            $targetBook->bookIndicators()->first()->indicator_id,
+            'Hanya indikator aktif yang tersalin'
+        );
+    }
 }
