@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Book;
@@ -17,7 +19,7 @@ class KamusService
      *
      * @return array{inm: Collection, imp_rs: Collection, imp_unit: array<string, Collection>, book: Book}
      */
-    public function buildRsData(Book $book): array
+    public function buildRsData(Book $book, ?array $sections = null): array
     {
         $bookIndicators = BookIndicator::withoutGlobalScopes()
             ->where('book_id', $book->id)
@@ -35,20 +37,18 @@ class KamusService
             ->values();
 
         // prioritas_unit: grouped by unit name
-        $impUnitIndicators = $bookIndicators
-            ->filter(fn (BookIndicator $bi) => $bi->indicator?->layer === 'prioritas_unit')
-            ->map(fn (BookIndicator $bi) => $bi->indicator)
-            ->values();
+        $impUnitBookIndicators = $bookIndicators
+            ->filter(fn (BookIndicator $bi) => $bi->indicator?->layer === 'prioritas_unit');
 
         // Group by unit via IndicatorUnitMapping
         $impUnit = [];
-        foreach ($impUnitIndicators as $indicator) {
-            $bookIndicator = $bookIndicators->first(fn (BookIndicator $bi) => $bi->indicator_id === $indicator->id);
-            if (! $bookIndicator) {
+        foreach ($impUnitBookIndicators as $bi) {
+            $indicator = $bi->indicator;
+            if (! $indicator) {
                 continue;
             }
 
-            $unitMappings = $bookIndicator->mappings;
+            $unitMappings = $bi->mappings;
 
             foreach ($unitMappings as $mapping) {
                 $unitName = $mapping->unit?->name ?? 'Unit Lain';
@@ -63,11 +63,13 @@ class KamusService
 
         ksort($impUnit);
 
+        $include = fn (string $key): bool => $sections === null || in_array($key, $sections, strict: true);
+
         return [
-            'book' => $book,
-            'inm' => $inm,
-            'imp_rs' => $impRs,
-            'imp_unit' => $impUnit,
+            'book'    => $book,
+            'inm'     => $include('inm') ? $inm : collect(),
+            'imp_rs'  => $include('imp_rs') ? $impRs : collect(),
+            'imp_unit' => $include('imp_unit') ? $impUnit : [],
         ];
     }
 
@@ -124,25 +126,26 @@ class KamusService
      *
      * @return array{inm: Collection, imp_rs: Collection, imp_unit: Collection, unit_indicators: Collection, book: Book, unit: Unit}
      */
-    public function buildUnitData(Book $book, Unit $unit): array
+    public function buildUnitData(Book $book, Unit $unit, ?array $sections = null): array
     {
         $bookIndicators = BookIndicator::withoutGlobalScopes()
             ->where('book_id', $book->id)
             ->with(['indicator', 'mappings' => fn ($q) => $q->withoutGlobalScopes()->where('unit_id', $unit->id)->where('is_active', true)])
             ->get();
 
-        // Indikator yang dipetakan ke unit ini.
-        $mapped = $bookIndicators->filter(fn (BookIndicator $bi) => $bi->mappings->isNotEmpty());
-
-        $inm = $mapped
+        // INM + IMP-RS: level RS, tampil di semua kamus unit tanpa perlu mapping
+        $inm = $bookIndicators
             ->filter(fn (BookIndicator $bi) => $bi->indicator?->layer === 'nasional')
             ->map(fn (BookIndicator $bi) => $bi->indicator)
             ->values();
 
-        $impRs = $mapped
+        $impRs = $bookIndicators
             ->filter(fn (BookIndicator $bi) => $bi->indicator?->layer === 'prioritas_rs')
             ->map(fn (BookIndicator $bi) => $bi->indicator)
             ->values();
+
+        // IMP-Unit + Unit: hanya yang dipetakan ke unit ini
+        $mapped = $bookIndicators->filter(fn (BookIndicator $bi) => $bi->mappings->isNotEmpty());
 
         $impUnit = $mapped
             ->filter(fn (BookIndicator $bi) => $bi->indicator?->layer === 'prioritas_unit')
@@ -154,13 +157,15 @@ class KamusService
             ->map(fn (BookIndicator $bi) => $bi->indicator)
             ->values();
 
+        $include = fn (string $key): bool => $sections === null || in_array($key, $sections, strict: true);
+
         return [
-            'book' => $book,
-            'unit' => $unit,
-            'inm' => $inm,
-            'imp_rs' => $impRs,
-            'imp_unit' => $impUnit,
-            'unit_indicators' => $unitIndicators,
+            'book'             => $book,
+            'unit'             => $unit,
+            'inm'              => $include('inm') ? $inm : collect(),
+            'imp_rs'           => $include('imp_rs') ? $impRs : collect(),
+            'imp_unit'         => $include('imp_unit') ? $impUnit : collect(),
+            'unit_indicators'  => $include('unit') ? $unitIndicators : collect(),
         ];
     }
 }
