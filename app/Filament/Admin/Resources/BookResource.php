@@ -12,6 +12,7 @@ use App\Models\IndicatorUnitMapping;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Illuminate\Support\Facades\Cache;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -333,6 +334,7 @@ class BookResource extends Resource
 
         $record->pendingActivityReason = $reason;
         $record->update(['status' => BookStatus::Active]);
+        Cache::forget('books.active_book_widget');
         $record->pendingActivityReason = null;
 
         LogBatch::endBatch();
@@ -416,6 +418,7 @@ class BookResource extends Resource
 
         $record->pendingActivityReason = $reason;
         $record->update(['status' => BookStatus::Archived]);
+        Cache::forget('books.active_book_widget');
         $record->pendingActivityReason = null;
 
         LogBatch::endBatch();

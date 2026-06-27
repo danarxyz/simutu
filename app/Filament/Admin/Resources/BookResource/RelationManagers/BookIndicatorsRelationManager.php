@@ -42,6 +42,8 @@ class BookIndicatorsRelationManager extends RelationManager
         $this->resetTable();
     }
 
+    private ?array $cachedAlreadyAddedIds = null;
+
     public function form(Schema $schema): Schema
     {
         return $schema->components([]);
@@ -281,7 +283,7 @@ class BookIndicatorsRelationManager extends RelationManager
 
     private function getAlreadyAddedIndicatorIds(): array
     {
-        return $this->getOwnerRecord()
+        return $this->cachedAlreadyAddedIds ??= $this->getOwnerRecord()
             ->bookIndicators()
             ->pluck('indicator_id')
             ->toArray();

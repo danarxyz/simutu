@@ -6,6 +6,7 @@ use App\Enums\BookStatus;
 use App\Filament\Admin\Resources\BookResource;
 use App\Models\Book;
 use Filament\Widgets\Widget;
+use Illuminate\Support\Facades\Cache;
 
 class ActiveBookWidget extends Widget
 {
@@ -15,9 +16,13 @@ class ActiveBookWidget extends Widget
 
     public function getViewData(): array
     {
-        $book = Book::where('status', BookStatus::Active)
-            ->withCount('bookIndicators')
-            ->first();
+        $book = Cache::remember(
+            'books.active_book_widget',
+            now()->addMinutes(30),
+            fn () => Book::where('status', BookStatus::Active)
+                ->withCount('bookIndicators')
+                ->first()
+        );
 
         return [
             'book' => $book,
