@@ -5,24 +5,24 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[Fillable(['book_id', 'indicator_id', 'snapshot_data'])]
 class BookIndicator extends Pivot
 {
-    use HasFactory, LogsActivity;
+    use LogsActivity;
 
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
     }
 
-    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $eventName): void
+    public function tapActivity(Activity $activity, string $eventName): void
     {
         $indicatorTitle = $this->indicator?->judul_indikator ?? 'Indikator';
         $bookYear = $this->book?->year ?? '';
@@ -54,6 +54,7 @@ class BookIndicator extends Pivot
             ]);
         }
     }
+
     protected $table = 'book_indicators';
 
     public $incrementing = true;

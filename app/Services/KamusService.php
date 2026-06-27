@@ -19,7 +19,7 @@ class KamusService
      *
      * @return array{inm: Collection, imp_rs: Collection, imp_unit: array<string, Collection>, book: Book}
      */
-    public function buildRsData(Book $book, ?array $sections = null): array
+    public function buildRsData(Book $book): array
     {
         $bookIndicators = BookIndicator::withoutGlobalScopes()
             ->where('book_id', $book->id)
@@ -63,13 +63,11 @@ class KamusService
 
         ksort($impUnit);
 
-        $include = fn (string $key): bool => $sections === null || in_array($key, $sections, strict: true);
-
         return [
-            'book'    => $book,
-            'inm'     => $include('inm') ? $inm : collect(),
-            'imp_rs'  => $include('imp_rs') ? $impRs : collect(),
-            'imp_unit' => $include('imp_unit') ? $impUnit : [],
+            'book' => $book,
+            'inm' => $inm,
+            'imp_rs' => $impRs,
+            'imp_unit' => $impUnit,
         ];
     }
 
@@ -88,9 +86,9 @@ class KamusService
             ->keyBy('kunci_bab');
 
         return [
-            'sampul'    => $sections->get('sampul'),
+            'sampul' => $sections->get('sampul'),
             'pengantar' => $sections->get('pengantar'),
-            'perdir'    => $sections->get('perdir'),
+            'perdir' => $sections->get('perdir'),
         ];
     }
 
@@ -126,26 +124,25 @@ class KamusService
      *
      * @return array{inm: Collection, imp_rs: Collection, imp_unit: Collection, unit_indicators: Collection, book: Book, unit: Unit}
      */
-    public function buildUnitData(Book $book, Unit $unit, ?array $sections = null): array
+    public function buildUnitData(Book $book, Unit $unit): array
     {
         $bookIndicators = BookIndicator::withoutGlobalScopes()
             ->where('book_id', $book->id)
             ->with(['indicator', 'mappings' => fn ($q) => $q->withoutGlobalScopes()->where('unit_id', $unit->id)->where('is_active', true)])
             ->get();
 
-        // INM + IMP-RS: level RS, tampil di semua kamus unit tanpa perlu mapping
-        $inm = $bookIndicators
+        // Indikator yang dipetakan ke unit ini.
+        $mapped = $bookIndicators->filter(fn (BookIndicator $bi) => $bi->mappings->isNotEmpty());
+
+        $inm = $mapped
             ->filter(fn (BookIndicator $bi) => $bi->indicator?->layer === 'nasional')
             ->map(fn (BookIndicator $bi) => $bi->indicator)
             ->values();
 
-        $impRs = $bookIndicators
+        $impRs = $mapped
             ->filter(fn (BookIndicator $bi) => $bi->indicator?->layer === 'prioritas_rs')
             ->map(fn (BookIndicator $bi) => $bi->indicator)
             ->values();
-
-        // IMP-Unit + Unit: hanya yang dipetakan ke unit ini
-        $mapped = $bookIndicators->filter(fn (BookIndicator $bi) => $bi->mappings->isNotEmpty());
 
         $impUnit = $mapped
             ->filter(fn (BookIndicator $bi) => $bi->indicator?->layer === 'prioritas_unit')
@@ -157,15 +154,13 @@ class KamusService
             ->map(fn (BookIndicator $bi) => $bi->indicator)
             ->values();
 
-        $include = fn (string $key): bool => $sections === null || in_array($key, $sections, strict: true);
-
         return [
-            'book'             => $book,
-            'unit'             => $unit,
-            'inm'              => $include('inm') ? $inm : collect(),
-            'imp_rs'           => $include('imp_rs') ? $impRs : collect(),
-            'imp_unit'         => $include('imp_unit') ? $impUnit : collect(),
-            'unit_indicators'  => $include('unit') ? $unitIndicators : collect(),
+            'book' => $book,
+            'unit' => $unit,
+            'inm' => $inm,
+            'imp_rs' => $impRs,
+            'imp_unit' => $impUnit,
+            'unit_indicators' => $unitIndicators,
         ];
     }
 }
