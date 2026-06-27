@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
@@ -15,7 +14,6 @@ use Spatie\Activitylog\Traits\LogsActivity;
 #[Fillable(['book_id', 'indicator_id', 'snapshot_data'])]
 class BookIndicator extends Pivot
 {
-    use HasFactory;
     use LogsActivity;
 
     public function getActivitylogOptions(): LogOptions
