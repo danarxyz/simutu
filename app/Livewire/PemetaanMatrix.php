@@ -6,6 +6,7 @@ use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Unit;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -29,10 +30,10 @@ class PemetaanMatrix extends Component
     public array $loadingCells = [];
 
     public static array $layers = [
-        'nasional'       => 'Nasional (INM)',
-        'prioritas_rs'   => 'Prioritas RS (IMP-RS)',
+        'nasional' => 'Nasional (INM)',
+        'prioritas_rs' => 'Prioritas RS (IMP-RS)',
         'prioritas_unit' => 'Prioritas Unit (IMP-Unit)',
-        'unit'           => 'Unit (IM-Unit)',
+        'unit' => 'Unit (IM-Unit)',
     ];
 
     public function mount(int $bookId): void
@@ -90,8 +91,8 @@ class PemetaanMatrix extends Component
     {
         $this->dataLoaded = false;
         unset($this->bookIndicators);
-        $this->loadMappedSet();
-        $this->dataLoaded = true;
+        // Render skeleton dulu, lalu Alpine trigger request kedua untuk load data
+        $this->dispatch('matrix-load-data');
     }
 
     public function toggleMapping(int $bookIndicatorId, int $unitId, bool $isUndo = false): void
@@ -124,7 +125,7 @@ class PemetaanMatrix extends Component
         } else {
             IndicatorUnitMapping::firstOrCreate([
                 'book_indicator_id' => $bookIndicatorId,
-                'unit_id'           => $unitId,
+                'unit_id' => $unitId,
             ]);
             $this->mappedSet[] = $cellKey;
             $msg = "Pemetaan unit {$unit?->code} ditambahkan.";
@@ -140,7 +141,7 @@ class PemetaanMatrix extends Component
         if (! $isUndo) {
             $notification->title($msg)
                 ->actions([
-                    \Filament\Actions\Action::make('undo')
+                    Action::make('undo')
                         ->label('Urungkan (Undo)')
                         ->color('danger')
                         ->button()
