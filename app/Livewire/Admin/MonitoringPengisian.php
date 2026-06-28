@@ -255,8 +255,9 @@ class MonitoringPengisian extends Component
         $this->selectedUnitId = $unitId;
         $this->selectedDate = null;
         $this->selectedMappingId = null;
+        $this->editModeUnlocked = false;
         $this->level = 2;
-        unset($this->unitStats);
+        unset($this->unitStats, $this->matrixData);
     }
 
     // ─── Level 2 — Calendar ───────────────────────────────────────────────────
@@ -381,7 +382,150 @@ class MonitoringPengisian extends Component
         unset($this->indicatorList);
     }
 
-    // ─── Level 3 — Indicator List ─────────────────────────────────────────────
+    // ─── Level 2 — Matrix (indicators × days) ──────────────────────────────────
+
+    #[Computed]
+    public function matrixData(): array
+    {
+        if (! $this->selectedUnitId) {
+            return [];
+        }
+
+        [$year, $month] = explode('-', $this->currentMonth);
+
+        $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('unit_id', $this->selectedUnitId)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+            ->with(['bookIndicator.indicator'])
+            ->get();
+
+        if ($mappings->isEmpty()) {
+            return [];
+        }
+
+        $mappingIds = $mappings->pluck('id');
+
+        $start = Carbon::create($year, $month, 1)->startOfMonth();
+        $end = Carbon::create($year, $month, 1)->addMonth()->startOfMonth();
+
+        $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $mappingIds)
+            ->where('input_date', '>=', $start)
+            ->where('input_date', '<', $end)
+            ->get()
+            ->groupBy('mapping_id');
+
+        $daysInMonth = Carbon::createFromDate($year, $month, 1)->daysInMonth;
+        $today = today();
+
+        $rows = [];
+        foreach ($mappings as $mapping) {
+            $indicator = $mapping->bookIndicator->indicator;
+            $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
+            $target = isset($snapshot['target_pencapaian'])
+                ? (float) $snapshot['target_pencapaian']
+                : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
+            $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+
+            $mappingInputs = $allInputs->get($mapping->id, collect())
+                ->keyBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
+
+            $days = [];
+            $totalN = 0;
+            $totalD = 0;
+
+            for ($day = 1; $day <= $daysInMonth; $day++) {
+                $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
+                $carbon = Carbon::parse($date);
+                $input = $mappingInputs->get($date);
+                $isFuture = $carbon->gt($today);
+
+                $n = $input?->numerator_value;
+                $d = $input?->denominator_value;
+                $capaian = ($d !== null && $d > 0) ? round($n / $d * 100, 2) : null;
+
+                if ($d !== null && $d > 0) {
+                    $totalN += $n;
+                    $totalD += $d;
+                }
+
+                $status = null;
+                if ($capaian !== null && $target !== null) {
+                    $status = $targetType === 'minimize'
+                        ? ($capaian <= $target ? 'Tercapai' : 'Tidak Tercapai')
+                        : ($capaian >= $target ? 'Tercapai' : 'Tidak Tercapai');
+                }
+
+                $days[$day] = [
+                    'date' => $date,
+                    'n' => $n,
+                    'd' => $d,
+                    'capaian' => $capaian,
+                    'status' => $status,
+                    'empty' => $input === null,
+                    'no_patient' => $input !== null && (float) $n == 0 && (float) $d == 0,
+                    'future' => $isFuture,
+                    'admin_edited' => $input && (
+                        $input->notes === '__admin_edit__' ||
+                        str_starts_with($input->notes ?? '', '__admin:')
+                    ),
+                ];
+            }
+
+            $akumulasi = $totalD > 0 ? round($totalN / $totalD * 100, 2) : null;
+            $akumulasiStatus = null;
+            if ($akumulasi !== null && $target !== null) {
+                $akumulasiStatus = $targetType === 'minimize'
+                    ? ($akumulasi <= $target ? 'Tercapai' : 'Tidak Tercapai')
+                    : ($akumulasi >= $target ? 'Tercapai' : 'Tidak Tercapai');
+            }
+
+            $rows[] = [
+                'mapping_id' => $mapping->id,
+                'judul' => $indicator->judul_indikator,
+                'kode' => $indicator->kode_indikator ?? '',
+                'target' => $target,
+                'target_type' => $targetType,
+                'target_label' => $target !== null ? rtrim(rtrim(number_format($target, 2, '.', ''), '0'), '.').'%' : '—',
+                'days' => $days,
+                'total_n' => $totalN,
+                'total_d' => $totalD,
+                'akumulasi_capaian' => $akumulasi,
+                'akumulasi_status' => $akumulasiStatus,
+            ];
+        }
+
+        return $rows;
+    }
+
+    #[Computed]
+    public function matrixDaysInMonth(): int
+    {
+        [$year, $month] = explode('-', $this->currentMonth);
+
+        return Carbon::createFromDate($year, $month, 1)->daysInMonth;
+    }
+
+    #[Computed]
+    public function matrixTodayDay(): ?int
+    {
+        $today = today();
+        [$year, $month] = explode('-', $this->currentMonth);
+
+        if ((int) $year === $today->year && (int) $month === $today->month) {
+            return $today->day;
+        }
+
+        return null;
+    }
+
+    public function openEditFromMatrix(int $mappingId, string $date): void
+    {
+        $this->selectedMappingId = $mappingId;
+        $this->openEdit($date);
+    }
+
+    // ─── Legacy Level 3 — Indicator List (kept for backward compat) ───────────
 
     #[Computed]
     public function indicatorList(): array
@@ -455,7 +599,7 @@ class MonitoringPengisian extends Component
         unset($this->indicatorDetail);
     }
 
-    // ─── Level 4 — Indicator Detail ───────────────────────────────────────────
+    // ─── Legacy Level 4 — Indicator Detail (kept for backward compat) ─────────
 
     #[Computed]
     public function indicatorDetail(): array
@@ -1015,12 +1159,12 @@ class MonitoringPengisian extends Component
             $this->selectedUnitId = null;
             $this->selectedDate = null;
             $this->selectedMappingId = null;
-            unset($this->unitStats);
+            unset($this->unitStats, $this->matrixData, $this->matrixDaysInMonth, $this->matrixTodayDay);
         }
         if ($level <= 2) {
             $this->selectedDate = null;
             $this->selectedMappingId = null;
-            unset($this->calendarDays);
+            unset($this->calendarDays, $this->matrixData, $this->matrixDaysInMonth, $this->matrixTodayDay);
         }
         if ($level <= 3) {
             $this->selectedMappingId = null;

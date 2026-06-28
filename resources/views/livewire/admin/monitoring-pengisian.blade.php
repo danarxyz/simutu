@@ -104,7 +104,7 @@
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Hari Terisi</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Input Terakhir</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">PIC</th>
-                        <th class="px-4 py-3"></th>
+                        <th class="px-4 py-3 text-right font-semibold text-gray-600">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 bg-white">
@@ -196,11 +196,6 @@
                                             @svg('heroicon-o-eye', 'w-4 h-4')
                                             Monitor
                                         </button>
-                                        <a href="{{ route('filament.admin.pages.laporan-unit', ['unit' => $stat['unit']->id, 'bulan' => $currentMonth]) }}"
-                                           class="inline-flex items-center gap-1 rounded-lg border border-primary-200 hover:bg-primary-50 text-primary-600 px-3 py-1.5 text-xs font-medium transition">
-                                            @svg('heroicon-o-chart-bar', 'w-4 h-4')
-                                            Laporan
-                                        </a>
                                         @if ($stat['pic']?->phone_number)
                                             <button wire:click="openWaModal({{ $stat['unit']->id }})"
                                                     class="inline-flex items-center gap-1 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 px-3 py-1.5 text-xs font-medium transition">
@@ -214,16 +209,11 @@
                                                 WA
                                             </span>
                                         @endif
-                                        <button wire:click="openTimeline({{ $stat['unit']->id }})"
-                                                class="inline-flex items-center gap-1 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 px-3 py-1.5 text-xs font-medium transition">
-                                            @svg('heroicon-o-clock', 'w-4 h-4')
-                                            Timeline
-                                        </button>
-                                        <button wire:click="openReopenModal({{ $stat['unit']->id }})"
-                                                class="inline-flex items-center gap-1 rounded-lg border border-amber-200 hover:bg-amber-50 text-amber-600 px-3 py-1.5 text-xs font-medium transition">
-                                            @svg('heroicon-o-lock-open', 'w-4 h-4')
-                                            Buka
-                                        </button>
+                                        <a href="{{ route('filament.admin.pages.laporan-unit', ['unit' => $stat['unit']->id, 'bulan' => $currentMonth]) }}"
+                                           x-data x-tooltip="'Lihat Laporan'"
+                                           class="inline-flex items-center justify-center rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-500 hover:text-primary-600 w-8 h-8 transition">
+                                            @svg('heroicon-o-chart-bar', 'w-4 h-4')
+                                        </a>
                                     </div>
                                 @endif
                             </td>
@@ -242,70 +232,246 @@
 
     {{-- ─── Level 2: Calendar ──────────────────────────────────────────────── --}}
     @if ($level === 2)
-        <button wire:click="backToLevel(1)"
-                class="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-primary-600 mb-4 transition">
-            @svg('heroicon-o-arrow-left', 'w-4 h-4')
-            Kembali ke Semua Unit
-        </button>
-        <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm max-w-2xl">
-            {{-- Header --}}
-            <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-                <button wire:click="prevMonth" class="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition">
-                    @svg('heroicon-o-chevron-left', 'w-5 h-5')
+        {{-- Header: Back + Actions --}}
+        <div class="flex items-center justify-between mb-4">
+            <button wire:click="backToLevel(1)"
+                    class="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-primary-600 transition">
+                @svg('heroicon-o-arrow-left', 'w-4 h-4')
+                Kembali ke Semua Unit
+            </button>
+            <div class="inline-flex items-center gap-1.5">
+                @if ($editModeUnlocked)
+                    <button wire:click="lockEditMode"
+                            class="inline-flex items-center gap-1 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 px-3 py-1.5 text-xs font-medium transition">
+                        @svg('heroicon-o-lock-closed', 'w-4 h-4')
+                        Nonaktifkan Edit
+                    </button>
+                @else
+                    <button wire:click="openUnlock"
+                            class="inline-flex items-center gap-1 rounded-lg border border-primary-200 hover:bg-primary-50 text-primary-600 px-3 py-1.5 text-xs font-medium transition">
+                        @svg('heroicon-o-lock-open', 'w-4 h-4')
+                        Mode Lanjutan
+                    </button>
+                @endif
+                <button wire:click="openTimeline({{ $selectedUnitId }})"
+                        class="inline-flex items-center gap-1 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 px-3 py-1.5 text-xs font-medium transition">
+                    @svg('heroicon-o-clock', 'w-4 h-4')
+                    Timeline
                 </button>
-                <span class="font-semibold text-gray-800 capitalize text-lg">{{ $this->calendarMonthLabel }}</span>
-                @php $isFutureMonth = \Carbon\Carbon::parse($currentMonth . '-01')->addMonth()->isFuture(); @endphp
-                <button wire:click="nextMonth"
-                        @if($isFutureMonth) disabled @endif
-                        class="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition disabled:opacity-20 disabled:cursor-default">
-                    @svg('heroicon-o-chevron-right', 'w-5 h-5')
+                <button wire:click="openReopenModal({{ $selectedUnitId }})"
+                        class="inline-flex items-center gap-1 rounded-lg border border-amber-200 hover:bg-amber-50 text-amber-600 px-3 py-1.5 text-xs font-medium transition">
+                    @svg('heroicon-o-lock-open', 'w-4 h-4')
+                    Buka Periode
                 </button>
             </div>
+        </div>
 
-            {{-- Day headers --}}
-            <div class="grid grid-cols-7 px-4 pt-4 mb-1">
-                @foreach(['S','S','R','K','J','S','M'] as $h)
-                    <div class="text-center text-[10px] text-gray-300 font-medium">{{ $h }}</div>
-                @endforeach
+        {{-- Month navigation --}}
+        <div class="flex items-center gap-4 mb-4">
+            <button wire:click="prevMonth" wire:loading.attr="disabled"
+                    class="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition disabled:opacity-30">
+                @svg('heroicon-o-chevron-left', 'w-5 h-5')
+            </button>
+            <span class="font-semibold text-gray-800 capitalize text-lg">{{ $this->calendarMonthLabel }}</span>
+            @php $isFutureMonth = \Carbon\Carbon::parse($currentMonth . '-01')->addMonth()->isFuture(); @endphp
+            <button wire:click="nextMonth"
+                    @if($isFutureMonth) disabled @endif
+                    wire:loading.attr="disabled"
+                    class="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition disabled:opacity-30 disabled:cursor-default">
+                @svg('heroicon-o-chevron-right', 'w-5 h-5')
+            </button>
+            <div wire:loading wire:target="prevMonth,nextMonth" class="ml-2">
+                <x-filament::loading-indicator class="h-5 w-5 text-primary-500" />
+            </div>
+        </div>
+
+        {{-- Matrix table --}}
+        @php
+            $matrixRows = $this->matrixData;
+            $daysInMonth = $this->matrixDaysInMonth;
+            $todayDay = $this->matrixTodayDay;
+        @endphp
+
+        @if (count($matrixRows) === 0)
+            <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-8 text-center text-gray-400 text-sm">
+                Tidak ada indikator terdaftar untuk unit ini pada tahun berjalan.
+            </div>
+        @else
+            {{-- Scroll hint --}}
+            <div class="text-xs text-gray-400 mb-2 flex items-center gap-1"
+                 x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 5000)">
+                @svg('heroicon-o-arrows-right-left', 'w-3.5 h-3.5')
+                <span>Geser ke kanan untuk melihat semua tanggal (Shift+Scroll di desktop)</span>
             </div>
 
-            {{-- Calendar grid --}}
-            <div class="grid grid-cols-7 gap-1 px-4 pb-4">
-                @foreach($this->calendarDays as $day)
-                    @php
-                        $cl = 'flex items-center justify-center rounded-md text-xs font-medium aspect-square transition ';
-                        if (! $day['is_current_month']) {
-                            $cl .= 'text-transparent cursor-default';
-                        } elseif ($day['disabled']) {
-                            $cl .= 'text-gray-200 cursor-default';
-                        } elseif ($day['is_today']) {
-                            $cl .= 'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1';
-                        } else {
-                            $cl .= match($day['status']) {
-                                'full'    => 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 cursor-pointer',
-                                'partial' => 'bg-amber-100 text-amber-600 hover:bg-amber-200 cursor-pointer',
-                                default   => 'bg-gray-50 text-gray-400 border border-gray-200 hover:bg-gray-100 cursor-pointer',
-                            };
-                        }
-                    @endphp
-                    @if($day['disabled'])
-                        <div class="{{ $cl }}">{{ $day['is_current_month'] ? $day['day'] : '' }}</div>
-                    @else
-                        <button wire:click="selectDate('{{ $day['date'] }}')"
-                                class="{{ $cl }} w-full">
-                            {{ $day['day'] }}
-                        </button>
-                    @endif
-                @endforeach
+            <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto" data-drag-scroll
+                     x-data="{
+                         el: null,
+                         isDown: false, startX: 0, scrollLeft: 0,
+                         init() {
+                             this.el = this.$el;
+                             this.el.addEventListener('mousedown', (e) => { this.isDown = true; this.startX = e.pageX - this.el.offsetLeft; this.scrollLeft = this.el.scrollLeft; this.el.style.cursor = 'grabbing'; });
+                             this.el.addEventListener('mouseleave', () => { this.isDown = false; this.el.style.cursor = ''; });
+                             this.el.addEventListener('mouseup', () => { this.isDown = false; this.el.style.cursor = ''; });
+                             this.el.addEventListener('mousemove', (e) => { if (!this.isDown) return; e.preventDefault(); const x = e.pageX - this.el.offsetLeft; this.el.scrollLeft = this.scrollLeft - (x - this.startX); });
+                         }
+                     }">
+                    <table class="w-full text-sm border-collapse">
+                        <thead class="bg-gray-50 sticky top-0 z-10">
+                            <tr>
+                                <th class="sticky left-0 z-20 bg-gray-50 px-3 py-2.5 text-left text-xs font-semibold text-gray-600 min-w-[48px] border-r border-gray-200">
+                                    No
+                                </th>
+                                <th class="sticky left-[48px] z-20 bg-gray-50 px-3 py-2.5 text-left text-xs font-semibold text-gray-600 min-w-[280px] border-r border-gray-200">
+                                    Indikator
+                                </th>
+                                <th class="px-2 py-2.5 text-center text-xs font-semibold text-gray-600 min-w-[60px] border-r border-gray-200">
+                                    Target
+                                </th>
+                                @for ($d = 1; $d <= $daysInMonth; $d++)
+                                    <th class="px-0.5 py-2.5 text-center text-xs font-semibold min-w-[72px] border-r border-gray-200
+                                        {{ $d === $todayDay ? 'bg-primary-50 text-primary-700' : 'text-gray-500' }}">
+                                        {{ $d }}
+                                    </th>
+                                @endfor
+                                <th class="px-3 py-2.5 text-center text-xs font-semibold text-gray-600 min-w-[90px] border-r border-gray-200 bg-primary-50/40">
+                                    Rerata
+                                </th>
+                                <th class="px-3 py-2.5 text-center text-xs font-semibold text-gray-600 min-w-[100px]">
+                                    Status
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            @foreach ($matrixRows as $idx => $row)
+                                <tr class="hover:bg-gray-50/50 transition">
+                                    {{-- No --}}
+                                    <td class="sticky left-0 z-10 bg-white px-3 py-2 text-center text-xs text-gray-500 border-r border-gray-200 font-medium">
+                                        {{ $idx + 1 }}
+                                    </td>
+                                    {{-- Indikator --}}
+                                    <td class="sticky left-[48px] z-10 bg-white px-3 py-2 border-r border-gray-200">
+                                        <div class="max-w-[280px]">
+                                            <p class="text-xs font-medium text-gray-800 leading-snug line-clamp-2" title="{{ $row['judul'] }}">
+                                                {{ $row['judul'] }}
+                                            </p>
+                                            @if ($row['kode'])
+                                                <p class="text-[10px] text-gray-400 mt-0.5">{{ $row['kode'] }}</p>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    {{-- Target --}}
+                                    <td class="px-2 py-2 text-center text-xs text-gray-500 border-r border-gray-200">
+                                        {{ $row['target_label'] }}
+                                    </td>
+                                    {{-- Day cells --}}
+                                    @for ($d = 1; $d <= $daysInMonth; $d++)
+                                        @php $cell = $row['days'][$d]; @endphp
+                                        <td class="px-0.5 py-1.5 text-center border-r border-gray-200 dark:border-white/10 min-w-[72px]
+                                            {{ $d === $todayDay ? 'bg-primary-50/20' : '' }}">
+
+                                            @if ($cell['future'])
+                                                <div class="h-10"></div>
+
+                                            @elseif ($cell['empty'])
+                                                @if ($editModeUnlocked)
+                                                    <button wire:click="openEditFromMatrix({{ $row['mapping_id'] }}, '{{ $cell['date'] }}')"
+                                                            class="flex items-center justify-center h-10 w-full group/link">
+                                                        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium
+                                                                     border border-dashed border-gray-300
+                                                                     text-gray-400
+                                                                     group-hover/link:border-primary-400 group-hover/link:bg-primary-50 group-hover/link:text-primary-600
+                                                                     transition">
+                                                            @svg('heroicon-o-pencil-square', 'w-3 h-3 shrink-0')
+                                                            Isi
+                                                        </span>
+                                                    </button>
+                                                @else
+                                                    <div class="flex items-center justify-center h-10">
+                                                        <span class="text-gray-300 text-xs">—</span>
+                                                    </div>
+                                                @endif
+
+                                            @elseif ($cell['no_patient'])
+                                                <div class="flex flex-col items-center justify-center h-10 cursor-default"
+                                                     title="Tidak ada pasien/kegiatan"
+                                                     @if($editModeUnlocked) wire:click="openEditFromMatrix({{ $row['mapping_id'] }}, '{{ $cell['date'] }}')" role="button" @endif>
+                                                    <span class="text-sm font-medium text-gray-400 tabular-nums leading-none">0/0</span>
+                                                    <span class="text-[10px] text-gray-300 leading-none mt-0.5 uppercase tracking-wide">nihil</span>
+                                                </div>
+
+                                            @else
+                                                @php
+                                                    $pct = rtrim(rtrim(number_format($cell['capaian'], 2, '.', ''), '0'), '.');
+                                                    $nFmt = rtrim(rtrim(number_format($cell['n'], 2, '.', ''), '0'), '.');
+                                                    $dFmt = rtrim(rtrim(number_format($cell['d'], 2, '.', ''), '0'), '.');
+                                                    $color = match($cell['status']) {
+                                                        'Tercapai'       => 'text-success-600',
+                                                        'Tidak Tercapai' => 'text-danger-600',
+                                                        default          => 'text-gray-700',
+                                                    };
+                                                @endphp
+                                                <div class="flex flex-col items-center justify-center h-10 rounded transition
+                                                            {{ $editModeUnlocked ? 'hover:bg-primary-50 cursor-pointer' : '' }}"
+                                                     title="N={{ $nFmt }}, D={{ $dFmt }}&#10;Capaian: {{ $pct }}%{{ $cell['admin_edited'] ? '&#10;✎ Diubah admin' : '' }}"
+                                                     @if($editModeUnlocked) wire:click="openEditFromMatrix({{ $row['mapping_id'] }}, '{{ $cell['date'] }}')" role="button" @endif>
+                                                    <span class="text-sm font-semibold leading-none {{ $color }}">{{ $pct }}%</span>
+                                                    <span class="text-[10px] text-gray-400 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
+                                                    @if ($cell['admin_edited'])
+                                                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mt-0.5"></span>
+                                                    @endif
+                                                </div>
+                                            @endif
+
+                                        </td>
+                                    @endfor
+                                    {{-- Akumulasi / Rerata --}}
+                                    <td class="px-3 py-2 text-center align-middle border-r border-gray-200 bg-primary-50/40">
+                                        @if ($row['akumulasi_capaian'] !== null)
+                                            @php
+                                                $af = rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, '.', ''), '0'), '.');
+                                                $ac = match($row['akumulasi_status']) {
+                                                    'Tercapai'       => 'text-success-600',
+                                                    'Tidak Tercapai' => 'text-danger-600',
+                                                    default          => 'text-gray-900',
+                                                };
+                                            @endphp
+                                            <div class="flex flex-col items-center gap-0.5">
+                                                <span class="text-base font-bold {{ $ac }}">{{ $af }}%</span>
+                                                <span class="text-[10px] text-gray-400 tabular-nums">
+                                                    {{ number_format($row['total_n']) }}/{{ number_format($row['total_d']) }}
+                                                </span>
+                                            </div>
+                                        @else
+                                            <span class="text-gray-300">—</span>
+                                        @endif
+                                    </td>
+                                    {{-- Status --}}
+                                    <td class="px-3 py-2 text-center align-middle">
+                                        @if ($row['akumulasi_status'] === 'Tercapai')
+                                            <x-filament::badge color="success" size="sm">Tercapai</x-filament::badge>
+                                        @elseif ($row['akumulasi_status'] === 'Tidak Tercapai')
+                                            <x-filament::badge color="danger" size="sm">Tidak Tercapai</x-filament::badge>
+                                        @else
+                                            <span class="text-gray-400 text-xs italic">—</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             {{-- Legend --}}
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
-                <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span> Lengkap</span>
-                <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-amber-400"></span> Sebagian</span>
-                <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-gray-300"></span> Belum Isi</span>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-xs text-gray-500">
+                <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-success-500"></span> Tercapai</span>
+                <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-danger-500"></span> Tidak Tercapai</span>
+                <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-amber-400"></span> Diubah admin</span>
+                <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-gray-300"></span> Belum diisi</span>
             </div>
-        </div>
+        @endif
     @endif
 
     {{-- ─── Level 3: Indicator List ────────────────────────────────────────── --}}
@@ -728,7 +894,7 @@
                         @error('editN') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Denominator (D)</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Denumerator (D)</label>
                         <input type="number" min="0" step="any"
                                wire:model="editD"
                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none">
