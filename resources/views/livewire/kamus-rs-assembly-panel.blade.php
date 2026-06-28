@@ -17,11 +17,9 @@
                     color="primary"
                     wire:click="openPublishModal"
                     :disabled="! $this->isReadyToPublish || $this->hasProcessingExport"
+                    :title="$this->hasProcessingExport ? 'Sedang dalam proses penerbitan' : (! $this->isReadyToPublish ? 'Lengkapi dokumen upload terlebih dahulu' : '')"
                 >
-                    @if ($this->hasProcessingExport) Sedang Diproses...
-                    @elseif ($this->latestExport) Terbitkan Ulang
-                    @else Terbitkan PDF Final
-                    @endif
+                    {{ $this->hasProcessingExport ? 'Sedang diproses...' : 'Terbitkan PDF Final' }}
                 </x-filament::button>
             </div>
             @if ($previewUrl)
@@ -38,28 +36,99 @@
     </div>
 
     @if ($this->isReadOnly)
-    <x-filament::section>
-        <p class="text-sm text-gray-600">
+    <div class="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-800">
+        <x-filament::icon icon="heroicon-o-lock-closed" class="mt-0.5 h-5 w-5 shrink-0 text-gray-400 dark:text-gray-500" />
+        <p class="text-sm text-gray-600 dark:text-gray-300">
             @if ($this->book->status->value === 'archived')
                 Buku ini telah diarsipkan. Dokumen dan PDF final hanya dapat dilihat.
             @else
                 Anda memiliki akses baca. Perubahan dokumen hanya dapat dilakukan oleh admin.
             @endif
         </p>
-    </x-filament::section>
+    </div>
     @endif
 
     @if ($this->isReadyToPublish)
-    <x-filament::section>
-        <p class="text-sm font-medium text-success-700">Kamus RS siap diterbitkan. Semua dokumen upload tersedia.</p>
-    </x-filament::section>
+    <div class="flex items-center gap-3 rounded-xl border border-success-200 bg-success-50 px-4 py-3 dark:border-success-800 dark:bg-success-950/20">
+        <x-filament::icon icon="heroicon-s-check-circle" class="h-5 w-5 shrink-0 text-success-600 dark:text-success-400" />
+        <p class="text-sm font-medium text-success-800 dark:text-success-300">Semua dokumen tersedia. Kamus RS siap diterbitkan.</p>
+    </div>
     @else
-    <x-filament::section>
-        <p class="text-sm font-medium text-warning-700">Belum siap diterbitkan. Lengkapi dokumen upload di bawah.</p>
-        @if (count($this->missingDocuments))
-        <p class="mt-1 text-sm text-gray-500">Belum diunggah: {{ implode(', ', $this->missingDocuments) }}</p>
-        @endif
-    </x-filament::section>
+    <div class="flex items-start gap-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 dark:border-warning-800 dark:bg-warning-950/20">
+        <x-filament::icon icon="heroicon-o-exclamation-triangle" class="mt-0.5 h-5 w-5 shrink-0 text-warning-600 dark:text-warning-400" />
+        <div>
+            <p class="text-sm font-medium text-warning-800 dark:text-warning-300">Belum siap diterbitkan</p>
+            @if (count($this->missingDocuments))
+            <p class="mt-0.5 text-sm text-warning-700 dark:text-warning-400">Belum diunggah: {{ implode(', ', $this->missingDocuments) }}</p>
+            @endif
+        </div>
+    </div>
+    @endif
+
+    {{-- Status penerbitan terakhir --}}
+    @if ($this->latestExport)
+    @php
+        $export = $this->latestExport;
+        $isReady      = $export->status === \App\Enums\ExportStatus::Ready;
+        $isProcessing = in_array($export->status, [\App\Enums\ExportStatus::Processing, \App\Enums\ExportStatus::Rendering]);
+        $isFailed     = $export->status === \App\Enums\ExportStatus::Failed;
+    @endphp
+    <div
+        @if ($this->hasProcessingExport) wire:poll.4000ms @endif
+        @class([
+            'rounded-xl border px-4 py-4 text-sm',
+            'border-success-200 bg-success-50 dark:border-success-800 dark:bg-success-950/20' => $isReady,
+            'border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/20'             => $isProcessing,
+            'border-danger-200 bg-danger-50 dark:border-danger-800 dark:bg-danger-950/20'     => $isFailed,
+        ])
+    >
+        <div class="flex items-start gap-3">
+            @if ($isReady)
+                <x-filament::icon icon="heroicon-o-check-circle" class="mt-0.5 h-5 w-5 shrink-0 text-success-600 dark:text-success-400" />
+            @elseif ($isProcessing)
+                <x-filament::loading-indicator class="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
+            @else
+                <x-filament::icon icon="heroicon-o-x-circle" class="mt-0.5 h-5 w-5 shrink-0 text-danger-600 dark:text-danger-400" />
+            @endif
+
+            <div class="min-w-0 flex-1">
+                @if ($isReady)
+                    <p class="font-semibold text-success-800 dark:text-success-300">PDF final tersedia</p>
+                    <p class="mt-0.5 text-success-700 dark:text-success-400">Diterbitkan {{ $export->created_at->diffForHumans() }}.</p>
+                @elseif ($isProcessing)
+                    <p class="font-semibold text-blue-800 dark:text-blue-300">Sedang diproses...</p>
+                    <p class="mt-0.5 text-blue-700 dark:text-blue-400">Dimulai {{ $export->created_at->diffForHumans() }}. Halaman ini otomatis diperbarui.</p>
+                @else
+                    <p class="font-semibold text-danger-800 dark:text-danger-300">Penerbitan gagal</p>
+                    <p class="mt-0.5 text-danger-700 dark:text-danger-400">Percobaan {{ $export->created_at->diffForHumans() }} tidak berhasil.</p>
+                @endif
+            </div>
+
+            <div class="shrink-0">
+                @if ($isReady)
+                    <x-filament::button
+                        color="success"
+                        icon="heroicon-o-arrow-down-tray"
+                        size="sm"
+                        tag="a"
+                        :href="route('exports.download', $export)"
+                        target="_blank"
+                    >
+                        Unduh PDF
+                    </x-filament::button>
+                @elseif ($isFailed && ! $this->isReadOnly)
+                    <x-filament::button
+                        color="danger"
+                        icon="heroicon-o-arrow-path"
+                        size="sm"
+                        wire:click="openPublishModal"
+                    >
+                        Coba Lagi
+                    </x-filament::button>
+                @endif
+            </div>
+        </div>
+    </div>
     @endif
 
     <x-filament::section heading="Urutan PDF Final">
