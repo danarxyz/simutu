@@ -96,8 +96,6 @@ class BookEksporPage extends EditRecord implements HasTable
             ->emptyStateHeading('Belum ada ekspor untuk buku ini')
             ->emptyStateDescription('Terbitkan Kamus RS atau Kamus Unit dari tab masing-masing.')
             ->emptyStateIcon('heroicon-o-archive-box')
-            ->poll('5s')
-            ->defaultSort('created_at', 'desc')
             ->recordActions([
                 Action::make('download')
                     ->label('Unduh')
