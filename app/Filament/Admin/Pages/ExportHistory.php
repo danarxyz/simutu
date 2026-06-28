@@ -3,6 +3,8 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Enums\ExportStatus;
+use App\Jobs\AssembleKamusRsPdfJob;
+use App\Jobs\ExportKamusPdfJob;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Jobs\ExportPdsaPdfJob;
@@ -41,11 +43,15 @@ class ExportHistory extends Page implements HasTable
 
     public array $trackedProcessingIds = [];
 
+    public bool $hasProcessingExports = false;
+
     public function mount(): void
     {
         $this->trackedProcessingIds = Export::where('status', ExportStatus::Processing)
             ->pluck('id')
             ->toArray();
+
+        $this->hasProcessingExports = count($this->trackedProcessingIds) > 0;
     }
 
     private static function buildPeriodeLabel(Export $record): string
@@ -71,6 +77,7 @@ class ExportHistory extends Page implements HasTable
         }
 
         $this->trackedProcessingIds = $nowProcessing;
+        $this->hasProcessingExports = count($nowProcessing) > 0;
     }
 
     public static function canAccess(): bool
@@ -98,6 +105,8 @@ class ExportHistory extends Page implements HasTable
                     ->description(function (Export $record): string {
                         $layer = $record->filters['layer_filter'] ?? null;
                         $jenis = match (true) {
+                            $record->type === 'kamus_rs' => 'Kamus RS',
+                            $record->type === 'kamus_unit' => 'Kamus Unit',
                             str_contains($record->type, 'unit') => 'Laporan Unit',
                             str_contains($record->type, 'rs') => match ($layer) {
                                 'prioritas_rs' => 'Laporan IMP-RS',
@@ -107,7 +116,7 @@ class ExportHistory extends Page implements HasTable
                             $record->type === 'pdsa_pdf' => 'PDSA',
                             default => $record->type,
                         };
-                        $format = str_ends_with($record->type, '_pdf') ? 'PDF' : 'Excel';
+                        $format = in_array($record->type, ['kamus_rs', 'kamus_unit']) || str_ends_with($record->type, '_pdf') ? 'PDF' : 'Excel';
 
                         return "{$jenis} · {$format}";
                     })
@@ -143,7 +152,7 @@ class ExportHistory extends Page implements HasTable
                     ->state(function (Export $record): string {
                         $total = $record->signatures->count();
                         if ($total === 0) {
-                            return '—';
+                            return '-';
                         }
                         $signed = $record->signatures->whereNotNull('signed_at')->count();
 
@@ -388,6 +397,8 @@ class ExportHistory extends Page implements HasTable
                             'laporan_unit_pdf' => ExportLaporanPdfJob::dispatch($userId, $exportId, 'unit', $filters),
                             'laporan_unit_excel' => ExportLaporanExcelJob::dispatch($userId, $exportId, 'unit', $filters),
                             'pdsa_pdf' => ExportPdsaPdfJob::dispatch($userId, $exportId, array_filter([$filters['pdsa_record_id'] ?? null])),
+                            'kamus_rs' => AssembleKamusRsPdfJob::dispatch($filters['book_id'], $userId, $exportId),
+                            'kamus_unit' => ExportKamusPdfJob::dispatch($filters['book_id'], 'unit', $userId, $exportId, $filters['unit_id']),
                             default => null,
                         };
 

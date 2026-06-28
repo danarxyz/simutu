@@ -1,14 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\ExportStatus;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[Fillable(['user_id', 'type', 'status', 'filters', 'file_path', 'signed_file_path', 'data_hash', 'expires_at'])]
@@ -22,27 +26,27 @@ class Export extends Model
         return LogOptions::defaults()->useLogName('export')->logAll()->logOnlyDirty();
     }
 
-    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    public function tapActivity(Activity $activity, string $_eventName): void
     {
-        $filters    = $this->filters ?? [];
+        $filters = $this->filters ?? [];
         $layerLabel = match ($filters['layer_filter'] ?? null) {
-            'prioritas_rs'   => 'IMP-RS',
+            'prioritas_rs' => 'IMP-RS',
             'prioritas_unit' => 'IMP-Unit',
-            default          => 'INM',
+            default => 'INM',
         };
         $typeMap = [
-            'laporan_unit_pdf'   => 'Laporan Unit PDF',
-            'laporan_rs_pdf'     => "Laporan {$layerLabel} PDF",
+            'laporan_unit_pdf' => 'Laporan Unit PDF',
+            'laporan_rs_pdf' => "Laporan {$layerLabel} PDF",
             'laporan_unit_excel' => 'Laporan Unit Excel',
-            'laporan_rs_excel'   => "Laporan {$layerLabel} Excel",
+            'laporan_rs_excel' => "Laporan {$layerLabel} Excel",
         ];
-        $tahun    = $filters['tahun'] ?? null;
+        $tahun = $filters['tahun'] ?? null;
         $tampilan = match ($filters['tampilan_periode'] ?? '') {
-            'tahunan'  => 'Tahunan',
-            'semester' => 'Semester ' . ($filters['dinamis'] ?? ''),
-            'triwulan' => 'Triwulan ' . ($filters['dinamis'] ?? ''),
-            'bulanan'  => 'Bulan ' . ($filters['dinamis'] ?? ''),
-            default    => null,
+            'tahunan' => 'Tahunan',
+            'semester' => 'Semester '.($filters['dinamis'] ?? ''),
+            'triwulan' => 'Triwulan '.($filters['dinamis'] ?? ''),
+            'bulanan' => 'Bulan '.($filters['dinamis'] ?? ''),
+            default => null,
         };
         $label = implode(' — ', array_filter([
             $typeMap[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type)),
@@ -56,9 +60,9 @@ class Export extends Model
     protected function casts(): array
     {
         return [
-            'filters'    => 'array',
+            'filters' => 'array',
             'expires_at' => 'datetime',
-            'status'     => ExportStatus::class,
+            'status' => ExportStatus::class,
         ];
     }
 
@@ -98,26 +102,43 @@ class Export extends Model
 
     public function getPeriodeLabel(): string
     {
+        static $unitCache = [];
+        static $bookYears = [];
+
         $filters = $this->filters ?? [];
-        $parts   = [];
+        $parts = [];
+
+        // Kamus exports — tampilkan unit (bila ada) + tahun buku
+        if (! empty($filters['book_id'])) {
+            if (! empty($filters['unit_id'])) {
+                $unitId = (int) $filters['unit_id'];
+                $unitCache[$unitId] ??= Unit::find($unitId)?->name ?? 'Unit #'.$unitId;
+                $parts[] = $unitCache[$unitId];
+            }
+
+            $bookId = (int) $filters['book_id'];
+            $bookYears[$bookId] ??= Book::find($bookId)?->year ?? $bookId;
+            $parts[] = 'Tahun '.$bookYears[$bookId];
+
+            return implode(' · ', array_filter($parts));
+        }
 
         if (! empty($filters['unit_id'])) {
-            static $unitNames = [];
             $unitId = (int) $filters['unit_id'];
-            $unitNames[$unitId] ??= Unit::find($unitId)?->name ?? 'Unit #' . $unitId;
-            $parts[] = $unitNames[$unitId];
+            $unitCache[$unitId] ??= Unit::find($unitId)?->name ?? 'Unit #'.$unitId;
+            $parts[] = $unitCache[$unitId];
         }
 
         $periode = $filters['tampilan_periode'] ?? null;
         $dinamis = (int) ($filters['dinamis'] ?? 1);
-        $tahun   = $filters['tahun'] ?? null;
-        $roman   = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
+        $tahun = $filters['tahun'] ?? null;
+        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
         $parts[] = match ($periode) {
-            'bulanan'  => ($dinamis >= 1 && $dinamis <= 12 ? \Carbon\Carbon::create(2000, $dinamis, 1)->locale('id')->translatedFormat('F') : '') . ($tahun ? ', ' . $tahun : ''),
-            'triwulan' => 'Triwulan ' . ($roman[$dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-            'semester' => 'Semester ' . ($roman[$dinamis] ?? '') . ($tahun ? ', ' . $tahun : ''),
-            'tahunan'  => 'Tahunan ' . ($tahun ?? ''),
-            default    => $tahun ?? '',
+            'bulanan' => ($dinamis >= 1 && $dinamis <= 12 ? Carbon::create(2000, $dinamis, 1)->locale('id')->translatedFormat('F') : '').($tahun ? ', '.$tahun : ''),
+            'triwulan' => 'Triwulan '.($roman[$dinamis] ?? '').($tahun ? ', '.$tahun : ''),
+            'semester' => 'Semester '.($roman[$dinamis] ?? '').($tahun ? ', '.$tahun : ''),
+            'tahunan' => 'Tahunan '.($tahun ?? ''),
+            default => $tahun ?? '',
         };
 
         return implode(' · ', array_filter($parts));
@@ -136,8 +157,8 @@ class Export extends Model
         $sigs = $this->signatures()->with('user')->get()->keyBy('slot');
 
         return [
-            'verifikasi'   => $sigs->get('verifikasi'),
-            'mengetahui'   => $sigs->get('mengetahui'),
+            'verifikasi' => $sigs->get('verifikasi'),
+            'mengetahui' => $sigs->get('mengetahui'),
             'disusun_oleh' => $sigs->get('disusun_oleh'),
         ];
     }
