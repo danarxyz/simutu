@@ -81,6 +81,7 @@ class FonnteWebhookTest extends TestCase
 
     public function test_device_webhook_clears_circuit_on_connect(): void
     {
+        Redis::flushdb();
         Redis::set('wa:breaker:state', 'open');
 
         $this->postJson("/webhook/fonnte/{$this->secret}/device", [
@@ -142,6 +143,49 @@ class FonnteWebhookTest extends TestCase
         $this->postJson("/webhook/fonnte/{$this->secret}/device", $payload)->assertOk();
         $this->postJson("/webhook/fonnte/{$this->secret}/device", $payload)->assertOk();
         $this->postJson("/webhook/fonnte/{$this->secret}/device", $payload)->assertStatus(429);
+    }
+
+    public function test_device_webhook_ignores_event_from_mismatched_number(): void
+    {
+        Redis::flushdb();
+        Redis::set('wa:device:number', '628111');
+        Redis::set('wa:breaker:state', 'closed');
+
+        $this->postJson("/webhook/fonnte/{$this->secret}/device", [
+            'device' => '628999',
+            'status' => 'disconnect',
+            'reason' => 'logged out',
+        ])->assertOk();
+
+        // Breaker tidak ikut terbuka oleh nomor asing, nomor aktif tidak ketimpa.
+        $this->assertNotSame('open', Redis::get('wa:breaker:state'));
+        $this->assertSame('628111', Redis::get('wa:device:number'));
+    }
+
+    public function test_device_webhook_processes_matching_number(): void
+    {
+        Redis::flushdb();
+        Redis::set('wa:device:number', '628111');
+
+        $this->postJson("/webhook/fonnte/{$this->secret}/device", [
+            'device' => '628111',
+            'status' => 'disconnect',
+            'reason' => 'logged out',
+        ])->assertOk();
+
+        $this->assertSame('open', Redis::get('wa:breaker:state'));
+    }
+
+    public function test_device_webhook_processes_when_no_active_number_yet(): void
+    {
+        Redis::flushdb();
+
+        $this->postJson("/webhook/fonnte/{$this->secret}/device", [
+            'device' => '628111',
+            'status' => 'connect',
+        ])->assertOk();
+
+        $this->assertSame('closed', Redis::get('wa:breaker:state'));
     }
 
     public function test_status_webhook_skips_duplicate_message_id(): void

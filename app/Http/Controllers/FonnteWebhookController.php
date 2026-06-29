@@ -87,9 +87,26 @@ class FonnteWebhookController extends Controller
         $device = $request->input('device');
         $name = $request->input('name');
 
+        $activeNumber = (string) (Redis::get('wa:device:number') ?? '');
+        $incoming = preg_replace('/\D+/', '', (string) $device);
+        $known = preg_replace('/\D+/', '', $activeNumber);
+
+        if ($known !== '' && $incoming !== '' && $known !== $incoming) {
+            Log::warning('Fonnte device webhook ditolak: nomor tidak cocok', [
+                'incoming' => $device,
+                'active' => $activeNumber,
+                'status' => $status,
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json(['ok' => true]);
+        }
+
         Log::info('Fonnte device webhook received', [
             'status' => $status,
             'reason' => $reason,
+            'device' => $device,
+            'name' => $name,
             'ip' => $request->ip(),
         ]);
         $breaker = app(WaCircuitBreaker::class);
