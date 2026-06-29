@@ -2,12 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Enums\SettingKey;
+use App\Models\Setting;
 use App\Services\FonnteApiService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class FonnteApiServiceTest extends TestCase
 {
+    use RefreshDatabase;
+
     private FonnteApiService $service;
 
     protected function setUp(): void
@@ -104,5 +109,28 @@ class FonnteApiServiceTest extends TestCase
         $this->assertTrue($result['status']);
         $this->assertEquals('750', $result['quota']);
         $this->assertEquals('connect', $result['device_status']);
+    }
+
+    public function test_token_reads_from_settings_when_present(): void
+    {
+        Setting::updateOrCreate(['key' => SettingKey::FonnteToken->value], ['value' => 'db-token']);
+
+        $this->assertSame('db-token', FonnteApiService::token());
+    }
+
+    public function test_token_falls_back_to_config_when_settings_empty(): void
+    {
+        config(['services.fonnte.token' => 'env-token']);
+
+        $this->assertSame('env-token', FonnteApiService::token());
+    }
+
+    public function test_get_device_profile_uses_token_override(): void
+    {
+        Http::fake(['api.fonnte.com/device' => Http::response(['status' => true, 'device' => '628000', 'name' => 'X'])]);
+
+        $this->service->getDeviceProfile('override-token');
+
+        Http::assertSent(fn ($req) => $req->header('Authorization')[0] === 'override-token');
     }
 }

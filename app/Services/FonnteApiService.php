@@ -4,15 +4,27 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\SettingKey;
+use App\Models\Setting;
 use Illuminate\Support\Facades\Http;
 
 class FonnteApiService
 {
     private const BASE = 'https://api.fonnte.com';
 
-    private function headers(): array
+    public static function token(): string
     {
-        return ['Authorization' => config('services.fonnte.token', '')];
+        return Setting::get(SettingKey::FonnteToken) ?: (string) config('services.fonnte.token', '');
+    }
+
+    public static function webhookSecret(): string
+    {
+        return Setting::get(SettingKey::FonnteWebhookSecret) ?: (string) config('services.fonnte.webhook_secret', '');
+    }
+
+    private function headers(?string $token = null): array
+    {
+        return ['Authorization' => $token ?: self::token()];
     }
 
     public function send(string $target, string $message, array $options = []): array
@@ -53,19 +65,19 @@ class FonnteApiService
         ];
     }
 
-    public function getDeviceProfile(): array
+    public function getDeviceProfile(?string $token = null): array
     {
         $response = Http::timeout(15)
-            ->withHeaders($this->headers())
+            ->withHeaders($this->headers($token))
             ->post(self::BASE . '/device');
 
         return $response->json() ?? [];
     }
 
-    public function updateDevice(array $params): bool
+    public function updateDevice(array $params, ?string $token = null): bool
     {
         $response = Http::timeout(15)
-            ->withHeaders($this->headers())
+            ->withHeaders($this->headers($token))
             ->post(self::BASE . '/update-device', $params);
 
         return $response->json('status') === true;

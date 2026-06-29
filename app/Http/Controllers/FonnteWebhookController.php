@@ -16,7 +16,7 @@ class FonnteWebhookController extends Controller
 {
     public function status(Request $request, string $secret): JsonResponse
     {
-        $configured = config('services.fonnte.webhook_secret');
+        $configured = \App\Services\FonnteApiService::webhookSecret();
         if (! $configured || $secret !== $configured) {
             return response()->json(['ok' => false], 403);
         }
@@ -77,7 +77,7 @@ class FonnteWebhookController extends Controller
 
     public function device(Request $request, string $secret): JsonResponse
     {
-        $configured = config('services.fonnte.webhook_secret');
+        $configured = \App\Services\FonnteApiService::webhookSecret();
         if (! $configured || $secret !== $configured) {
             return response()->json(['ok' => false], 403);
         }

@@ -38,7 +38,7 @@ class WaNotificationService
             'admin_url' => $event->appUrl(),
         ], $context);
 
-        if (empty(config('services.fonnte.token'))) {
+        if (empty(\App\Services\FonnteApiService::token())) {
             Log::warning('WaNotificationService: FONNTE_TOKEN not configured');
 
             return;
@@ -145,7 +145,7 @@ class WaNotificationService
         bool $force = false,
         ?int $triggeredByUserId = null,
     ): ?WaSendLog {
-        if (empty(config('services.fonnte.token'))) {
+        if (empty(\App\Services\FonnteApiService::token())) {
             Log::warning('WaNotificationService: FONNTE_TOKEN not configured');
 
             return null;

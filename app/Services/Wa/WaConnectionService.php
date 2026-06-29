@@ -17,7 +17,7 @@ class WaConnectionService
     {
         $this->forgetRuntimeStatus();
 
-        if (blank(config('services.fonnte.token'))) {
+        if (blank(FonnteApiService::token())) {
             return [
                 'ok' => false,
                 'title' => 'Token WhatsApp belum diatur',
@@ -65,7 +65,7 @@ class WaConnectionService
      */
     public function registerWebhooks(): array
     {
-        $secret = config('services.fonnte.webhook_secret');
+        $secret = FonnteApiService::webhookSecret();
 
         if (blank($secret)) {
             return [
