@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Wa;
 
+use App\Enums\SettingKey;
+use App\Models\Setting;
 use App\Services\FonnteApiService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Redis;
 
@@ -128,6 +131,95 @@ class WaConnectionService
             'wa:device:name',
             'wa:quota:fonnte_remaining',
         );
+    }
+
+    /**
+     * @return array{ok: bool, connected?: bool, title: string, message: string, device?: string, name?: string}
+     */
+    public function switchToken(string $token): array
+    {
+        $token = trim($token);
+
+        if ($token === '') {
+            return [
+                'ok' => false,
+                'title' => 'Token belum diisi',
+                'message' => 'Masukkan token Fonnte terlebih dahulu.',
+            ];
+        }
+
+        $api = app(FonnteApiService::class);
+
+        try {
+            $profile = $api->getDeviceProfile($token);
+        } catch (\Throwable) {
+            return [
+                'ok' => false,
+                'title' => 'Belum bisa menghubungi Fonnte',
+                'message' => 'Cek koneksi internet server, lalu coba lagi. Tidak ada perubahan yang disimpan.',
+            ];
+        }
+
+        if (($profile['status'] ?? false) !== true) {
+            return [
+                'ok' => false,
+                'title' => 'Token tidak dikenali',
+                'message' => 'Periksa kembali token Fonnte. Tidak ada perubahan yang disimpan.',
+            ];
+        }
+
+        $deviceNumber = (string) ($profile['device'] ?? '');
+        $deviceName = (string) ($profile['name'] ?? '');
+        $deviceConnected = ($profile['device_status'] ?? '') === 'connect';
+        $secret = bin2hex(random_bytes(16));
+
+        if (! $this->registerWebhooksWith($token, $secret, $deviceNumber, $deviceName)) {
+            return [
+                'ok' => false,
+                'title' => 'Webhook gagal didaftarkan',
+                'message' => 'Coba ulangi sebentar lagi. Tidak ada perubahan yang disimpan.',
+            ];
+        }
+
+        $userId = Auth::id();
+        Setting::updateOrCreate(['key' => SettingKey::FonnteToken->value], ['value' => $token, 'updated_by' => $userId]);
+        Setting::updateOrCreate(['key' => SettingKey::FonnteWebhookSecret->value], ['value' => $secret, 'updated_by' => $userId]);
+
+        $this->forgetRuntimeStatus();
+        $this->rememberDeviceProfile($profile, connected: $deviceConnected);
+        app(WaCircuitBreaker::class)->close();
+
+        if (! $deviceConnected) {
+            return [
+                'ok' => true,
+                'connected' => false,
+                'title' => 'Token tersimpan, nomor belum terhubung',
+                'message' => "Token valid dan webhook terdaftar, tapi nomor {$deviceNumber} belum terhubung di Fonnte. Scan QR di dashboard Fonnte, lalu cek koneksi lagi.",
+                'device' => $deviceNumber,
+                'name' => $deviceName,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'connected' => true,
+            'title' => 'WhatsApp terhubung',
+            'message' => 'Nomor pengirim aktif dan webhook sudah didaftarkan. Sistem siap mengirim notifikasi.',
+            'device' => $deviceNumber,
+            'name' => $deviceName,
+        ];
+    }
+
+    private function registerWebhooksWith(string $token, string $secret, string $deviceNumber, string $deviceName): bool
+    {
+        $baseUrl = rtrim((string) config('app.url'), '/');
+
+        return app(FonnteApiService::class)->updateDevice([
+            'name' => $deviceName,
+            'device' => $deviceNumber,
+            'webhookstatus' => "{$baseUrl}/webhook/fonnte/{$secret}/status",
+            'webhookconnect' => "{$baseUrl}/webhook/fonnte/{$secret}/device",
+        ], $token);
     }
 
     public function rememberDeviceProfile(array $profile, bool $connected = false): void
