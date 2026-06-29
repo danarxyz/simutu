@@ -4,7 +4,9 @@ namespace App\Filament\Admin\Pages;
 
 use App\Enums\SettingKey;
 use App\Models\Setting;
+use App\Services\Wa\WaConnectionService;
 use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -89,9 +91,39 @@ class SystemSettings extends Page
             ->send();
     }
 
+    public function connectFonnteAction(): Action
+    {
+        return Action::make('connectFonnte')
+            ->label('Hubungkan WhatsApp')
+            ->icon('heroicon-o-link')
+            ->color('primary')
+            ->modalHeading('Hubungkan nomor WhatsApp')
+            ->modalDescription('Masukkan token Fonnte. Sistem akan memvalidasi token, mendaftarkan webhook, dan membersihkan data nomor lama. Pesan tertahan dari nomor sebelumnya akan berhenti.')
+            ->modalSubmitActionLabel('Simpan & Hubungkan')
+            ->form([
+                TextInput::make('token')
+                    ->label('Token Fonnte')
+                    ->password()
+                    ->revealable()
+                    ->required(),
+            ])
+            ->action(function (array $data): void {
+                $result = app(WaConnectionService::class)->switchToken($data['token']);
+
+                $notification = Notification::make()
+                    ->title($result['title'])
+                    ->body($result['message'])
+                    ->persistent();
+
+                $result['ok'] ? $notification->success() : $notification->danger();
+                $notification->send();
+            });
+    }
+
     protected function getHeaderActions(): array
     {
         return [
+            $this->connectFonnteAction(),
             Action::make('save')
                 ->label('Simpan Pengaturan')
                 ->icon('heroicon-o-check')

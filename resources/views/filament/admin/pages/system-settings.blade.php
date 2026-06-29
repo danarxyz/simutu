@@ -117,5 +117,16 @@
             </div>
         </x-filament::section>
 
+        {{-- Integrasi WhatsApp --}}
+        <x-filament::section>
+            <x-slot name="heading">Integrasi WhatsApp (Fonnte)</x-slot>
+            <x-slot name="description">Token mengatur nomor pengirim WhatsApp. Untuk mengganti akun atau nomor, gunakan tombol "Hubungkan WhatsApp" di kanan atas halaman ini.</x-slot>
+
+            <p class="text-sm text-gray-600 dark:text-gray-300">
+                Saat token diganti, sistem otomatis mendaftarkan ulang webhook ke akun baru dan
+                membersihkan data nomor lama. Tidak perlu restart atau pengaturan manual lain.
+            </p>
+        </x-filament::section>
+
     </form>
 </x-filament-panels::page>
