@@ -55,4 +55,27 @@ class SystemSettingsFonnteTest extends TestCase
 
         $this->assertSame('', Setting::get(SettingKey::FonnteToken));
     }
+
+    public function test_section_shows_unconfigured_state_when_no_token(): void
+    {
+        config(['services.fonnte.token' => '']);
+
+        Livewire::test(SystemSettings::class)
+            ->assertSee('Integrasi WhatsApp (Fonnte)')
+            ->assertSee('Belum diatur');
+    }
+
+    public function test_section_shows_active_number_and_status_when_connected(): void
+    {
+        Setting::updateOrCreate(['key' => SettingKey::FonnteToken->value], ['value' => 'rs-token']);
+        Redis::set('wa:device:number', '628111');
+        Redis::set('wa:device:name', 'RS Prima');
+        Redis::set('wa:device:status', 'connected');
+        Redis::set('wa:quota:fonnte_remaining', 842);
+
+        Livewire::test(SystemSettings::class)
+            ->assertSee('Terhubung')
+            ->assertSee('628111')
+            ->assertSee('842 pesan');
+    }
 }

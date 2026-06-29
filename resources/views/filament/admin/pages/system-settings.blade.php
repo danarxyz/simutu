@@ -118,14 +118,60 @@
         </x-filament::section>
 
         {{-- Integrasi WhatsApp --}}
+        @php($wa = $this->waConnectionStatus())
         <x-filament::section>
             <x-slot name="heading">Integrasi WhatsApp (Fonnte)</x-slot>
-            <x-slot name="description">Token mengatur nomor pengirim WhatsApp. Untuk mengganti akun atau nomor, gunakan tombol "Hubungkan WhatsApp" di kanan atas halaman ini.</x-slot>
+            <x-slot name="description">Nomor pengirim WhatsApp diatur lewat token Fonnte. Ganti akun atau nomor langsung dari tombol di bawah.</x-slot>
 
-            <p class="text-sm text-gray-600 dark:text-gray-300">
-                Saat token diganti, sistem otomatis mendaftarkan ulang webhook ke akun baru dan
-                membersihkan data nomor lama. Tidak perlu restart atau pengaturan manual lain.
-            </p>
+            <div class="space-y-4">
+                {{-- Status koneksi saat ini --}}
+                <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
+                    @if (! $wa['configured'])
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block h-2.5 w-2.5 rounded-full bg-gray-400"></span>
+                            <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">Belum diatur</span>
+                        </div>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            Token Fonnte belum dipasang. Tekan "Hubungkan WhatsApp" untuk memasang token dan nomor pengirim.
+                        </p>
+                    @elseif ($wa['connected'])
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block h-2.5 w-2.5 rounded-full bg-green-500"></span>
+                            <span class="text-sm font-semibold text-green-700 dark:text-green-400">Terhubung</span>
+                        </div>
+                    @else
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-500"></span>
+                            <span class="text-sm font-semibold text-amber-700 dark:text-amber-400">Belum terhubung</span>
+                        </div>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            Token tersimpan, tetapi nomor pengirim belum terhubung. Scan QR di dashboard Fonnte, lalu cek koneksi di menu Notifikasi WhatsApp.
+                        </p>
+                    @endif
+
+                    @if ($wa['configured'])
+                        <dl class="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+                            <div class="flex justify-between sm:block">
+                                <dt class="text-gray-500 dark:text-gray-400">Nomor pengirim</dt>
+                                <dd class="font-medium text-gray-800 dark:text-gray-100">{{ $wa['number'] ?? 'Belum diketahui' }}{{ $wa['name'] ? " ({$wa['name']})" : '' }}</dd>
+                            </div>
+                            <div class="flex justify-between sm:block">
+                                <dt class="text-gray-500 dark:text-gray-400">Sisa kuota</dt>
+                                <dd class="font-medium text-gray-800 dark:text-gray-100">{{ $wa['quota'] !== null ? $wa['quota'].' pesan' : 'Belum diketahui' }}</dd>
+                            </div>
+                        </dl>
+                    @endif
+                </div>
+
+                <p class="text-sm text-gray-600 dark:text-gray-300">
+                    Saat token diganti, sistem otomatis mendaftarkan ulang webhook ke akun baru dan
+                    membersihkan data nomor lama. Tidak perlu restart atau pengaturan manual lain.
+                </p>
+
+                <div>
+                    {{ $this->connectFonnteAction }}
+                </div>
+            </div>
         </x-filament::section>
 
     </form>

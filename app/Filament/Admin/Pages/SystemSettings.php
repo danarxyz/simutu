@@ -4,12 +4,14 @@ namespace App\Filament\Admin\Pages;
 
 use App\Enums\SettingKey;
 use App\Models\Setting;
+use App\Services\FonnteApiService;
 use App\Services\Wa\WaConnectionService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Redis;
 
 class SystemSettings extends Page
 {
@@ -91,6 +93,25 @@ class SystemSettings extends Page
             ->send();
     }
 
+    /**
+     * Status koneksi WhatsApp aktif untuk ditampilkan di halaman pengaturan.
+     *
+     * @return array{configured: bool, number: ?string, name: ?string, connected: bool, quota: ?int}
+     */
+    public function waConnectionStatus(): array
+    {
+        $status = (string) (Redis::get('wa:device:status') ?? '');
+        $quota = Redis::get('wa:quota:fonnte_remaining');
+
+        return [
+            'configured' => filled(FonnteApiService::token()),
+            'number' => Redis::get('wa:device:number') ?: null,
+            'name' => Redis::get('wa:device:name') ?: null,
+            'connected' => $status === 'connected',
+            'quota' => $quota !== null ? (int) $quota : null,
+        ];
+    }
+
     public function connectFonnteAction(): Action
     {
         return Action::make('connectFonnte')
@@ -123,7 +144,6 @@ class SystemSettings extends Page
     protected function getHeaderActions(): array
     {
         return [
-            $this->connectFonnteAction(),
             Action::make('save')
                 ->label('Simpan Pengaturan')
                 ->icon('heroicon-o-check')
