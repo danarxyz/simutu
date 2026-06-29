@@ -47,9 +47,10 @@ Legenda: ✅ selesai · ⚠️ perlu aksi/verifikasi sebelum go-live · ❌ bloc
 
 ### 3.3 Data & Backup
 - ✅ `spatie/laravel-backup` terpasang & terjadwal (`backup:run` 02:45, `backup:clean` 02:30)
-- ✅ Notifikasi kegagalan backup ke email aktif
-- ❌ **Backup hanya ke disk `local`** — single point of failure. Tambah tujuan
-  offsite (Cloudflare R2 / S3) sebelum go-live
+- ✅ Kegagalan backup tercatat ke `laravel.log` (`MAIL_MAILER=log`, tanpa dependensi email)
+- ⚠️ **Backup hanya ke disk `local` (RISIKO DITERIMA).** Offsite cloud (R2/S3)
+  tidak tersedia. Mitigasi wajib: salin file backup keluar VPS secara berkala
+  (mis. ke volume/disk terpisah atau unduh manual), agar tidak hilang bersama server
 - ⚠️ Uji **restore** backup minimal sekali (backup tak teruji = tak ada backup)
 
 ### 3.4 Operasional & Observability
@@ -77,10 +78,10 @@ Legenda: ✅ selesai · ⚠️ perlu aksi/verifikasi sebelum go-live · ❌ bloc
 
 ## 4. Daftar Blocker Sebelum `main`
 
-1. ❌ Backup offsite (R2/S3) + uji restore
-2. ⚠️ Konfirmasi env produksi hardened (`APP_DEBUG=false`, HTTPS, secure cookie)
-3. ⚠️ Triase/penutupan temuan pentest
-4. ⚠️ Release PR + tag versi + CHANGELOG
+1. ⚠️ Konfirmasi env produksi hardened (`APP_DEBUG=false`, HTTPS, secure cookie)
+2. ⚠️ Triase/penutupan temuan pentest
+3. ⚠️ Release PR + tag versi + CHANGELOG
+4. ⚠️ Uji restore backup + atur penyalinan backup keluar VPS (offsite cloud tidak tersedia, risiko diterima)
 
 ## 5. Rekomendasi Urutan Eksekusi
 
