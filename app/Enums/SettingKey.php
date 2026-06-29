@@ -24,6 +24,8 @@ enum SettingKey: string
     case WaStaggerSeconds = 'wa_stagger_seconds';
     case WaCooldownHours = 'wa_cooldown_hours';
     case WaCancelWindowSeconds = 'wa_cancel_window_seconds';
+    case FonnteToken = 'fonnte_token';
+    case FonnteWebhookSecret = 'fonnte_webhook_secret';
 
     public function default(): mixed
     {
@@ -48,6 +50,8 @@ enum SettingKey: string
             self::WaStaggerSeconds => 120,
             self::WaCooldownHours => 6,
             self::WaCancelWindowSeconds => 120,
+            self::FonnteToken => '',
+            self::FonnteWebhookSecret => '',
         };
     }
 

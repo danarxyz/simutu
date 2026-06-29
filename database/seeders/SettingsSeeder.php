@@ -38,5 +38,15 @@ class SettingsSeeder extends Seeder
             ['key' => 'system_banner_type'],
             ['value' => 'info', 'description' => 'Tipe banner: info, warning, atau danger']
         );
+
+        Setting::firstOrCreate(
+            ['key' => 'fonnte_token'],
+            ['value' => '', 'description' => 'Token API Fonnte untuk pengiriman WhatsApp (diatur dari Pengaturan Sistem)']
+        );
+
+        Setting::firstOrCreate(
+            ['key' => 'fonnte_webhook_secret'],
+            ['value' => '', 'description' => 'Secret URL webhook Fonnte, dibuat otomatis saat token diganti']
+        );
     }
 }
