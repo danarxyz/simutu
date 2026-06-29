@@ -419,4 +419,37 @@ class BookResourceTest extends TestCase
             'Hanya indikator aktif yang tersalin'
         );
     }
+
+    public function test_ekspor_page_hanya_tampil_ekspor_buku_ini(): void
+    {
+        $book = Book::factory()->create();
+        $otherBook = Book::factory()->create();
+
+        // Ekspor milik buku ini (kamus_rs) - harus muncul
+        \App\Models\Export::factory()->create([
+            'type'    => 'kamus_rs',
+            'filters' => ['book_id' => $book->id],
+            'status'  => \App\Enums\ExportStatus::Ready,
+        ]);
+
+        // Ekspor buku lain - tidak boleh muncul
+        \App\Models\Export::factory()->create([
+            'type'    => 'kamus_rs',
+            'filters' => ['book_id' => $otherBook->id],
+            'status'  => \App\Enums\ExportStatus::Ready,
+        ]);
+
+        // Ekspor tipe bukan kamus - tidak boleh muncul
+        \App\Models\Export::factory()->create([
+            'type'    => 'laporan_inm',
+            'filters' => ['book_id' => $book->id],
+            'status'  => \App\Enums\ExportStatus::Ready,
+        ]);
+
+        Livewire::test(\App\Filament\Admin\Resources\BookResource\Pages\BookEksporPage::class, [
+            'record' => $book->getKey(),
+        ])
+            ->assertSuccessful()
+            ->assertCountTableRecords(1);
+    }
 }

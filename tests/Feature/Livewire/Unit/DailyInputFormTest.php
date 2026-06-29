@@ -84,7 +84,7 @@ class DailyInputFormTest extends TestCase
             ->set('numerator_value', 15)
             ->set('denominator_value', 10)
             ->call('save')
-            ->assertHasErrors(['numerator_value' => 'Numerator tidak boleh melebihi Denominator.']);
+            ->assertHasErrors(['numerator_value' => 'Numerator tidak boleh melebihi Denumerator.']);
 
         $this->assertDatabaseCount('daily_inputs', 0);
     }
@@ -95,7 +95,7 @@ class DailyInputFormTest extends TestCase
             ->set('numerator_value', 5)
             ->set('denominator_value', 0)
             ->call('save')
-            ->assertHasErrors(['numerator_value' => 'Numerator harus 0 jika Denominator 0.']);
+            ->assertHasErrors(['numerator_value' => 'Numerator harus 0 jika Denumerator 0.']);
 
         $this->assertDatabaseCount('daily_inputs', 0);
     }

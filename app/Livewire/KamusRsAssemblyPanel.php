@@ -110,7 +110,7 @@ class KamusRsAssemblyPanel extends Component
     public function latestExport(): ?Export
     {
         return Export::where('type', 'kamus_rs')
-            ->whereIn('status', [ExportStatus::Ready, ExportStatus::Processing])
+            ->whereIn('status', [ExportStatus::Ready, ExportStatus::Processing, ExportStatus::Rendering, ExportStatus::Failed])
             ->whereJsonContains('filters->book_id', $this->bookId)
             ->latest()
             ->first();

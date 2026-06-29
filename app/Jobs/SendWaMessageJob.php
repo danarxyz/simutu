@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Jobs;
 
 use App\Enums\SettingKey;
@@ -8,6 +10,7 @@ use App\Models\WaSendLog;
 use App\Services\FonnteApiService;
 use App\Services\Wa\WaCircuitBreaker;
 use App\Services\Wa\WaFailureClassifier;
+use App\Services\Wa\WaMetrics;
 use App\Services\WaQuotaService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\PreparesForDispatch;
@@ -30,8 +33,16 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
         public readonly int $logId,
         public readonly string $phone,
         public readonly string $message,
+        public bool $allowWhenCircuitOpen = false,
     ) {
         $this->onQueue('wa');
+    }
+
+    public function allowWhenCircuitOpen(bool $allow = true): self
+    {
+        $this->allowWhenCircuitOpen = $allow;
+
+        return $this;
     }
 
     public function prepareForDispatch(): bool
@@ -43,7 +54,17 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
         return WaSendLog::where('id', $this->logId)->exists();
     }
 
-    public function handle(FonnteApiService $fonnte, WaQuotaService $quotaService): void
+    public function failed(\Throwable $e): void
+    {
+        WaSendLog::where('id', $this->logId)
+            ->whereNotIn('status', ['queued', 'sent', 'cancelled'])
+            ->update([
+                'status'        => 'failed',
+                'error_message' => 'max_retries_exceeded: '.$e->getMessage(),
+            ]);
+    }
+
+    public function handle(FonnteApiService $fonnte, WaQuotaService $quotaService, WaCircuitBreaker $breaker): void
     {
         $log = WaSendLog::find($this->logId);
 
@@ -59,9 +80,7 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
             return;
         }
 
-        $breaker = app(WaCircuitBreaker::class);
-
-        if ($breaker->isOpen()) {
+        if ($breaker->isOpen() && ! $this->allowWhenCircuitOpen) {
             $log->update(['status' => 'held']);
             $breaker->incrementHeld();
 
@@ -74,12 +93,16 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
             $result = $fonnte->send($this->phone, $this->message);
         } catch (ConnectionException $e) {
             $log->update(['status' => 'failed', 'error_message' => 'connection_error: '.$e->getMessage()]);
+            Redis::set('wa_log_last_updated', now()->toISOString());
+            WaMetrics::recordFailed();
+            $breaker->recordFailure();
             throw $e;
         }
 
         if ($result['status'] === true) {
             if (! $log->is_test) {
                 $quotaService->increment();
+                $quotaService->incrementRecipient($this->phone);
             }
 
             $fonnteId = $result['id'][0] ?? null;

@@ -62,6 +62,10 @@
         get countdownLabel() {
             const m = Math.floor(this.countdown / 60), s = this.countdown % 60;
             return m + ':' + String(s).padStart(2, '0');
+        },
+        get countdownLabelFull() {
+            const m = Math.floor(this.countdown / 60), s = this.countdown % 60;
+            return m + ' menit ' + s + ' detik';
         }
     }"
 >
@@ -82,21 +86,24 @@
             <p class="text-sm text-gray-500 text-center mb-5 leading-relaxed">Anda tidak aktif. Sesi akan ditutup otomatis dalam:</p>
 
             {{-- Ring countdown --}}
-            <div class="relative w-[72px] h-[72px] mx-auto mb-5">
-                <svg viewBox="0 0 72 72" width="72" height="72" class="absolute inset-0 -rotate-90">
-                    <circle cx="36" cy="36" r="30" fill="none" stroke="#FAEEDA" stroke-width="5"/>
-                    <circle
-                        cx="36" cy="36" r="30" fill="none" stroke-width="5" stroke-linecap="round"
-                        stroke-dasharray="188.5"
-                        :stroke-dashoffset="ringOffset"
-                        :stroke="isUrgent ? '#E24B4A' : '#BA7517'"
-                    />
-                </svg>
-                <div
-                    class="absolute inset-0 flex items-center justify-center text-xl font-medium"
-                    :class="isUrgent ? 'text-red-500' : 'text-amber-600'"
-                    x-text="countdownLabel"
-                ></div>
+            <div class="mx-auto mb-5 text-center">
+                <div class="relative w-[72px] h-[72px] mx-auto">
+                    <svg viewBox="0 0 72 72" width="72" height="72" class="absolute inset-0 -rotate-90">
+                        <circle cx="36" cy="36" r="30" fill="none" stroke="#FAEEDA" stroke-width="5"/>
+                        <circle
+                            cx="36" cy="36" r="30" fill="none" stroke-width="5" stroke-linecap="round"
+                            stroke-dasharray="188.5"
+                            :stroke-dashoffset="ringOffset"
+                            :stroke="isUrgent ? '#E24B4A' : '#BA7517'"
+                        />
+                    </svg>
+                    <div
+                        class="absolute inset-0 flex items-center justify-center text-xl font-medium"
+                        :class="isUrgent ? 'text-red-500' : 'text-amber-600'"
+                        x-text="countdownLabel"
+                    ></div>
+                </div>
+                <p class="text-xs text-gray-500 mt-1.5" x-text="countdownLabelFull"></p>
             </div>
 
             {{-- Save notice --}}
@@ -107,18 +114,19 @@
 
             <button
                 @click="ping()"
-                class="flex items-center justify-center w-full gap-2 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-3 text-sm font-semibold text-white transition-colors mb-2"
+                x-init="$watch('showWarning', v => { if (v) $nextTick(() => $el.focus()) })"
+                class="flex items-center justify-center w-full gap-2 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-4 text-base font-bold text-white transition-colors shadow-lg ring-2 ring-amber-300 mb-3 focus:outline-none focus:ring-4 focus:ring-amber-400"
             >
-                <x-heroicon-s-arrow-path class="w-4 h-4" />
-                Lanjutkan sesi
+                <x-heroicon-s-arrow-path class="w-5 h-5" />
+                Lanjut Bekerja
             </button>
 
             <button
                 @click="logout()"
-                class="flex items-center justify-center w-full gap-2 rounded-xl border border-gray-200 px-4 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors"
+                class="flex items-center justify-center w-full gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-medium text-gray-500 hover:bg-gray-50 transition-colors"
             >
-                <x-heroicon-s-arrow-left-on-rectangle class="w-4 h-4" />
-                Keluar sekarang
+                <x-heroicon-s-arrow-left-on-rectangle class="w-3.5 h-3.5" />
+                Logout
             </button>
         </div>
     </div>

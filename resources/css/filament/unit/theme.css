@@ -128,6 +128,13 @@
   }
 }
 
+/* --- Mobile Base Font Size — larger for hospital fluorescent lighting --- */
+@media (max-width: 768px) {
+  html {
+    font-size: 17px;
+  }
+}
+
 /* --- Skeleton Loading Animation --- */
 @keyframes shimmer {
   from { background-position: -200% 0; }
@@ -362,23 +369,6 @@ a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
   color: oklch(0.56 0.16 55) !important; /* Lebih gelap (brand-700) untuk kontras tinggi */
 }
 
-.dark .fi-section-header {
-  background-color: rgba(255, 255, 255, 0.03) !important;
-  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-.dark .fi-section-header-heading {
-  color: #FFFFFF !important;
-}
-
-.dark .fi-section-header-description {
-  color: #E5E7EB !important; /* Gray 200 */
-}
-
-.dark .fi-section-header-icon {
-  color: oklch(0.70 0.18 55) !important; /* Brand-500 untuk dark mode */
-}
-
 /* ============================================================
    Global Form Action Button Order and Contrast
    ============================================================ */
@@ -410,11 +400,6 @@ th.fi-ta-header-cell.fi-align-end:last-child {
   box-shadow: inset 0 0 0 1px var(--color-brand-500) !important;
 }
 
-.dark .fi-fo-date-time-picker-calendar-day-today:not(.fi-selected) {
-  color: #ffffff !important;
-  box-shadow: inset 0 0 0 1px var(--color-brand-500) !important;
-}
-
 .fi-fo-date-time-picker-calendar-day-today.fi-disabled {
   box-shadow: inset 0 0 0 1px var(--color-border-strong) !important;
   opacity: 0.5 !important;
@@ -424,13 +409,6 @@ th.fi-ta-header-cell.fi-align-end:last-child {
   background-color: var(--color-background-secondary) !important;
   color: var(--color-text-primary) !important;
 }
-
-.dark .fi-fo-date-time-picker-calendar-day.fi-focused:not(.fi-selected):not(.fi-disabled) {
-  background-color: rgba(255, 255, 255, 0.1) !important;
-  color: #ffffff !important;
-}
-
-
 
 @source inline("grid grid-cols-7 gap-1 gap-2 gap-3 gap-4 p-2 p-3 p-4 px-3 px-4 py-1.5 py-2 py-3 pt-2 mb-2 bg-white bg-gray-50 bg-gray-100 bg-primary-50 bg-primary-600 bg-primary-700 bg-emerald-500 bg-amber-400 bg-gray-300 border border-gray-100 border-gray-200 border-b border-t rounded-lg rounded-xl rounded-full text-xs text-sm text-gray-400 text-gray-500 text-gray-600 text-gray-700 text-gray-800 text-white text-primary-600 text-danger-600 font-medium font-semibold font-bold w-full w-1.5 w-2 w-4 w-5 h-1.5 h-2 h-4 h-5 flex items-center justify-between space-y-3 space-y-4 space-y-6 mt-0.5 mt-1 mt-3 mt-4 mb-1 mb-3 pl-3 leading-snug hover:bg-gray-50 hover:bg-gray-100 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 ring-2 ring-primary-500 ring-offset-1 transition cursor-pointer cursor-default disabled:opacity-60 opacity-60 capitalize uppercase tracking-wide overflow-hidden border-l-2 border-gray-300 prose prose-xs prose-sm max-w-none bg-success-50 bg-danger-50 border-success-200 border-danger-200 bg-success-500 bg-danger-500 text-success-700 text-danger-700 w-9 h-9 shrink-0 gap-3");
 
@@ -457,3 +435,26 @@ th.fi-ta-header-cell.fi-align-end:last-child {
 }
 
 /* END VALIDATION ENHANCEMENTS */
+
+/* ── RichEditor (TipTap): kurangi spacing antar paragraf di editor ── */
+.tiptap p,
+.ProseMirror p {
+  margin: 0;
+  margin-bottom: 0.15rem;
+}
+.tiptap ul,
+.tiptap ol,
+.ProseMirror ul,
+.ProseMirror ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.tiptap li,
+.ProseMirror li {
+  margin: 0;
+  margin-bottom: 0.1rem;
+}
+.tiptap li p,
+.ProseMirror li p {
+  margin: 0;
+}

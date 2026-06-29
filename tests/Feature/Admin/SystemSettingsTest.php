@@ -92,7 +92,7 @@ class SystemSettingsTest extends TestCase
     {
         $this->assertEquals(800, \App\Enums\SettingKey::WaMonthlyCap->default());
         $this->assertEquals(300, \App\Enums\SettingKey::WaQuotaWarningThreshold->default());
-        $this->assertEquals(5, \App\Enums\SettingKey::WaStaggerSeconds->default());
+        $this->assertEquals(120, \App\Enums\SettingKey::WaStaggerSeconds->default());
         $this->assertEquals(6, \App\Enums\SettingKey::WaCooldownHours->default());
     }
 

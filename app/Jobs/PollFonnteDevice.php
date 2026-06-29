@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Jobs;
 
 use App\Services\FonnteApiService;
 use App\Services\Wa\WaCircuitBreaker;
+use App\Services\Wa\WaConnectionService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -15,7 +18,7 @@ class PollFonnteDevice implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function handle(FonnteApiService $fonnte, WaCircuitBreaker $breaker): void
+    public function handle(FonnteApiService $fonnte, WaCircuitBreaker $breaker, WaConnectionService $connection): void
     {
         try {
             $profile = $fonnte->getDeviceProfile();
@@ -26,13 +29,10 @@ class PollFonnteDevice implements ShouldQueue
         $connected = ($profile['status'] ?? false) === true;
 
         if ($connected) {
-            Redis::set('wa:device:last_seen_at', now()->timestamp);
-            Redis::set('wa:device:status', 'connected');
-            if (isset($profile['quota'])) {
-                Redis::set('wa:quota:fonnte_remaining', (int) $profile['quota']);
-            }
+            $connection->rememberDeviceProfile($profile, connected: true);
         } else {
             Redis::set('wa:device:status', 'disconnected');
+            $connection->rememberDeviceProfile($profile);
             $breaker->open('poll:device_not_connected');
         }
     }

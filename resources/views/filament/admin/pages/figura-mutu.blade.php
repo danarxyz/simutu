@@ -15,7 +15,7 @@
         </div>
     @elseif(count($this->indicatorRows) === 0)
         <div class="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center text-gray-400 text-sm shadow-sm">
-            Belum ada indikator aktif untuk unit ini di tahun {{ now()->year }}.
+            Belum ada indikator aktif untuk unit ini di tahun {{ $this->selectedYear }}.
         </div>
     @else
         <div class="rounded-xl overflow-hidden border border-gray-200 shadow-sm">
@@ -30,7 +30,7 @@
                 <span class="text-slate-200 text-sm font-medium truncate">
                     Figura Mutu — {{ $this->selectedUnit?->name }}
                 </span>
-                <span class="text-slate-500 text-xs flex-shrink-0">{{ now()->year }}</span>
+                <span class="text-slate-500 text-xs flex-shrink-0">{{ $this->selectedYear }}</span>
             </div>
 
             {{-- PDF preview --}}

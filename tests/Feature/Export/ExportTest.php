@@ -124,6 +124,44 @@ class ExportTest extends TestCase
         $this->assertStringContainsString('Logo RS Prima Medika', $html);
     }
 
+    public function test_view_kamus_rs_indicator_menggunakan_header_dua_kolom_dan_warna_kategori(): void
+    {
+        $indicator = Indicator::make([
+            'judul_indikator' => 'Kepatuhan Identifikasi Pasien',
+            'layer' => 'prioritas_rs',
+            'jenis_indikator' => 'proses',
+            'satuan_pengukur' => 'persentase',
+            'metode_pengumpulan_data' => 'observasi',
+            'sumber_data' => 'rekam medis',
+            'instrumen_pengambilan_data' => 'lembar audit',
+            'besar_sample' => 'total sample',
+            'cara_pengambilan_sample' => 'simple random sampling',
+            'periode_pengumpulan_data' => 'harian',
+            'penyajian_data' => 'tabel',
+            'periode_analisa_dan_pelaporan' => ['bulanan', 'triwulanan'],
+            'penanggung_jawab' => 'kepala ruang',
+        ]);
+
+        $html = View::make('exports.kamus-rs-indicator', [
+            'indicator' => $indicator,
+            'startPage' => 1,
+            'number' => 1,
+            'categoryLabel' => 'B. INDIKATOR MUTU PRIORITAS RUMAH SAKIT',
+            'isFirstInCategory' => true,
+            'showLampiranHeader' => false,
+        ])->render();
+
+        $this->assertStringContainsString("font-family: 'Times New Roman', Times, serif;", $html);
+        $this->assertStringContainsString('>Standar<', $html);
+        $this->assertStringContainsString('>Deskripsi<', $html);
+        $this->assertStringContainsString('background: #F3900F;', $html);
+        $this->assertStringContainsString('background: #fef3c7;', $html);
+        $this->assertStringContainsString('<strong>Judul Indikator</strong>', $html);
+        $this->assertStringContainsString('Proses', $html);
+        $this->assertStringContainsString('Observasi', $html);
+        $this->assertStringContainsString('Bulanan, Triwulanan', $html);
+    }
+
     public function test_export_excel_dispatch_job_dan_buat_export_record(): void
     {
         Queue::fake();

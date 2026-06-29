@@ -241,7 +241,7 @@ class DailyInputResource extends Resource
                 ->live(onBlur: true),
 
             TextInput::make('denominator_value')
-                ->label('Denominator (D)')
+                ->label('Denumerator (D)')
                 ->numeric()
                 ->required()
                 ->minValue(0)

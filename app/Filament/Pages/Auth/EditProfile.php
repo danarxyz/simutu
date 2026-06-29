@@ -19,6 +19,10 @@ class EditProfile extends BaseEditProfile
     {
         $user = $this->getRecord();
 
+        if ($user->wasChanged('phone_number')) {
+            $user->forceFill(['wa_confirmed_at' => null])->saveQuietly();
+        }
+
         if ($user->wasChanged('signature_path') && $user->signature_path) {
             ProcessSignatureImageJob::dispatch($user->id)->onQueue('default');
         }

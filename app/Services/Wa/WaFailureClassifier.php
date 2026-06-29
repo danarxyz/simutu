@@ -9,11 +9,12 @@ class WaFailureClassifier
     private const PERMANENT = [
         'invalid', 'target invalid', 'no_phone_number', 'no_pic',
         'not_registered_wa', 'token invalid', 'input invalid',
-        'url unreachable', 'insufficient quota',
+        'url unreachable', 'insufficient quota', 'monthly_quota_exceeded',
     ];
 
     private const TRANSIENT = [
-        'connection_error', 'disconnected device', 'rate_limit',
+        'connection_error', 'disconnected device', 'rate_limit', 'timeout',
+        'daily_quota_exceeded', 'recipient_daily_quota_exceeded',
     ];
 
     private const BREAKER = [

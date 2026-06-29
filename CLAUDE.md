@@ -164,16 +164,7 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 
 ### Implementasi Checklist — ✅ SELESAI
 
-- [x] `app/Providers/Filament/UnitPanelProvider.php` — multi-panel sudah live
-- [x] Resources organized: `Admin/Resources/*` dan `Unit/Resources/*`
-- [x] `User::canAccessPanel(Panel $panel)` override per role
-- [x] Direktur readonly enforcement via `canCreate`/`canEdit`/`canDelete` per Resource + `ManajemenReadonly` concern
-- [x] Custom `LoginResponse` dengan redirect logic
-- [x] `unsavedChangesAlerts()` aktif di kedua panel
-- [x] Bug Fixes E2E: Enforced form validation, toast feedback, scheduler stuck export recovery, Carbon addDays TypeError fix, empty cells tooltips, filter persistence, clean URL query parameters, dashboard deadline context, and table footer summary row.
-- [x] UI/UX Fix: Changed the report export ActionGroup color from `gray` to `primary` (theme color) and removed the `gray` color from child actions to prevent the button from looking disabled.
-- [x] UI/UX Theme Customization: Configured sidebar navigation menu items to use a soft orange background (`var(--color-brand-100)`) on hover and solid brand orange (`#F3900F` / `var(--color-brand-500)`) with white text/icon/bullets when active. Added to both admin and unit custom CSS files. *Perbaikan: Menyelaraskan nilai OKLCH `--color-brand-*` agar menggunakan hue `63.055` agar persis sama dengan warna primary `#F3900F` yang di-generate dinamis oleh Filament (sebelumnya menggunakan hue `55` yang cenderung lebih kemerahan).*
-- [x] UI/UX & Validation Fix (User Management): Fixed 5 remaining items on user management: disabled autocomplete and changed placeholder for `jabatan_ttd` field, customized breadcrumbs for Create/Edit/View User pages, implemented real-time password confirmation validation, restricted NIP text field client-side using Alpine.js (blocking typing more than 10 digits/non-digits), and disabled HTML5 native validation globally (using a `novalidate` layout injection).
+Multi-panel live, Resources organized `Admin/Unit`, RBAC per role, `unsavedChangesAlerts()` aktif, sidebar orange hover/active (OKLCH hue `63.055`), export ActionGroup `primary`, User Management validations. Semua selesai.
 
 ### Catatan
 
@@ -372,42 +363,23 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 ## 📝 CATATAN IMPLEMENTASI
 
 ### 2026-06-16 — Auth Hardening Sprint 2
-- `UserResource` memiliki route `view` dan header actions `ResetPasswordAction` + `ForcePasswordChangeAction` untuk admin. Reset memakai `AuthLockService::resetPassword()` dan mengirim password sementara via `WaNotificationService::dispatchDirect()` bila nomor WA tersedia.
-- Forced password change tersedia sebagai Filament Page `App\Filament\Pages\Auth\ChangePassword` di `/admin/change-password` dan `/unit/change-password`. Flow password sementara tidak meminta password saat ini, tetapi menolak reuse password sementara; flow force-change meminta `current_password:web`.
-- Tests: `tests/Feature/Resources/UserResourceResetTest.php` dan `tests/Feature/Auth/ChangePasswordTest.php`.
+- `UserResource`: `ResetPasswordAction` + `ForcePasswordChangeAction` via `AuthLockService::resetPassword()`, WA via `dispatchDirect()`. ChangePassword Page di `/admin/change-password` + `/unit/change-password` — flow temp password tidak minta current, force-change minta `current_password:web`. Tests: `UserResourceResetTest`, `ChangePasswordTest`.
 
-### 2026-06-18 — Admin/Mutu Alignment & Adjustments
-- Skala Y grafik tren pada **web UI** tetap menggunakan skala adaptif (zoomed) agar visualisasi data di layar lebih presisi (reverted `laporan-rs.blade.php`).
-- Sumbu Y grafik tren pada **laporan ekspor** (PDF [laporan-unit-pdf.blade.php](file:///home/danar/simutu/resources/views/exports/laporan-unit-pdf.blade.php) & Excel [LaporanTrendSheet.php](file:///home/danar/simutu/app/Exports/Sheets/LaporanTrendSheet.php)) diatur agar selalu dimulai dari `0` (nol).
-- Penamaan role `penanggungjawab_unit` di level teks UI diubah dari "Manajer Unit" / "Manajer" menjadi "Penanggung Jawab Mutu Unit" (atau "PJ Mutu Unit") di semua file resource (seperti `UserResource.php`, `WaNotificationRuleResource.php`, `UnitResource.php`, dan `Login.php`).
-- Breakdown unit kerja di bawah baris indikator utama pada ekspor Excel (`LaporanDataSheet.php`) telah dihapus (sehingga laporan Excel tidak memiliki breakdown per unit, hanya menampilkan data rekapitulasi utama saja).
+### 2026-06-18 — Admin/Mutu Alignment
+- Y-axis grafik: web UI = adaptif (zoomed), laporan ekspor = mulai dari 0.
+- Label role `penanggungjawab_unit` = "Penanggung Jawab Mutu Unit" / "PJ Mutu Unit".
+- Excel laporan: tidak ada breakdown per unit (`LaporanDataSheet.php`).
 
-### 2026-06-19 — Bug Fix: Validasi Penanggung Jawab Baru
-- Memperbaiki bug validasi pada field `penanggung_jawab` di form `IndicatorResource`. Sebelumnya, opsi baru yang dibuat melalui modal `createOptionForm` gagal divalidasi karena belum tersimpan ke database saat form utama divalidasi.
-- Menambahkan closure parameter `Get $get` pada method `options()` untuk mengekstrak data state yang sedang terpilih dan menambahkannya secara dinamis ke array options jika belum ada di database, sehingga lolos validasi Filament.
-- Menambahkan test case `test_can_create_indicator_with_dynamically_created_penanggung_jawab` pada `IndicatorResourceTest`.
+### 2026-06-19 — Bug Fixes & Audit Logging
+- `IndicatorResource.options()`: pakai closure `Get $get` agar opsi baru dari `createOptionForm` lolos validasi Filament.
+- Audit trail `Book`/`BookIndicator`/`IndicatorUnitMapping`: `tapActivity()` untuk 5 event (`activated`, `archived`, `copied`, `indicator_added`, `indicator_removed`). `AuditLogResource` label Indonesia + badge warna.
 
-### 2026-06-19 — Buku Indikator Audit Logging
-- Menambahkan audit trail / logging aktivitas untuk `Book` (Buku Tahunan), `BookIndicator` (Indikator Buku), dan `IndicatorUnitMapping`.
-- Mendukung logging untuk lima event utama:
-  1. **Aktivasi Buku**: Di-trigger saat mengubah status buku menjadi `active` (description `'activated'`). Memperbarui buku aktif lain agar diarsipkan via model Eloquent sehingga memicu log `'archived'` secara individu.
-  2. **Arsip Buku**: Di-trigger saat status buku berubah menjadi `archived` (description `'archived'`).
-  3. **Copy Buku**: Log manual `'copied'` di-trigger pada action `salinDariBukuSebelumnya` dengan informasi buku asal, jumlah indikator disalin, dan status pemetaan unit.
-  4. **Tambah Indikator**: Menambahkan `tapActivity` pada pivot model `BookIndicator` untuk melacak saat indikator ditambahkan ke buku (description `'indicator_added'`).
-  5. **Hapus Indikator**: Menghapus indikator dari buku melalui `DetachAction` yang kini di-override menggunakan pemanggilan `delete()` pada model Eloquent pivot `BookIndicator` agar memicu event deleted (description `'indicator_removed'`).
-- Memperbarui `AuditLogResource` (Admin) untuk menampilkan label aksi dalam bahasa Indonesia yang sesuai beserta badge warna yang pas untuk `activated`, `archived`, `copied`, `indicator_added`, dan `indicator_removed`.
-- Menambahkan feature test `test_book_audit_logging_events` pada `BookResourceTest` untuk memvalidasi kelima event di atas.
-
-### 2026-06-21 — Trust Chain Sprint (docs/superpowers/plans/2026-06-20-trust-chain.md)
-- **Task 0: Export Data Hash** — SHA-256 hash digenerate saat PDF laporan dibuat di `ExportLaporanPdfJob`, disimpan ke `exports.data_hash` (immutable: `$export->data_hash ?? $dataHash`). Hash dibangun via `LaporanService::buildCanonicalReportData()` + `computeReportHash()`.
-- **Task 1: Period Timeline** — `App\Livewire\Admin\PeriodTimeline` menampilkan kronologi event (lock/unlock/export) per periode. Tombol Timeline di MonitoringPengisian Level 1 membuka modal. PHP-side Collection filtering dipakai (bukan PostgreSQL JSON operators `->>'column'`) karena tidak kompatibel di test environment.
-- **Task 2: Draft Autosave** — Alpine.js `inputHarianDraft()` di blade InputHarian menyimpan nilai N/D ke localStorage setiap 15 detik. Key: `simutu_draft_inputharian_{userId}`. Auto-clear saat event `input-harian-saved` diterima. Dispatch event di method saveInput() InputHarian.php.
-- **Task 3: Reopen Governance** — Method `confirmUnlock()` baru di MonitoringPengisian. Wajib isi alasan (min 10 karakter) + verifikasi password. Menyimpan ke `SubmissionPeriod.open_reason`, mencatat activity log dengan `change_reason`, mengirim WA `PeriodReopened`. Tombol "Buka" di Level 1 unit rows. Modal reopen terpisah dari modal edit mode admin.
-- **Task 4: Integrity UI** — Kolom `data_hash` di Admin dan Unit ExportHistory. Badge hijau untuk laporan dengan hash, badge abu "Tanpa hash" untuk laporan lama. Menggunakan `->state()` (bukan `->formatStateUsing()`) agar null tetap dirender.
-
-### 2026-06-21 — Bug Fix: Undefined method WaEventType::mode()
-- Menambahkan method `mode(): string` pada enum `WaEventType` untuk mengelompokkan jenis event WhatsApp menjadi `scheduled` (GracePeriodReminder), `manual` (ManualReminder), dan `automatic` (sisanya). Hal ini memperbaiki error `Call to undefined method App\Enums\WaEventType::mode()` saat me-render tabel resource `WaNotificationRuleResource`.
-- Membuat unit test `tests/Unit/Enums/WaEventTypeTest.php` untuk memvalidasi pengelompokan mode pada enum `WaEventType`.
+### 2026-06-21 — Trust Chain Sprint
+- `exports.data_hash`: SHA-256 di `ExportLaporanPdfJob` via `LaporanService::buildCanonicalReportData()` + `computeReportHash()`.
+- `App\Livewire\Admin\PeriodTimeline`: timeline event per periode, modal di MonitoringPengisian. Pakai PHP Collection (bukan PostgreSQL JSON operators).
+- Draft autosave InputHarian: Alpine.js `inputHarianDraft()`, key `simutu_draft_inputharian_{userId}`, clear on `input-harian-saved`.
+- Reopen Governance: `confirmUnlock()`, wajib alasan + password, simpan ke `SubmissionPeriod.open_reason` + activity log + WA `PeriodReopened`.
+- `WaEventType::mode()`: `scheduled`/`manual`/`automatic`. Cek `WaEventTypeTest`.
 
 ---
 
@@ -601,37 +573,11 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 </laravel-boost-guidelines>
 
-## Catatan Implementasi 2026-06-22 — Kamus Document Composer
+### 2026-06-22 — Kamus Document Composer
+- Guard double-publish: blokir saat ada export status `processing`/`rendering` untuk buku yang sama. Kamus Unit: hanya unit aktif dengan mapping aktif, route `/{unitId}`. `ExportKamusPdfJob::failed()` pesan spesifik per error type (PDF server/storage/timeout).
 
-- Melengkapi guard penerbitan Kamus RS/Unit agar export baru diblokir saat masih ada export kamus untuk buku yang sama dengan status `processing` atau `rendering`.
-- Kamus Unit sekarang hanya menawarkan unit aktif yang punya mapping aktif pada buku terkait, memakai route `/{unitId}` saat unit dipilih, dan mencegah indikator unit lain muncul di data kamus unit.
-- Tombol lama "Buat PDF Kamus RS" di halaman Informasi Buku dihapus agar penerbitan terpusat lewat Document Composer.
-- `ExportKamusPdfJob::failed()` sekarang memberi pesan berbeda untuk PDF server, storage, dan timeout, lalu mengarah ke Riwayat Ekspor buku.
-- Verifikasi: `docker compose exec -T app vendor/bin/pint --dirty --format agent`; `docker compose exec -T app php artisan test --compact tests/Feature/KamusComposerCompletionTest.php`; `docker compose exec -T app php artisan test --compact tests/Feature/Pages/KamusRsComposerTest.php`.
+### 2026-06-25 — Kamus RS PDF
+- Kategori INM/IMP-RS/IMP-Unit: tanpa box border, rata kiri. Hierarki indent: indikator normal +20px, unit title +20px, indikator unit +40px (templates: `kamus-rs-indicator.blade.php`, `kamus-rs-imp-unit-section.blade.php`, `kamus-rs-pdf.blade.php`, dll).
 
-### 2026-06-25 — Kamus RS PDF Structure Alignment
-- Mengubah layout ekspor PDF Kamus RS dan Kamus Unit agar kategori indikator (INM, IMP-RS, IMP-Unit) tidak menggunakan box border, berlatar belakang polos, dan rata kiri (`text-align: left`).
-- Mengatur agar judul indikator beserta tabel profilnya ter-indentasi secara hierarkis (menjorok ke kanan) sehingga kategori di atasnya tampak menjorok ke kiri sebagai parent. Indikator normal bergeser 20px/24px ke kanan, unit title bergeser 20px/24px ke kanan, dan indikator unit bergeser 40px/48px ke kanan.
-- View templates yang diubah: [kamus-rs-all-indicators-final.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-all-indicators-final.blade.php), [kamus-rs-indicators-final.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-indicators-final.blade.php), [kamus-rs-indicator.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-indicator.blade.php), [kamus-rs-imp-unit-section.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-imp-unit-section.blade.php), [kamus-rs-imp-units-final.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-imp-units-final.blade.php), [kamus-rs-pdf.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-rs-pdf.blade.php), dan [kamus-unit-pdf.blade.php](file:///home/danar/simutu/resources/views/exports/kamus-unit-pdf.blade.php).
-
-### 2026-06-26 — Figura Mutu Times New Roman Typography & Kop Letterhead Refactor
-- Mengubah font utama pada ekspor PDF Figura Mutu menjadi 'Times New Roman' dengan fallback font 'Tinos' dari Google Fonts agar dokumen tampil konsisten di semua sistem operasi dan server Gotenberg.
-- Menghapus override font 'Merriweather' pada sub-elemen kop surat, judul, dan nilai standar agar mewarisi jenis font utama yang seragam.
-- Menghapus penggunaan em-dash (`&mdash;`) di dalam template PDF Figura Mutu sesuai aturan penulisan teks UI & template, digantikan dengan tanda hubung biasa (`-`) dan tanda koma (`,`).
-- Merefaktor kop surat (letterhead) Figura Mutu agar posisinya berada di tengah-tengah (center) halaman secara horizontal menggunakan flex row container:
-  - Kolom kiri: Logo resmi RS Prima Medika (lewat `@include('exports.partials.rs-logo')`) dengan ukuran 90px.
-  - Kolom kanan: Teks bertumpuk berisi nama rumah sakit "PRIMA MEDIKA HOSPITAL" (Bold, Uppercase, 16pt, Times New Roman) dan tagline "“care with quality and hospitality”" (Bold, Italic, 12pt, Times New Roman).
-  - Mengatur jarak horizontal (gap) antara logo dan teks sebesar 0,5 cm secara visual.
-  - Menghilangkan garis pembatas horizontal (*divider*) di bawah kop surat `.header` dan menyatukan sisa ruang kosong ke dalam `margin-bottom: 24px` agar jarak vertikal tetap proporsional.
-- Menggabungkan informasi tersebut ke dalam judul dokumen utama yang dipusatkan (*centered*): `Figura Indikator Mutu Unit [Nama Unit] Tahun [Tahun]`.
-- Mengatur agar judul dokumen secara otomatis terbagi menjadi 2 baris yang seimbang (rata kanan-kiri/sama rata secara baris) menggunakan tag `<br>` pemisah logis di antara jenis dokumen dan unit, serta ditambahkan properti CSS `text-wrap: balance;`.
-- Mengatur ukuran font judul utama menjadi `22px` tanpa garis bawah (*underline*) dan dengan line-height `1.4` agar responsif jika judul meluncur panjang pada ukuran kertas A4.
-- Menghapus bingkai ganda halaman (*double border frame*) dari elemen `.frame` pada template PDF, serta mengubah padding atas halaman menjadi sangat tipis (`padding-top: 6mm` pada `body` dan `0` pada `.frame`) untuk mendorong posisi kop surat ke atas seperti *header* di MS Word.
-- Menghapus bagian kaki halaman (*footer*) secara keseluruhan, baik dari markup HTML maupun definisi gaya CSS.
-- Merefaktor dan menskalakan naik tipografi serta kontras warna pada tabel indikator agar memiliki visibilitas tinggi saat dicetak dan dipajang di dinding (dapat dibaca dari jarak ~2 meter):
-  - **Teks Judul Indikator (`.col-judul`):** Menggunakan ukuran besar `16px` dengan ketebalan tebal (*font-weight: bold* / 700) dan warna hitam pekat agar terbaca jelas dari jauh.
-  - **Header Tabel (`th`):** Ukuran dinaikkan menjadi `14px` (tebal, uppercase, warna hitam pekat).
-  - **Kategori (`.col-kat`):** Menggunakan ukuran besar `15px` (tebal, warna hitam pekat `#000` tanpa efek abu-abu) dengan penyesuaian lebar kolom menjadi `110px` agar terbaca jelas dari jauh.
-  - **Nilai Target/Standar (`.std-val`):** Menggunakan ukuran besar `18px` (sangat tebal / 900) agar target mutu terlihat menonjol dengan penyesuaian lebar kolom menjadi `120px`.
-  - **Nomor (`.col-no`):** Menggunakan ukuran `15px` (tebal, warna `#333`) dengan penyesuaian lebar kolom menjadi `50px`.
-  - **Jarak Sel (`td` & `th`):** Padding sel ditambah dari `10px 12px` menjadi `12px 14px` agar teks besar tidak berhimpitan dan tata letak tetap seimbang.
+### 2026-06-26 — Figura Mutu PDF
+- Font: Times New Roman + Tinos fallback (konsisten di Gotenberg). Kop surat: flex row center, logo kiri 90px + teks RS kanan, tanpa divider, tanpa footer. Judul 22px, `text-wrap: balance`. Tipografi tabel: judul 16px bold, header 14px, kategori 15px, standar 18px/900. Frame double border dihapus.

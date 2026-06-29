@@ -153,6 +153,13 @@ class UserResource extends Resource
 
                                     return preg_replace('/^0/', '62', $digits);
                                 }),
+
+                            Toggle::make('wa_confirmed_at')
+                                ->label('Nomor WA sudah dikonfirmasi')
+                                ->helperText('Aktifkan setelah pengguna menyimpan nomor SIMUTU dan pernah membalas/menyetujui menerima notifikasi.')
+                                ->default(true)
+                                ->afterStateHydrated(fn (Toggle $component, $state) => $component->state(filled($state)))
+                                ->dehydrateStateUsing(fn ($state) => $state ? now() : null),
                         ]),
 
                 ])->columnSpan(['default' => 12, 'lg' => 7]),
@@ -254,6 +261,7 @@ class UserResource extends Resource
                 TextColumn::make('nip')->label('NIP')->searchable()->sortable()->placeholder('-'),
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('phone_number')->label('Nomor WA')->searchable(),
+                IconColumn::make('wa_confirmed_at')->label('WA OK')->boolean(),
                 ImageColumn::make('signature_path')->label('Tanda Tangan')
                     ->state(fn ($record) => $record->signature_path ? route('private.signature', $record) : null)
                     ->circular()->toggleable(isToggledHiddenByDefault: true),

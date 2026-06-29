@@ -3,8 +3,8 @@
         document.title = '{{ filament()->getCurrentPanel()?->getId() === 'unit' ? 'Login Portal Unit — SIMUTU' : 'Login Portal Admin — SIMUTU' }}';
     </script>
     {{-- BACKGROUND IMAGE WITH OVERLAY --}}
-    <div class="absolute inset-0 z-0">
-        <div class="absolute inset-0 bg-cover bg-center opacity-40" style="background-image: url('https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&q=80&w=2000');"></div>
+    <div class="absolute inset-0 z-0 bg-gradient-to-br from-amber-700/60 via-gray-950/80 to-gray-950">
+        <div class="absolute inset-0 bg-cover bg-center opacity-40" style="background-image: url('{{ asset('images/login-bg.webp') }}');"></div>
         <div class="absolute inset-0 bg-gradient-to-br from-amber-600/80 via-gray-950/90 to-gray-950"></div>
     </div>
 
@@ -22,7 +22,13 @@
             </div>
 
             {{-- FORM --}}
-            <form wire:submit="authenticate" novalidate class="space-y-6">
+            <form wire:submit="authenticate" novalidate class="space-y-6"
+                x-data="{
+                    username: $wire.entangle('data.username'),
+                    password: $wire.entangle('data.password'),
+                    get canSubmit() { return this.username?.trim().length > 0 && this.password?.trim().length > 0 }
+                }"
+            >
                 {{ $this->form }}
 
                 @error('auth')
@@ -34,6 +40,8 @@
                         type="submit"
                         color="amber"
                         size="xl"
+                        x-bind:disabled="!canSubmit"
+                        x-bind:class="{ 'opacity-50 cursor-not-allowed': !canSubmit }"
                         class="w-full py-3 bg-amber-600 hover:bg-amber-500 shadow-md font-bold text-white transition-all"
                     >
                         Masuk ke Portal {{ str_replace('SIMUTU ', '', $this->getHeading()) }}

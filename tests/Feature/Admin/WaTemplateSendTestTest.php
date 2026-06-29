@@ -53,7 +53,7 @@ class WaTemplateSendTestTest extends TestCase
         $quotaService = app(WaQuotaService::class);
         $log = WaSendLog::factory()->create(['status' => 'pending', 'is_test' => true]);
 
-        (new SendWaMessageJob($log->id, '6281234567890', 'test'))->handle(app(\App\Services\FonnteApiService::class), $quotaService);
+        (new SendWaMessageJob($log->id, '6281234567890', 'test'))->handle(app(\App\Services\FonnteApiService::class), $quotaService, app(\App\Services\Wa\WaCircuitBreaker::class));
 
         $this->assertEquals(0, $quotaService->used());
     }

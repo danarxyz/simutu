@@ -115,6 +115,7 @@ class MappingMatrixTest extends TestCase
     public function test_matrix_not_visible_without_layer_filter(): void
     {
         Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
+            ->set('selectedLayer', '')
             ->assertDontSee($this->indicator->judul_indikator);
     }
 

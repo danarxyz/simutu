@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Book;
@@ -57,15 +59,14 @@ class KamusPdfAssembler
         $impUnitStart = $this->nextStartAfter($impRsStarts, $impRsCounts);
         $impUnitStarts = $this->calculatePageStarts($impUnitCounts, startAt: $impUnitStart);
 
-        // Pass 2: render with correct startPage
-        $inmFinal = $this->batchIndicators($inm, null, $tmpDir, 'p2-inm', $inmStarts, 'A. INDIKATOR MUTU NASIONAL', true);
-        $impRsFinal = $this->batchIndicators($impRs, null, $tmpDir, 'p2-imprs', $impRsStarts, 'B. INDIKATOR MUTU PRIORITAS RUMAH SAKIT');
-        $impUnitFinal = $this->batchUnits($impUnit, null, $tmpDir, 'p2-unit', $impUnitStarts, true);
+        // Pass 2: render each category as a single continuous PDF (no forced page breaks)
+        $mergeOrder = [
+            Storage::disk('local')->path($docs['cover']->file_path),
+            Storage::disk('local')->path($docs['approval']->file_path),
+        ];
 
-        // Daftar Isi data — per unit name only
+        // Daftar Isi
         $impUnitData = array_map(fn ($name) => ['name' => $name], array_keys($impUnit));
-
-        // Render Daftar Isi
         $daftarIsiPath = $tmpDir.'/daftar-isi.pdf';
         $this->renderToPdf('exports.kamus-rs-daftar-isi', [
             'inmIndicators'     => $inm,
@@ -75,19 +76,21 @@ class KamusPdfAssembler
             'impRsPageStarts'   => $impRsStarts,
             'impUnitPageStarts' => $impUnitStarts,
         ], $daftarIsiPath);
+        $mergeOrder[] = $daftarIsiPath;
+        $mergeOrder[] = Storage::disk('local')->path($docs['director_regulation']->file_path);
 
-        // Merge
-        $mergeOrder = array_merge(
-            [
-                Storage::disk('local')->path($docs['cover']->file_path),
-                Storage::disk('local')->path($docs['approval']->file_path),
-                $daftarIsiPath,
-                Storage::disk('local')->path($docs['director_regulation']->file_path),
-            ],
-            $inmFinal,
-            $impRsFinal,
-            $impUnitFinal,
-        );
+        $allStartPage = $inm->isNotEmpty()
+            ? ($inmStarts[0] ?? 1)
+            : ($impRs->isNotEmpty() ? ($impRsStarts[0] ?? 1) : ($impUnitStarts[0] ?? 1));
+
+        $allFinalPath = $tmpDir.'/p2-all.pdf';
+        $this->renderToPdf('exports.kamus-rs-all-indicators-final', [
+            'inm'       => $inm,
+            'impRs'     => $impRs,
+            'impUnit'   => $impUnit,
+            'startPage' => $allStartPage,
+        ], $allFinalPath);
+        $mergeOrder[] = $allFinalPath;
 
         $mergedPath = $this->mergePdfs($mergeOrder, $tmpDir);
 

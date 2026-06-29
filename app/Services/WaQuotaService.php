@@ -61,6 +61,11 @@ class WaQuotaService
         return 'wa_quota_daily:'.now()->format('Y-m-d');
     }
 
+    public function recipientDailyRedisKey(string $phone): string
+    {
+        return 'wa_recipient_daily:'.$phone.':'.now()->format('Y-m-d');
+    }
+
     public function increment(): void
     {
         Redis::incr($this->redisKey());
@@ -74,6 +79,12 @@ class WaQuotaService
         Cache::forget('fonnte_device_quota');
     }
 
+    public function incrementRecipient(string $phone): void
+    {
+        Redis::incr($this->recipientDailyRedisKey($phone));
+        Redis::expire($this->recipientDailyRedisKey($phone), 86400 * 2);
+    }
+
     public function used(): int
     {
         return (int) (Redis::get($this->redisKey()) ?? 0);
@@ -84,6 +95,11 @@ class WaQuotaService
         return (int) (Redis::get($this->dailyRedisKey()) ?? 0);
     }
 
+    public function recipientUsedToday(string $phone): int
+    {
+        return (int) (Redis::get($this->recipientDailyRedisKey($phone)) ?? 0);
+    }
+
     public function cap(): int
     {
         return (int) Setting::get(SettingKey::WaMonthlyCap);
@@ -91,7 +107,12 @@ class WaQuotaService
 
     public function dailyCap(): int
     {
-        return (int) ceil($this->cap() / 30);
+        return (int) Setting::get(SettingKey::WaDailyCap);
+    }
+
+    public function dailyUserCap(): int
+    {
+        return (int) Setting::get(SettingKey::WaDailyUserCap);
     }
 
     private function softCapRemaining(): int
@@ -105,7 +126,39 @@ class WaQuotaService
             return true;
         }
 
-        return $this->remaining() > self::TIER_2_MIN_REMAINING;
+        return $this->usedToday() < $this->dailyCap()
+            && $this->remaining() > self::TIER_2_MIN_REMAINING;
+    }
+
+    public function blockReason(WaEventType $event): string
+    {
+        if (in_array($event, self::TIER_1, strict: true)) {
+            return 'allowed';
+        }
+
+        if ($this->usedToday() >= $this->dailyCap()) {
+            return 'daily_quota_exceeded';
+        }
+
+        if ($this->remaining() <= self::TIER_2_MIN_REMAINING) {
+            return 'monthly_quota_critical';
+        }
+
+        return 'quota_blocked';
+    }
+
+    public function isRecipientAllowed(string $phone): bool
+    {
+        return $this->recipientUsedToday($phone) < $this->dailyUserCap();
+    }
+
+    public function recipientBlockReason(string $phone): string
+    {
+        if ($this->recipientUsedToday($phone) >= $this->dailyUserCap()) {
+            return 'recipient_daily_quota_exceeded';
+        }
+
+        return 'recipient_quota_blocked';
     }
 
     public function isWarning(): bool

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\WaSendLog;
 use App\Services\Wa\WaCircuitBreaker;
+use App\Services\Wa\WaConnectionService;
 use App\Services\Wa\WaFailureClassifier;
 use App\Services\Wa\WaMetrics;
 use Illuminate\Http\JsonResponse;
@@ -81,19 +82,24 @@ class FonnteWebhookController extends Controller
             return response()->json(['ok' => false], 403);
         }
 
-        $status  = strtolower((string) $request->input('status', ''));
-        $reason  = (string) $request->input('reason', '');
+        $status = strtolower((string) $request->input('status', ''));
+        $reason = (string) $request->input('reason', '');
+        $device = $request->input('device');
+        $name = $request->input('name');
 
         Log::info('Fonnte device webhook received', [
             'status' => $status,
             'reason' => $reason,
-            'ip'     => $request->ip(),
+            'ip' => $request->ip(),
         ]);
         $breaker = app(WaCircuitBreaker::class);
+        $connection = app(WaConnectionService::class);
+        $connection->rememberDeviceProfile([
+            'device' => $device,
+            'name' => $name,
+        ], connected: $status === 'connect');
 
         if ($status === 'connect') {
-            Redis::set('wa:device:last_seen_at', now()->timestamp);
-            Redis::set('wa:device:status', 'connected');
             $breaker->close();
             Log::info('Fonnte device connected — circuit breaker cleared.');
         } else {

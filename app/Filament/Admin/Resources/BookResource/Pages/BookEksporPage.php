@@ -28,6 +28,8 @@ class BookEksporPage extends EditRecord implements HasTable
 
     protected static ?string $navigationLabel = 'Riwayat Ekspor';
 
+    protected string $view = 'filament.admin.resources.book-resource.pages.book-ekspor-page';
+
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-archive-box';
 
     public function getMaxContentWidth(): Width|string|null

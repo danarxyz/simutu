@@ -38,7 +38,7 @@ class CreateDailyInput extends CreateRecord
 
         if ($d === 0.0 && $n > 0.0) {
             throw ValidationException::withMessages([
-                'data.numerator_value' => 'Numerator harus 0 jika Denominator 0.',
+                'data.numerator_value' => 'Numerator harus 0 jika Denumerator 0.',
             ]);
         }
 

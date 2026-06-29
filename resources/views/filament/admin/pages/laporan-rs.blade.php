@@ -51,6 +51,9 @@
                                             <span class="text-xs font-medium text-gray-500">{{ $idx + 1 }}</span>
                                             <button
                                                 type="button"
+                                                @click.stop="expanded = !expanded"
+                                                :aria-expanded="expanded.toString()"
+                                                aria-label="Lihat detail {{ $row['judul'] }}"
                                                 class="rounded-md p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-white/10"
                                             >
                                                 <x-heroicon-m-chevron-right class="w-4 h-4 transition duration-200" x-bind:class="{ 'rotate-90': expanded }" aria-hidden="true" />
@@ -296,7 +299,7 @@
                                                         initChart() {
                                                             if (typeof Chart === 'undefined') {
                                                                 let script = document.createElement('script');
-                                                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+                                                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
                                                                 script.onload = () => this.renderChart();
                                                                 document.head.appendChild(script);
                                                             } else {
@@ -453,7 +456,7 @@
                         initChart() {
                             if (typeof Chart === 'undefined') {
                                 let script = document.createElement('script');
-                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
                                 script.onload = () => this.renderChart();
                                 document.head.appendChild(script);
                             } else {

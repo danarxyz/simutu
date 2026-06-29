@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\BookStatus;
@@ -16,7 +18,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
 #[Fillable(['year', 'title', 'status'])]
 class Book extends Model
 {
-    use HasFactory, LogsActivity;
+    use HasFactory;
+    use LogsActivity;
 
     public ?string $pendingActivityReason = null;
 

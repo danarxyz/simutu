@@ -6,6 +6,7 @@ use App\Enums\WaEventType;
 use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\WaTemplateResource\Pages;
 use App\Models\WaTemplate;
+use App\Services\Wa\WaTemplateSafety;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Schemas\Components\View;
@@ -97,6 +98,11 @@ class WaTemplateResource extends Resource
                     ->required()
                     ->live(debounce: 400)
                     ->extraAttributes(['class' => 'hidden']),
+
+                View::make('filament.schemas.wa-template-safety')
+                    ->viewData(fn ($get) => [
+                        'warnings' => WaTemplateSafety::warnings($get('body')),
+                    ]),
 
                 View::make('filament.schemas.wa-body-preview')
                     ->viewData(function ($get) {

@@ -14,8 +14,8 @@ $cls = [
                 <x-filament::icon icon="heroicon-o-exclamation-triangle" class="h-5 w-5 shrink-0" />
                 <span>
                     {{ $overall === 'danger'
-                        ? 'Ada kondisi kritis — periksa tile merah di bawah.'
-                        : 'Ada peringatan — pantau tile kuning di bawah.' }}
+                        ? 'WhatsApp perlu dicek sebelum pesan otomatis dikirim.'
+                        : 'Ada hal yang perlu dipantau pada pengiriman WhatsApp.' }}
                 </span>
             </div>
         @endif

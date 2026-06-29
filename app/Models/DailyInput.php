@@ -37,13 +37,13 @@ class DailyInput extends Model
 
             if ($denominator === 0.0 && $numerator > 0.0) {
                 throw ValidationException::withMessages([
-                    'numerator_value' => 'Numerator harus 0 jika Denominator 0.',
+                    'numerator_value' => 'Numerator harus 0 jika Denumerator 0.',
                 ]);
             }
 
             if ($denominator > 0.0 && $numerator > $denominator) {
                 throw ValidationException::withMessages([
-                    'numerator_value' => 'Numerator tidak boleh melebihi Denominator.',
+                    'numerator_value' => 'Numerator tidak boleh melebihi Denumerator.',
                 ]);
             }
         });

@@ -9,6 +9,8 @@ class WaTrafficChartWidget extends ChartWidget
 {
     protected int|string|array $columnSpan = 'full';
 
+    protected ?string $maxHeight = '160px';
+
     protected ?string $pollingInterval = '30s';
 
     public function getHeading(): ?string
@@ -53,7 +55,8 @@ class WaTrafficChartWidget extends ChartWidget
                 'x' => ['stacked' => true],
                 'y' => ['stacked' => true, 'beginAtZero' => true, 'ticks' => ['precision' => 0]],
             ],
-            'plugins' => ['legend' => ['position' => 'bottom']],
+            'plugins' => ['legend' => ['display' => false]],
+            'maintainAspectRatio' => false,
         ];
     }
 }

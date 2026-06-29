@@ -5,6 +5,7 @@ namespace Tests\Feature\Services;
 use App\Enums\WaEventType;
 use App\Jobs\SendWaMessageJob;
 use App\Models\Unit;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\WaNotificationRule;
 use App\Models\WaSendLog;
@@ -24,9 +25,14 @@ class WaNotificationServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Redis::flushdb(); // tests use REDIS_DB=1 (isolated)
+        Redis::flushdb();
         $this->service = app(WaNotificationService::class);
-        dump('Service ID: ' . spl_object_id($this->service) . ', Class: ' . get_class($this->service));
+    }
+
+    protected function tearDown(): void
+    {
+        Redis::flushdb();
+        parent::tearDown();
     }
 
     public function test_dispatch_skips_when_fonnte_token_empty(): void
@@ -100,7 +106,6 @@ class WaNotificationServiceTest extends TestCase
 
         Queue::fake();
 
-        dump('Rules count: ' . WaNotificationRule::count());
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
         Queue::assertNothingPushed();
@@ -188,6 +193,111 @@ class WaNotificationServiceTest extends TestCase
         $this->assertDatabaseHas('wa_send_logs', ['forced_send' => true]);
     }
 
+    public function test_dispatch_direct_skips_opted_out_user_without_force(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        User::factory()->create(['phone_number' => '081234567890', 'wa_opt_out' => true]);
+
+        Queue::fake();
+
+        $log = $this->service->dispatchDirect('081234567890', 'msg', null, 'manual_test');
+
+        $this->assertNull($log);
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('wa_send_logs', [
+            'recipient_phone' => '6281234567890',
+            'status' => 'skipped',
+            'error_message' => 'wa_opt_out',
+            'trigger_label' => 'manual_test',
+        ]);
+    }
+
+    public function test_dispatch_direct_skips_unconfirmed_user_without_force(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        User::factory()->create(['phone_number' => '081234567890', 'wa_confirmed_at' => null]);
+
+        Queue::fake();
+
+        $log = $this->service->dispatchDirect('081234567890', 'msg', null, 'manual_test');
+
+        $this->assertNull($log);
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('wa_send_logs', [
+            'recipient_phone' => '6281234567890',
+            'status' => 'skipped',
+            'error_message' => 'wa_not_confirmed',
+        ]);
+    }
+
+    public function test_dispatch_direct_skips_recipient_on_cooldown(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        Redis::setex('wa_cooldown:6281234567890', 3600, '1');
+
+        Queue::fake();
+
+        $log = $this->service->dispatchDirect('081234567890', 'msg', null, 'manual_test');
+
+        $this->assertNull($log);
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('wa_send_logs', [
+            'recipient_phone' => '6281234567890',
+            'status' => 'skipped',
+            'error_message' => 'cooldown_active',
+        ]);
+    }
+
+    public function test_dispatch_skips_unconfirmed_recipient(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890', 'wa_confirmed_at' => null]);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create();
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('wa_send_logs', [
+            'unit_id' => $unit->id,
+            'status' => 'skipped',
+            'error_message' => 'wa_not_confirmed',
+        ]);
+    }
+
+    public function test_dispatch_skips_recipient_when_daily_user_cap_reached(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        Setting::updateOrCreate(['key' => 'wa_daily_user_cap'], ['value' => '1', 'description' => 'Daily user cap']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+        Redis::incr(app(\App\Services\WaQuotaService::class)->recipientDailyRedisKey('6281234567890'));
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('wa_send_logs', [
+            'unit_id' => $unit->id,
+            'status' => 'skipped',
+            'error_message' => 'recipient_daily_quota_exceeded',
+        ]);
+    }
+
     public function test_dispatch_skips_opted_out_user(): void
     {
         config(['services.fonnte.token' => 'test-token']);
@@ -206,6 +316,32 @@ class WaNotificationServiceTest extends TestCase
 
         Queue::assertNothingPushed();
         $this->assertDatabaseCount('wa_send_logs', 0);
+    }
+
+    public function test_dispatch_skips_tier2_when_daily_quota_reached(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        Setting::updateOrCreate(['key' => 'wa_daily_cap'], ['value' => '1', 'description' => 'Daily cap']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+        Redis::incr(app(\App\Services\WaQuotaService::class)->dailyRedisKey());
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('wa_send_logs', [
+            'unit_id' => $unit->id,
+            'status' => 'skipped',
+            'error_message' => 'daily_quota_exceeded',
+        ]);
     }
 
     public function test_dispatch_only_incomplete_skips_complete_unit(): void

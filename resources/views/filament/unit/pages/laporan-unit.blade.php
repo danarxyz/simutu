@@ -309,7 +309,7 @@
                                                     initChart() {
                                                         if (typeof Chart === 'undefined') {
                                                             let script = document.createElement('script');
-                                                            script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+                                                            script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
                                                             script.onload = () => this.renderChart();
                                                             document.head.appendChild(script);
                                                         } else {
@@ -451,7 +451,7 @@
                         initChart() {
                             if (typeof Chart === 'undefined') {
                                 let script = document.createElement('script');
-                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
                                 script.onload = () => this.renderChart();
                                 document.head.appendChild(script);
                             } else {

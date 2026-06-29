@@ -135,7 +135,7 @@ class IndicatorResource extends Resource
                 ->schema([
                     TextEntry::make('numerator')->label('Pembilang (Numerator)')
                         ->columnSpan(2)->placeholder('—'),
-                    TextEntry::make('denominator')->label('Penyebut (Denominator)')
+                    TextEntry::make('denominator')->label('Penyebut (Denumerator)')
                         ->columnSpan(2)->placeholder('—'),
                     TextEntry::make('kriteria_inklusi')->label('Kriteria Inklusi')
                         ->columnSpan(2)->placeholder('—')
@@ -308,7 +308,7 @@ class IndicatorResource extends Resource
                                 ->placeholder('Contoh: Jumlah pasien jatuh')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Deskripsi APA yang dihitung di pembilang — bukan angka. Angka harian diinput petugas di menu Input Harian.')
                                 ->live(onBlur: true),
-                            Textarea::make('denominator')->label('Penyebut (Denominator)')->required()->columnSpanFull()
+                            Textarea::make('denominator')->label('Penyebut (Denumerator)')->required()->columnSpanFull()
                                 ->autosize()
                                 ->maxLength(250)
                                 ->placeholder('Contoh: Jumlah hari rawat (patient days)')
@@ -344,7 +344,7 @@ class IndicatorResource extends Resource
                                     $satuan = $get('satuan_pengukur');
 
                                     $nDisplay = $n !== '' ? e($n) : '<span class="text-gray-400 italic">Numerator</span>';
-                                    $dDisplay = $d !== '' ? e($d) : '<span class="text-gray-400 italic">Denominator</span>';
+                                    $dDisplay = $d !== '' ? e($d) : '<span class="text-gray-400 italic">Denumerator</span>';
 
                                     $multiplier = match ($satuan) {
                                         'persentase' => '× 100%',
@@ -374,7 +374,7 @@ class IndicatorResource extends Resource
                                         .'</div>'
                                     );
                                 })
-                                ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Preview formula otomatis dari teks Numerator dan Denominator yang diisi di atas.'),
+                                ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Preview formula otomatis dari teks Numerator dan Denumerator yang diisi di atas.'),
                         ])->columns(['sm' => 1, 'lg' => 2]),
 
                 ]),

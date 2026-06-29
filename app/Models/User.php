@@ -25,11 +25,16 @@ use Spatie\Permission\Traits\HasRoles;
  * @method bool hasAnyRole(string|array $roles)
  * @method bool hasAllRoles(string|array $roles)
  */
-#[Fillable(['name', 'username', 'nip', 'email', 'email_verified_at', 'password', 'auth_provider', 'phone_number', 'signature_path', 'is_active', 'wa_opt_out'])]
+#[Fillable(['name', 'username', 'nip', 'email', 'email_verified_at', 'password', 'auth_provider', 'phone_number', 'signature_path', 'is_active', 'wa_opt_out', 'wa_confirmed_at', 'wa_last_onboarding_sent_at'])]
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, LogsActivity, Notifiable, SoftDeletes;
+    use HasFactory;
+
+    use HasRoles;
+    use LogsActivity;
+    use Notifiable;
+    use SoftDeletes;
 
     public function getActivitylogOptions(): LogOptions
     {
@@ -54,6 +59,8 @@ class User extends Authenticatable implements FilamentUser
             'password' => 'hashed',
             'is_active' => 'boolean',
             'wa_opt_out' => 'boolean',
+            'wa_confirmed_at' => 'datetime',
+            'wa_last_onboarding_sent_at' => 'datetime',
             'locked_at' => 'datetime',
             'lock_expires_at' => 'datetime',
             'last_login_at' => 'datetime',

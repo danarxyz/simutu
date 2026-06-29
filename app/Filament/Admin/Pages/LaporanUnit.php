@@ -17,6 +17,7 @@ use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Schemas\Components\View;
 use App\Services\LaporanService;
 use App\Models\IndicatorUnitMapping;
+use App\Models\PdsaRecord;
 use App\Models\Scopes\UnitScope;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
@@ -368,6 +369,32 @@ class LaporanUnit extends Page implements HasForms
             }
 
             $this->tableData[] = $row;
+        }
+
+        // Pre-load PDSA records for triwulan view to avoid N+1 in Blade
+        if ($periodeType === 'triwulan') {
+            $mappingIds = collect($this->tableData)
+                ->where('akumulasi_status', 'Tidak Tercapai')
+                ->pluck('mapping_id')
+                ->toArray();
+
+            if ($mappingIds) {
+                $pdsaRecords = PdsaRecord::withoutGlobalScopes()
+                    ->whereIn('mapping_id', $mappingIds)
+                    ->where('trigger_quarter', $val)
+                    ->where('trigger_year_start', $tahun)
+                    ->get()
+                    ->keyBy('mapping_id');
+
+                foreach ($this->tableData as &$row) {
+                    if ($row['akumulasi_status'] === 'Tidak Tercapai') {
+                        $pdsa = $pdsaRecords->get($row['mapping_id']);
+                        $row['pdsa_record_id'] = $pdsa?->id;
+                        $row['pdsa_status'] = $pdsa?->status;
+                    }
+                }
+                unset($row);
+            }
         }
 
         $this->dispatch('laporan-loaded');

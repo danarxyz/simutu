@@ -313,6 +313,26 @@ class AdminHome extends Page
             'laporan_rs_excel'   => 'Lap. RS Excel',
         ];
 
+        // Pre-load PIC phone numbers for WA deep links
+        $unitPicPhones = Unit::where('is_active', true)
+            ->whereNotNull('pic_user_id')
+            ->with('picUser:id,phone_number,name')
+            ->get(['id', 'pic_user_id'])
+            ->mapWithKeys(fn ($u) => [$u->id => [
+                'phone' => $u->picUser?->phone_number,
+                'name'  => $u->picUser?->name,
+            ]])
+            ->toArray();
+
+        $buildWaUrl = function (?int $unitId) use ($unitPicPhones): ?string {
+            $phone = $unitPicPhones[$unitId]['phone'] ?? null;
+            if (! $phone) {
+                return null;
+            }
+
+            return 'https://wa.me/' . preg_replace('/\D/', '', $phone);
+        };
+
         // Priority 1 — TTD pending milik user login
         $ttdSigs = ExportSignature::where('user_id', auth()->id())
             ->whereNull('signed_at')
@@ -358,6 +378,7 @@ class AdminHome extends Page
                 'label'        => $isUrgent ? 'Segera' : 'Hari ini',
                 'action_type'  => 'wa',
                 'action_label' => 'Kirim WA',
+                'action_url'   => $buildWaUrl($unit['id']),
                 'unit_id'      => $unit['id'],
             ];
         }
@@ -410,6 +431,7 @@ class AdminHome extends Page
                     'label'        => $monthsOverdue > 2 ? 'Hari ini' : 'Pantau',
                     'action_type'  => 'wa',
                     'action_label' => 'Kirim Teguran',
+                    'action_url'   => $buildWaUrl($pdsa->mapping?->unit_id),
                     'unit_id'      => $pdsa->mapping?->unit_id,
                     'record_url'   => '/admin/pdsa-records/' . $pdsa->id,
                 ];
@@ -440,6 +462,7 @@ class AdminHome extends Page
                     'label'        => $monthsOverdue > 2 ? 'Hari ini' : 'Pantau',
                     'action_type'  => 'wa',
                     'action_label' => 'Kirim Teguran',
+                    'action_url'   => $buildWaUrl($atl->mapping?->unit_id),
                     'unit_id'      => $atl->mapping?->unit_id,
                     'record_url'   => '/admin/atl-records/' . $atl->id,
                 ];

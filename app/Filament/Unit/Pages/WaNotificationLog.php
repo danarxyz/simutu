@@ -181,6 +181,10 @@ class WaNotificationLog extends Page implements HasTable
 
         return match (true) {
             str_starts_with($errorMessage, 'no_phone_number') => 'Nomor WA penerima belum diisi.',
+            str_starts_with($errorMessage, 'wa_not_confirmed') => 'Nomor WA belum dikonfirmasi untuk pengiriman otomatis.',
+            str_starts_with($errorMessage, 'wa_opt_out') => 'Notifikasi WhatsApp dinonaktifkan.',
+            str_starts_with($errorMessage, 'recipient_daily_quota_exceeded') => 'Batas harian penerima tercapai.',
+            str_starts_with($errorMessage, 'daily_quota_exceeded') => 'Batas harian pengiriman WA tercapai.',
             str_starts_with($errorMessage, 'no_pic') => 'Unit belum memiliki PIC.',
             str_starts_with($errorMessage, 'not_registered_wa') => 'Nomor tidak terdaftar di WhatsApp.',
             str_starts_with($errorMessage, 'connection_error') => 'Koneksi gagal, akan dicoba ulang otomatis.',

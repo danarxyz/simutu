@@ -14,7 +14,7 @@
             @if(! $selectedUnitId)
                 Pilih unit terlebih dahulu.
             @else
-                Belum ada indikator aktif untuk unit ini di tahun {{ now()->year }}.
+                Belum ada indikator aktif untuk unit ini di tahun {{ $this->selectedYear }}.
             @endif
         </div>
     @else
@@ -30,7 +30,7 @@
                 <span class="text-slate-200 text-sm font-medium truncate">
                     Figura Mutu — {{ $this->selectedUnit?->name }}
                 </span>
-                <span class="text-slate-500 text-xs flex-shrink-0">{{ now()->year }}</span>
+                <span class="text-slate-500 text-xs flex-shrink-0">{{ $this->selectedYear }}</span>
             </div>
 
             {{-- PDF preview --}}

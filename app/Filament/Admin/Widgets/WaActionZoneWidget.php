@@ -6,6 +6,7 @@ use App\Jobs\ReleaseHeldWaMessages;
 use App\Jobs\RetryWaMessages;
 use App\Models\WaSendLog;
 use App\Services\Wa\WaCircuitBreaker;
+use App\Services\Wa\WaConnectionService;
 use App\Services\Wa\WaFailureClassifier;
 use App\Services\Wa\WaHealthService;
 use Filament\Actions\Action;
@@ -28,7 +29,7 @@ class WaActionZoneWidget extends Widget implements HasActions, HasSchemas
     public function getViewData(): array
     {
         $stuckAfter = (int) config('wa.stuck_after_minutes', 15);
-        $heldCount  = WaSendLog::where('status', 'held')->count();
+        $heldCount = WaSendLog::where('status', 'held')->count();
         $stuckCount = WaSendLog::whereIn('status', ['queued', 'pending'])
             ->where('created_at', '<', now()->subMinutes($stuckAfter))
             ->count();
@@ -42,12 +43,12 @@ class WaActionZoneWidget extends Widget implements HasActions, HasSchemas
         )->count();
 
         return [
-            'deviceAlive'    => app(WaHealthService::class)->isDeviceAlive(),
-            'heldCount'      => $heldCount,
-            'stuckCount'     => $stuckCount,
+            'deviceAlive' => app(WaHealthService::class)->isDeviceAlive(),
+            'heldCount' => $heldCount,
+            'stuckCount' => $stuckCount,
             'retryableCount' => $retryableCount,
             'permanentCount' => $failed->count() - $retryableCount,
-            'hasWork'        => (bool) ($heldCount || $stuckCount || $retryableCount),
+            'hasWork' => (bool) ($heldCount || $stuckCount || $retryableCount),
         ];
     }
 
@@ -57,20 +58,24 @@ class WaActionZoneWidget extends Widget implements HasActions, HasSchemas
         $count = WaSendLog::where('status', 'held')->count();
 
         return Action::make('releaseHeld')
-            ->label('Lepas pesan tertahan')
+            ->label('Kirim pesan tertahan')
             ->icon('heroicon-o-paper-airplane')
             ->color('warning')
             ->disabled(! $alive)
             ->requiresConfirmation()
-            ->modalDescription("{$count} pesan akan dikirim bertahap. Pastikan device terhubung.")
+            ->modalDescription("{$count} pesan akan dikirim bertahap. Pastikan nomor pengirim sudah siap.")
             ->action(function () {
                 if (! app(WaHealthService::class)->isDeviceAlive()) {
-                    Notification::make()->title('Device putus — pelepasan dibatalkan.')->danger()->send();
+                    Notification::make()
+                        ->title('Nomor pengirim belum siap.')
+                        ->body('Cek koneksi WhatsApp dulu sebelum mengirim pesan tertahan.')
+                        ->danger()
+                        ->send();
 
                     return;
                 }
                 ReleaseHeldWaMessages::dispatch();
-                Notification::make()->title('Pelepasan dijadwalkan (bertahap).')->success()->send();
+                Notification::make()->title('Pesan tertahan dijadwalkan untuk dikirim bertahap.')->success()->send();
             });
     }
 
@@ -92,11 +97,11 @@ class WaActionZoneWidget extends Widget implements HasActions, HasSchemas
     public function retryFailedAction(): Action
     {
         return Action::make('retryFailed')
-            ->label('Retry yang aman')
+            ->label('Kirim ulang yang aman')
             ->icon('heroicon-o-arrow-path')
             ->color('warning')
             ->requiresConfirmation()
-            ->modalDescription('Hanya kegagalan device/jaringan yang di-retry. Nomor invalid dilewati.')
+            ->modalDescription('Hanya pesan yang gagal karena koneksi yang akan dikirim ulang. Nomor yang tidak valid tetap dilewati.')
             ->action(function () {
                 $ids = WaSendLog::where('status', 'failed')
                     ->where('created_at', '>=', now()->subDay())
@@ -105,26 +110,85 @@ class WaActionZoneWidget extends Widget implements HasActions, HasSchemas
                     ->pluck('id')->all();
 
                 RetryWaMessages::dispatch($ids);
-                Notification::make()->title(count($ids) . ' pesan dijadwalkan retry.')->success()->send();
+                Notification::make()->title(count($ids).' pesan dijadwalkan untuk dikirim ulang.')->success()->send();
             });
     }
 
     public function requeueStuckAction(): Action
     {
         return Action::make('requeueStuck')
-            ->label('Requeue')
+            ->label('Dorong ulang antrian')
             ->icon('heroicon-o-arrow-uturn-up')
             ->color('danger')
             ->requiresConfirmation()
-            ->modalDescription('Macet di antrian biasanya tanda Horizon worker mati. Pastikan worker hidup dulu.')
+            ->modalDescription('Gunakan bila pesan belum bergerak lebih dari 15 menit. Jika terus berulang, hubungi admin teknis.')
             ->action(function () {
                 $stuckAfter = (int) config('wa.stuck_after_minutes', 15);
-                $ids        = WaSendLog::whereIn('status', ['queued', 'pending'])
+                $ids = WaSendLog::whereIn('status', ['queued', 'pending'])
                     ->where('created_at', '<', now()->subMinutes($stuckAfter))
                     ->pluck('id')->all();
 
                 RetryWaMessages::dispatch($ids);
-                Notification::make()->title(count($ids) . ' pesan di-requeue.')->warning()->send();
+                Notification::make()->title(count($ids).' pesan didorong ulang ke antrian.')->warning()->send();
+            });
+    }
+
+    public function refreshConnectionAction(): Action
+    {
+        return Action::make('refreshConnection')
+            ->label('Cek koneksi')
+            ->icon('heroicon-o-signal')
+            ->color('primary')
+            ->action(function () {
+                $result = app(WaConnectionService::class)->refreshStatus();
+
+                $notification = Notification::make()
+                    ->title($result['title'])
+                    ->body($result['message']);
+
+                $result['ok']
+                    ? $notification->success()->send()
+                    : $notification->danger()->send();
+            });
+    }
+
+    public function clearStatusAction(): Action
+    {
+        return Action::make('clearStatus')
+            ->label('Bersihkan status tersimpan')
+            ->icon('heroicon-o-trash')
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalDescription('Status WhatsApp yang tersimpan di SIMUTU akan dikosongkan. Setelah itu tekan cek koneksi untuk mengambil status terbaru.')
+            ->action(function () {
+                app(WaConnectionService::class)->forgetRuntimeStatus();
+
+                Notification::make()
+                    ->title('Status tersimpan dibersihkan')
+                    ->body('Tekan cek koneksi untuk mengambil status WhatsApp terbaru.')
+                    ->success()
+                    ->send();
+            });
+    }
+
+    public function registerWebhookAction(): Action
+    {
+        return Action::make('registerWebhook')
+            ->label('Daftarkan ulang webhook')
+            ->icon('heroicon-o-link')
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalDescription('Gunakan setelah ganti token, ganti nomor pengirim, atau mengubah domain SIMUTU.')
+            ->action(function () {
+                $result = app(WaConnectionService::class)->registerWebhooks();
+
+                $notification = Notification::make()
+                    ->title($result['title'])
+                    ->body($result['message']);
+
+                $result['ok']
+                    ? $notification->success()->send()
+                    : $notification->danger()->send();
             });
     }
 }

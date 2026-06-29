@@ -33,11 +33,11 @@ class StoreDailyInputRequest extends FormRequest
             $d = $this->denominator_value;
 
             if ($d == 0 && $n > 0) {
-                $validator->errors()->add('numerator_value', 'Numerator harus 0 jika Denominator 0.');
+                $validator->errors()->add('numerator_value', 'Numerator harus 0 jika Denumerator 0.');
             }
 
             if ($d > 0 && $n > $d) {
-                $validator->errors()->add('numerator_value', 'Numerator tidak boleh melebihi Denominator.');
+                $validator->errors()->add('numerator_value', 'Numerator tidak boleh melebihi Denumerator.');
             }
 
             $this->validatePeriodOpen($validator);

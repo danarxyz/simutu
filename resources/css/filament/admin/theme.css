@@ -461,3 +461,26 @@ th.fi-ta-header-cell.fi-align-end:last-child {
 
 
 
+
+/* ── RichEditor (TipTap): kurangi spacing antar paragraf di editor ── */
+.tiptap p,
+.ProseMirror p {
+  margin: 0;
+  margin-bottom: 0.15rem;
+}
+.tiptap ul,
+.tiptap ol,
+.ProseMirror ul,
+.ProseMirror ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.tiptap li,
+.ProseMirror li {
+  margin: 0;
+  margin-bottom: 0.1rem;
+}
+.tiptap li p,
+.ProseMirror li p {
+  margin: 0;
+}

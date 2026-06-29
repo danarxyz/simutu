@@ -22,10 +22,13 @@
                                 Diajukan: {{ $p['submitted_at'] }}
                             </p>
                             @if($p['total_validated'] > 0)
-                                <p class="text-xs text-amber-500 dark:text-amber-500 mt-0.5">
+                                <p class="text-xs text-amber-800 dark:text-amber-400 mt-0.5">
                                     {{ $p['total_approved'] }} dari {{ $p['total_validated'] }} indikator sudah ditinjau
                                 </p>
                             @endif
+                            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1 italic">
+                                Biasanya divalidasi dalam 1–2 hari kerja
+                            </p>
                         </div>
                         <a href="{{ $p['review_url'] }}"
                            wire:navigate

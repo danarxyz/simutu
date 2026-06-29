@@ -149,7 +149,7 @@ class InputHarian extends Page
                 : match ($status) {
                     'full' => $base.'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
                     'partial' => $base.'bg-amber-100 text-amber-600 hover:bg-amber-200',
-                    default => $base.'bg-gray-50 text-gray-400 border border-gray-200 hover:bg-gray-100',
+                    default => $base.'bg-white text-gray-500 border border-dashed border-gray-300 hover:bg-gray-50',
                 };
             $this->calendarDays[$i]['status'] = $status;
             $this->calendarDays[$i]['cellClass'] = $cellClass;
@@ -288,11 +288,11 @@ class InputHarian extends Page
             $base = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square transition ';
             $cellClass = match (true) {
                 ! $isCurrentMonth => $base.'text-transparent cursor-default',
-                $isFuture => $base.'text-gray-200 cursor-default',
+                $isFuture => $base.'text-gray-200 opacity-30 cursor-default',
                 $isToday => $base.'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold',
                 $status === 'full' => $base.'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
                 $status === 'partial' => $base.'bg-amber-100 text-amber-600 hover:bg-amber-200',
-                default => $base.'bg-gray-50 text-gray-400 border border-gray-200 hover:bg-gray-100',
+                default => $base.'bg-white text-gray-500 border border-dashed border-gray-300 hover:bg-gray-50',
             };
 
             $days[] = [
@@ -466,19 +466,19 @@ class InputHarian extends Page
             $d = $data['d'] ?? '';
 
             if ($n === '' || $d === '') {
-                $this->inputs[$mappingId]['error'] = 'Isi Numerator dan Denominator terlebih dahulu.';
+                $this->inputs[$mappingId]['error'] = 'Isi Numerator dan Denumerator terlebih dahulu.';
 
                 return;
             }
 
             if ((float) $n > 0 && (float) $d == 0) {
-                $this->inputs[$mappingId]['error'] = 'Denominator tidak boleh 0 jika Numerator diisi.';
+                $this->inputs[$mappingId]['error'] = 'Denumerator tidak boleh 0 jika Numerator diisi.';
 
                 return;
             }
 
             if ((float) $d > 0 && (float) $n > (float) $d) {
-                $this->inputs[$mappingId]['error'] = 'Numerator tidak boleh melebihi Denominator.';
+                $this->inputs[$mappingId]['error'] = 'Numerator tidak boleh melebihi Denumerator.';
 
                 return;
             }

@@ -24,7 +24,7 @@ h2 { text-align: center; font-size: 14pt; margin: 0 0 20px; text-transform: uppe
 
 <div class="entry"><span class="title">LEMBAR PENGESAHAN</span><span class="gap"></span><span class="pg">i</span></div>
 <div class="entry"><span class="title">DAFTAR ISI</span><span class="gap"></span><span class="pg">ii</span></div>
-<div class="entry-nopage sec"><span class="title">PERATURAN DIREKTUR</span></div>
+<div class="entry-nopage"><span class="title">PERATURAN DIREKTUR</span></div>
 
 <div class="entry-nopage sec" style="margin-top:16px;"><span class="title">A. INDIKATOR MUTU NASIONAL</span></div>
 @foreach ($inmIndicators as $i => $indicator)

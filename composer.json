@@ -28,7 +28,8 @@
         "laravel/telescope": "^5.0",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.6",
-        "phpunit/phpunit": "^12.5.12"
+        "phpunit/phpunit": "^12.5.12",
+        "spatie/guidelines-skills": "^1.0"
     },
     "autoload": {
         "psr-4": {

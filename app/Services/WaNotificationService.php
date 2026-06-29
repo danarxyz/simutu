@@ -27,6 +27,7 @@ class WaNotificationService
         private readonly LaporanService $laporanService,
         private readonly WaQuotaService $quotaService,
         private readonly FonnteApiService $fonnte,
+        private readonly WaCircuitBreaker $circuitBreaker,
     ) {}
 
     public function dispatchForUnit(WaEventType $event, Unit $unit, array $context, int $baseIndex = 0, ?int $triggeredByUserId = null): void
@@ -63,6 +64,7 @@ class WaNotificationService
                         'wa_notification_rule_id' => $rule->id,
                         'unit_id' => $unit->id,
                         'triggered_by_user_id' => $triggeredByUserId,
+                        'trigger_label' => $event->value,
                         'recipient_phone' => $phone,
                         'recipient_name' => $recipient['user']?->name,
                         'message_sent' => $renderedMessage,
@@ -85,11 +87,12 @@ class WaNotificationService
                         'wa_notification_rule_id' => $rule->id,
                         'unit_id' => $unit->id,
                         'triggered_by_user_id' => $triggeredByUserId,
+                        'trigger_label' => $event->value,
                         'recipient_phone' => $phone,
                         'recipient_name' => $recipient['user']?->name,
                         'message_sent' => $renderedMessage,
                         'status' => 'skipped',
-                        'error_message' => 'Circuit breaker aktif: perangkat WA terputus berulang kali. Tier-2/3 dijeda otomatis hingga perangkat kembali terhubung.',
+                        'error_message' => 'Pengiriman otomatis ditahan karena nomor pengirim bermasalah berulang. SIMUTU akan menunggu nomor siap kembali.',
                     ]);
                 }
             }
@@ -117,6 +120,7 @@ class WaNotificationService
                         'wa_notification_rule_id' => $rule->id,
                         'unit_id' => $unit->id,
                         'triggered_by_user_id' => $triggeredByUserId,
+                        'trigger_label' => $event->value,
                         'recipient_phone' => $phone,
                         'recipient_name' => $recipient['user']->name,
                         'message_sent' => null,
@@ -153,16 +157,97 @@ class WaNotificationService
             return null;
         }
 
-        $resolvedName = User::all(['name', 'phone_number'])
-            ->first(fn ($u) => $this->normalizePhone($u->phone_number ?? '') === $normalizedPhone)
-            ?->name;
+        $resolvedUser = User::whereNotNull('phone_number')
+            ->get(['id', 'name', 'phone_number', 'wa_opt_out'])
+            ->first(fn ($user) => $this->normalizePhone($user->phone_number) === $normalizedPhone);
+
+        if ($resolvedUser?->wa_opt_out && ! $force) {
+            WaSendLog::create([
+                'wa_notification_rule_id' => null,
+                'unit_id' => $unitId,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $triggerLabel,
+                'recipient_phone' => $normalizedPhone,
+                'recipient_name' => $resolvedUser->name,
+                'message_sent' => $message,
+                'status' => 'skipped',
+                'error_message' => 'wa_opt_out',
+            ]);
+
+            return null;
+        }
+
+        if ($resolvedUser && ! $resolvedUser->wa_confirmed_at && ! $force) {
+            WaSendLog::create([
+                'wa_notification_rule_id' => null,
+                'unit_id' => $unitId,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $triggerLabel,
+                'recipient_phone' => $normalizedPhone,
+                'recipient_name' => $resolvedUser->name,
+                'message_sent' => $message,
+                'status' => 'skipped',
+                'error_message' => 'wa_not_confirmed',
+            ]);
+
+            return null;
+        }
+
+        if (! $force && ! $this->quotaService->isAllowed(WaEventType::ManualReminder)) {
+            WaSendLog::create([
+                'wa_notification_rule_id' => null,
+                'unit_id' => $unitId,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $triggerLabel,
+                'recipient_phone' => $normalizedPhone,
+                'recipient_name' => $resolvedUser?->name,
+                'message_sent' => $message,
+                'status' => 'skipped',
+                'error_message' => $this->quotaService->blockReason(WaEventType::ManualReminder),
+            ]);
+
+            return null;
+        }
+
+        if (! $force && ! $this->quotaService->isRecipientAllowed($normalizedPhone)) {
+            WaSendLog::create([
+                'wa_notification_rule_id' => null,
+                'unit_id' => $unitId,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $triggerLabel,
+                'recipient_phone' => $normalizedPhone,
+                'recipient_name' => $resolvedUser?->name,
+                'message_sent' => $message,
+                'status' => 'skipped',
+                'error_message' => $this->quotaService->recipientBlockReason($normalizedPhone),
+            ]);
+
+            return null;
+        }
+
+        if (! $force && Redis::exists("wa_cooldown:{$normalizedPhone}")) {
+            WaSendLog::create([
+                'wa_notification_rule_id' => null,
+                'unit_id' => $unitId,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $triggerLabel,
+                'recipient_phone' => $normalizedPhone,
+                'recipient_name' => $resolvedUser?->name,
+                'message_sent' => $message,
+                'status' => 'skipped',
+                'error_message' => 'cooldown_active',
+            ]);
+
+            return null;
+        }
 
         $log = WaSendLog::create([
             'wa_notification_rule_id' => null,
             'unit_id' => $unitId,
             'triggered_by_user_id' => $triggeredByUserId,
+            'trigger_label' => $triggerLabel,
             'recipient_phone' => $normalizedPhone,
-            'recipient_name' => $resolvedName,
+            'recipient_name' => $resolvedUser?->name,
             'message_sent' => $message,
             'status' => 'pending',
             'forced_send' => $force,
@@ -171,7 +256,7 @@ class WaNotificationService
         $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
 
         SendWaMessageJob::dispatch($log->id, $normalizedPhone, $message)
-            ->delay(now()->addSeconds($cancelWindow));
+            ->delay(now()->addSeconds($cancelWindow + random_int(0, 30)));
 
         return $log;
     }
@@ -269,6 +354,7 @@ class WaNotificationService
                 'wa_notification_rule_id' => $rule->id,
                 'unit_id' => $unit->id,
                 'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $rule->template->event_type->value,
                 'recipient_phone' => null,
                 'recipient_name' => null,
                 'message_sent' => null,
@@ -286,6 +372,7 @@ class WaNotificationService
                 'wa_notification_rule_id' => $rule->id,
                 'unit_id' => $unit->id,
                 'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $rule->template->event_type->value,
                 'recipient_phone' => null,
                 'recipient_name' => $user->name,
                 'message_sent' => null,
@@ -308,6 +395,7 @@ class WaNotificationService
                     'wa_notification_rule_id' => $rule->id,
                     'unit_id' => $unit->id,
                     'triggered_by_user_id' => $triggeredByUserId,
+                    'trigger_label' => $rule->template->event_type->value,
                     'recipient_phone' => $this->normalizePhone($user->phone_number),
                     'recipient_name' => $user->name,
                     'message_sent' => $this->renderTemplate($rule->template->body, $context),
@@ -322,6 +410,38 @@ class WaNotificationService
         $phone = $this->normalizePhone($user->phone_number);
 
         $isTier1Event = $this->isTier1($rule->template->event_type);
+
+        if (! $user->wa_confirmed_at) {
+            WaSendLog::create([
+                'wa_notification_rule_id' => $rule->id,
+                'unit_id' => $unit->id,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $rule->template->event_type->value,
+                'recipient_phone' => $phone,
+                'recipient_name' => $user->name,
+                'message_sent' => $this->renderTemplate($rule->template->body, $context),
+                'status' => 'skipped',
+                'error_message' => 'wa_not_confirmed',
+            ]);
+
+            return;
+        }
+
+        if (! $isTier1Event && ! $this->quotaService->isRecipientAllowed($phone)) {
+            WaSendLog::create([
+                'wa_notification_rule_id' => $rule->id,
+                'unit_id' => $unit->id,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $rule->template->event_type->value,
+                'recipient_phone' => $phone,
+                'recipient_name' => $user->name,
+                'message_sent' => $this->renderTemplate($rule->template->body, $context),
+                'status' => 'skipped',
+                'error_message' => $this->quotaService->recipientBlockReason($phone),
+            ]);
+
+            return;
+        }
 
         if ($rule->template->event_type === WaEventType::RevisionRequestSubmitted) {
             $contextSlug = str_replace(' ', '-', strtolower($context['month_year'] ?? now()->format('Y-m')));
@@ -340,6 +460,7 @@ class WaNotificationService
                 'wa_notification_rule_id' => $rule->id,
                 'unit_id' => $unit->id,
                 'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $rule->template->event_type->value,
                 'recipient_phone' => $phone,
                 'recipient_name' => $user->name,
                 'message_sent' => $renderedMessage,
@@ -355,6 +476,7 @@ class WaNotificationService
                 'wa_notification_rule_id' => $rule->id,
                 'unit_id' => $unit->id,
                 'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $rule->template->event_type->value,
                 'recipient_phone' => $phone,
                 'recipient_name' => $user->name,
                 'message_sent' => $renderedMessage,
@@ -371,6 +493,7 @@ class WaNotificationService
             'wa_notification_rule_id' => $rule->id,
             'unit_id' => $unit->id,
             'triggered_by_user_id' => $triggeredByUserId,
+            'trigger_label' => $rule->template->event_type->value,
             'recipient_phone' => $phone,
             'recipient_name' => $user->name,
             'message_sent' => $renderedMessage,
@@ -382,6 +505,7 @@ class WaNotificationService
         $jitter = $isTier1Event ? 0 : random_int(0, 30);
 
         SendWaMessageJob::dispatch($log->id, $phone, $renderedMessage)
+            ->allowWhenCircuitOpen($isTier1Event)
             ->delay(now()->addSeconds($cancelWindow + $staggerBase + $jitter));
     }
 
@@ -415,6 +539,6 @@ class WaNotificationService
 
     private function isCircuitOpen(): bool
     {
-        return app(WaCircuitBreaker::class)->isOpen();
+        return $this->circuitBreaker->isOpen();
     }
 }

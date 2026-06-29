@@ -49,7 +49,7 @@
                 </div>
 
                 <div>
-                    <label for="denominator_value" class="block text-sm font-medium text-gray-700 mb-1">Penyebut (Denominator)</label>
+                    <label for="denominator_value" class="block text-sm font-medium text-gray-700 mb-1">Penyebut (Denumerator)</label>
                     <input type="number" id="denominator_value" wire:model="denominator_value" step="0.01" min="0" class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm">
                     @error('denominator_value') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                 </div>

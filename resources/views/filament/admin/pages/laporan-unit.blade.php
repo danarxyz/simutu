@@ -174,19 +174,16 @@
                                         <div class="flex items-center justify-center">
                                             @if($periodeType === 'triwulan' && $row['akumulasi_status'] === 'Tidak Tercapai')
                                                 @php
-                                                    $pdsaRecord = \App\Models\PdsaRecord::withoutGlobalScopes()
-                                                        ->where('mapping_id', $row['mapping_id'])
-                                                        ->where('trigger_quarter', $val)
-                                                        ->where('trigger_year_start', (int)($this->data['tahun'] ?? date('Y')))
-                                                        ->first();
-                                                    
-                                                    $pdsaUrl = $pdsaRecord ? \App\Filament\Admin\Resources\PdsaRecordResource::getUrl('view', ['record' => $pdsaRecord]) : null;
-                                                    
+                                                    $pdsaRecordId = $row['pdsa_record_id'] ?? null;
+                                                    $pdsaStatus = $row['pdsa_status'] ?? null;
+
+                                                    $pdsaUrl = $pdsaRecordId ? \App\Filament\Admin\Resources\PdsaRecordResource::getUrl('view', ['record' => $pdsaRecordId]) : null;
+
                                                     $pdsaLabel = 'Menunggu Akhir TW';
                                                     $pdsaIcon = 'heroicon-m-clock';
                                                     $pdsaColor = 'gray';
-                                                    
-                                                    if ($pdsaRecord) {
+
+                                                    if ($pdsaRecordId) {
                                                         $pdsaLabel = 'Lihat PDSA';
                                                         $pdsaIcon = 'heroicon-m-document-text';
                                                         $pdsaColor = 'primary';
@@ -266,7 +263,7 @@
                                                     initChart() {
                                                         if (typeof Chart === 'undefined') {
                                                             let script = document.createElement('script');
-                                                            script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+                                                            script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
                                                             script.onload = () => this.renderChart();
                                                             document.head.appendChild(script);
                                                         } else {
@@ -398,7 +395,7 @@
                         initChart() {
                             if (typeof Chart === 'undefined') {
                                 let script = document.createElement('script');
-                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
                                 script.onload = () => this.renderChart();
                                 document.head.appendChild(script);
                             } else {

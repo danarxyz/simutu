@@ -9,10 +9,17 @@
     * { margin: 0; padding: 0; box-sizing: border-box;
         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { font-family: 'Times New Roman', Times, serif; font-size: 11px; color: #000; }
+    body, table, td, div, p, span, strong { font-family: 'Times New Roman', Times, serif; }
 
     /* ===== PAGE BREAKS ===== */
     .page-break { page-break-before: always; break-before: page; }
-    .indicator-profile { page-break-inside: avoid; break-inside: avoid; margin-bottom: 24px; }
+    .indicator-profile {
+        page-break-inside: avoid; break-inside: avoid;
+        margin-bottom: 24px; margin-left: 20px;
+    }
+    .unit-indicators .indicator-profile {
+        margin-left: 40px;
+    }
 
     /* ===== COVER ===== */
     .cover {
@@ -32,15 +39,15 @@
 
     /* ===== SECTION HEADING ===== */
     .section-heading {
-        font-size: 13px; font-weight: bold; text-align: center;
-        text-transform: uppercase; border: 1.5px solid #000;
-        padding: 8px; margin-bottom: 14px; letter-spacing: 0.3px;
-        background: #f5f5f5;
+        font-size: 13px; font-weight: bold; text-align: left;
+        text-transform: uppercase; margin-top: 20px;
+        margin-bottom: 14px; letter-spacing: 0.3px;
     }
     .unit-heading {
         font-size: 12px; font-weight: bold;
         border-left: 4px solid #000; padding: 4px 8px;
         margin: 12px 0 8px; background: #fafafa;
+        margin-left: 20px;
     }
 
     /* ===== PROFIL INDIKATOR TABLE ===== */
@@ -52,17 +59,18 @@
         border: 1px solid #000; padding: 5px 7px; vertical-align: top; line-height: 1.45;
     }
     .profil-table .label-col {
-        width: 38%; font-weight: bold; background: #f9f9f9;
+        width: 38%; font-weight: 700 !important;
     }
     .profil-table .value-col {
         width: 62%;
     }
     .profil-table .header-row td {
-        background: #000; color: #fff; font-weight: bold;
+        color: #fff; font-weight: 700;
         text-align: center; font-size: 11px; padding: 6px;
     }
-    .rich-content p { margin-bottom: 4px; }
-    .rich-content ul, .rich-content ol { padding-left: 16px; }
+    .profil-table .label-col strong { font-weight: 700 !important; }
+    .rich-content p { margin: 0 0 4px; }
+    .rich-content ul, .rich-content ol { padding-left: 16px; margin: 0; }
     .rich-content li { margin-bottom: 2px; }
 
     /* ===== TTD ===== */
@@ -116,43 +124,133 @@
 @php
     function renderProfil($indicator, $no): string
     {
-        $periodeAnalisa = is_array($indicator->periode_analisa_dan_pelaporan)
-            ? implode(', ', $indicator->periode_analisa_dan_pelaporan)
-            : $indicator->periode_analisa_dan_pelaporan;
+        $theme = match ($indicator->layer ?? 'prioritas_rs') {
+            'nasional' => ['label_background' => '#fee2e2', 'header_background' => '#F3900F'],
+            'prioritas_unit' => ['label_background' => '#dbeafe', 'header_background' => '#F3900F'],
+            default => ['label_background' => '#fef3c7', 'header_background' => '#F3900F'],
+        };
+
+        $enumLabels = [
+            'jenis_indikator' => ['input' => 'Input', 'proses' => 'Proses', 'output' => 'Output', 'outcome' => 'Outcome'],
+            'satuan_pengukur' => [
+                'persentase' => 'Persentase', 'permil' => 'Permil', 'rasio' => 'Rasio',
+                'indeks' => 'Indeks', 'jumlah_hari' => 'Jumlah Hari', 'jumlah_kejadian' => 'Jumlah Kejadian',
+            ],
+            'metode_pengumpulan_data' => [
+                'retrospektif' => 'Retrospektif', 'observasi' => 'Observasi', 'survei' => 'Survei',
+                'prospektif' => 'Prospektif', 'concurrent' => 'Concurrent',
+            ],
+            'periode_pengumpulan_data' => [
+                'harian' => 'Harian', 'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan',
+                'semesteran' => 'Semesteran', 'tahunan' => 'Tahunan',
+            ],
+            'periode_analisa_dan_pelaporan' => ['bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan'],
+            'penyajian_data' => ['tabel' => 'Tabel', 'run_chart' => 'Run Chart', 'bar_chart' => 'Bar Chart', 'pie_chart' => 'Pie Chart'],
+        ];
+
+        $resolveLabel = static function (string $field, ?string $key) use ($enumLabels): string {
+            if (blank($key)) { return '-'; }
+            return $enumLabels[$field][$key] ?? ucwords(str_replace('_', ' ', $key));
+        };
+
+        $resolveMultiLabel = static function (string $field, mixed $value) use ($resolveLabel): string {
+            $items = is_array($value) ? $value : array_map('trim', explode(',', (string) $value));
+            $items = array_filter($items);
+            if (empty($items)) { return '-'; }
+            return implode(', ', array_map(fn ($k) => $resolveLabel($field, $k), $items));
+        };
+
+        $capitalizeFirst = static function (?string $value): string {
+            $value = trim((string) $value);
+
+            if ($value === '') {
+                return '-';
+            }
+
+            return mb_strtoupper(mb_substr($value, 0, 1)).mb_substr($value, 1);
+        };
+
+        $formatPlainValue = static function (mixed $value, bool $capitalize = true) use ($capitalizeFirst): string {
+            $text = trim((string) ($value ?? ''));
+
+            if ($text === '') {
+                return '-';
+            }
+
+            return $capitalize ? $capitalizeFirst($text) : $text;
+        };
+
+        $periodeAnalisa = $resolveMultiLabel('periode_analisa_dan_pelaporan', $indicator->periode_analisa_dan_pelaporan ?? []);
+
+        $multiplierText = match ($indicator->satuan_pengukur ?? '') {
+            'persentase' => '&times; 100%',
+            'permil'     => '&times; 1.000&permil;',
+            default      => null,
+        };
+        $isCountingUnit = in_array($indicator->satuan_pengukur ?? '', ['jumlah_hari', 'jumlah_kejadian']);
+
+        if ($isCountingUnit) {
+            $formulaHtml = '<div style="font-style:italic;">'.htmlspecialchars(trim((string) ($indicator->numerator ?? '')), ENT_QUOTES).'</div>';
+        } else {
+            $nText = htmlspecialchars(trim((string) ($indicator->numerator ?? '')), ENT_QUOTES) ?: '-';
+            $dText = htmlspecialchars(trim((string) ($indicator->denominator ?? '')), ENT_QUOTES) ?: '-';
+            $formulaHtml = '<div style="font-style:italic;line-height:1.7;">'
+                . '<div style="text-align:center;">'.$nText.'</div>'
+                . '<div style="display:flex;align-items:center;margin:3px 0;">'
+                . '<div style="flex:1;border-top:1.5px dashed #000;"></div>'
+                . ($multiplierText ? '<span style="white-space:nowrap;margin-left:6px;">'.$multiplierText.'</span>' : '')
+                . '</div>'
+                . '<div style="text-align:center;">'.$dText.'</div>'
+                . '</div>';
+        }
+
+        $inklusiContent = filled(trim(strip_tags((string) ($indicator->kriteria_inklusi ?? ''))))
+            ? (string) $indicator->kriteria_inklusi : '-';
+        $eksklusiContent = filled(trim(strip_tags((string) ($indicator->kriteria_eksklusi ?? ''))))
+            ? (string) $indicator->kriteria_eksklusi : '-';
+        $kriteriaHtml = '<strong>Kriteria Inklusi:</strong>'
+            . '<div class="rich-content" style="margin:2px 0 8px;">'.$inklusiContent.'</div>'
+            . '<strong>Kriteria Eksklusi:</strong>'
+            . '<div class="rich-content" style="margin:2px 0;">'.$eksklusiContent.'</div>';
 
         $rows = [
-            ['Judul Indikator', e($indicator->judul_indikator)],
-            ['Dasar Pemikiran', $indicator->dasar_pemikiran],
-            ['Dimensi Mutu', e($indicator->dimensi_mutu)],
-            ['Tujuan Peningkatan Mutu', $indicator->tujuan_peningkatan_mutu],
-            ['Definisi Operasional', $indicator->definisi_operasional],
-            ['Jenis Indikator', e($indicator->jenis_indikator)],
-            ['Satuan Pengukur', e($indicator->satuan_pengukur)],
-            ['Numerator', $indicator->numerator],
-            ['Denominator', $indicator->denominator],
-            ['Target Pencapaian', e($indicator->target_pencapaian !== null ? $indicator->target_pencapaian.'%' : '-')],
-            ['Kriteria Inklusi', $indicator->kriteria_inklusi],
-            ['Kriteria Eksklusi', $indicator->kriteria_eksklusi],
-            ['Formula', e($indicator->formula)],
-            ['Metode Pengumpulan Data', e($indicator->metode_pengumpulan_data)],
-            ['Sumber Data', e($indicator->sumber_data)],
-            ['Instrumen Pengambilan Data', e($indicator->instrumen_pengambilan_data)],
-            ['Besar Sampel', e($indicator->besar_sample)],
-            ['Cara Pengambilan Sampel', e($indicator->cara_pengambilan_sample)],
-            ['Periode Pengumpulan Data', e($indicator->periode_pengumpulan_data)],
-            ['Penyajian Data', e($indicator->penyajian_data)],
-            ['Periode Analisa dan Pelaporan Data', e($periodeAnalisa)],
-            ['Penanggung Jawab', e($indicator->penanggung_jawab)],
+            ['Judul Indikator', $formatPlainValue($indicator->judul_indikator), false],
+            ['Dasar Pemikiran', $indicator->dasar_pemikiran, true],
+            ['Dimensi Mutu', $formatPlainValue($indicator->dimensi_mutu), false],
+            ['Tujuan Peningkatan Mutu', $indicator->tujuan_peningkatan_mutu, true],
+            ['Definisi Operasional', $indicator->definisi_operasional, true],
+            ['Jenis Indikator', $resolveLabel('jenis_indikator', $indicator->jenis_indikator), false],
+            ['Satuan Pengukur', $resolveLabel('satuan_pengukur', $indicator->satuan_pengukur), false],
+            ['Numerator', $indicator->numerator, true],
+            ['Denumerator', $indicator->denominator, true],
+            ['Target Pencapaian', $formatPlainValue($indicator->target_pencapaian !== null ? $indicator->target_pencapaian.'%' : '-', false), false],
+            ['Kriteria', $kriteriaHtml, true],
+            ['Formula', $formulaHtml, true],
+            ['Metode Pengumpulan Data', $resolveLabel('metode_pengumpulan_data', $indicator->metode_pengumpulan_data), false],
+            ['Sumber Data', $formatPlainValue($indicator->sumber_data), false],
+            ['Instrumen Pengambilan Data', $formatPlainValue($indicator->instrumen_pengambilan_data), false],
+            ['Besar Sampel', $formatPlainValue($indicator->besar_sample), false],
+            ['Cara Pengambilan Sampel', $formatPlainValue($indicator->cara_pengambilan_sample), false],
+            ['Periode Pengumpulan Data', $resolveLabel('periode_pengumpulan_data', $indicator->periode_pengumpulan_data), false],
+            ['Penyajian Data', $resolveMultiLabel('penyajian_data', $indicator->penyajian_data ?? ''), false],
+            ['Periode Analisa dan Pelaporan Data', $periodeAnalisa, false],
+            ['Penanggung Jawab', $formatPlainValue($indicator->penanggung_jawab), false],
         ];
 
         $html = '<div class="indicator-profile">';
         $html .= '<div class="indicator-number">'.$no.'. '.$indicator->judul_indikator.'</div>';
         $html .= '<table class="profil-table">';
-        $html .= '<tr class="header-row"><td colspan="2">Profil Indikator</td></tr>';
+        $html .= '<tr class="header-row"><td class="label-col" style="background: '.$theme['header_background'].';">Standar</td><td class="value-col" style="background: '.$theme['header_background'].';">Deskripsi</td></tr>';
 
-        foreach ($rows as [$label, $value]) {
-            $displayValue = $value ? '<div class="rich-content">'.$value.'</div>' : '-';
-            $html .= '<tr><td class="label-col">'.e($label).'</td><td class="value-col">'.$displayValue.'</td></tr>';
+        foreach ($rows as [$label, $value, $isRich]) {
+            if ($isRich) {
+                $hasValue = filled(trim(strip_tags((string) $value)));
+                $displayValue = $hasValue ? '<div class="rich-content">'.$value.'</div>' : '-';
+            } else {
+                $displayValue = $value;
+            }
+
+            $html .= '<tr><td class="label-col" style="background: '.$theme['label_background'].';"><strong>'.e($label).'</strong></td><td class="value-col">'.$displayValue.'</td></tr>';
         }
 
         $html .= '</table></div>';
@@ -291,9 +389,11 @@
     <div class="section-heading">C. Indikator Mutu Prioritas Unit Pelayanan (IMP-Unit)</div>
     @foreach($imp_unit as $unitName => $indicators)
         <div class="unit-heading">{{ $unitName }}</div>
-        @foreach($indicators as $i => $indicator)
-            {!! renderProfil($indicator, $i + 1) !!}
-        @endforeach
+        <div class="unit-indicators">
+            @foreach($indicators as $i => $indicator)
+                {!! renderProfil($indicator, $i + 1) !!}
+            @endforeach
+        </div>
     @endforeach
 </div>
 @endif

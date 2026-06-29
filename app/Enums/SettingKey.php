@@ -18,6 +18,8 @@ enum SettingKey: string
     case FiguraMutuContentHeight = 'figura_mutu_content_height_mm';
     case FiguraMutuContentScale = 'figura_mutu_content_scale';
     case WaMonthlyCap = 'wa_monthly_cap';
+    case WaDailyCap = 'wa_daily_cap';
+    case WaDailyUserCap = 'wa_daily_user_cap';
     case WaQuotaWarningThreshold = 'wa_quota_warning_threshold';
     case WaStaggerSeconds = 'wa_stagger_seconds';
     case WaCooldownHours = 'wa_cooldown_hours';
@@ -40,10 +42,12 @@ enum SettingKey: string
             self::FiguraMutuContentHeight => 279,
             self::FiguraMutuContentScale => 100,
             self::WaMonthlyCap => 800,
+            self::WaDailyCap => 40,
+            self::WaDailyUserCap => 2,
             self::WaQuotaWarningThreshold => 300,
-            self::WaStaggerSeconds => 5,
+            self::WaStaggerSeconds => 120,
             self::WaCooldownHours => 6,
-            self::WaCancelWindowSeconds => 300,
+            self::WaCancelWindowSeconds => 120,
         };
     }
 

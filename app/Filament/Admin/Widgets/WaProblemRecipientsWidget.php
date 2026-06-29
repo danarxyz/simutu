@@ -18,7 +18,7 @@ class WaProblemRecipientsWidget extends Widget
         $rows = WaSendLog::query()
             ->where('status', 'failed')
             ->where('created_at', '>=', now()->subDays(30))
-            ->selectRaw('MAX(recipient_name) as recipient_name, recipient_phone, COUNT(*) as failures, MAX(created_at) as last_failed')
+            ->selectRaw('MAX(recipient_name) as recipient_name, recipient_phone, COUNT(*) as failures, MAX(created_at) as last_failed, MAX(error_message) as error_message')
             ->groupBy('recipient_phone')
             ->havingRaw('COUNT(*) >= ?', [$threshold])
             ->orderByDesc('failures')

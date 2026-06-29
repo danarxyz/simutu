@@ -22,6 +22,8 @@ class WaFailureClassifierTest extends TestCase
         $this->assertTrue(WaFailureClassifier::isRetryable('connection_error: timeout'));
         $this->assertTrue(WaFailureClassifier::isRetryable('request invalid on disconnected device'));
         $this->assertTrue(WaFailureClassifier::isRetryable('rate_limit_exceed'));
+        $this->assertTrue(WaFailureClassifier::isRetryable('daily_quota_exceeded'));
+        $this->assertTrue(WaFailureClassifier::isRetryable('timeout'));
     }
 
     public function test_null_and_unknown_are_not_retryable(): void

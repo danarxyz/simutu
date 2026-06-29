@@ -89,11 +89,11 @@ class DailyInputForm extends Component
         ]);
 
         if ($this->denominator_value == 0 && $this->numerator_value > 0) {
-            $this->addError('numerator_value', 'Numerator harus 0 jika Denominator 0.');
+            $this->addError('numerator_value', 'Numerator harus 0 jika Denumerator 0.');
             return;
         }
         if ($this->denominator_value > 0 && $this->numerator_value > $this->denominator_value) {
-            $this->addError('numerator_value', 'Numerator tidak boleh melebihi Denominator.');
+            $this->addError('numerator_value', 'Numerator tidak boleh melebihi Denumerator.');
             return;
         }
 

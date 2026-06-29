@@ -143,6 +143,8 @@ services:
     image: gotenberg/gotenberg:8
     container_name: simutu_gotenberg
     restart: unless-stopped
+    volumes:
+      - ./docker/gotenberg/fonts:/usr/local/share/fonts/custom:ro
     networks:
       - simutu_network
 

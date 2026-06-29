@@ -33,6 +33,7 @@ class UserFactory extends Factory
             'nip' => fake()->unique()->numerify('########'),
             'auth_provider' => 'local',
             'is_active' => true,
+            'wa_confirmed_at' => now(),
             'remember_token' => Str::random(10),
         ];
     }

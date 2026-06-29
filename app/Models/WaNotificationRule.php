@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -13,7 +15,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
 #[Fillable(['wa_template_id', 'recipients', 'timing', 'conditions', 'is_active'])]
 class WaNotificationRule extends Model
 {
-    use HasFactory, LogsActivity;
+    use HasFactory;
+    use LogsActivity;
 
     public function getActivitylogOptions(): LogOptions
     {
@@ -24,9 +27,9 @@ class WaNotificationRule extends Model
     {
         return [
             'recipients' => 'array',
-            'timing'     => 'array',
+            'timing' => 'array',
             'conditions' => 'array',
-            'is_active'  => 'boolean',
+            'is_active' => 'boolean',
         ];
     }
 
