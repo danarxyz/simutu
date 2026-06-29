@@ -11,6 +11,29 @@ docs/*.pdf
 laporan-unit.html
 seed_12_months.php
 
+# Root-level reference docs & binaries (disimpan lokal, bukan version control)
+/*.pdf
+/*.docx
+/*.doc
+/*.sql
+/*.deb
+/*.png
+/*.webp
+/*.htm
+/*.html
+/report.*.json
+/preview-temp.pdf
+/Untitled
+/get-docker.sh
+/inject-*.py
+/diff_*.txt
+/uispecforbukukamusrs.txt
+/magic_values_audit.md
+
+# Agent caches
+.antigravitycli/
+graphify-out/
+
 # Claude/agent cache
 .agents/
 .claude/skills/
