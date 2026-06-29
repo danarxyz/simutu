@@ -1,0 +1,270 @@
+================================================================================
+RENCANA IMPLEMENTASI PERBAIKAN KEAMANAN AUTENTIKASI SIMUTU
+================================================================================
+
+Rencana ini menjelaskan usulan perubahan kode program PHP pada sistem SIMUTU
+berdasarkan hasil audit keamanan autentikasi dan arahan Tech Lead.
+
+--------------------------------------------------------------------------------
+1. CASE 5 — MEMPERKETAT MODAL KONFIRMASI RESET PASSWORD
+--------------------------------------------------------------------------------
+Tujuan:
+Mencegah human error admin salah klik nama pengguna yang mirip dengan menyajikan
+identifier unik yang lengkap (Nama, Username, NIP, Unit, dan nomor WA tujuan).
+
+Berkas yang diubah:
+- app/Filament/Admin/Resources/UserResource/Actions/ResetPasswordAction.php
+
+Perubahan Kode:
+```php
+// Pada method setUp() bagian modalDescription:
+->modalDescription(fn (User $record): string => "Anda akan mereset password untuk:\n\n" .
+    "Nama: {$record->name}\n" .
+    "Username: {$record->username}\n" .
+    "NIP: " . ($record->nip ?? '-') . "\n" .
+    "Unit: " . ($record->units->pluck('name')->join(', ') ?: '-') . "\n" .
+    "Nomor WA Tujuan: " . ($record->phone_number ? "+{$record->phone_number}" : 'Tidak terdaftar (Password akan ditampilkan di layar)') . "\n\n" .
+    "Apakah Anda yakin ingin melanjutkan?")
+```
+
+--------------------------------------------------------------------------------
+2. CASE 7 — PERSINGKAT KADALUWARSA PASSWORD SEMENTARA & PENJELASAN DI WA
+--------------------------------------------------------------------------------
+Tujuan:
+Masa berlaku password sementara diubah menjadi 3 hari (72 jam). Template pesan
+WhatsApp juga diperbarui dengan instruksi eksplisit bahwa password hanya sekali
+pakai dan wajib langsung diganti demi pemahaman pengguna (UX).
+
+Berkas yang diubah:
+- app/Services/AuthLockService.php
+- app/Filament/Admin/Resources/UserResource/Actions/ResetPasswordAction.php
+- tests/Feature/Auth/AuthLockServiceTest.php
+
+Perubahan Kode:
+```php
+// app/Services/AuthLockService.php (method resetPassword):
+public function resetPassword(User $user, User $admin, bool $emergency = false): string
+{
+    $temp = $this->generateTempPassword();
+
+    $user->forceFill([
+        'password'                 => Hash::make($temp),
+        'password_change_required' => true,
+        'temp_password_set_at'     => now(),
+        'temp_password_expires_at' => now()->addDays(3), // Masa berlaku 3 hari
+        'password_reset_count'     => $user->password_reset_count + 1, // Reset count murni
+        'last_password_reset_at'   => now(), // Hanya diisi saat password benar-benar berubah
+        'failed_login_attempts'    => 0,
+        'soft_lock_count'          => 0,
+        'lock_type'                => null,
+        'locked_at'                => null,
+        'lock_expires_at'          => null,
+    ])->save();
+
+    if ($emergency) {
+        // Menggunakan abstraksi service pencabutan sesi (bukan logoutOtherDevices bawaan Laravel)
+        app(\App\Services\UserSessionService::class)->revokeAllSessions($user);
+    }
+
+    activity('auth')
+        ->causedBy($admin)
+        ->performedOn($user)
+        ->withProperties([
+            'reset_by'    => $admin->id,
+            'reset_count' => $user->fresh()->password_reset_count,
+            'wa_sent'     => filled($user->phone_number),
+            'emergency'   => $emergency, // Pencatatan metadata untuk audit KARS di masa depan
+        ])
+        ->log($emergency ? 'emergency_password_reset_by_admin' : 'password_reset_by_admin');
+
+    return $temp;
+}
+
+// app/Filament/Admin/Resources/UserResource/Actions/ResetPasswordAction.php (method buildResetMessage):
+private function buildResetMessage(User $record, string $tempPassword): string
+{
+    $expiresAt = now()->addDays(3)->translatedFormat('d M Y');
+    $loginUrl = $this->loginUrlFor($record);
+
+    return "Halo {$record->name},\n\n" .
+           "Password SIMUTU Anda telah direset oleh admin.\n\n" .
+           "Password sementara: {$tempPassword}\n" .
+           "Berlaku hingga: {$expiresAt} (3 hari)\n\n" .
+           "PENTING: Password sementara ini HANYA dapat digunakan untuk login pertama kali. Anda WAJIB langsung mengganti password setelah berhasil masuk.\n\n" .
+           "Segera login dan ganti password Anda di tautan berikut:\n" .
+           "{$loginUrl}\n\n" .
+           "Jangan bagikan password ini kepada siapapun.";
+}
+
+// tests/Feature/Auth/AuthLockServiceTest.php (test case):
+public function test_reset_password_sets_temp_expiry_3_days(): void
+{
+    ...
+    $this->assertEqualsWithDelta(3, now()->diffInDays($fresh->temp_password_expires_at), 1);
+}
+```
+
+--------------------------------------------------------------------------------
+3. CASE 6 — DIALOG MODAL INTERAKTIF & WARNING ONCE (BUKAN TOAST/NOTIFICATION)
+--------------------------------------------------------------------------------
+Tujuan:
+Ketika pengguna tidak memiliki nomor WhatsApp, password sementara tidak boleh
+ditampilkan di toast notification. Kita akan merendernya dalam dialog modal interaktif
+dan menambahkan peringatan visual yang jelas bahwa password hanya ditampilkan sekali.
+
+Berkas yang diubah:
+- app/Filament/Admin/Resources/UserResource/Actions/ResetPasswordAction.php
+- resources/views/filament/admin/pages/auth/temp-password-dialog.blade.php (View Baru)
+
+Perubahan Kode:
+```php
+// Di ResetPasswordAction.php, jika nomor WA kosong, kita menahan penutupan modal 
+// konfirmasi dan menampilkan konten sukses yang memblokir layar:
+->action(function (User $record, ResetPasswordAction $action): void {
+    /** @var User $admin */
+    $admin = Auth::user();
+
+    $tempPassword = app(AuthLockService::class)->resetPassword($record, $admin);
+
+    if (filled($record->phone_number)) {
+        app(WaNotificationService::class)->dispatchDirect(
+            phone: $record->phone_number,
+            message: $this->buildResetMessage($record, $tempPassword),
+            unitId: null,
+            triggerLabel: 'password_reset_by_admin',
+        );
+
+        Notification::make()
+            ->title("Password sementara telah dikirim ke WhatsApp {$record->name}.")
+            ->success()
+            ->send();
+            
+        return;
+    }
+
+    // Opsi Tanpa WA: Tampilkan modal dialog sukses interaktif yang memblokir UI
+    $action->modalHeading('Reset Password Sukses')
+        ->modalDescription("Pengguna tidak memiliki nomor WhatsApp. Silakan salin password sementara di bawah ini:")
+        ->modalContent(view('filament.admin.pages.auth.temp-password-dialog', [
+            'password' => $tempPassword,
+            'name' => $record->name,
+        ]))
+        ->modalSubmitAction(false) // Sembunyikan tombol submit
+        ->modalCancelActionLabel('Tutup') // Ubah tombol tutup
+        ->halt(); // Menahan modal agar tidak tertutup otomatis saat disubmit
+});
+```
+
+Pembaruan View (UX Warning):
+Di dalam view `temp-password-dialog.blade.php`, tambahkan peringatan sekali tampil:
+```html
+<div class="space-y-4">
+    <!-- Area salin password -->
+    <input type="text" value="{{ $password }}" readonly class="w-full text-center font-mono text-xl p-2 border rounded" id="temp-password" />
+    
+    <!-- Peringatan Kritis -->
+    <div class="p-3 bg-amber-50 border-l-4 border-amber-500 text-amber-900 text-sm">
+        <strong>⚠️ Perhatian:</strong> Password ini hanya ditampilkan <strong>sekali</strong>. 
+        Pastikan Anda telah menyalin atau mencatat password ini sebelum menutup dialog ini. 
+        Setelah ditutup, password tidak dapat ditampilkan kembali.
+    </div>
+</div>
+```
+
+--------------------------------------------------------------------------------
+4. CASE 8 — IDEMPOTENSI & AUDIT LOG FORCE PASSWORD CHANGE
+--------------------------------------------------------------------------------
+Tujuan:
+Mencegah noise audit log, mencatat log pengecualian ke debug log file, dan memurnikan
+field `password_reset_count` serta `last_password_reset_at`.
+
+**Catatan Semantik Domain**: Tindakan "Paksa Ganti Password" (*Force Change*) bukanlah
+*Reset Password*. Oleh karena itu, kita **TIDAK** mengubah `last_password_reset_at` 
+dan **TIDAK** menginkremen kolom `password_reset_count` pada tindakan Force Change.
+
+Berkas yang diubah:
+- app/Services/AuthLockService.php
+
+Perubahan Kode:
+```php
+public function forcePasswordChange(User $user, User $admin): void
+{
+    if ($user->password_change_required) {
+        \Illuminate\Support\Facades\Log::info(
+            'Force password change skipped because already required',
+            ['user_id' => $user->id, 'admin_id' => $admin->id]
+        );
+        return;
+    }
+
+    $user->forceFill([
+        'password_change_required' => true,
+        // Kolom password_reset_count & last_password_reset_at TIDAK disentuh
+        // karena kata sandi lama user tidak berubah (belum di-reset).
+    ])->save();
+
+    activity('auth')
+        ->causedBy($admin)
+        ->performedOn($user)
+        ->withProperties([
+            'forced_by' => $admin->id,
+        ])
+        ->log('force_password_change');
+}
+```
+
+--------------------------------------------------------------------------------
+5. CASE 10 — OBSERVER REAKTIVASI (ELOQUENT CHECK)
+--------------------------------------------------------------------------------
+Tujuan:
+Menyediakan hook reaktivasi pada UserObserver.
+
+**Audit Mass Update**:
+Setelah dilakukan penelusuran menyeluruh pada codebase SIMUTU, **tidak ditemukan**
+operasi mass update berbasis query builder langsung (`DB::table('users')->update()`)
+atau Eloquent mass updates (`User::query()->update()`) untuk kolom `is_active`.
+Seluruh perubahan status keaktifan user di panel Filament Admin dilakukan secara
+individual via instansi model Eloquent (`$user->update(['is_active' => true])`).
+Hal ini menjamin `UserObserver` berjalan dengan 100% andal.
+
+Berkas yang diubah:
+- app/Observers/UserObserver.php
+
+Perubahan Kode:
+```php
+public function updating(User $user): void
+{
+    // Deteksi transisi is_active dari false ke true
+    if ($user->isDirty('is_active') && $user->is_active && ! $user->getOriginal('is_active')) {
+        $user->password_change_required = true;
+    }
+}
+```
+
+--------------------------------------------------------------------------------
+6. EMERGENCY RESET (CASE 4 & 9)
+--------------------------------------------------------------------------------
+Tujuan:
+Memisahkan "Operational Reset" (Reset Biasa) dari "Security Reset" (Emergency Reset)
+sebagai pilihan eksplisit bagi admin jika mencurigai adanya kebocoran akun.
+
+Rencana API & Desain DB:
+A. Tanda tangan fungsi pada `AuthLockService.php`:
+   ```php
+   public function resetPassword(User $user, User $admin, bool $emergency = false): string
+   ```
+
+B. Abstraksi Pencabutan Sesi (UserSessionService):
+   Kita tidak mengunci desain Emergency Reset menggunakan `logoutOtherDevices()` bawaan
+   Laravel (karena memerlukan plain text password lama pengguna yang tidak dimiliki
+   oleh admin saat mereset akun orang lain). Sebagai gantinya, kita membuat abstraksi:
+   ```php
+   app(\App\Services\UserSessionService::class)->revokeAllSessions($user);
+   ```
+   Di dalam service ini, jika menggunakan driver database/Redis, kita mencari session ID 
+   yang menyimpan metadata `user_id == $user->id` dan menghapusnya secara langsung.
+
+C. UI di Filament Action:
+   Menyediakan tombol switch/checkbox pada modal konfirmasi reset password:
+   `[ ] Putuskan seluruh sesi aktif pengguna di perangkat lain (Emergency Mode)`
+================================================================================
