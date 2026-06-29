@@ -12,6 +12,7 @@ use App\Models\WaSendLog;
 use App\Models\WaTemplate;
 use App\Services\WaNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Tests\TestCase;
@@ -26,6 +27,10 @@ class WaNotificationServiceTest extends TestCase
     {
         parent::setUp();
         Redis::flushdb();
+        // Cegah panggilan HTTP nyata ke Fonnte (getDeviceProfile, validateNumbers)
+        // yang membuat test flaky tergantung jaringan.
+        Http::preventStrayRequests();
+        Http::fake();
         $this->service = app(WaNotificationService::class);
     }
 

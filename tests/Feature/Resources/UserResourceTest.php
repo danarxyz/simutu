@@ -106,7 +106,7 @@ class UserResourceTest extends TestCase
     public function test_deactivate_user_without_unit_does_not_crash(): void
     {
         Queue::fake();
-        $user = User::factory()->create(['is_active' => true, 'phone_number' => '6281234567890']);
+        $user = User::factory()->create(['is_active' => true, 'phone_number' => '6281234567890', 'wa_confirmed_at' => now()]);
         $user->assignRole('pengisi_data_unit');
 
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
@@ -123,7 +123,7 @@ class UserResourceTest extends TestCase
     {
         Queue::fake();
         $unit = Unit::factory()->create();
-        $user = User::factory()->create(['is_active' => true, 'phone_number' => '6281234567890']);
+        $user = User::factory()->create(['is_active' => true, 'phone_number' => '6281234567890', 'wa_confirmed_at' => now()]);
         $user->assignRole('pengisi_data_unit');
         $user->units()->attach($unit);
 

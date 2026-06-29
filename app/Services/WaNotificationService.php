@@ -158,7 +158,7 @@ class WaNotificationService
         }
 
         $resolvedUser = User::whereNotNull('phone_number')
-            ->get(['id', 'name', 'phone_number', 'wa_opt_out'])
+            ->get(['id', 'name', 'phone_number', 'wa_opt_out', 'wa_confirmed_at'])
             ->first(fn ($user) => $this->normalizePhone($user->phone_number) === $normalizedPhone);
 
         if ($resolvedUser?->wa_opt_out && ! $force) {

@@ -54,6 +54,7 @@ class MappingMatrixTest extends TestCase
     {
         Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
             ->set('selectedLayer', 'nasional')
+            ->call('initialize')
             ->assertSee($this->indicator->judul_indikator)
             ->assertSee($this->unit->name);
     }
@@ -79,6 +80,7 @@ class MappingMatrixTest extends TestCase
 
         Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
             ->set('selectedLayer', 'nasional')
+            ->call('initialize')
             ->call('toggleMapping', $this->bi->id, $this->unit->id);
 
         $this->assertDatabaseMissing('indicator_unit_mappings', [
@@ -103,6 +105,7 @@ class MappingMatrixTest extends TestCase
 
         Livewire::test(MappingMatrix::class, ['bookId' => $this->book->id])
             ->set('selectedLayer', 'nasional')
+            ->call('initialize')
             ->call('toggleMapping', $this->bi->id, $this->unit->id)
             ->assertNotified();
 
