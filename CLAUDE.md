@@ -581,3 +581,8 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ### 2026-06-26 — Figura Mutu PDF
 - Font: Times New Roman + Tinos fallback (konsisten di Gotenberg). Kop surat: flex row center, logo kiri 90px + teks RS kanan, tanpa divider, tanpa footer. Judul 22px, `text-wrap: balance`. Tipografi tabel: judul 16px bold, header 14px, kategori 15px, standar 18px/900. Frame double border dihapus.
+
+### 2026-06-29 — Fonnte Token Runtime Config
+- Token & webhook secret pindah ke `settings` (`fonnte_token`, `fonnte_webhook_secret`), dibaca via `FonnteApiService::token()` / `::webhookSecret()` (Setting::get + fallback config). JANGAN baca `config('services.fonnte.*')` langsung di app code, dan JANGAN hydrate config saat boot (Horizon long-running akan beku).
+- Ganti token via `WaConnectionService::switchToken()` (aksi "Hubungkan WhatsApp" di SystemSettings): validasi token ke Fonnte, generate secret baru, daftar webhook, baru simpan settings. Atomic, tidak ada state setengah jadi. Rotasi secret membuat webhook akun lama otomatis 403.
+- Webhook `device()` menolak event dari nomor yang tidak cocok dengan nomor aktif (Redis `wa:device:number`), kecuali bootstrap.
