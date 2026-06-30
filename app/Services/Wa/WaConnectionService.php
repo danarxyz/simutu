@@ -73,8 +73,8 @@ class WaConnectionService
         if (blank($secret)) {
             return [
                 'ok' => false,
-                'title' => 'Webhook belum bisa didaftarkan',
-                'message' => 'FONNTE_WEBHOOK_SECRET belum diatur di konfigurasi server.',
+                'title' => 'Status otomatis belum siap',
+                'message' => 'SIMUTU belum memiliki kode penghubung status. Hubungi admin teknis untuk menyiapkannya.',
             ];
         }
 
@@ -109,15 +109,15 @@ class WaConnectionService
         if (! $updated) {
             return [
                 'ok' => false,
-                'title' => 'Webhook belum berhasil didaftarkan',
-                'message' => 'Coba ulangi. Jika tetap gagal, cek token dan pengaturan perangkat di Fonnte.',
+                'title' => 'Status belum berhasil disinkronkan',
+                'message' => 'Coba ulangi. Jika tetap gagal, cek token dan nomor pengirim di Fonnte.',
             ];
         }
 
         return [
             'ok' => true,
-            'title' => 'Webhook sudah didaftarkan',
-            'message' => 'SIMUTU akan menerima kabar otomatis saat status pesan atau nomor pengirim berubah.',
+            'title' => 'Status WhatsApp sudah disinkronkan',
+            'message' => 'SIMUTU akan memperbarui status pesan dan koneksi WhatsApp secara otomatis.',
         ];
     }
 
@@ -176,7 +176,7 @@ class WaConnectionService
         if (! $this->registerWebhooksWith($token, $secret, $deviceNumber, $deviceName)) {
             return [
                 'ok' => false,
-                'title' => 'Webhook gagal didaftarkan',
+                'title' => 'Status otomatis gagal disiapkan',
                 'message' => 'Coba ulangi sebentar lagi. Tidak ada perubahan yang disimpan.',
             ];
         }
@@ -194,7 +194,7 @@ class WaConnectionService
                 'ok' => true,
                 'connected' => false,
                 'title' => 'Token tersimpan, nomor belum terhubung',
-                'message' => "Token valid dan webhook terdaftar, tapi nomor {$deviceNumber} belum terhubung di Fonnte. Scan QR di dashboard Fonnte, lalu cek koneksi lagi.",
+                'message' => "Token valid, tapi nomor {$deviceNumber} belum terhubung di Fonnte. Scan QR di dashboard Fonnte, lalu cek koneksi lagi.",
                 'device' => $deviceNumber,
                 'name' => $deviceName,
             ];
@@ -204,7 +204,7 @@ class WaConnectionService
             'ok' => true,
             'connected' => true,
             'title' => 'WhatsApp terhubung',
-            'message' => 'Nomor pengirim aktif dan webhook sudah didaftarkan. Sistem siap mengirim notifikasi.',
+            'message' => 'Nomor pengirim aktif dan status otomatis sudah siap. Sistem siap mengirim notifikasi.',
             'device' => $deviceNumber,
             'name' => $deviceName,
         ];

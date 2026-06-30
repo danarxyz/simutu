@@ -749,6 +749,7 @@ class MonitoringPengisian extends Component
             'month_year' => $targetMonth->translatedFormat('F Y'),
             'deadline' => today()->copy()->startOfMonth()->addDays($graceDays - 1)->translatedFormat('d F Y'),
             'incomplete_count' => $targetMonth->daysInMonth - $filledDays,
+            'app_url' => WaEventType::ManualReminder->appUrl(),
         ];
 
         $body = $template->body;
@@ -809,6 +810,7 @@ class MonitoringPengisian extends Component
             message: $this->waMessage,
             unitId: $data['unit']->id,
             triggerLabel: 'manual_reminder_livewire',
+            triggeredByUserId: auth()->id(),
         );
 
         if (! $log) {

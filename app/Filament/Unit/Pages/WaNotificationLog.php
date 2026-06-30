@@ -4,6 +4,7 @@ namespace App\Filament\Unit\Pages;
 
 use App\Enums\WaEventType;
 use App\Models\WaSendLog;
+use App\Services\Wa\WaFailureGuidanceService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -89,32 +90,19 @@ class WaNotificationLog extends Page implements HasTable
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(fn ($state) => match ($state) {
-                        'sent' => 'Terkirim',
-                        'failed' => 'Gagal',
-                        'pending' => 'Akan Dikirim',
-                        'queued' => 'Di Antrian',
-                        'held' => 'Tertahan',
-                        'retrying' => 'Dikirim Ulang',
-                        'cancelled' => 'Dibatalkan',
-                        'skipped' => 'Dilewati',
-                        default => $state,
-                    })
+                    ->formatStateUsing(fn ($state, $record) => app(WaFailureGuidanceService::class)->statusLabel($record))
                     ->color(fn ($state) => match ($state) {
                         'sent' => 'success',
                         'failed' => 'danger',
                         'held', 'pending' => 'warning',
-                        'queued', 'retrying' => 'info',
+                        'queued', 'sending', 'retrying' => 'info',
                         'cancelled', 'skipped' => 'gray',
                         default => 'gray',
                     }),
 
                 TextColumn::make('error_message')
                     ->label('Keterangan')
-                    ->state(fn ($record) => filled($record->error_message)
-                        ? self::humanError($record->error_message)
-                        : self::statusHint($record->status)
-                    )
+                    ->state(fn ($record) => app(WaFailureGuidanceService::class)->statusDescription($record))
                     ->wrap()
                     ->toggleable(),
             ])
@@ -125,6 +113,7 @@ class WaNotificationLog extends Page implements HasTable
                     ->options([
                         'pending' => 'Akan Dikirim',
                         'queued' => 'Di Antrian',
+                        'sending' => 'Sedang Dikirim',
                         'held' => 'Tertahan',
                         'sent' => 'Terkirim',
                         'failed' => 'Gagal',
@@ -159,42 +148,4 @@ class WaNotificationLog extends Page implements HasTable
             ->poll('60s');
     }
 
-    private static function statusHint(string $status): string
-    {
-        return match ($status) {
-            'pending' => 'Pesan sudah dibuat dan akan dikirim sebentar lagi (menunggu jeda anti-spam).',
-            'queued' => 'Pesan sudah diterima oleh WhatsApp dan sedang dalam antrian pengiriman ke HP penerima.',
-            'held' => 'Pengiriman ditahan sementara — biasanya karena kuota harian hampir habis atau ada jeda terjadwal.',
-            'sent' => 'Pesan berhasil dikirim.',
-            'retrying' => 'Pengiriman sebelumnya gagal, sistem sedang mencoba mengirim ulang secara otomatis.',
-            'cancelled' => 'Pengiriman dibatalkan sebelum pesan sempat dikirim.',
-            'skipped' => 'Pesan tidak dikirim (lihat keterangan di baris lain untuk detail).',
-            default => '—',
-        };
-    }
-
-    private static function humanError(?string $errorMessage): string
-    {
-        if (! $errorMessage) {
-            return '—';
-        }
-
-        return match (true) {
-            str_starts_with($errorMessage, 'no_phone_number') => 'Nomor WA penerima belum diisi.',
-            str_starts_with($errorMessage, 'wa_not_confirmed') => 'Nomor WA belum dikonfirmasi untuk pengiriman otomatis.',
-            str_starts_with($errorMessage, 'wa_opt_out') => 'Notifikasi WhatsApp dinonaktifkan.',
-            str_starts_with($errorMessage, 'recipient_daily_quota_exceeded') => 'Batas harian penerima tercapai.',
-            str_starts_with($errorMessage, 'daily_quota_exceeded') => 'Batas harian pengiriman WA tercapai.',
-            str_starts_with($errorMessage, 'no_pic') => 'Unit belum memiliki PIC.',
-            str_starts_with($errorMessage, 'not_registered_wa') => 'Nomor tidak terdaftar di WhatsApp.',
-            str_starts_with($errorMessage, 'connection_error') => 'Koneksi gagal, akan dicoba ulang otomatis.',
-            str_starts_with($errorMessage, 'rate_limit') => 'Batas pengiriman tercapai.',
-            $errorMessage === 'expired' => 'Perangkat WA terputus.',
-            in_array($errorMessage, ['invalid', 'target invalid'], true) => 'Nomor tidak valid.',
-            $errorMessage === 'insufficient quota' => 'Kuota Fonnte habis.',
-            $errorMessage === 'token invalid' => 'Token API tidak valid.',
-            str_contains($errorMessage, 'disconnected device') => 'Perangkat WA terputus saat pengiriman.',
-            default => $errorMessage,
-        };
-    }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Wa;
 
+use App\Enums\WaEventType;
 use App\Models\WaSendLog;
 
 class WaFailureGuidanceService
@@ -29,6 +30,17 @@ class WaFailureGuidanceService
         $context = $this->context($log);
 
         return match (true) {
+            str_contains($normalized, 'send_unconfirmed_timeout') => [
+                'severity' => 'warning',
+                'category' => 'tidak_pasti',
+                'message' => 'Status pengiriman tidak dikonfirmasi server WhatsApp tepat waktu.',
+                'impact' => "Pesan ke {$recipient} KEMUNGKINAN sudah terkirim, tapi sistem tidak menerima konfirmasinya.",
+                'safety_note' => 'Cek perangkat WhatsApp atau chat penerima dulu agar tidak mengirim dobel.',
+                'recommended_action' => 'Bila di HP penerima belum ada pesan, baru kirim ulang.',
+                'cta_label' => 'Kirim Ulang Setelah Dicek',
+                'cta_target' => 'manual_contact',
+                'retryable' => $retryable,
+            ],
             str_contains($normalized, 'no_phone_number'),
             str_contains($normalized, 'no_pic') => [
                 'severity' => 'danger',
@@ -167,6 +179,7 @@ class WaFailureGuidanceService
             'sent' => 'Terkirim',
             'pending' => 'Menunggu',
             'queued' => 'Belum Pasti',
+            'sending' => 'Sedang Dikirim',
             'held' => 'Ditahan',
             'failed' => $this->guidance($log->error_message, $log)['retryable']
                 ? 'Gagal Sementara'
@@ -175,6 +188,33 @@ class WaFailureGuidanceService
             'cancelled' => 'Dibatalkan',
             'skipped' => 'Dilewati',
             default => (string) $log->status,
+        };
+    }
+
+    public function statusDescription(WaSendLog $log): string
+    {
+        if ($log->status === 'failed') {
+            if (filled($log->error_message)) {
+                return $this->guidance($log->error_message, $log)['message'];
+            }
+
+            return 'Pengiriman gagal, tetapi detail kegagalan belum tersedia.';
+        }
+
+        if ($log->status === 'skipped' && filled($log->error_message)) {
+            return $this->guidance($log->error_message, $log)['message'];
+        }
+
+        return match ($log->status) {
+            'sent' => 'Pesan terkonfirmasi terkirim ke WhatsApp penerima.',
+            'pending' => 'Pesan sudah dibuat dan menunggu jadwal kirim.',
+            'queued' => 'Pesan sudah diterima Fonnte dan menunggu konfirmasi akhir WhatsApp.',
+            'sending' => 'SIMUTU sedang mengirim pesan ke Fonnte.',
+            'held' => 'Pengiriman ditahan sementara sampai kondisi aman untuk dikirim.',
+            'retrying' => 'Pesan sedang dijadwalkan untuk dikirim ulang.',
+            'cancelled' => 'Pengiriman dibatalkan sebelum selesai dikirim.',
+            'skipped' => 'Pesan dilewati dan tidak dikirim.',
+            default => 'Status pengiriman belum dikenali.',
         };
     }
 
@@ -188,11 +228,50 @@ class WaFailureGuidanceService
             return 'Kirim Ulang';
         }
 
-        return match ($log->trigger_label) {
-            'scheduler' => 'Otomatis dari Jadwal',
-            'manual' => 'Dikirim Admin',
-            default => $log->triggered_by_user_id ? 'Dikirim Admin' : 'Otomatis dari Jadwal',
-        };
+        // Pemicu manusia eksplisit selalu berarti dikirim admin, apa pun labelnya.
+        if ($log->triggered_by_user_id) {
+            return 'Dikirim Admin';
+        }
+
+        // Sentinel literal legacy.
+        if ($log->trigger_label === 'scheduler') {
+            return 'Otomatis dari Jadwal';
+        }
+        if ($log->trigger_label === 'manual') {
+            return 'Dikirim Admin';
+        }
+
+        // Pakai mode event sebenarnya bila bisa diidentifikasi dari label atau rule.
+        $event = $this->resolveEvent($log);
+        if ($event) {
+            return match ($event->mode()) {
+                'scheduled' => 'Otomatis dari Jadwal',
+                'manual' => 'Dikirim Admin',
+                default => 'Otomatis Sistem',
+            };
+        }
+
+        // Tidak dikenali: kemungkinan dipicu sistem secara otomatis.
+        return 'Otomatis Sistem';
+    }
+
+    private function resolveEvent(WaSendLog $log): ?WaEventType
+    {
+        if ($log->trigger_label && $event = WaEventType::tryFrom($log->trigger_label)) {
+            return $event;
+        }
+
+        $eventType = $log->rule?->template?->event_type;
+
+        if ($eventType instanceof WaEventType) {
+            return $eventType;
+        }
+
+        if (is_string($eventType)) {
+            return WaEventType::tryFrom($eventType);
+        }
+
+        return null;
     }
 
     private function normalize(?string $errorMessage): string

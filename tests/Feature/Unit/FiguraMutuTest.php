@@ -4,6 +4,7 @@ namespace Tests\Feature\Unit;
 
 use App\Filament\Admin\Pages\FiguraMutu as AdminFiguraMutu;
 use App\Filament\Unit\Pages\FiguraMutu as UnitFiguraMutu;
+use App\Models\Book;
 use App\Models\Unit;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -60,6 +61,28 @@ class FiguraMutuTest extends TestCase
         Livewire::test(UnitFiguraMutu::class)->assertSuccessful();
     }
 
+    public function test_unit_figura_mutu_menolak_unit_di_luar_akses(): void
+    {
+        Book::factory()->create(['year' => 2026, 'status' => 'active']);
+
+        $myUnit    = Unit::factory()->create();
+        $otherUnit = Unit::factory()->create();
+        $manager   = User::factory()->create(['is_active' => true]);
+        $manager->assignRole('penanggungjawab_unit');
+        $manager->units()->attach($myUnit);
+
+        $this->actingAs($manager);
+        Filament::setCurrentPanel('unit');
+
+        Livewire::test(UnitFiguraMutu::class)
+            ->set('data.unit_id', $otherUnit->id)
+            ->set('data.year', 2026)
+            ->call('load')
+            ->assertHasErrors()
+            ->assertSet('selectedUnitId', $myUnit->id)
+            ->assertSet('filtersDirty', true);
+    }
+
     // ─── Admin panel RBAC ────────────────────────────────────────────────────
 
     public function test_admin_bisa_akses_figura_mutu(): void
@@ -71,6 +94,26 @@ class FiguraMutuTest extends TestCase
         Filament::setCurrentPanel('admin');
 
         $this->assertTrue(AdminFiguraMutu::canAccess());
+    }
+
+    public function test_admin_figura_mutu_menolak_tahun_yang_tidak_tersedia(): void
+    {
+        Book::factory()->create(['year' => 2026, 'status' => 'active']);
+
+        $unit = Unit::factory()->create();
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel('admin');
+
+        Livewire::test(AdminFiguraMutu::class)
+            ->set('data.unit_id', $unit->id)
+            ->set('data.year', 2030)
+            ->call('load')
+            ->assertHasErrors()
+            ->assertSet('selectedUnitId', null)
+            ->assertSet('filtersDirty', true);
     }
 
     // ─── PDF route ───────────────────────────────────────────────────────────

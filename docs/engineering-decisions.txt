@@ -1,0 +1,1825 @@
+================================================================================
+SIMUTU — KEPUTUSAN ENGINEERING (REVERSE ENGINEERING ANALYSIS)
+Senior Software Architect Perspective
+Tanggal analisis: 2026-06-30
+================================================================================
+
+Dokumen ini mengkatalogkan seluruh keputusan desain teknis yang ditemukan dalam
+codebase SIMUTU melalui reverse engineering. Setiap keputusan disajikan dalam
+format: Masalah → Alternatif → Solusi → Alasan → Tradeoff → Dampak.
+
+Sumber: 21 ADR resmi (docs/adr/), migrasi database, kode service/job layer,
+middleware, policy, dan konfigurasi infrastruktur.
+
+Total keputusan terdokumentasi: 55 keputusan
+
+
+================================================================================
+BAGIAN A — ARSITEKTUR SISTEM
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+A-01. MENGAPA FILAMENT v5 DIPILIH (BUKAN SPA REACT/VUE)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Tim perlu membangun admin panel dengan CRUD kompleks, data grid, filter,
+  export, autentikasi, dan RBAC — semua dalam waktu pengembangan terbatas
+  di proyek magang.
+
+ALTERNATIF:
+  - SPA React/Vue + REST API Laravel: standar industri untuk dashboard modern.
+  - Inertia.js + Vue: hybrid SSR tapi tetap perlu API layer.
+  - Filament v5 (TALL Stack: Tailwind, Alpine, Laravel, Livewire): opinionated
+    admin panel generator berbasis server-side rendering.
+
+SOLUSI YANG DIPILIH:
+  Filament v5. Tidak ada REST API terpisah (ADR-005).
+
+ALASAN:
+  - Tidak ada frontend React/Vue, mobile app, atau sistem eksternal yang perlu
+    integrasi real-time di scope v1.
+  - Filament sudah include RBAC via Spatie Permission native, tabel dengan
+    sorting/filter/search, form builder, action dialogs, notifikasi bell, dan
+    widget sistem — semua tanpa menulis boilerplate.
+  - Security: session-based auth, tidak perlu CORS/token management/API
+    versioning.
+  - Lebih sedikit kode yang perlu ditulis dan ditest.
+
+TRADEOFF:
+  - Integrasi sistem eksternal (SIMRS, SIRS) di v2 butuh penambahan API layer
+    (Laravel Sanctum + routes/api.php terpisah).
+  - Tidak bisa diakses dari mobile app native tanpa refactoring besar.
+  - Ketergantungan tinggi pada ekosistem Filament — upgrade major version
+    berdampak luas.
+
+DAMPAK:
+  Seluruh codebase dibangun di atas paradigma Filament Resource/Page/Widget.
+  Zero REST endpoint. Semua interaksi via Livewire component + server action.
+  Mitigasi v2: tambah Sanctum tanpa ubah Filament sama sekali.
+
+
+────────────────────────────────────────────────────────────────────────────────
+A-02. MENGAPA MULTI-PANEL (ADMIN + UNIT) BUKAN SINGLE PANEL
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Empat role pengguna (admin, direktur, unit_operator, unit_manager) memiliki
+  kebutuhan UI yang sangat berbeda: admin desktop dengan CRUD penuh, direktur
+  read-only, operator mobile untuk input harian, manager desktop untuk laporan.
+  Memaksa semua persona dalam satu panel mengakibatkan navigasi yang
+  overwhelming dan conditional rendering yang kompleks.
+
+ALTERNATIF:
+  - Single panel dengan navigasi conditional per role: satu URL `/admin`,
+    menu disembunyikan per role.
+  - Multi-panel Filament: dua panel terpisah (`/admin` dan `/unit`) dengan
+    routing, tema, dan navigasi independen.
+  - Dua aplikasi Laravel terpisah: benar-benar terpisah dengan session berbeda.
+
+SOLUSI YANG DIPILIH:
+  Multi-panel Filament dengan shared authentication (ADR-015).
+  - Panel `/admin`: role `admin` dan `direktur`.
+  - Panel `/unit`: role `unit_operator` dan `unit_manager`.
+  - Single login di `/login`, redirect otomatis ke panel yang tepat.
+
+ALASAN:
+  - ADR-015 "Single Entry Multi-Panel": satu portal masuk, bukan dua sistem.
+    Satu auth session, satu middleware stack.
+  - Kedua panel punya kebutuhan UI/UX berbeda: Unit panel pakai SPA mode
+    (Livewire navigate), Admin panel tidak. Unit panel mobile-first.
+  - Tema CSS independen (`resources/css/filament/admin/` vs `/unit/`).
+  - `canAccessPanel()` di User model sebagai first routing gate yang bersih.
+  - `RedirectToCorrectPanel` middleware menangani mismatch access dengan UX
+    yang friendly ("wrong-panel" page dengan link ke panel yang benar).
+
+TRADEOFF:
+  - Dua konfigurasi panel, dua set Navigation Provider, dua folder Resources.
+  - Resource yang sama (AuditLog, ExportHistory, AntrianTtd) perlu di-register
+    di kedua panel dengan permission berbeda.
+  - Penambahan fitur baru perlu dipertimbangkan di dua panel.
+
+DAMPAK:
+  Pengguna unit tidak pernah bisa melihat menu Admin meski tahu URL-nya karena
+  `canAccessPanel()` dan `FilamentAuthenticate` middleware menolak di level
+  routing sebelum controller dieksekusi. Keamanan berlapis tanpa perlu policy
+  per-resource untuk case ini.
+
+
+────────────────────────────────────────────────────────────────────────────────
+A-03. MENGAPA TIDAK ADA REST API
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Awalnya tim mendokumentasikan daftar REST endpoint (GET/POST/PUT/DELETE)
+  untuk semua modul — mengasumsikan arsitektur SPA.
+
+ALTERNATIF:
+  REST API terpisah dengan Laravel Sanctum/Passport.
+
+SOLUSI YANG DIPILIH:
+  Tidak ada REST API. Semua interaksi via Filament/Livewire server-side (ADR-005).
+
+ALASAN:
+  Scope v1 tidak punya: frontend SPA, mobile app native, atau sistem eksternal
+  yang butuh integrasi real-time. Membangun API tanpa consumer = over-engineering
+  dengan biaya tambahan security (CORS, token management, versioning).
+
+TRADEOFF:
+  Sistem eksternal (SIMRS) di v2 butuh API layer baru. Mobile app native tidak
+  bisa dibangun tanpa refactoring.
+
+DAMPAK:
+  Nol endpoint di `routes/api.php`. Semua business logic tersentralisasi di
+  Service layer yang bisa dipakai kembali saat API layer ditambahkan nanti.
+
+
+================================================================================
+BAGIAN B — DATABASE DESIGN
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+B-01. MENGAPA POSTGRESQL BUKAN MYSQL
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Tech stack awal menggunakan MySQL 8.4 tanpa justifikasi tertulis. SIMUTU
+  memiliki dua kolom JSON kritis (`snapshot_data`, `draft_data`), query
+  agregasi berulang, dan kebutuhan constraint partial unique index.
+
+ALTERNATIF:
+  - MySQL 8.4 LTS: umum di ekosistem PHP Indonesia, familiar bagi IT RS.
+  - PostgreSQL 16: `jsonb` binary, SQL standar ISO, MVCC lebih bersih.
+
+SOLUSI YANG DIPILIH:
+  PostgreSQL (ADR-007). Versi produksi: PostgreSQL 18.x.
+
+ALASAN:
+  1. `jsonb` binary storage dengan GIN index vs MySQL `json` yang text + parse
+     on query. Kritis untuk query partial ke `snapshot_data`.
+  2. Partial unique index (`WHERE status = 'active'`) didukung native.
+     MySQL tidak punya partial index.
+  3. CHECK constraint `(denominator_value >= 0)` — MySQL support terbatas
+     di versi lama.
+  4. `NULLS NOT DISTINCT` untuk unique index yang melibatkan nullable column
+     (dipakai di `book_kamus_sections`).
+  5. Sintaks SQL standar ISO lebih portabel.
+  6. MVCC tidak bergantung undo log terpisah — lebih terprediksi untuk write.
+
+TRADEOFF:
+  - Query tanggal wajib `EXTRACT(MONTH FROM input_date)`, bukan `MONTH()`.
+  - IT RS lebih familiar dengan MySQL — kurva belajar operasional.
+  - Testing dengan SQLite (default Laravel) punya perbedaan perilaku untuk
+    beberapa fitur PostgreSQL-specific (CHECK constraint, NULLS NOT DISTINCT).
+
+DAMPAK:
+  Beberapa fitur schema yang tidak mungkin di MySQL jadi tersedia:
+  partial unique index di `books`, `revision_requests`, `book_kamus_documents`;
+  `NULLS NOT DISTINCT` di `book_kamus_sections`; CHECK constraint di
+  `daily_inputs`; Virtual Generated Column (PostgreSQL 18) untuk masa depan.
+
+
+────────────────────────────────────────────────────────────────────────────────
+B-02. MENGAPA INPUT DATA HARIAN (BUKAN BULANAN)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  PRD v1 mengasumsikan input per bulan — satu baris per indikator per bulan.
+  Pada 12 Maret 2026, analisis file Excel aktual RS Prima Medika mengungkapkan
+  bahwa setiap baris = satu tanggal, bukan satu bulan. Model mental awal salah.
+
+ALTERNATIF:
+  - Input bulanan (model awal): satu baris per bulan.
+  - Input kumulatif bulanan: nilai N dan D bisa di-update setiap hari.
+  - Input harian: satu baris per hari per mapping.
+
+SOLUSI YANG DIPILIH:
+  Input harian. Tabel `daily_inputs` dengan `input_date date` (ADR-004).
+
+ALASAN:
+  - Sesuai cara kerja aktual RS (ditemukan dari file Excel nyata).
+  - Granularitas harian memungkinkan heatmap kalender, backfill per tanggal,
+    dan identifikasi hari "tidak ada pasien" (N=0 D=0, lihat B-05).
+  - Race condition pada kumulatif bulanan: dua user update bersamaan.
+  - Audit trail lebih jelas per hari.
+
+TRADEOFF:
+  - Schema: tabel `daily_inputs` menggantikan `monthly_inputs`. Volume baris
+    lebih besar (31 hari × N mapping × 12 bulan).
+  - UI lebih kompleks: heatmap kalender, backfill multi-tanggal.
+  - Kolom `result` tidak disimpan (derived) — kalkulasi always on-the-fly.
+
+DAMPAK:
+  Formula bulanan: `SUM(N where D>0) / SUM(D where D>0) × 100`.
+  Progress pengisian diukur per hari: "X dari 31 hari terisi."
+  Unique constraint `(mapping_id, input_date)` mencegah duplikasi.
+
+
+────────────────────────────────────────────────────────────────────────────────
+B-03. MENGAPA KOLOM `result` TIDAK DISIMPAN DI DATABASE
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Perlu menampilkan capaian harian (persentase N/D) di UI dan laporan.
+  Apakah disimpan di kolom `result` atau dihitung saat dibutuhkan?
+
+ALTERNATIF:
+  - Simpan `result` sebagai kolom: query langsung tanpa perhitungan.
+  - Hitung on-the-fly via Eloquent Attribute accessor.
+
+SOLUSI YANG DIPILIH:
+  Tidak ada kolom `result`. Semua dihitung dari `numerator_value` dan
+  `denominator_value`. Accessor di Model untuk per-baris; `LaporanService`
+  untuk agregat bulanan.
+
+ALASAN:
+  - Derived data yang disimpan menciptakan risiko konsistensi: jika formula
+    berubah (ADR-011 mengubah aturan D=0), kolom `result` lama akan salah.
+  - ADR-008 Prinsip 1 (SSOT): formula kalkulasi hanya boleh ada di satu tempat.
+  - PostgreSQL 18 mendukung Virtual Generated Column untuk masa depan jika
+    perlu index pada hasil kalkulasi.
+
+TRADEOFF:
+  - Setiap tampilan yang butuh `result` harus hitung ulang — lebih berat CPU.
+  - Mitigasi: cache via Redis per (mappingId, tahun, bulan) di `LaporanService`.
+
+DAMPAK:
+  Perubahan formula (ADR-011: exclude D=0) tidak perlu migrasi data.
+  Satu tempat fix, semua laporan langsung benar.
+
+
+────────────────────────────────────────────────────────────────────────────────
+B-04. MENGAPA `BookIndicator extends Pivot` BUKAN `extends Model`
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  `book_indicators` adalah join table antara `books` dan `indicators`.
+  Namun ia perlu menyimpan `snapshot_data` JSON dan menjadi target foreign
+  key dari `indicator_unit_mappings.book_indicator_id`.
+
+ALTERNATIF:
+  - `extends Model` biasa: full Eloquent model behaviour.
+  - `extends Pivot`: Eloquent pivot class dengan relasi many-to-many.
+
+SOLUSI YANG DIPILIH:
+  `extends Pivot` dengan `public $incrementing = true` (override default Pivot).
+
+ALASAN:
+  - `Pivot` didesain untuk join table yang perlu diakses via `belongsToMany()
+    ->using(BookIndicator::class)`. Ini mempertahankan konsistensi dengan
+    cara Laravel bekerja.
+  - `$incrementing = true` override diperlukan karena Pivot default ke false
+    (composite PK), tapi `book_indicators` punya auto-increment `id` sendiri
+    karena `indicator_unit_mappings` butuh FK ke `id`-nya.
+  - `snapshot_data` JSON menyimpan 21 field definisi indikator saat dipilih
+    ke buku — jika indikator diedit kemudian, laporan historis tidak terpengaruh.
+
+TRADEOFF:
+  - `Pivot` tanpa `$incrementing = true` akan gagal insert karena tidak
+    men-generate ID. Bug ini halus dan sulit didiagnosis.
+  - Dokumentasi Laravel tidak secara eksplisit membahas kasus ini.
+
+DAMPAK:
+  Kamus indikator bisa diedit tanpa merusak data historis. Data yang sudah
+  dipakai di buku ter-snapshot. ADR-008: "Snapshot data pada BookIndicator
+  captures indicator metadata at book-creation time."
+
+
+────────────────────────────────────────────────────────────────────────────────
+B-05. MENGAPA `SubmissionPeriod` ADA SEBAGAI TABEL TERPISAH
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Status "terbuka/tertutup" periode input perlu dilacak. Bisa saja hanya
+  kolom boolean di tabel `units` atau `books`. Tapi state ini per-unit
+  per-bulan per-buku — bukan per-unit atau per-buku secara global.
+
+ALTERNATIF:
+  - Kolom `is_locked boolean` di tabel `units`: hanya satu state per unit.
+  - Kolom `is_locked` di tabel `books`: satu state untuk semua unit.
+  - Tabel `submission_periods` terpisah: satu baris per kombinasi unik.
+
+SOLUSI YANG DIPILIH:
+  Tabel `submission_periods` dengan unique constraint `(book_id, unit_id,
+  period_month, period_year)`.
+
+ALASAN:
+  - State adalah per-unit-per-bulan-per-buku. Kolom di parent table tidak
+    bisa merepresentasikan ini.
+  - Perlu audit trail lengkap untuk KARS: siapa buka, kapan, alasan reopen.
+    Kolom `opened_by`, `opened_at`, `locked_at`, `open_reason` harus ada.
+  - `open_until` mendukung reopen berbatas waktu (bukan selamanya terbuka).
+  - `auto_reminded_at` mencegah scheduler kirim WA reminder dua kali.
+  - Validation workflow columns (`validation_status`, `submitted_at`, dll)
+    untuk two-step approval flow.
+
+TRADEOFF:
+  - Setiap periode butuh row baru — managed by `SyncSubmissionPeriods` scheduler.
+  - Query perlu JOIN ke `submission_periods` untuk cek status period.
+
+DAMPAK:
+  Admin bisa reopen periode tertentu per unit tanpa mempengaruhi unit lain.
+  Audit trail lengkap untuk KARS tersimpan per periode. `scopeEffectivelyOpen()`
+  menangani logika `open_until` secara transparan ke caller.
+
+
+────────────────────────────────────────────────────────────────────────────────
+B-06. MENGAPA CHECK CONSTRAINT DI DATABASE (3-LAYER VALIDASI)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Validasi N <= D dan D >= 0 perlu ditegakkan. Di mana meletakkan validasi ini?
+
+ALTERNATIF:
+  - Hanya di UI (Livewire): bisa dibypass dengan request langsung.
+  - Hanya di FormRequest (backend): tidak ada safety net.
+  - Tiga layer: UI + FormRequest + DB constraint.
+
+SOLUSI YANG DIPILIH:
+  3 layer validasi (ADR-008 Prinsip 7):
+  Layer 1 — Livewire UI: UX feedback realtime.
+  Layer 2 — `StoreDailyInputRequest`: garis pertahanan terakhir di HTTP layer.
+  Layer 3 — PostgreSQL CHECK constraint: safety net untuk race condition atau
+             akses langsung ke DB.
+
+ALASAN:
+  "Fail Fast, Fail Loudly untuk Data Medis" (ADR-008). Data capaian indikator
+  mutu RS dipakai untuk akreditasi KARS — data yang salah berdampak nyata.
+  Layer 3 hanya bisa di-skip dengan akses langsung ke database, bukan via app.
+
+TRADEOFF:
+  - CHECK constraint tidak jalan di SQLite (untuk testing). Model `DailyInput`
+    punya `booted()` hook yang mirror constraint ini untuk SQLite compatibility.
+  - Tiga layer = tiga tempat yang perlu diupdate jika aturan berubah.
+
+DAMPAK:
+  Tidak ada data N > D yang bisa masuk database melalui cara apapun kecuali
+  akses langsung oleh DBA. Data historis terjamin konsisten.
+
+
+────────────────────────────────────────────────────────────────────────────────
+B-07. MENGAPA PARTIAL UNIQUE INDEX DI TABEL `books`
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Constraint: hanya satu buku aktif per tahun. Tapi draft dan archived
+  untuk tahun yang sama boleh ada banyak.
+
+ALTERNATIF:
+  - Unique index biasa pada `year`: memblokir semua duplikasi per tahun,
+    termasuk draft dan archived.
+  - Partial unique index pada `year WHERE status = 'active'`.
+  - Application-level check: lebih lambat, tidak atomic.
+
+SOLUSI YANG DIPILIH:
+  PostgreSQL partial unique index:
+  `CREATE UNIQUE INDEX books_year_active_unique ON books (year) WHERE status = 'active'`
+
+ALASAN:
+  Standard unique index memblokir pembuatan draft baru untuk tahun yang sudah
+  punya buku archived. Partial index menarget hanya baris aktif — boleh ada
+  banyak draft/archived tapi hanya satu active per tahun. Race condition
+  aktivasi bersamaan juga tercegah di DB level.
+
+TRADEOFF:
+  - SQLite untuk testing tidak mendukung partial index — test menggunakan
+    SQLite tidak bisa test constraint ini.
+
+DAMPAK:
+  Dua admin tidak bisa secara bersamaan mengaktifkan dua buku di tahun yang
+  sama, bahkan jika terjadi race condition di application level.
+
+
+────────────────────────────────────────────────────────────────────────────────
+B-08. MENGAPA `data_hash` ADA DI TABEL `exports`
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  PDF export berat (Gotenberg headless Chromium). Jika user download ulang
+  laporan yang datanya belum berubah, perlu cara untuk serve cached file.
+
+ALTERNATIF:
+  - Selalu regenerate: simple tapi mahal.
+  - Cache key berdasarkan filter parameter: bisa stale jika data berubah
+    tanpa filter berubah.
+  - SHA-256 hash dari data aktual: akurat tapi perlu komputasi hash.
+
+SOLUSI YANG DIPILIH:
+  `data_hash char(64)` di tabel `exports`. SHA-256 hex digest dari data
+  laporan yang dihasilkan `LaporanService::computeReportHash()`.
+
+ALASAN:
+  - Content-addressable: hash berubah otomatis saat data berubah, meski
+    filter sama.
+  - Integrity verification: signed PDF hash bisa diverifikasi post-signing.
+  - Trust chain: jika PDF ditandatangani, hash membuktikan konten tidak
+    berubah setelah signing.
+
+TRADEOFF:
+  - Komputasi hash setiap export membutuhkan waktu tambahan.
+  - Hash hanya akurat jika `buildCanonicalReportData()` bersifat deterministik.
+
+DAMPAK:
+  Export deduplication dan integrity verification tersedia. Chain of custody
+  dokumen bisa dibuktikan secara kriptografis.
+
+
+────────────────────────────────────────────────────────────────────────────────
+B-09. MENGAPA `is_active` DI `indicator_unit_mappings` (BUKAN HARD DELETE)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Admin ingin menghentikan suatu unit dari input indikator tertentu ke depan.
+  Tapi mapping sudah punya `daily_inputs` historis yang tidak boleh hilang.
+
+ALTERNATIF:
+  - Hard delete mapping: hilangkan FK constraint → data historis orphan.
+  - Soft delete (Laravel `SoftDeletes`): kolom `deleted_at`.
+  - Custom `is_active boolean`: lebih eksplisit, tidak pakai Eloquent trait.
+
+SOLUSI YANG DIPILIH:
+  Kolom `is_active boolean default true`. Mapping di-nonaktifkan, bukan dihapus.
+
+ALASAN:
+  Integritas data historis tidak bisa dikompromikan. `daily_inputs` terikat ke
+  `mapping_id` via FK. Hard delete = orphan data. Soft delete via `is_active`
+  lebih eksplisit untuk business intent "mapping ini tidak aktif lagi" vs
+  "mapping ini dihapus karena salah input".
+
+TRADEOFF:
+  - Perlu filter `is_active = true` di setiap query yang hanya ingin mapping aktif.
+  - Scheduler period creation wajib cek `is_active = true`.
+
+DAMPAK:
+  Admin bisa nonaktifkan mapping tanpa kehilangan 2 tahun data historis.
+  Laporan historis tetap valid karena mapping masih ada di database.
+
+
+────────────────────────────────────────────────────────────────────────────────
+B-10. MENGAPA ATL DAN PDSA PAKAI TABEL TERPISAH
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Dua jenis tindak lanjut: ATL (Analisis Tindak Lanjut, bulanan) dan PDSA
+  (Plan-Do-Study-Act, triwulan). Apakah dipakai satu tabel dengan `type`
+  discriminator?
+
+ALTERNATIF:
+  - Satu tabel `follow_up_records` dengan kolom `type` dan union of columns.
+  - Dua tabel terpisah: `atl_records` dan `pdsa_records`.
+
+SOLUSI YANG DIPILIH:
+  Dua tabel terpisah (ADR-012).
+
+ALASAN:
+  - Cadence berbeda: ATL bulanan, PDSA triwulan.
+  - Column shape berbeda: ATL punya `root_cause` + `action_plan` (2 field),
+    PDSA punya Plan + Do + Study + Act (4 field PDSA cycle KARS).
+  - Trigger logic berbeda: ATL trigger dari single month miss, PDSA dari
+    quarterly average miss.
+  - Single table dengan discriminator = banyak nullable columns + kompleksitas
+    conditional validation.
+
+TRADEOFF:
+  - Dua model, dua resource Filament, dua job generator.
+  - Query keduanya perlu JOIN terpisah jika mau tampilkan dalam satu view.
+
+DAMPAK:
+  Setiap tabel bisa dioptimalkan independently. `GenerateAtlRecordsJob` dan
+  `GeneratePdsaRecordsJob` bisa dikonfigurasi berbeda (timeout, retry).
+
+
+================================================================================
+BAGIAN C — DOMAIN MODEL & BUSINESS RULES
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+C-01. MENGAPA N=0 D=0 DIIZINKAN (ADR-011)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Sistem sebelumnya memblokir D=0. Ruang Operasi (OK) tidak bisa merekam
+  "tidak ada operasi hari ini." Monitoring salah membaca sebagai "belum isi" →
+  WA reminder tidak relevan dikirim ke unit yang sudah lapor "tidak ada pasien."
+
+ALTERNATIF:
+  - Biarkan kosong (tidak ada row): tidak bisa dibedakan dari "lupa mengisi."
+  - Input N=0 D=0 diizinkan: merekam "tidak ada kegiatan hari ini."
+
+SOLUSI YANG DIPILIH:
+  N=0 DAN D=0 diizinkan sebagai input valid (ADR-011).
+  Constraint: D=0 DAN N>0 tetap INVALID (secara klinis tidak mungkin).
+
+ALASAN:
+  Dokter/perawat tidak bisa input jika tidak ada pasien. Sistem yang memaksa
+  input dalam kondisi tidak ada pasien adalah sistem yang salah desainnya.
+  Pemisahan "tidak ada pasien" vs "belum lapor" adalah informasi berharga.
+
+TRADEOFF:
+  - Formula kalkulasi harus mengeksklusi baris D=0:
+    `WHERE denominator_value > 0` di semua query kalkulasi.
+  - Jika semua hari adalah N=0 D=0, capaian = null / "Belum Ada Data" (bukan
+    pembagian nol yang akan crash).
+  - Tiga kategori status kalender (merah/abu-abu/biru) vs dua sebelumnya.
+
+DAMPAK:
+  WA reminder lebih akurat: hanya kirim ke unit yang benar-benar belum isi,
+  bukan ke unit yang sudah lapor "tidak ada pasien." Monitoring Admin tidak
+  menampilkan false positive "belum isi."
+
+
+────────────────────────────────────────────────────────────────────────────────
+C-02. MENGAPA PDSA TRIWULANAN (BUKAN BULANAN/ROLLING)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Sistem perlu mendeteksi kegagalan indikator dan mewajibkan PDSA. Kapan
+  trigger: setiap bulan tidak tercapai? Tiga bulan berturut-turut (rolling)?
+  Per kuartal kalender?
+
+ALTERNATIF:
+  - Trigger setiap bulan tidak tercapai: terlalu sering, memberatkan unit.
+  - 3 bulan berturut-turut (rolling): sulit dikomunikasikan, tidak familiar
+    secara manajerial RS.
+  - Per triwulan kalender (Q1=Jan-Mar, Q2=Apr-Jun, dst): familiar, standar.
+
+SOLUSI YANG DIPILIH:
+  Triwulan kalender + PDSA non-blocking (ADR-012).
+
+ALASAN:
+  User (Super Admin) dan pembimbing akademik memilih triwulan karena familiar
+  secara manajerial di RS. PDSA non-blocking karena blocking menghambat input
+  data harian yang lebih kritis untuk akreditasi KARS.
+
+TRADEOFF:
+  - Hanya dievaluasi 4x setahun — kegagalan bulan pertama tidak langsung
+    ditangkap.
+  - GeneratePdsaRecordsJob pakai `firstOrCreate` + window 3 hari untuk
+    toleransi scheduler failure.
+
+DAMPAK:
+  PDSA muncul di sidebar "Ruang Kerja Mutu" sebagai todo tanpa memblokir
+  operasional. Sesuai standar KARS yang mensyaratkan PDSA per siklus kuartal.
+
+
+────────────────────────────────────────────────────────────────────────────────
+C-03. MENGAPA HIERARKI KATEGORI INM/IMP-RS/IMP-UNIT/IM-UNIT
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Rancangan awal menggunakan "Layer" (Nasional/Provinsi/RS/Unit) yang tidak
+  sesuai standar Kamus Profil Indikator Mutu Prioritas Starkes 2022 KARS.
+
+ALTERNATIF:
+  Terminologi "Layer" lama vs terminologi resmi KARS.
+
+SOLUSI YANG DIPILIH:
+  4 kategori resmi Starkes 2022 (ADR-014):
+  1. INM — Indikator Nasional Mutu
+  2. IMP-RS — Indikator Mutu Prioritas Rumah Sakit
+  3. IMP-Unit — Indikator Mutu Prioritas Unit
+  4. IM-Unit — Indikator Mutu Unit
+  Strategi dual naming: nama visual pendek di UI, kode resmi di laporan formal.
+
+ALASAN:
+  Comply dengan standar akreditasi. Terminalogi yang salah = laporan tidak
+  diterima KARS.
+
+TRADEOFF:
+  - Kolom `layer` di tabel `indicators` enumerasinya berubah total dari
+    `nasional|provinsi|rs|unit` menjadi `nasional|imp_rs|imp_unit|unit`.
+  - Seluruh PRD, ERD, dan UI diperbarui.
+
+DAMPAK:
+  Laporan menggunakan terminologi yang diterima KARS. Badge di UI menggunakan
+  nama pendek agar tidak memenuhi layar.
+
+
+────────────────────────────────────────────────────────────────────────────────
+C-04. MENGAPA SATU BUKU AKTIF PER TAHUN
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  RS Prima Medika menggunakan satu set indikator per tahun (sesuai siklus
+  akreditasi KARS tahunan). Apakah boleh ada beberapa buku aktif sekaligus?
+
+SOLUSI YANG DIPILIH:
+  Constraint: hanya satu buku aktif per tahun (partial unique index di PostgreSQL).
+  Draft boleh banyak, archived boleh banyak — hanya active yang dibatasi satu.
+
+ALASAN:
+  Akreditasi KARS mengacu pada satu "program mutu" per tahun. Dua buku aktif
+  = laporan tidak konsisten, monitoring membingungkan.
+
+DAMPAK:
+  Admin dipaksa menonaktifkan buku lama sebelum mengaktifkan buku baru.
+  Tidak bisa terjadi secara tidak sengaja (enforced di DB level).
+
+
+================================================================================
+BAGIAN D — KALKULASI & SINGLE SOURCE OF TRUTH
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+D-01. MENGAPA `LaporanService` SEBAGAI SSOT KALKULASI
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Formula `SUM(N)/SUM(D)×100` bisa diimplementasikan di banyak tempat:
+  ExportJob, DashboardWidget, LaporanPage, GenerateAtlJob, GeneratePdsaJob.
+  Duplikasi formula berarti jika aturan berubah (seperti ADR-011 exclude D=0),
+  harus fix di semua tempat — dan mudah terlewat satu.
+
+ALTERNATIF:
+  - Formula inline di tiap consumer.
+  - Trait/Helper function.
+  - Service class dedicated (SSOT pattern).
+
+SOLUSI YANG DIPILIH:
+  `LaporanService` sebagai SSOT. Method `getCapaianBulanan()` satu-satunya
+  implementasi formula (ADR-008 Prinsip 1).
+
+ALASAN:
+  Data indikator mutu dipakai untuk akreditasi KARS. Inconsistency antara
+  angka di laporan PDF vs dashboard admin = reputasi sistem hancur. SSOT
+  mencegah ini secara struktural.
+
+TRADEOFF:
+  - Semua consumer bergantung pada satu class — bottleneck jika service ini
+    lambat.
+  - Mitigasi: Redis cache per (mappingId, tahun, bulan), TTL 15 menit.
+  - Method `getCapaianBulananBulk()` untuk bulk load agar tidak N+1 query.
+
+DAMPAK:
+  Perubahan formula (ADR-011 exclude D=0) dilakukan di satu tempat → semua
+  laporan, dashboard, export, dan ATL/PDSA generation langsung menggunakan
+  formula baru. Tidak ada lag atau inkonsistensi.
+
+
+────────────────────────────────────────────────────────────────────────────────
+D-02. MENGAPA `CalculationStrategy` INTERFACE
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Semua indikator RS Prima Medika adalah persentase (N/D). Tapi masa depan
+  mungkin ada indikator tipe lain (rate per 1000, absolute count).
+
+SOLUSI YANG DIPILIH:
+  Interface `CalculationStrategy` dengan `calculate(Collection)` dan
+  `isAchieved(float, float, string)`. V1 implement `RateCalculation`.
+
+ALASAN:
+  Open/Closed Principle (ADR-008 Prinsip 5): tambah formula baru = tambah class
+  baru, tidak ubah `LaporanService`. Dependency Injection membuat swapping mudah.
+
+TRADEOFF:
+  Abstraksi prematur jika formula tidak pernah berubah. Tapi biaya tambahnya
+  minimal (satu interface, satu class).
+
+DAMPAK:
+  Jika RS perlu indikator sentinel event (count absolut, bukan persentase),
+  tambahkan `AbsoluteCountCalculation` implements `CalculationStrategy` tanpa
+  menyentuh kode yang sudah ada.
+
+
+────────────────────────────────────────────────────────────────────────────────
+D-03. MENGAPA EVENT-DRIVEN CACHE INVALIDATION
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Cache `LaporanService` harus di-invalidate saat `daily_inputs` berubah.
+  Di mana meletakkan `Cache::forget()`?
+
+ALTERNATIF:
+  - `Cache::forget()` di controller/service setelah save: tersebar, mudah lupa.
+  - Observer model + Event + Listener: terstruktur, single point of concern.
+
+SOLUSI YANG DIPILIH:
+  `DailyInputObserver::saved()` → dispatch `DailyInputChanged` event →
+  `InvalidateLaporanCacheListener` forget semua keys terkait.
+  `Cache::forget()` dilarang tersebar di tempat lain (ADR-008 Prinsip 4).
+
+ALASAN:
+  Single point of invalidation. Menambah consumer baru (misal widget baru)
+  tidak perlu tambah `Cache::forget()` di widget itu — otomatis di-cover
+  oleh listener yang ada.
+
+TRADEOFF:
+  - Async event dispatch = invalidation tidak instan jika queue terlambat.
+  - Mitigasi: listener bisa di-dispatch synchronously atau with job untuk
+    kecepatan yang dapat dikonfigurasi.
+
+DAMPAK:
+  Tidak ada `Cache::forget()` yang tersebar di codebase. Audit cache
+  invalidation = cukup baca satu listener file.
+
+
+================================================================================
+BAGIAN E — EXPORT & PDF
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+E-01. MENGAPA GOTENBERG (BUKAN DOMPDF)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  PRD mewajibkan PDF dengan Chart.js charts (Bar Chart, Line Chart).
+  Stack awal menggunakan `barryvdh/laravel-dompdf`. Dompdf tidak mengeksekusi
+  JavaScript — Chart.js tidak bisa dirender. Semua chart di PDF kosong.
+  Tambahan: tanda tangan digital butuh CSS `mix-blend-mode: multiply` —
+  dompdf tidak support.
+
+ALTERNATIF:
+  | Alternatif              | Alasan Ditolak                                   |
+  |-------------------------|--------------------------------------------------|
+  | Tetap dompdf            | Tidak bisa eksekusi JS → Chart.js kosong         |
+  | WeasyPrint              | Tidak support JavaScript                         |
+  | Browsershot/Puppeteer   | Node.js + Puppeteer di container PHP = kompleks  |
+  | Cloudflare Browser      | Data medis sensitif ke server pihak ketiga       |
+  | QuickChart.io API       | Data indikator keluar ke eksternal               |
+  | Custom Node.js service  | Menulis ulang Gotenberg dari nol                 |
+
+SOLUSI YANG DIPILIH:
+  `spatie/laravel-pdf v2` dengan Gotenberg driver (ADR-016).
+  Gotenberg = Docker container (headless Chromium) di `http://gotenberg:3000`.
+
+ALASAN:
+  Chromium mengeksekusi JavaScript penuh. Chart.js, mix-blend-mode, CSS3 penuh
+  — semua jalan identik dengan tampilan browser. Akses internal Docker, zero
+  port binding ke host. `saveQueued()` native dari spatie/laravel-pdf v2
+  konsisten dengan ADR-002 (export via queue).
+
+TRADEOFF:
+  - +1 Docker container (~500MB, RAM minimal saat idle).
+  - Render lebih lambat dari dompdf (~1-3 detik vs <1 detik).
+  - Acceptable: sudah di-queue background, user tidak nunggu loading.
+
+DAMPAK:
+  Chart.js charts tampil sempurna di PDF. TTD overlay dengan `mix-blend-mode:
+  multiply` berfungsi. Tidak ada perubahan kode aplikasi — hanya driver yang
+  ganti.
+
+
+────────────────────────────────────────────────────────────────────────────────
+E-02. MENGAPA EXPORT HISTORY (ADR-018)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Sistem export lama punya 8 masalah kritis:
+  1. Download hanya via notification bell link 30 menit — tidak ada history.
+  2. TTD dan export digabung dalam satu modal — dua concern berbeda.
+  3. Route `/export/download` tanpa auth check — siapapun dengan URL bisa
+     download (security vulnerability).
+  4. File export tidak pernah dihapus — storage tumbuh tidak terbatas.
+  5. TTD di PDSA PDF tidak pernah muncul (bug: `$signer` dikirim ke view
+     tapi tidak dirender).
+  6. Notif body berbohong: "Link berlaku 5 menit" padahal 30 menit.
+  7. `buildData()` duplikat identik di Excel dan PDF job (pelanggaran ADR-008).
+
+SOLUSI YANG DIPILIH:
+  Tabel `exports` baru dengan status lifecycle lengkap.
+  Halaman Export History per panel.
+  Route `/exports/{id}/download` dengan auth + ownership check.
+  `CleanupExpiredExportsJob` daily untuk file management.
+  Re-export dari saved filters (jsonb column).
+
+ALASAN:
+  Security (download tanpa auth), data integrity (TTD tidak muncul), UX
+  (history re-download), dan storage management semua butuh diselesaikan
+  sekaligus karena saling terkait.
+
+TRADEOFF:
+  - Menambah layer kompleksitas: status state machine yang lebih panjang
+    (processing → ready → pending_second_signature → signed → completed).
+  - Flow TTD dua langkah menambah friction (disengaja untuk dokumen resmi).
+  - Wire:poll setiap 5 detik untuk progress indicator.
+
+DAMPAK:
+  Download tidak bergantung pada 30-menit bell link. Chain of custody TTD
+  ter-audit. Storage terkontrol. Semua critical security dan functional bug
+  terselesaikan sekaligus.
+
+
+────────────────────────────────────────────────────────────────────────────────
+E-03. MENGAPA SIGNING FLOW DUA PIHAK SEQUENTIAL
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Laporan PDF resmi RS butuh tanda tangan dua pihak: pihak unit (unit_manager)
+  dan pihak admin/komite mutu. Urutan dan delegasi kewenangan perlu jelas.
+
+ALTERNATIF:
+  - Satu tanda tangan (admin saja): tidak memenuhi prosedur RS Prima Medika.
+  - Dua tanda tangan paralel (siapa duluan boleh): chain of custody tidak jelas.
+  - Sequential: unit_manager dulu, admin kemudian.
+
+SOLUSI YANG DIPILIH:
+  Sequential two-party signing (ADR-018):
+  1. unit_manager export → preview → input password → TTD overlay → status
+     `pending_second_signature` → notif ke admins.
+  2. Admin buka "Antrian TTD" → preview (sudah ada TTD 1) → input password
+     signer → TTD overlay kedua → status `signed` → notif ke unit_manager.
+
+ALASAN:
+  Sesuai prosedur RS Prima Medika. Chain of custody jelas: siapa TTD duluan,
+  kapan, dan siapa yang mengetahui. Setiap aksi tercatat di audit log.
+  "Antrian TTD" halaman khusus memastikan admin tidak terlewat dokumen menunggu.
+
+TRADEOFF:
+  - Admin menginput password signer atas dasar delegasi offline — bukan
+    enforcement teknis, tapi prosedur RS.
+  - Re-render PDF via `RenderSignedPdfJob` setiap kali TTD ditambahkan.
+  - Distributed cache lock di `RenderSignedPdfJob` mencegah double-render.
+
+DAMPAK:
+  Dokumen resmi RS memiliki digital signature dengan audit trail lengkap.
+  Urutan TTD konsisten dan tidak bisa dibypass.
+
+
+────────────────────────────────────────────────────────────────────────────────
+E-04. MENGAPA EXPORT QUEUE vs SYNCHRONOUS (ADR-002)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Kapan export harus blocking (user tunggu) dan kapan background (queue)?
+
+SOLUSI YANG DIPILIH:
+  Queue background untuk: Export PDF semua role (Gotenberg ~1-3 detik),
+  Export Excel Admin/Direktur (data besar lintas semua unit).
+  Synchronous untuk: Export Excel Unit RS (1 unit × 5-10 indikator × 31 hari,
+  selesai dalam milidetik — queue adalah overhead tidak perlu).
+
+ALASAN:
+  - ADR-002: queue hanya saat operasi "terlalu lambat untuk ditunggu."
+  - Excel Unit RS awalnya di-queue. Direvisi ke synchronous (2026-03-21) karena
+    volume kecil — antarmuka queue menambah friction tanpa manfaat.
+  - PDF di-queue karena Gotenberg ~1-3 detik + user tidak perlu tunggu.
+
+TRADEOFF:
+  Dua path export Excel yang berbeda per role bukan over-engineering — mencerminkan
+  perbedaan nyata kebutuhan (volume data besar vs kecil).
+
+DAMPAK:
+  Admin/Direktur: export → loading state → bell notification → download.
+  Unit: tombol → langsung download → toast. Zero queue overhead untuk unit.
+
+
+================================================================================
+BAGIAN F — NOTIFIKASI WHATSAPP
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+F-01. MENGAPA CIRCUIT BREAKER UNTUK WA
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  WA sending via Fonnte API (external). Jika device WA terputus atau token
+  expired, setiap `SendWaMessageJob` akan retry 8x sebelum fail. 100 pesan
+  × 8 retry = 800 failed HTTP calls ke Fonnte — menghabiskan rate limit quota
+  dan worker threads sekaligus.
+
+ALTERNATIF:
+  - Tanpa circuit breaker: exponential backoff retry saja.
+  - Circuit breaker: setelah N consecutive failures, stop sending.
+
+SOLUSI YANG DIPILIH:
+  `WaCircuitBreaker` Redis-backed. Trips setelah 3 consecutive failures.
+  State: closed (normal) → open (holding messages) → closed (manual recovery).
+  Recovery: admin call `WaConnectionService::switchToken()` → breaker close →
+  `ReleaseHeldWaMessages` re-queue semua held messages.
+
+ALASAN:
+  Failure Fonnte API adalah known failure mode (device disconnect, token expire).
+  Tanpa breaker, satu kegagalan multiplies proportional ke queue depth × retry.
+  Breaker "holds" messages (status `held`) bukan drop — zero message loss.
+
+TRADEOFF:
+  - Tier-1 bypass: `RevisionRequestSubmitted` dan `SubmissionLocked` skip
+    circuit breaker karena kritis secara administratif.
+  - Recovery manual: admin harus aktif close breaker setelah fix device.
+  - `ReleaseHeldWaMessages` release dengan rate 6/menit untuk hindari burst.
+
+DAMPAK:
+  Satu device disconnect tidak menghabiskan quota Fonnte atau hang worker pool.
+  Semua pesan yang tertahan di-release secara ordered setelah recovery.
+
+
+────────────────────────────────────────────────────────────────────────────────
+F-02. MENGAPA `ReconcileStuckWaSending` JOB ADA
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Race window antara dua event: (a) `SendWaMessageJob` set status `sending` dan
+  call Fonnte API, (b) Fonnte webhook fire dan update `fonnte_message_id`.
+  Jika worker mati (OOM kill, Redis restart) di antara (a) dan (b), row stuck
+  di status `sending` selamanya karena webhook matching butuh `fonnte_message_id`.
+
+SOLUSI YANG DIPILIH:
+  `ReconcileStuckWaSending` job (everyFiveMinutes). Threshold: 15 menit.
+  Aksi: mark `failed` dengan kode `send_unconfirmed_timeout`, bukan auto-retry.
+
+ALASAN:
+  Domain risk: duplicate WA ke HP staf > satu pesan tidak terkirim.
+  `WaFailureGuidanceService` memetakan `send_unconfirmed_timeout` ke guidance
+  "kemungkinan sudah terkirim, cek dulu" dengan severity warning (bukan error).
+  Admin verifikasi manual lebih aman daripada otomatis resend.
+
+TRADEOFF:
+  Admin perlu cek manual untuk setiap stuck message. Tidak ada auto-recovery.
+  Ini disengaja karena biaya false positive (dobel WA ke staf) lebih tinggi
+  daripada biaya false negative (satu pesan tidak terkirim).
+
+DAMPAK:
+  Row `sending` tidak stuck selamanya. Admin dapat notifikasi dengan guidance
+  yang jelas untuk tindakan. Tidak ada dobel WA.
+
+
+────────────────────────────────────────────────────────────────────────────────
+F-03. MENGAPA TOKEN FONNTE DI SETTINGS DATABASE (BUKAN CONFIG)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Token Fonnte disimpan di `config/services.php` (dari `.env`). Masalah: Laravel
+  Horizon adalah long-running process yang me-cache config saat boot. Jika admin
+  ganti token via UI, Horizon tidak membaca token baru — masih pakai yang lama.
+
+ALTERNATIF:
+  - Config file: sederhana, tapi tidak bisa diganti tanpa restart Horizon.
+  - Database `settings` table: baca fresh setiap request.
+
+SOLUSI YANG DIPILIH:
+  Token dan webhook secret pindah ke `settings` table dengan key `fonnte_token`
+  dan `fonnte_webhook_secret`. Dibaca via `FonnteApiService::token()` dan
+  `::webhookSecret()` yang call `Setting::get()` dengan fallback config.
+
+ALASAN:
+  Long-running process (Horizon) yang cache config saat boot akan "beku"
+  dengan token lama jika token disimpan di config. Database dibaca fresh
+  setiap kali — tidak ada stale config issue.
+
+TRADEOFF:
+  - Setiap WA send butuh `Setting::get('fonnte_token')` — tambahan DB query.
+  - Mitigasi: Setting bisa di-cache dengan TTL pendek.
+  - Tidak boleh hydrate config saat boot: `config(['services.fonnte.token' =>
+    Setting::get(...)])` di AppServiceProvider dilarang karena alasan yang sama.
+
+DAMPAK:
+  Admin bisa ganti token Fonnte via UI tanpa restart Horizon. Atomic switch
+  via `WaConnectionService::switchToken()` yang validate → generate secret →
+  register webhook → simpan — tidak ada state setengah jadi.
+
+
+────────────────────────────────────────────────────────────────────────────────
+F-04. MENGAPA QUOTA SERVICE DENGAN TIER SYSTEM
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Fonnte punya monthly quota. Jika quota habis karena bulk WA reminder,
+  pesan kritis (reopen request, period locked) tidak bisa terkirim.
+
+SOLUSI YANG DIPILIH:
+  `WaQuotaService` dengan two-tier model:
+  - Tier 1 (kritical): `RevisionRequestSubmitted`, `SubmissionLocked` → selalu
+    lolos quota check.
+  - Tier 2 (automated): wajib `usedToday() < dailyCap()` AND `remaining() >
+    TIER_2_MIN_REMAINING` (50 pesan buffer).
+
+ALASAN:
+  Admin butuh tahu jika unit request reopen, dan unit butuh tahu jika period
+  dikunci — ini tidak boleh ter-throttle oleh reminder harian yang berlebihan.
+  Buffer 50 mencegah quota habis sampai nol, reservasi untuk emergency.
+
+TRADEOFF:
+  - Tier 1 bisa menyebabkan quota habis lebih cepat jika ada banyak event kritis.
+  - Daily cap per recipient (max 2/hari) untuk prevent spamming individual staf.
+
+DAMPAK:
+  Bulk WA reminder tidak bisa menghabiskan seluruh quota bulanan. Pesan
+  administratif kritis selalu terkirim meski quota mendekati batas.
+
+
+────────────────────────────────────────────────────────────────────────────────
+F-05. MENGAPA ENUM `WaEventType` BUKAN STRING KONSTANTA
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  19 event WA perlu metadata: label, mode, available variables, deep link URL,
+  example body, source label. Bisa disimpan sebagai string konstanta dengan
+  lookup array, atau sebagai PHP Enum dengan methods.
+
+SOLUSI YANG DIPILIH:
+  PHP Enum `WaEventType` dengan 19 cases, masing-masing punya: `label()`,
+  `mode()` (scheduled/manual/automatic), `availableVars()`, `description()`,
+  `exampleBody()`, `appPath()`/`appUrl()`, `varExamples()`.
+
+ALASAN:
+  Enum adalah type-safe: `dispatchForUnit(WaEventType $event, ...)` tidak bisa
+  menerima string sembarangan. Typo `'submission locked'` vs `'submission_locked'`
+  akan jadi compile-time error, bukan silent match-no-rule bug.
+  Setiap event membawa behavior sendiri — bukan hanya value, tapi juga logic.
+
+TRADEOFF:
+  PHP Enum tidak bisa di-extend (tidak ada inheritance di Enum PHP 8.1+).
+  Menambah event baru = menambah case ke file yang sama.
+
+DAMPAK:
+  `WaEventType::SubmissionLocked->availableVars()` langsung tahu variable
+  apa yang tersedia untuk template. Zero lookup table di tempat lain.
+  Refactoring nama event: satu perubahan di Enum, compiler catch semua caller.
+
+
+================================================================================
+BAGIAN G — KEAMANAN & AUTENTIKASI
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+G-01. MENGAPA GLOBAL SCOPE `UnitScope` (BUKAN MANUAL WHERE CLAUSE)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Unit-side user hanya boleh melihat data unit mereka sendiri. Tanpa guard,
+  unit_operator bisa craft request dengan `mapping_id` milik unit lain (IDOR).
+  Solusi naif: tambahkan `->where('unit_id', auth()->user()->unit_id)` di setiap
+  query. Tapi "setiap query" artinya bisa ada puluhan tempat yang harus diingat.
+
+ALTERNATIF:
+  - Manual `where()` di setiap Resource dan query: error-prone, mudah terlewat.
+  - Global Eloquent Scope via `#[ScopedBy]` attribute: otomatis di-inject.
+
+SOLUSI YANG DIPILIH:
+  `UnitScope` dan `MappingUnitScope` via PHP 8.1 `#[ScopedBy]` attribute di
+  5 model: `IndicatorUnitMapping`, `SubmissionPeriod` (UnitScope); `DailyInput`,
+  `PdsaRecord`, `AtlRecord` (MappingUnitScope).
+
+ALASAN:
+  Global scope = tidak perlu ingat menambahkan filter di setiap query.
+  Menambah Filament Resource baru untuk data unit-scoped? Otomatis sudah terfilter.
+  `MappingUnitScope` menggunakan `whereHas('mapping', ...)` karena `DailyInput`
+  tidak punya kolom `unit_id` langsung (through join).
+  Admin dan direktur pass-through tanpa filtering (role check di dalam scope).
+
+TRADEOFF:
+  - Scope otomatis bisa mengejutkan developer baru yang tidak tahu scope ada.
+  - Perlu `withoutGlobalScope()` untuk admin query yang butuh cross-unit data.
+
+DAMPAK:
+  IDOR secara struktural tidak mungkin untuk 5 model utama. Pentest Round 3
+  mengkonfirmasi unit data isolation passing. Tidak ada satu baris pun manual
+  `->where('unit_id', ...)` yang perlu ditulis di Resource atau controller.
+
+
+────────────────────────────────────────────────────────────────────────────────
+G-02. MENGAPA SOFT LOCK (BUKAN HARD LOCK) UNTUK BRUTE FORCE
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Login brute force protection diperlukan. Hard lock = akun dikunci permanen
+  sampai admin buka. Soft lock = auto-expire setelah N menit.
+
+SOLUSI YANG DIPILIH:
+  Soft lock 15 menit (`lock_expires_at = now()->addMinutes(15)`). Auto-clear
+  di login attempt berikutnya saat `lock_expires_at->isPast()`.
+  `soft_lock_count` track berapa kali locked. Setelah 3 siklus: alert admin.
+
+ALASAN:
+  Konteks klinis: perawat mungkin mistype password berulang saat shift start.
+  Hard lock = admin harus unlock = gangguan operasional RS. Soft lock 15 menit
+  cukup deterrent brute force tapi auto-resolve tanpa intervensi admin.
+  Hard lock masih bisa di-set manual untuk kasus abuse yang jelas.
+
+TRADEOFF:
+  - Attacker dengan waktu bisa tetap brute force dengan sabar (15 menit tiap 6 attempt).
+  - Kombinasi: soft lock + rate limiting `rateLimit(5, 600)` di Login.php memberikan
+    perlindungan berlapis.
+  - Rate limit key: `username|ip` via SHA1 — mencegah false positive (shared IP
+    office) dan false negative (per-username saja).
+
+DAMPAK:
+  Operasional RS tidak terganggu oleh typo password. Security tetap terjaga
+  via kombinasi soft lock + rate limit. Admin di-alert setelah 3 siklus
+  soft lock (pola mencurigakan).
+
+
+────────────────────────────────────────────────────────────────────────────────
+G-03. MENGAPA FORMAT TEMP PASSWORD `SIMTMP######`
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Admin perlu reset password user. Password sementara harus: bisa dikenali
+  sebagai temporary, aman secara kriptografis, mudah dikomunikasikan via WA.
+
+SOLUSI YANG DIPILIH:
+  `'SIMTMP' . str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT)`
+  Menggunakan PHP `random_int()` (CSPRNG), bukan `rand()` atau `mt_rand()`.
+
+ALASAN:
+  - Prefix `SIMTMP`: semantically unambiguous. `ChangePassword::mount()` deteksi
+    `temp_password_set_at !== null` → skip "current password" field, enforce
+    password baru tidak boleh sama dengan `SIMTMP######`.
+  - WA notification menampilkan: "Password sementara: [Temp_Password]" →
+    user tahu ini sementara dan harus diganti.
+  - 10^6 kombinasi cukup untuk single-use credential dengan TTL 30 hari.
+  - `random_int` = CSPRNG — tidak bisa diprediksi bahkan jika seed diketahui.
+
+TRADEOFF:
+  10^6 kurang dari entropy ideal (128-bit). Acceptable karena: single-use,
+  TTL 30 hari, delivered via WA (secure channel ke nomor terdaftar).
+
+DAMPAK:
+  Password sementara self-documenting. User tahu ini harus diganti. Sistem
+  enforce ganti password di first login dengan temp password.
+
+
+────────────────────────────────────────────────────────────────────────────────
+G-04. MENGAPA `UserPolicy` HANYA ADA UNTUK MODEL `User`
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Pentest menemukan IDOR: admin bisa edit atau delete admin lain, termasuk
+  root admin — privilege escalation via account takeover.
+  Tidak ada policy untuk Resource lain.
+
+SOLUSI YANG DIPILIH:
+  `UserPolicy` dengan aturan:
+  - `update`: admin tidak bisa edit admin lain.
+  - `delete`: admin tidak bisa hapus admin lain atau diri sendiri.
+  Resource lain tidak punya Policy class.
+
+ALASAN:
+  Untuk sebagian besar resource, proteksi sudah cukup dari panel separation
+  (unit user tidak bisa akses admin panel) + Global Scope (unit user hanya
+  query data mereka). Policy dibutuhkan hanya saat ada lateral attack dalam
+  role yang sama (admin-on-admin) — kasus `User` model.
+
+TRADEOFF:
+  - Policy harus di-register dan di-test secara terpisah.
+  - Tidak ada policy untuk Resource admin lain → bergantung pada panel-level
+    routing sebagai satu-satunya guard. Jika ada bug di routing, tidak ada
+    backup.
+
+DAMPAK:
+  Admin tidak bisa take over akun admin lain. Pentest finding teratasi.
+  Audit log mencatat siapa coba edit siapa — bahkan attempt yang ditolak.
+
+
+────────────────────────────────────────────────────────────────────────────────
+G-05. MENGAPA `StoreDailyInputRequest` DENGAN 3 LAYER VALIDASI
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Input daily data bisa di-forge: unit_operator mengirim `mapping_id` milik
+  unit lain, atau tanggal di luar periode terbuka.
+
+SOLUSI YANG DIPILIH:
+  `StoreDailyInputRequest` dengan 3 layer:
+  1. `authorize()`: cek `mapping_id` belong ke unit user ini (IDOR prevention).
+  2. `rules()`: structural validation (numeric, date, existence check).
+  3. `withValidator()->after()`: business rules (N<=D logic, period open check).
+
+ALASAN:
+  Authorization di `authorize()` runs before rules — fail-fast. Domain rules
+  di `withValidator()->after()` karena butuh verify `mapping_id` valid dahulu
+  sebelum query `SubmissionPeriod`. Memisahkan 3 concern ke 3 layer = setiap
+  layer testable independently.
+
+TRADEOFF:
+  - Semua 3 layer dalam satu class — bisa jadi panjang.
+  - Dependency: `withValidator()` period check skip jika `rules()` sudah fail
+    (short-circuit pada line 49-50) — logika ini perlu didokumentasikan.
+
+DAMPAK:
+  Tidak ada unit yang bisa input data untuk unit lain (IDOR). Tidak ada input
+  di luar periode terbuka (business rule enforcement). Even jika Livewire UI
+  bypass, HTTP layer tetap catch semua violation.
+
+
+────────────────────────────────────────────────────────────────────────────────
+G-06. MENGAPA ARGON2ID BUKAN BCRYPT
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Laravel default menggunakan bcrypt untuk password hashing.
+
+SOLUSI YANG DIPILIH:
+  Argon2id (`'driver' => 'argon2id'` di `config/hashing.php`).
+  Memory 64MB, threads 1, time 4.
+
+ALASAN:
+  ADR-010: Argon2id adalah pemenang Password Hashing Competition (PHC) 2015.
+  Direkomendasikan OWASP. Lebih tahan GPU/ASIC brute-force karena memory-hard:
+  penyerang butuh banyak RAM untuk setiap hash attempt — GPU dengan banyak core
+  tapi sedikit VRAM per core tidak efektif.
+
+TRADEOFF:
+  - Argon2id lebih berat dari bcrypt (memory 64MB per hash).
+  - Tapi login jarang terjadi (tidak setiap request) — overhead acceptable.
+  - Perlu PHP extension `ext-sodium`.
+
+DAMPAK:
+  Password user RS lebih aman jika database bocor. Brute-force attack lebih
+  mahal secara hardware. Compliance dengan rekomendasi OWASP terbaru.
+
+
+────────────────────────────────────────────────────────────────────────────────
+G-07. MENGAPA AUTH EXTENSIBILITY BASELINE (ADR-017)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  v1 menggunakan standalone username+password. RS membuka kemungkinan SSO via
+  API gateway kepegawaian di v2. Bagaimana v1 tidak menghalangi v2?
+
+SOLUSI YANG DIPILIH:
+  4 aturan wajib (ADR-017):
+  1. Selalu `Auth::attempt()`, bukan `Hash::check()` manual.
+  2. Kolom `password` nullable di `users` (SSO user tidak punya local password).
+  3. Kolom `auth_provider` (default `'local'`): memungkinkan hybrid auth v2.
+  4. Thin Login — post-login logic via Laravel Event `Authenticated`.
+
+ALASAN:
+  Laravel Guard system by design mendukung multiple auth driver. Jika semua
+  auth logic melalui `Auth` facade, mengganti driver di v2 tidak menyentuh
+  business logic apapun.
+
+TRADEOFF:
+  - `password` nullable berarti application code tidak boleh assume password
+    selalu ada.
+  - Kolom `auth_provider` perlu di-manage saat user provisioning.
+
+DAMPAK:
+  Menambah SSO di v2: 1) Custom Guard class, 2) update auth.php, 3)
+  SsoLoginController, 4) assign `auth_provider='sso'`. Zero perubahan di
+  business logic, RBAC, audit log, Filament Resource.
+
+
+================================================================================
+BAGIAN H — INFRASTRUKTUR & DEPLOYMENT
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+H-01. MENGAPA LOCAL STORAGE (BUKAN CLOUDFLARE R2)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Keputusan awal (ADR-006a): Cloudflare R2 (S3-compatible) untuk file export.
+  Direvisi ke local storage (ADR-006b).
+
+ALASAN REVISI:
+  RS Prima Medika tidak memerlukan redundansi off-site untuk file export yang
+  sifatnya ephemeral (auto-delete 30 hari). R2 memerlukan:
+  - Dependency tambahan (`league/flysystem-aws-s3-v3`).
+  - Credentials produksi (access key, secret, bucket).
+  - Setup tambahan untuk staging vs production.
+
+SOLUSI YANG DIPILIH:
+  Local storage `storage/app/private/`. Zero external dependency.
+  `FILESYSTEM_DISK=local` di semua environment.
+
+TRADEOFF:
+  - File export hilang jika server rebuild/redeploy tanpa volume backup.
+  - IT RS perlu backup Docker volume `storage/` secara berkala.
+  - Acceptable: user bisa re-export kapan saja dari Export History (ADR-018).
+
+DAMPAK:
+  Zero R2 dependency. Setup deployment lebih sederhana. Re-export always
+  available via saved `filters` jsonb column di `exports` table.
+
+
+────────────────────────────────────────────────────────────────────────────────
+H-02. MENGAPA DOCKER MULTI-SERVICE ARCHITECTURE
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Deployment di server on-premise RS. Perlu isolasi antara PHP, database,
+  queue worker, scheduler, dan PDF renderer.
+
+SOLUSI YANG DIPILIH:
+  Docker Compose dengan 7+ services: `app` (PHP-FPM), `webserver` (Nginx),
+  `db` (PostgreSQL), `redis`, `horizon` (queue worker), `scheduler` (cron),
+  `gotenberg` (PDF renderer). `mailpit` hanya di development.
+
+ALASAN:
+  - Isolasi: crash di `horizon` tidak mematikan `app`.
+  - Reproducibility: `docker-compose up` menghasilkan environment identik
+    di lokal, staging, dan production.
+  - Security: PostgreSQL tidak expose port ke host, Gotenberg hanya accessible
+    dari internal Docker network.
+  - Scaling: `horizon` bisa di-scale independent dari `app`.
+
+TRADEOFF:
+  - +1 container Gotenberg (~500MB) untuk PDF capability.
+  - Kompleksitas operasional lebih tinggi dari single-server PHP.
+  - IT RS perlu familiar dengan Docker CLI.
+
+DAMPAK:
+  Environment consistency antara development dan production. Zero "works on my
+  machine" issues. IT RS bisa restart service individual tanpa down seluruh sistem.
+
+
+────────────────────────────────────────────────────────────────────────────────
+H-03. MENGAPA QUEUE SEPARATION (wa/exports/scheduled/default)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Semua jobs di queue `default` — WA send, PDF export, scheduler jobs bersaing
+  resource. Burst PDF export bisa delay WA send kritis.
+
+SOLUSI YANG DIPILIH:
+  - `wa` queue: WA jobs (IO-bound, latency-sensitive, ~15s timeout).
+  - `exports` queue: PDF/Excel export (CPU/memory heavy, 120s timeout).
+  - `scheduled` queue: maintenance jobs (daily, low concurrency).
+  - `default` queue: sisanya.
+
+ALASAN:
+  ADR-021 Performance Audit menemukan queue isolation as critical fix (Q3).
+  WA send butuh low latency (120-second cancel window). PDF export butuh
+  lebih lama. Mencampur keduanya = burst export bisa delay WA.
+
+TRADEOFF:
+  - Horizon config lebih kompleks (4 supervisor pools).
+  - Masing-masing queue perlu worker tersendiri yang mengkonsumsi memory.
+
+DAMPAK:
+  WA send tidak pernah diblokir oleh PDF export yang sedang berjalan.
+  Scheduled maintenance tidak mengganggu interactive workload.
+
+
+────────────────────────────────────────────────────────────────────────────────
+H-04. MENGAPA SCHEDULER TIMING DIPILIH SEPERTI INI
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  13 scheduled jobs perlu dijadwalkan agar tidak saling bertabrakan dan
+  sesuai kebutuhan operasional RS.
+
+SOLUSI YANG DIPILIH:
+  - 00:01 `SyncSubmissionPeriods` (1st of month): buka periode baru sebelum
+    jobs lain butuh periode yang ada.
+  - 00:05 `LockSubmissionPeriodsJob`: kunci di tengah malam agar sudah terkunci
+    saat staf mulai kerja pagi.
+  - 00:10 `GenerateAtlRecordsJob`: setelah lock, pakai data final bulan kemarin.
+  - 00:15 `GeneratePdsaRecordsJob`: setelah ATL, hindari Redis contention.
+  - 08:00 `CheckWaScheduleJob`: WA reminder di awal hari kerja Indonesia,
+    bukan tengah malam.
+  - Every 1 min `PollFonnteDevice`: heartbeat. Dua miss berturut = stale alert.
+  - Every 5 min `ReconcileStuckWaSending`: window 15 menit stale, deteksi
+    dalam 5 menit → max latency 5 menit.
+  - 02:00 `CleanupExpiredExportsJob`: low-traffic window, sebelum backup.
+  - 02:30/02:45 `backup:clean`/`backup:run`: setelah export cleanup.
+
+DAMPAK:
+  Tidak ada race condition antar scheduled jobs. WA reminder diterima staf
+  di awal hari kerja (bukan jam 2 pagi). Lock jobs selesai sebelum shift pagi.
+
+
+================================================================================
+BAGIAN I — UX & PRODUCT DECISIONS
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+I-01. MENGAPA DASHBOARD ADMIN SELALU BULAN BERJALAN (ADR-001 & ADR-009)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Dashboard Admin butuh menampilkan kondisi operasional harian (deadline, progress
+  hari ini, alert). Tapi halaman analitik (Monitoring, Laporan) butuh period
+  selector. Haruskah semua halaman pakai period selector yang sama?
+
+SOLUSI YANG DIPILIH:
+  Dashboard Admin: selalu fixed bulan berjalan (tidak ada period selector).
+  Area analitik (Monitoring, Trend, Laporan): global period context dari session.
+  Dua konteks waktu yang berbeda untuk dua purpose yang berbeda (ADR-009 Opsi B).
+
+ALASAN:
+  Dashboard adalah pusat alert operasional harian. Jika dashboard bisa di-set
+  ke bulan lalu, admin bisa salah baca kondisi saat ini. Area analitik
+  membutuhkan historical exploration — period selector adalah UX esensial.
+
+TRADEOFF:
+  - Dua konteks waktu di area Admin bisa membingungkan.
+  - Mitigasi: badge periode aktif di UI saat mode historis aktif.
+  - Fallback ke bulan berjalan jika session period context invalid.
+
+DAMPAK:
+  Admin tidak pernah secara tidak sengaja melihat kondisi bulan lalu di
+  dashboard operasional. Analitik tetap flexible untuk eksplorasi historis.
+
+
+────────────────────────────────────────────────────────────────────────────────
+I-02. MENGAPA BELL NOTIFICATION HANYA UNTUK EVENT TERTENTU (ADR-019)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Sistem bell tidak konsisten: hanya dipakai di 3 export jobs, event workflow
+  penting hanya pakai toast yang hilang saat navigasi.
+
+SOLUSI YANG DIPILIH:
+  Prinsip: "Bell = event yang terjadi di luar sesi aktif user, dan user perlu
+  tahu untuk ambil tindakan."
+  Test 3 pertanyaan: (1) user sedang online saat event? (2) perlu ambil aksi?
+  (3) terlewat = masalah? Jika semua ya → bell wajib.
+
+ALASAN:
+  Toast hilang saat navigate. Background job (export, ATL generate, PDSA generate)
+  terjadi saat user mungkin sudah pindah halaman. Bell persistent sampai di-read.
+
+TRADEOFF:
+  - Bell terlalu banyak = notification fatigue. Mitigasi: title dan body
+    informatif, tidak ada bell untuk event minor.
+  - Generate jobs kirim notif per unit — bisa banyak sekaligus.
+
+DAMPAK:
+  Admin selalu tahu ada PDSA/ATL baru. unit_manager tahu status review tanpa
+  polling manual. Bell hanya untuk event yang benar-benar membutuhkan perhatian.
+
+
+────────────────────────────────────────────────────────────────────────────────
+I-03. MENGAPA CONCURRENT LOGIN DIIZINKAN (ADR-015)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Apakah satu akun boleh login dari beberapa device sekaligus?
+
+SOLUSI YANG DIPILIH:
+  Concurrent login diizinkan (keputusan sadar, ADR-015).
+
+ALASAN:
+  Konteks RS: perawat sering berbagi perangkat dan kredensial shift. Memblokir
+  concurrent login = gangguan operasional shift kerja. "Perangkat dibagi,
+  akun dibagi" adalah realita operasional RS kecil-menengah Indonesia.
+
+TRADEOFF:
+  - Audit log (`entered_by`) mencatat akun yang digunakan, bukan individu
+    fisik yang mengetik. Keterbatasan inheren dari shared credential policy.
+  - Ini didokumentasikan sebagai konsekuensi kebijakan yang diterima (bukan bug).
+
+DAMPAK:
+  Tidak ada session collision di RS. Operasional tidak terganggu. Audit trail
+  masih berfungsi di level akun — keterbatasan diakui dan didokumentasikan.
+
+
+────────────────────────────────────────────────────────────────────────────────
+I-04. MENGAPA UX "FRICTION" UNTUK AKSI DESTRUKTIF (ADR-015)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Admin bisa melakukan aksi destruktif (hapus unit, unlock periode, rollback)
+  dengan satu klik — berisiko aksi tidak disengaja.
+
+SOLUSI YANG DIPILIH:
+  Friction design: untuk aksi destruktif, admin wajib mengetik alasan eksplisit
+  atau kata "KONFIRMASI" sebelum tombol eksekusi menyala.
+
+ALASAN:
+  "Mematikan refleks auto-click" (ADR-015). Aksi yang butuh ketik ulang tidak
+  bisa dilakukan secara tidak sadar. Alasan yang diketik juga masuk audit log.
+
+TRADEOFF:
+  - UX lebih friction untuk admin yang sering melakukan aksi ini.
+  - Acceptable tradeoff: kesalahan destruktif lebih mahal dari friction.
+
+DAMPAK:
+  Reopen periode, hapus unit, atau unlock data membutuhkan konfirmasi aktif.
+  Alasan masuk `SubmissionPeriod.open_reason` — audit trail lengkap untuk KARS.
+
+
+────────────────────────────────────────────────────────────────────────────────
+I-05. MENGAPA PROTOTYPE TERPISAH UNTUK MOBILE DAN DESKTOP (ADR-013)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Tim desain mencoba merancang UI untuk dua persona berbeda (operator mobile
+  dan manager desktop) dalam satu folder prototipe. Hasilnya: CSS eksplosif,
+  susah iterasi, risiko merusak desain yang sudah jadi.
+
+SOLUSI YANG DIPILIH:
+  Dua folder prototype terpisah untuk kecepatan iterasi (ADR-013).
+  Produk akhir: satu codebase komponen responsif via Tailwind CSS.
+
+ALASAN:
+  Pemisahan prototype = kecepatan eksplorasi desain, bukan pemisahan sistem.
+  Fase development menyatukan kembali ke satu responsive codebase.
+
+DAMPAK:
+  Zero pemisahan di production. `/unit` panel adalah satu URL yang adaptif
+  untuk semua viewport. Prototype separation adalah alat desain sementara.
+
+
+================================================================================
+BAGIAN J — PERFORMANCE & SCALABILITY
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+J-01. MENGAPA REDIS CACHE DENGAN KEY GRANULAR PER MAPPING
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  `getCapaianBulanan()` dipanggil berkali-kali per halaman (Monitoring, Dashboard,
+  Laporan) — berpotensi N+1 query ke database.
+
+SOLUSI YANG DIPILIH:
+  `Cache::remember()` dengan key format:
+  `capaian:{mappingId}:{tahun}:{bulan}` — TTL 15 menit.
+  `getCapaianBulananBulk()` untuk load banyak mapping sekaligus, mengisi
+  cache keys yang sama sehingga `getCapaianBulanan()` individual bisa hit cache.
+
+ALASAN:
+  Granularitas per mapping = invalidasi presisi (hanya mapping yang ada
+  `daily_inputs` baru yang di-invalidate). Cache-poisoning lintas mapping
+  tidak mungkin. Bulk method dan single method berbagi cache namespace.
+
+TRADEOFF:
+  - TTL 15 menit: ada window di mana data stale bisa tampil.
+  - Event-driven invalidation via `DailyInputObserver` mengatasi ini:
+    save → forget cache → data fresh immediately.
+  - Cache keys tanpa namespace = risiko collision di multi-environment Redis.
+    Fix: prefix `config('app.name')` (ADR-021 M5).
+
+DAMPAK:
+  2400 queries cold cache (Laporan RS Tahunan) → O(1) redis reads pada warm cache.
+  Dashboard Admin dengan 50 unit × 10 indikator = 500 potential queries → <50ms.
+
+
+────────────────────────────────────────────────────────────────────────────────
+J-02. MENGAPA DATE RANGE QUERY BUKAN `whereMonth()`/`whereYear()`
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Query awal menggunakan `whereMonth('input_date', $month)->whereYear('input_date',
+  $year)`. PostgreSQL translates to `EXTRACT(MONTH FROM input_date) = ?` yang
+  tidak bisa menggunakan B-tree index pada kolom `input_date`.
+
+SOLUSI YANG DIPILIH:
+  Ganti ke date range: `WHERE input_date >= startOfMonth AND input_date <
+  startOfNextMonth` (ADR-021 C2).
+
+ALASAN:
+  Range query bisa menggunakan B-tree index pada `input_date`. Index sudah ada
+  (`UNIQUE(mapping_id, input_date)`) — hanya butuh ganti query pattern.
+  Index scan vs full table scan: signifikan untuk tabel dengan jutaan baris.
+
+TRADEOFF:
+  Query sedikit lebih panjang. Date range calculation perlu distandarisasi
+  agar konsisten.
+
+DAMPAK:
+  Query daily_inputs untuk satu bulan dari full scan menjadi index range scan.
+  Untuk RS dengan 5 tahun data × 50 unit × 15 indikator = ~1.4M rows, ini
+  perbedaan antara 50ms dan 5ms.
+
+
+────────────────────────────────────────────────────────────────────────────────
+J-03. MENGAPA WINDOW 3 HARI UNTUK SCHEDULER ATL/PDSA (ADR-021)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  `GenerateAtlRecordsJob` dan `GeneratePdsaRecordsJob` menggunakan `isSameDay()`
+  — hanya berjalan pada tanggal spesifik (1 Mei, 1 Agustus, dst). Jika scheduler
+  gagal tepat pada hari itu, window terlewat → tidak ada ATL/PDSA selama
+  1 bulan (ATL) atau 3 bulan (PDSA).
+
+SOLUSI YANG DIPILIH:
+  Ganti ke window 3 hari: job berjalan jika `today >= triggerDate` dan
+  `today <= triggerDate + 3 hari`. Aman karena `firstOrCreate` = idempotent.
+
+ALASAN:
+  Scheduler bisa gagal karena: server restart, Docker deploy, OS maintenance.
+  Window 3 hari memberikan toleransi tanpa risiko duplikasi karena unique
+  constraint `(mapping_id, period_month, period_year)` dan `firstOrCreate`.
+
+TRADEOFF:
+  Job tetap berjalan setiap hari selama window 3 hari (tapi idempotent, tidak
+  ada efek samping jika sudah ada record).
+
+DAMPAK:
+  ATL dan PDSA generation tidak terlewat karena satu kali scheduler fail.
+  Hospital tidak kehilangan 1 quarter PDSA karena server restart tidak terjadwal.
+
+
+================================================================================
+BAGIAN K — SPESIFIK IMPLEMENTASI
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+K-01. MENGAPA `Spatie\Activitylog` (BUKAN CUSTOM AUDIT LOG)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Akreditasi KARS mensyaratkan audit trail untuk semua perubahan data.
+
+SOLUSI YANG DIPILIH:
+  Spatie Laravel Activitylog v4 + `tapActivity()` di setiap Model penting
+  untuk menambahkan `subject_label` yang human-readable.
+
+ALASAN:
+  Zero boilerplate: `LogsActivity` trait + `getActivitylogOptions()` sudah
+  handle create/update/delete automatically. Channel taxonomy: `model` (CRUD),
+  `auth` (login events), `system` (job/scheduler) untuk filter di AuditLogResource.
+  Pruning 365 hari via `activitylog:clean` — tidak perlu custom cron.
+
+TRADEOFF:
+  - Library opinionated: kolom dan structure sudah fixed.
+  - `$causer` mencatat akun (bukan individu fisik jika shared credential).
+
+DAMPAK:
+  Setiap CRUD di 15+ model penting tercatat otomatis. Audit log readable:
+  `subject_label` menampilkan nama unit/indikator bukan ID numerik.
+  Append-only — tidak bisa diedit bahkan oleh admin.
+
+
+────────────────────────────────────────────────────────────────────────────────
+K-02. MENGAPA `SettingKey` ENUM (BUKAN MAGIC STRING)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  28 setting keys tersebar di codebase: `Setting::get('fonnte_token')`,
+  `Setting::get('wa_monthly_cap')`, dll. Magic string bisa typo tanpa compile error.
+
+SOLUSI YANG DIPILIH:
+  Enum `SettingKey` dengan 28 cases, masing-masing punya `default()` method
+  yang return typed default value.
+
+ALASAN:
+  - Centralisasi defaults: deployment baru dengan zero DB rows masih dapat
+    nilai aman (`WaMonthlyCap → 800`, `WaDailyCap → 40`, dll).
+  - Type safety: `Setting::get(SettingKey::FonnteToken)` vs string langsung.
+  - IDE autocomplete + refactoring aman.
+
+DAMPAK:
+  Admin bisa lihat semua 28 setting yang tersedia via IDE tanpa hunting
+  magic strings di seluruh codebase. Default values terdokumentasi di enum
+  itu sendiri.
+
+
+────────────────────────────────────────────────────────────────────────────────
+K-03. MENGAPA `ProcessSignatureImageJob` DENGAN IMAGICK + GD FALLBACK
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Tanda tangan digital di-upload sebagai gambar (bisa PNG dengan background putih).
+  PDF butuh tanda tangan transparan agar `mix-blend-mode: multiply` berfungsi.
+
+SOLUSI YANG DIPILIH:
+  `ProcessSignatureImageJob`:
+  - Primary: Imagick dengan fuzz 20% untuk remove near-white pixels (robust
+    untuk foto tanda tangan yang di-scan).
+  - Fallback: GD library dengan BFS flood-fill dari 4 sudut untuk remove
+    background putih.
+
+ALASAN:
+  Imagick tidak selalu tersedia di semua server. GD adalah extension PHP
+  yang hampir universally available. Dua metode dengan graceful fallback
+  = compatibility tanpa membutuhkan specific PHP extension.
+
+TRADEOFF:
+  - GD BFS flood-fill bisa gagal jika tanda tangan menyentuh tepi gambar.
+  - Imagick fuzz 20% bisa terlalu agresif untuk tanda tangan dengan detail halus.
+
+DAMPAK:
+  TTD overlay bekerja di semua server environment. Tidak ada dependency hard
+  pada Imagick yang mungkin tidak tersedia di hosting RS.
+
+
+────────────────────────────────────────────────────────────────────────────────
+K-04. MENGAPA SOFT DELETE HANYA UNTUK UNIT, USER, INDICATOR (BUKAN SEMUA)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Soft delete memberikan safety net untuk aksi hapus. Tapi tidak semua entitas
+  perlu soft delete — bisa menambah kompleksitas query.
+
+SOLUSI YANG DIPILIH:
+  Soft delete hanya untuk: `Unit`, `User`, `Indicator`.
+  Entitas lain (DailyInput, Mapping, SubmissionPeriod) tidak punya soft delete.
+
+ALASAN:
+  - `Unit` dan `User`: perlu audit trail, bisa di-restore jika salah hapus.
+  - `Indicator`: kamus indikator bisa di-deaktivasi (`is_active`) dan
+    soft delete jika benar-benar dihapus dari kamus.
+  - `DailyInput`: data operasional harian. Jika salah input, di-koreksi dengan
+    input baru, bukan di-delete. Soft delete di tabel ini = overhead tidak perlu.
+  - `Mapping`: pakai `is_active` untuk nonaktifkan (bukan soft delete) karena
+    ada `daily_inputs` historis yang FK ke mapping.
+
+DAMPAK:
+  Scope query lebih bersih untuk entitas tanpa soft delete. Filament Resource
+  tidak perlu `TrashedFilter` di mana-mana. Pemisahan concern yang jelas:
+  "dihapus tapi bisa restore" vs "dinonaktifkan untuk ke depan."
+
+
+────────────────────────────────────────────────────────────────────────────────
+K-05. MENGAPA OPTIMISTIC LOCKING DI `InputHarian` (BUKAN PESSIMISTIC)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  Dua perawat di shift yang sama bisa submit `daily_input` untuk tanggal dan
+  indikator yang sama bersamaan (race condition).
+
+SOLUSI YANG DIPILIH:
+  Optimistic locking via `updated_at` comparison di `DailyInputForm`.
+  Saat submit: cek apakah `updated_at` di DB sama dengan nilai yang di-load
+  saat form dibuka. Jika berbeda → conflict, tampilkan pesan error.
+
+ALASAN:
+  ADR-008 Prinsip 9: "Tidak ada locking di v1." PostgreSQL MVCC + unique
+  constraint `(mapping_id, input_date)` + `DB::transaction(REPEATABLE READ)`
+  sudah cukup. Window konflik sangat sempit (submit ~100ms). Pessimistic lock
+  menambah kompleksitas dengan 4+ titik baru tanpa menyelesaikan masalah nyata
+  di skala RS kecil-menengah.
+
+TRADEOFF:
+  - Race condition masih mungkin terjadi jika dua submit dalam milidetik yang sama.
+  - Unique constraint di DB level adalah safety net terakhir.
+
+DAMPAK:
+  Zero deadlock risk. Query tidak memblokir satu sama lain. Untuk RS dengan
+  jumlah concurrent user kecil (50-100 user), ini appropriate.
+
+
+────────────────────────────────────────────────────────────────────────────────
+K-06. MENGAPA DRAFT AUTOSAVE MENGGUNAKAN LOCALSTORAGE (BUKAN DATABASE)
+────────────────────────────────────────────────────────────────────────────────
+
+MASALAH AWAL:
+  ADR-003 awalnya menetapkan auto-save draft ke database via kolom `draft_data`
+  di tabel `indicators`. Diimplementasikan berbeda.
+
+SOLUSI YANG DIPILIH:
+  Draft autosave via Alpine.js localStorage dengan key `simutu_draft_inputharian_{userId}`.
+  Clear on `input-harian-saved` event.
+
+ALASAN:
+  - localStorage: zero database write per keystroke. Tidak ada latency.
+  - Per-user key: `{userId}` mencegah draft tercampur antar user di device yang sama.
+  - Scope: ini draft untuk form input harian, bukan draft indikator baru (ADR-003
+    merujuk ke wizard kamus). Konteks berbeda.
+
+TRADEOFF:
+  - Draft hilang jika user clear browser storage atau ganti perangkat.
+  - Tidak ada sync antar perangkat.
+  - Acceptable: input harian adalah operasi cepat (isi N dan D), bukan konten panjang.
+
+DAMPAK:
+  Tidak ada database write per keystroke. UX: form tidak kehilangan data jika
+  user navigasi keluar dan kembali dalam sesi yang sama.
+
+
+================================================================================
+RINGKASAN KEPUTUSAN
+================================================================================
+
+TOTAL KEPUTUSAN TERDOKUMENTASI: 55
+
+Distribusi per domain:
+  A. Arsitektur Sistem       : 3 keputusan
+  B. Database Design         : 10 keputusan
+  C. Domain Model            : 4 keputusan
+  D. Kalkulasi & SSOT        : 3 keputusan
+  E. Export & PDF            : 4 keputusan
+  F. Notifikasi WhatsApp     : 5 keputusan
+  G. Keamanan & Autentikasi  : 7 keputusan
+  H. Infrastruktur           : 4 keputusan
+  I. UX & Product            : 5 keputusan
+  J. Performance             : 3 keputusan
+  K. Implementasi Spesifik   : 7 keputusan
+
+ADR yang menjadi sumber utama:
+  ADR-001: Dashboard Admin Design
+  ADR-002: Queue vs Synchronous
+  ADR-003: UX Principles
+  ADR-004: Input Harian vs Bulanan
+  ADR-005: Tidak Ada REST API
+  ADR-006: File Storage (R2 → Local)
+  ADR-007: PostgreSQL vs MySQL
+  ADR-008: SE Principles (SSOT, SoC, Event-driven Cache)
+  ADR-009: Global Period Context
+  ADR-010: Security Baseline
+  ADR-011: N=0 D=0 Input
+  ADR-012: PDSA Triwulan
+  ADR-013: Mobile/Desktop Separation
+  ADR-014: Kategori INM/IMP
+  ADR-015: Multi-Panel RBAC
+  ADR-016: Gotenberg vs dompdf
+  ADR-017: Auth Extensibility
+  ADR-018: Export History & Signing
+  ADR-019: Bell Notification Strategy
+  ADR-020: Error Handling
+  ADR-021: Performance Audit
+
+Keputusan tambahan dari analisis kode (tidak ada ADR resmi):
+  - BookIndicator extends Pivot
+  - is_active vs hard delete pada mapping
+  - Partial unique index pada revision_requests
+  - NULLS NOT DISTINCT untuk book_kamus_sections
+  - Draft autosave via localStorage
+  - SettingKey Enum untuk 28 settings
+  - WaEventType Enum dengan behavior methods
+  - CalculationStrategy interface
+  - 3-layer validation untuk DailyInput
+  - UserPolicy hanya untuk model User
+  - Optimistic locking vs pessimistic
+  - ProcessSignatureImageJob Imagick + GD fallback
+  - Queue separation 4 queues
+
+================================================================================
+END OF DOCUMENT
+================================================================================

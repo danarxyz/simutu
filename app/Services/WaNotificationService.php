@@ -241,6 +241,10 @@ class WaNotificationService
             return null;
         }
 
+        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
+        $delaySeconds = $cancelWindow + random_int(0, 30);
+        $scheduledAt = now()->addSeconds($delaySeconds);
+
         $log = WaSendLog::create([
             'wa_notification_rule_id' => null,
             'unit_id' => $unitId,
@@ -250,13 +254,12 @@ class WaNotificationService
             'recipient_name' => $resolvedUser?->name,
             'message_sent' => $message,
             'status' => 'pending',
+            'scheduled_send_at' => $scheduledAt,
             'forced_send' => $force,
         ]);
 
-        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
-
         SendWaMessageJob::dispatch($log->id, $normalizedPhone, $message)
-            ->delay(now()->addSeconds($cancelWindow + random_int(0, 30)));
+            ->delay($scheduledAt);
 
         return $log;
     }
@@ -489,6 +492,11 @@ class WaNotificationService
 
         Redis::setex($idempotencyKey, 86400, '1');
 
+        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
+        $staggerBase = $isTier1Event ? 0 : $index * (int) Setting::get(SettingKey::WaStaggerSeconds);
+        $jitter = $isTier1Event ? 0 : random_int(0, 30);
+        $scheduledAt = now()->addSeconds($cancelWindow + $staggerBase + $jitter);
+
         $log = WaSendLog::create([
             'wa_notification_rule_id' => $rule->id,
             'unit_id' => $unit->id,
@@ -498,15 +506,12 @@ class WaNotificationService
             'recipient_name' => $user->name,
             'message_sent' => $renderedMessage,
             'status' => 'pending',
+            'scheduled_send_at' => $scheduledAt,
         ]);
-
-        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
-        $staggerBase = $isTier1Event ? 0 : $index * (int) Setting::get(SettingKey::WaStaggerSeconds);
-        $jitter = $isTier1Event ? 0 : random_int(0, 30);
 
         SendWaMessageJob::dispatch($log->id, $phone, $renderedMessage)
             ->allowWhenCircuitOpen($isTier1Event)
-            ->delay(now()->addSeconds($cancelWindow + $staggerBase + $jitter));
+            ->delay($scheduledAt);
     }
 
     private function renderTemplate(string $body, array $context): string

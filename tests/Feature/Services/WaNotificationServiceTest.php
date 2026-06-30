@@ -217,6 +217,24 @@ class WaNotificationServiceTest extends TestCase
         ]);
     }
 
+    public function test_dispatch_direct_records_estimated_send_time(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        User::factory()->create([
+            'phone_number' => '081234567890',
+            'wa_confirmed_at' => now(),
+            'wa_opt_out' => false,
+        ]);
+
+        Queue::fake();
+
+        $log = $this->service->dispatchDirect('081234567890', 'msg', null, 'manual_test', force: true);
+
+        $this->assertNotNull($log);
+        $this->assertNotNull($log->scheduled_send_at, 'ETA pengiriman harus dicatat saat dispatch.');
+        $this->assertTrue($log->scheduled_send_at->isFuture(), 'ETA pengiriman harus di masa depan.');
+    }
+
     public function test_dispatch_direct_skips_unconfirmed_user_without_force(): void
     {
         config(['services.fonnte.token' => 'test-token']);

@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Auth;
 
 class Dashboard extends \Filament\Pages\Dashboard
 {
+    protected static ?string $title = 'Beranda';
+
     public function getColumns(): int | array
     {
         return 1;

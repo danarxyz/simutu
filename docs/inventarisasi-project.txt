@@ -1,0 +1,1398 @@
+================================================================================
+SIMUTU — INVENTARISASI PROJECT (REVERSE ENGINEERING)
+Senior Software Architect Analysis
+Tanggal: 2026-06-30
+================================================================================
+
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+TUJUAN
+------
+SIMUTU (Sistem Informasi Manajemen Mutu) adalah aplikasi web internal untuk
+RS Prima Medika yang menggantikan proses monitoring mutu berbasis Excel dan
+folder sharing.
+
+MASALAH BISNIS YANG DISELESAIKAN
+----------------------------------
+Masalah Sebelumnya                          | Solusi SIMUTU
+--------------------------------------------|-----------------------------------------------
+Input indikator via Excel manual            | Form input harian terstruktur per indikator
+Tidak ada validasi N>D atau rumus otomatis  | Validasi multi-layer: Livewire + FormRequest + DB CHECK
+Laporan dibuat manual                       | Export otomatis PDF/Excel dengan hash integritas
+Tidak ada TTD digital                       | TTD digital sequential dua pihak dengan re-render PDF
+Komunikasi via WA personal                  | WA notification system otomatis via Fonnte API
+Tidak ada PDSA/ATL formal                   | Auto-generate PDSA (per kuartal) dan ATL (per bulan)
+Arsip kamus mutu manual                     | PDF Kamus RS dan Kamus Unit assembled otomatis
+Tidak ada monitoring pengisian real-time    | Dashboard monitoring drill-down 4 level
+
+AKTOR SISTEM
+------------
+Role Spatie             | Persona                | Panel  | Akses Utama
+------------------------|------------------------|--------|----------------------------------
+admin                   | Admin / Komite Mutu    | /admin | God-mode semua fitur
+manajemen               | Direktur / Manajemen   | /admin | Read-only + ekspor + TTD
+pengisi_data_unit       | Petugas Operasional    | /unit  | Input harian, kalender, backfill
+penanggungjawab_unit    | Manajer / Ka. Ruangan  | /unit  | Laporan, PDSA, ATL, Figura Mutu, TTD
+
+ALUR KERJA SISTEM KESELURUHAN
+------------------------------
+Setup (Admin)
+├── Buat Unit → Buat User → Assign ke Unit
+├── Buat Buku Tahunan → Tambah Indikator → Aktivasi
+└── Pemetaan Indikator ke Unit (Matrix)
+
+Siklus Bulanan
+├── Sistem buka SubmissionPeriod otomatis (hari ke-1)
+├── Operator input N/D harian (pengisi_data_unit)
+├── Manajer review data → submit ke Admin (penanggungjawab_unit)
+├── Admin validasi per indikator (approve/reject)
+├── Sistem kunci periode setelah grace period (H+5)
+│   ├── Buka kembali: via RevisionRequest atau admin direct
+│   └── Notif WA otomatis ke PIC Unit
+
+Tindak Lanjut
+├── ATL auto-generate untuk indikator tidak tercapai bulanan
+├── PDSA auto-generate untuk indikator tidak tercapai per kuartal
+└── Manajer isi analisa → admin review
+
+Pelaporan
+├── Laporan Unit / RS → PDF + Excel dengan hash integritas
+├── TTD digital sequential via ExportSignature
+├── Kamus Profil Mutu → assembled PDF per unit / RS
+└── Figura Mutu → visual PDF ringkasan per unit/tahun
+
+MODUL UTAMA & HUBUNGAN
+-----------------------
+Book (Buku Tahunan)
+├── BookIndicator (pivot Book <-> Indicator)
+│   └── IndicatorUnitMapping (mapping ke Unit)
+│       ├── DailyInput (input harian)
+│       ├── SubmissionPeriod (periode pengisian per unit)
+│       │   ├── IndicatorValidation (validasi per indikator)
+│       │   └── RevisionRequest (permintaan buka ulang)
+│       ├── PdsaRecord (per kuartal)
+│       └── AtlRecord (per bulan)
+│
+Export
+├── ExportSignature (slot TTD per ekspor)
+└── SignatureRole (konfigurasi penanda tangan default)
+
+WA System
+├── WaTemplate (template pesan)
+├── WaNotificationRule (aturan penerima + jadwal)
+└── WaSendLog (riwayat pengiriman)
+
+
+================================================================================
+2. FITUR
+================================================================================
+
+--------------------------------------------------------------------------------
+MASTER DATA
+--------------------------------------------------------------------------------
+
+F-MD-01: Manajemen Unit
+-----------------------
+Tujuan          : CRUD unit rumah sakit beserta PIC dan assignment ke pengguna
+User            : admin
+Masalah         : Unit tersebar di Excel/folder tanpa struktur, tidak ada PIC terdefinisi
+Kompleksitas    : Medium
+Lokasi          : Admin Panel -> Master Data -> Daftar Unit
+File utama      : app/Filament/Admin/Resources/UnitResource.php
+Migration       : 2026_04_18_100001_create_units_table
+                  2026_04_18_100002_create_unit_user_table
+                  2026_06_19_231729_add_jabatan_ttd_to_unit_user_table
+Model           : App\Models\Unit
+Filament        : UnitResource (Admin)
+                  Relation managers: IndicatorMappingsRelationManager, UsersRelationManager
+Service         : UnitAssignmentService (sync user-unit dengan jabatan_ttd)
+Migration tabel : units (id, name, code, pic_user_id, is_active, timestamps, softDeletes)
+                  unit_user pivot (id, user_id, unit_id, jabatan_ttd, timestamps)
+
+Form fields     : name, code, pic_user_id (Select dari role penanggungjawab_unit)
+Table actions   : View (dengan WA link ke PIC), Edit, Delete (cek mappings), Restore, ForceDelete
+
+Business rules:
+- Unit di-soft-delete bukan dihapus permanen
+- PIC Unit = user dengan role penanggungjawab_unit yang ter-assign ke unit itu
+- Satu unit bisa punya banyak user (operator dan manajer)
+- Tidak bisa hapus unit jika masih ada mapping aktif
+
+-------
+
+F-MD-02: Pengaturan Sistem (Settings)
+--------------------------------------
+Tujuan          : Konfigurasi runtime sistem: grace period, WA, banner, Fonnte API
+User            : admin
+Masalah         : Config hardcoded di .env, tidak bisa diubah tanpa deployment
+Kompleksitas    : High
+Lokasi          : Admin Panel -> Sistem -> Pengaturan Sistem
+File utama      : app/Filament/Admin/Pages/SystemSettings.php
+Migration       : 2026_04_18_100011_create_settings_table + beberapa alter wa_* settings
+Model           : App\Models\Setting, App\Enums\SettingKey (28 keys)
+Service         : WaConnectionService (connect/refresh Fonnte), FonnteApiService
+
+28 Setting Keys:
+- Period           : grace_period_days, triage_overdue_expiry_months
+- Banner           : system_banner_active, system_banner_message, system_banner_type
+- Laporan          : laporan_form_prefix
+- Figura Mutu      : figura_mutu_bg, content X/Y/Width/Height/Scale
+- WA Quota         : wa_monthly_cap (800), wa_daily_cap (40), wa_daily_user_cap (2)
+                     wa_quota_warning_threshold (300), wa_stagger_seconds (120)
+                     wa_cooldown_hours (6), wa_cancel_window_seconds (120)
+- Fonnte           : fonnte_token, fonnte_webhook_secret
+- Admin            : admin_wa_number
+
+Business rules:
+- Dirty tracking: tombol Save hanya aktif saat ada perubahan
+- Phone admin dinormalisasi (0/+62 -> 62)
+- Switch token: atomic (validasi -> generate secret -> daftar webhook -> simpan)
+- Setting di-cache 1 jam per key, invalidate otomatis saat saved/deleted
+
+-------
+
+F-MD-03: Konfigurasi Penanda Tangan Default
+--------------------------------------------
+Tujuan          : Konfigurasi siapa yang jadi penanda tangan default tiap slot TTD per jenis ekspor
+User            : admin
+Kompleksitas    : Medium
+Lokasi          : Admin Panel -> Ekspor & TTD -> Daftar Penanda Tangan
+File utama      : app/Filament/Admin/Resources/SignatureRoleResource.php
+Migration       : 2026_05_11_100003_create_signature_roles_table
+                  2026_05_12_100001_alter_signature_roles_add_scope_columns
+Model           : App\Models\SignatureRole
+Slots           : verifikasi, mengetahui, disusun_oleh
+applies_to      : all, laporan_unit_pdf, laporan_rs_pdf (dll)
+
+
+--------------------------------------------------------------------------------
+INDIKATOR
+--------------------------------------------------------------------------------
+
+F-IND-01: Kamus Indikator
+--------------------------
+Tujuan          : CRUD master data indikator mutu RS
+User            : admin (CRUD), manajemen (read-only), penanggungjawab_unit (read-only via /unit)
+Masalah         : Definisi indikator tersebar di dokumen Word/PDF, tidak konsisten antar unit
+Kompleksitas    : High
+Lokasi          : Admin Panel -> Master Data -> Kamus Indikator
+File utama      : app/Filament/Admin/Resources/IndicatorResource.php
+Migration       : 2026_04_18_100003_create_indicators_table
+                  2026_06_12_135140_update_indicators_dimensi_and_periode_fields
+Model           : App\Models\Indicator
+
+Fields lengkap  : judul_indikator, dasar_pemikiran, dimensi_mutu, tujuan_peningkatan_mutu,
+                  definisi_operasional, jenis_indikator, satuan_pengukur,
+                  layer (nasional/prioritas_rs/prioritas_unit/unit),
+                  numerator, denominator, formula (auto-computed),
+                  target_pencapaian, target_type (maximize/minimize),
+                  kriteria_inklusi, kriteria_eksklusi, metode_pengumpulan_data,
+                  sumber_data, instrumen_pengambilan_data, besar_sample,
+                  cara_pengambilan_sample, periode_pengumpulan_data,
+                  penyajian_data, periode_analisa_dan_pelaporan (JSON array),
+                  penanggung_jawab, is_active, draft_data
+
+Business rules:
+- Formula dihitung otomatis dari satuan_pengukur:
+    persentase   -> N/D x 100%
+    permil       -> N/D x 1.000 permil
+    rasio/indeks -> N/D
+    jumlah_hari/jumlah_kejadian -> numerator only
+- HTML fields di-sanitize saat saving: allow p, br, strong, em, ul, ol, li, truncate 10.000 chars
+- periode_analisa_dan_pelaporan disimpan sebagai JSON array (multi-select)
+- SoftDelete: restore tersedia, ForceDelete tersedia
+- draft_data: data sementara sebelum difinalisasi
+
+Layers (kategori indikator):
+- nasional      = INM (Indikator Nasional Mutu)
+- prioritas_rs  = IMP-RS
+- prioritas_unit = IMP-Unit
+- unit          = Indikator Mutu Unit (spesifik unit)
+
+
+--------------------------------------------------------------------------------
+BUKU / KAMUS MUTU
+--------------------------------------------------------------------------------
+
+F-BK-01: Buku Tahunan
+----------------------
+Tujuan          : Pengelompokan indikator per tahun, lifecycle Draft -> Active -> Archived
+User            : admin
+Masalah         : Tidak ada versioning indikator per tahun, semua campur jadi satu
+Kompleksitas    : High
+Lokasi          : Admin Panel -> Master Data -> Daftar Buku Tahunan
+File utama      : app/Filament/Admin/Resources/BookResource.php
+Migration       : 2026_04_18_100004_create_books_table
+                  2026_04_18_100005_create_book_indicators_table
+Model           : App\Models\Book (status: BookStatus enum)
+                  App\Models\BookIndicator (extends Pivot - WAJIB, bukan Model)
+
+Lifecycle:
+- draft    -> tambah indikator, atur pemetaan
+- active   -> satu buku aktif sekaligus, data entry dibuka, buku lain di-archive
+- archived -> read-only
+
+Actions:
+- Salin dari buku sebelumnya (dengan/tanpa mappings)
+- Aktivasi (cek 7 issue: admin, settings, units, users, mappings, periods)
+- Arsipkan (dengan alasan)
+
+Sub-navigasi   : Edit -> Matrix Pemetaan -> Kamus RS -> Kamus Unit -> Ekspor
+
+Business rules:
+- BookIndicator extends Pivot (bukan Model) - ada FK dari IndicatorUnitMapping
+- snapshot_data menyimpan kondisi indikator saat ditambahkan (immutable reference)
+- Aktivasi buku otomatis archive buku lain yang aktif
+
+-------
+
+F-BK-02: Pemetaan Indikator ke Unit (Matrix)
+----------------------------------------------
+Tujuan          : Assign indikator tertentu ke unit tertentu dalam satu buku
+User            : admin
+Masalah         : Tidak semua indikator relevan untuk semua unit; perlu pemetaan
+Kompleksitas    : High
+Lokasi          : Admin -> Buku -> Matrix Pemetaan
+File utama      : app/Livewire/PemetaanMatrix.php
+                  app/Filament/Admin/Pages/MappingMatrixPage.php
+Migration       : 2026_04_18_100006_create_indicator_unit_mappings_table
+                  2026_06_12_192110_add_is_active_to_indicator_unit_mappings
+Model           : App\Models\IndicatorUnitMapping
+Livewire        : PemetaanMatrix (grid toggle checkbox, undo, Redis cache)
+
+Business rules:
+- Tidak bisa hapus mapping jika sudah ada DailyInput terkait
+- Toggle dengan undo (5 detik) via Filament notification
+- Cache mapping set di Redis (4 jam) untuk performa grid besar
+- Global scope UnitScope memfilter otomatis untuk unit user
+
+-------
+
+F-BK-03: Kamus Profil Mutu RS (Kamus RS)
+------------------------------------------
+Tujuan          : Buku referensi mutu RS level, assembled PDF dari dokumen upload + data indikator
+User            : admin (publish), manajemen (lihat/TTD)
+Masalah         : Kamus mutu dibuat manual di Word, tidak sinkron dengan data sistem
+Kompleksitas    : High
+Lokasi          : Admin -> Buku -> Kamus RS
+File utama      : app/Livewire/KamusRsAssemblyPanel.php
+                  app/Services/KamusPdfAssembler.php
+Migration       : 2026_06_22_171952_create_book_kamus_sections_table
+                  2026_06_25_083323_create_book_kamus_documents_table
+Model           : App\Models\BookKamusDocument, App\Models\BookKamusSection
+Service         : KamusService, KamusPdfAssembler
+Job             : AssembleKamusRsPdfJob (timeout 600s), ExportKamusPdfJob
+
+Dokumen upload  : Cover, Lembar Pengesahan, Peraturan Direktur (semua PDF)
+
+Proses assembly (2-pass):
+1. Pass 1: render tiap section indikator, hitung jumlah halaman -> compute page starts
+2. Pass 2: render full document dengan page numbers benar
+3. FPDI merger: gabungkan Cover + Lembar Pengesahan + Daftar Isi + Perdir + indikator
+
+-------
+
+F-BK-04: Kamus Profil Mutu Unit (Kamus Unit)
+----------------------------------------------
+Tujuan          : Kamus mutu per unit, cover upload + data indikator unit
+User            : admin
+Masalah         : Tiap unit punya kamus sendiri, sebelumnya manual
+Kompleksitas    : High
+Lokasi          : Admin -> Buku -> Kamus Unit
+File utama      : app/Livewire/KamusUnitComposer.php
+                  app/Services/KamusUnitPdfService.php
+Service         : KamusService, KamusUnitPdfService
+Job             : ExportKamusPdfJob (dengan unit_id)
+Proses          : render body PDF via Gotenberg -> merge dengan cover via FPDI
+
+
+--------------------------------------------------------------------------------
+PENGISIAN
+--------------------------------------------------------------------------------
+
+F-PG-01: Input Data Harian
+---------------------------
+Tujuan          : Operator input nilai N (numerator) dan D (denominator) per indikator per hari
+User            : pengisi_data_unit
+Masalah         : Input di Excel, tidak ada validasi real-time, mudah salah rumus
+Kompleksitas    : High
+Lokasi          : Unit Panel -> Pengisian Harian -> Input Harian
+File utama      : app/Filament/Unit/Pages/InputHarian.php
+Migration       : 2026_04_18_100007_create_daily_inputs_table
+                  2026_06_16_000001_add_numerator_denominator_order_check
+Model           : App\Models\DailyInput
+Livewire        : InputHarian (Filament Page custom), DailyInputForm (sub-form)
+FormRequest     : StoreDailyInputRequest
+Event           : DailyInputChanged
+Listener        : InvalidateLaporanCacheListener
+
+Validasi (3 layer):
+1. Livewire (UX)       : Real-time check N <= D, tombol Save disabled jika invalid
+2. FormRequest         : authorize() cek ownership unit, rules() + withValidator() business rules
+3. DB CHECK constraint : denominator >= 0 AND (denominator > 0 OR numerator = 0)
+
+Business rules:
+- N=0, D=0 diizinkan ("tidak ada pasien hari ini")
+- N > D -> BLOKIR di 3 layer
+- Tidak bisa input tanggal masa depan
+- Optimistic concurrency: simpan updated_at saat load, bandingkan saat save
+- Draft autosave via Alpine.js localStorage (key: simutu_draft_inputharian_{userId})
+- Dirty state guard: modal konfirmasi jika navigate keluar dengan perubahan unsaved
+
+UI flow: Calendar view -> pilih tanggal -> list indikator -> input N/D -> save
+
+-------
+
+F-PG-02: Riwayat Harian (Matrix View)
+---------------------------------------
+Tujuan          : Manajer unit lihat rekap data harian per indikator dalam satu bulan
+User            : penanggungjawab_unit
+Masalah         : Tidak ada view agregat untuk manajer melihat kelengkapan pengisian
+Kompleksitas    : High
+Lokasi          : Unit Panel -> Pengisian Harian -> Rekapan Harian
+File utama      : app/Filament/Unit/Pages/RiwayatHarian.php
+Service         : LaporanService::getDailyMatrix()
+
+Matrix          : baris = indikator, kolom = tanggal dalam bulan, sel = status ada data/tidak
+
+Validasi workflow untuk PJ:
+- Approve/reject per indikator
+- Bulk approve semua pending
+- Finalisasi periode (kirim ke admin)
+
+-------
+
+F-PG-03: Backfill Calendar
+----------------------------
+Tujuan          : Operator lihat kalender visual status pengisian untuk input data tanggal lampau
+User            : pengisi_data_unit
+Kompleksitas    : Medium
+Lokasi          : Unit Panel
+File utama      : app/Livewire/Unit/BackfillCalendar.php
+
+Status per hari : empty, filled, locked, no_period, future
+Context         : Menampilkan bulan ini + bulan lalu, cek SubmissionPeriod dan RevisionRequest
+
+-------
+
+F-PG-04: Pengajuan Buka Periode (Revision Request)
+-----------------------------------------------------
+Tujuan          : Operator/Manajer unit minta admin buka kembali periode yang sudah terkunci
+User            : pengisi_data_unit, penanggungjawab_unit
+Masalah         : Tidak ada jalur formal untuk revisi data setelah periode kunci
+Kompleksitas    : Medium
+Lokasi          : Unit Panel -> Ruang Kerja Mutu -> Pengajuan Buka Periode
+File utama      : app/Filament/Unit/Resources/RevisionRequestResource.php
+                  app/Filament/Admin/Resources/RevisionRequests/RevisionRequestResource.php
+Migration       : 2026_04_20_165830_create_revision_requests_table
+                  2026_05_06_120000_add_unique_pending_per_period
+Model           : App\Models\RevisionRequest
+Observer        : RevisionRequestObserver
+Job             : ExpireRevisionRequestsJob (auto-expire setelah 14 hari)
+
+Status          : pending -> approved / rejected / expired
+
+Business rules:
+- Partial unique index: hanya boleh 1 pending request per submission_period_id
+- Jika approved, admin buka is_open=true dan set open_until
+- Auto-expire pending request > 14 hari via scheduled job
+
+-------
+
+F-PG-05: Monitoring Pengisian (Admin)
+---------------------------------------
+Tujuan          : Admin pantau status pengisian semua unit dalam satu tampilan, kirim WA reminder
+User            : admin
+Masalah         : Admin tidak punya visibilitas real-time seberapa banyak unit sudah mengisi
+Kompleksitas    : High
+Lokasi          : Admin Panel -> Pengisian Data -> Monitoring Pengisian
+File utama      : app/Livewire/Admin/MonitoringPengisian.php
+                  app/Filament/Admin/Pages/MonitoringPengisian.php
+Service         : WaNotificationService, LaporanService
+
+Drill-down 4 level:
+1. Semua unit      : status fill (belum/sebagian/lengkap/no_indicator)
+2. Kalender/matrix : satu unit
+3. List indikator  : satu tanggal
+4. Detail          : satu indikator
+
+Admin features:
+- Edit data inline (password unlock + alasan + optimistic lock)
+- Buka kembali periode terkunci (password + alasan + rate-limit 5x/15 menit)
+- Kirim WA reminder manual ke unit tertentu
+- Lihat timeline aktivitas per periode
+
+
+--------------------------------------------------------------------------------
+VALIDASI
+--------------------------------------------------------------------------------
+
+F-VL-01: Validasi Data Per Indikator
+--------------------------------------
+Tujuan          : Admin/Manajer validasi keakuratan data per indikator per bulan
+User            : admin, penanggungjawab_unit (submit ke admin)
+Masalah         : Tidak ada mekanisme QC/verifikasi data sebelum laporan dibuat
+Kompleksitas    : High
+Lokasi          : Unit Panel -> Rekapan Harian (PJ) + Admin Panel
+File utama      : app/Services/ValidationService.php
+                  app/Filament/Unit/Pages/RiwayatHarian.php
+Migration       : 2026_06_13_212721_create_indicator_validations_table
+                  2026_06_13_142445_add_validation_fields_to_submission_periods_table
+Model           : App\Models\IndicatorValidation, App\Models\SubmissionPeriod
+Service         : ValidationService
+
+Workflow:
+1. PJ Unit submit periode -> SubmissionPeriod.validation_status = 'pending'
+2. Admin approve/reject per indikator -> IndicatorValidation record
+3. Admin bulk approve sisanya (opsional)
+4. Admin finalisasi -> status = 'approved' atau 'rejected'
+5. WA notifikasi ke unit (ValidationApproved / ValidationRejected)
+
+Business rules:
+- Submit hanya jika periode sudah lewat dan status null atau rejected
+- Sebelum submit: cek getPeriodProgress() - apakah semua indikator sudah ada input
+- Finalisasi: semua indikator wajib di-review (approved/rejected)
+
+-------
+
+F-VL-02: Validasi Status Pengisian (Unit View)
+------------------------------------------------
+Tujuan          : PJ Unit lihat ringkasan status validasi semua periode pengisian unitnya
+User            : penanggungjawab_unit
+Kompleksitas    : Low
+Lokasi          : Unit Panel -> Pengisian Harian -> Validasi Pengisian
+File utama      : app/Filament/Unit/Pages/ValidasiPengisian.php
+
+Tampil          : pending, approved, rejected periods dengan detail
+
+
+--------------------------------------------------------------------------------
+APPROVAL
+--------------------------------------------------------------------------------
+
+F-AP-01: PDSA (Plan-Do-Study-Act)
+-----------------------------------
+Tujuan          : Pengelolaan PDSA cycle untuk indikator yang tidak mencapai target per kuartal
+User            : penanggungjawab_unit (isi), admin (review/approve/reject)
+Masalah         : PDSA sebelumnya dibuat manual di Word, tidak ada tracking status
+Kompleksitas    : High
+Lokasi          : Unit: Ruang Kerja Mutu -> Tugas PDSA
+                  Admin: Tindak Lanjut Unit -> Pantau PDSA
+File utama      : app/Filament/Unit/Resources/PdsaRecordResource.php
+                  app/Filament/Admin/Resources/PdsaRecordResource.php
+Migration       : 2026_04_18_100009_create_pdsa_records_table
+                  2026_04_29_add_admin_note_to_atl_and_pdsa_records
+Model           : App\Models\PdsaRecord
+Job             : GeneratePdsaRecordsJob (auto-generate), ExportPdsaPdfJob
+
+4 komponen      : Plan, Do (do_description), Study, Action (action_taken)
+Status          : pending -> submitted -> approved / returned
+
+Auto-generate   : Job harian evaluasi getAgregatTriwulan() per mapping,
+                  buat PdsaRecord untuk yang Tidak Tercapai (idempotent via unique constraint)
+
+Business rules:
+- saving hook sanitize HTML: allow p br strong b em i u ul ol li blockquote h2 h3 a span
+- Unique: (mapping_id, trigger_quarter, trigger_year_start)
+
+-------
+
+F-AP-02: ATL (Analisa Tindak Lanjut)
+--------------------------------------
+Tujuan          : ATL bulanan untuk indikator yang tidak mencapai target
+User            : penanggungjawab_unit (isi), admin (review)
+Masalah         : Tidak ada analisa formal per bulan untuk indikator gagal
+Kompleksitas    : Medium
+Lokasi          : Unit: Ruang Kerja Mutu -> Tugas Analisa
+                  Admin: Tindak Lanjut Unit -> Pantau Analisa
+File utama      : app/Filament/Unit/Resources/AtlRecordResource.php
+Migration       : 2026_04_18_100010_create_atl_records_table
+Model           : App\Models\AtlRecord
+Job             : GenerateAtlRecordsJob (auto-generate)
+
+2 komponen      : root_cause, action_plan
+Status          : pending -> submitted -> approved / returned
+
+Auto-generate   : Job harian pada cutoff date, evaluasi getCapaianBulanan() bulan lalu
+                  untuk semua mapping aktif
+
+
+--------------------------------------------------------------------------------
+DASHBOARD
+--------------------------------------------------------------------------------
+
+F-DB-01: Dashboard Admin
+--------------------------
+Tujuan          : Ringkasan eksekutif untuk admin: setup checklist, status harian, prioritas tindakan
+User            : admin
+Kompleksitas    : High
+Lokasi          : Admin Panel -> Beranda
+File utama      : app/Filament/Admin/Pages/AdminHome.php
+
+Sections:
+- Setup status checklist  : 7 langkah (admin, settings, units, users, active_book, mappings, periods)
+- isOperationalReady      : apakah sistem siap dioperasikan
+- todayUnitStatus         : status fill semua unit hari ini
+- triageItems             : action items terprioritas
+                           (TTD pending, unit belum isi near deadline,
+                            revision requests, PDSA/ATL overdue)
+- indicatorSummary        : count tercapai/tidak tercapai/belum ada
+- Greeting                : berubah sesuai waktu
+
+-------
+
+F-DB-02: Dashboard Unit (Hero Widget)
+---------------------------------------
+Tujuan          : Dashboard unit dengan status harian, calendar heatmap, dan KPI manajer
+User            : pengisi_data_unit, penanggungjawab_unit
+Kompleksitas    : High
+Lokasi          : Unit Panel -> Beranda
+File utama      : app/Filament/Unit/Widgets/DashboardHeroWidget.php
+
+States          : no_mapping, urgent, locked, good, warn
+
+Operator view   : Today fill status (empty/partial/full), calendar heatmap, status periode,
+                  grace period hint
+
+PJ view         : + kelengkapan %, indikator di bawah target, top 4 indikator (warna dot),
+                  3 PDSA pending, 3 ATL pending, TTD pending count, last month summary
+
+Grace period hints:
+- Case A: dalam grace period bulan lalu -> countdown urgent
+- Case B: 3 hari terakhir bulan dengan fill rate <80% -> peringatan
+
+-------
+
+F-DB-03: Figura Mutu
+---------------------
+Tujuan          : Visual PDF ringkasan status semua indikator per unit per tahun
+User            : admin, penanggungjawab_unit
+Masalah         : Tidak ada visualisasi ringkas yang bisa diprint/dibagikan
+Kompleksitas    : Medium
+Lokasi          : Admin: Laporan -> Figura Mutu / Unit: Figura Mutu
+File utama      : app/Filament/Admin/Pages/FiguraMutu.php
+                  app/Filament/Unit/Pages/FiguraMutu.php
+
+Admin-only      : Upload background image, atur layout (X/Y/Width/Height/Scale dalam mm)
+Output          : PDF visual dengan tabel semua indikator unit + kategori + target
+
+-------
+
+F-DB-04: Laporan RS (INM / IMP-RS / IMP-Unit)
+-----------------------------------------------
+Tujuan          : Laporan agregat RS-level per layer indikator, dengan breakdown per unit
+User            : admin, manajemen (read-only)
+Kompleksitas    : High
+Lokasi          : Admin Panel -> Laporan -> Laporan INM / Laporan IMP-RS / Laporan IMP-Unit
+File utama      : app/Filament/Admin/Pages/BaseLaporanRs.php (abstract)
+                  extend: LaporanInm, LaporanImpRs, LaporanImpUnit
+Service         : LaporanService
+
+Period types    : bulanan, triwulan, semester, tahunan
+Kalkulasi       : Akumulasi N dan D lintas bulan -> capaian rata-rata, status (tercapai/tidak)
+Guard export    : cek dirty state, cek active processing exports, rate limiter
+
+-------
+
+F-DB-05: Laporan Unit
+----------------------
+Tujuan          : Laporan per unit per periode dengan detail capaian per indikator
+User            : admin, penanggungjawab_unit
+Kompleksitas    : High
+Lokasi          : Admin: Laporan -> Laporan Unit / Unit: Pelaporan & Dokumen -> Laporan Unit
+File utama      : app/Filament/Admin/Pages/LaporanUnit.php
+                  app/Filament/Unit/Pages/LaporanUnit.php
+Service         : LaporanService::buildUnitData()
+
+Unit panel      : PDSA inline fill modal langsung dari tabel laporan (ATL juga)
+
+
+--------------------------------------------------------------------------------
+AUDIT
+--------------------------------------------------------------------------------
+
+F-AU-01: Audit Log Admin
+--------------------------
+Tujuan          : Log semua perubahan data di sistem dengan diff before/after
+User            : admin
+Masalah         : Tidak ada jejak audit siapa mengubah apa kapan
+Kompleksitas    : High
+Lokasi          : Admin Panel -> Sistem -> Log Audit
+File utama      : app/Filament/Admin/Resources/AuditLogResource.php
+Package         : Spatie Activitylog v4
+
+Log channels    : model (CRUD), auth (login/logout/failed), system (job/scheduled),
+                  config (settings), export, data
+
+Tiap model penting implement tapActivity() dengan:
+- subject_label         : nama readable entitas yang diubah
+- Custom properties     : change_reason, context_notes, admin_note, batch correlation
+
+Diff table      : custom HTML red=old / green=new
+Filters         : date range, action type, model type, causer, log channel, book year, batch UUID
+
+-------
+
+F-AU-02: Activity Log Unit
+----------------------------
+Tujuan          : PJ Unit lihat log aktivitas yang terkait dengan unitnya
+User            : penanggungjawab_unit
+Kompleksitas    : Medium
+Lokasi          : Unit Panel -> Sistem -> Log Aktivitas
+File utama      : app/Filament/Unit/Resources/AuditLogResource.php
+
+Scoped          : hanya activities pada DailyInput, SubmissionPeriod, RevisionRequest,
+                  AtlRecord, PdsaRecord milik unit user
+
+
+--------------------------------------------------------------------------------
+EXPORT
+--------------------------------------------------------------------------------
+
+F-EX-01: Export Laporan PDF
+-----------------------------
+Tujuan          : Generate laporan unit/RS dalam format PDF dengan integritas hash dan TTD digital
+User            : admin, penanggungjawab_unit
+Masalah         : Laporan dibuat manual Word, tidak ada audit trail, mudah dimanipulasi
+Kompleksitas    : High
+File utama      : app/Jobs/ExportLaporanPdfJob.php
+Service         : LaporanService::renderLaporanPdf()
+                  LaporanService::buildCanonicalReportData()
+                  LaporanService::computeReportHash()
+Migration       : 2026_05_03_111059_create_exports_table
+                  2026_06_20_000001_add_data_hash_to_exports_table
+Model           : App\Models\Export, App\Models\ExportSignature
+
+Security features:
+- data_hash    : SHA-256 dari canonical report data (deteksi manipulasi)
+- ExportSignature : slot penanda tangan per ekspor
+- Supersede    : ekspor baru untuk periode yang sama otomatis supersede yang lama
+
+TTD flow:
+1. Export PDF -> status: Ready
+2. Signer buka ExportPreview -> klik tanda tangan -> input password
+3. Status -> Rendering -> dispatch RenderSignedPdfJob
+4. PDF di-render ulang dengan gambar TTD embedded
+5. Status -> Signed (semua TTD done) atau Ready (masih ada yang belum)
+
+-------
+
+F-EX-02: Export Laporan Excel
+-------------------------------
+Tujuan          : Generate laporan unit/RS dalam format Excel untuk analisis lebih lanjut
+User            : admin, penanggungjawab_unit
+Kompleksitas    : Medium
+File utama      : app/Jobs/ExportLaporanExcelJob.php
+Package         : Laravel Excel (maatwebsite) v3.1
+
+-------
+
+F-EX-03: Export History & TTD Queue
+--------------------------------------
+Tujuan          : Riwayat semua ekspor dengan status, progress TTD, dan aksi
+User            : admin, manajemen, penanggungjawab_unit
+Kompleksitas    : High
+Lokasi          : Admin: Ekspor & TTD (ExportHistory + Antrian TTD)
+                  Unit: Pelaporan & Dokumen
+File utama      : app/Filament/Admin/Pages/ExportHistory.php
+                  app/Filament/Admin/Pages/AntrianTtd.php
+                  app/Filament/Unit/Pages/ExportHistory.php
+                  app/Filament/Unit/Pages/AntrianTtd.php
+Livewire        : ExportPreview (full-page, polling status rendering)
+Concern         : HasSignModalPreview (shared antara admin dan unit)
+
+Admin Antrian TTD : lihat semua unsigned slots (semua user), bisa sign atas nama role
+Unit Antrian TTD  : inbound (TTD yang user perlu buat) + outbound (TTD yang user tunggu)
+ExportPreview     : preview PDF + modal TTD dengan input password, polling status re-render
+
+-------
+
+F-EX-04: Export PDSA PDF
+--------------------------
+Tujuan          : Generate PDF dokumen PDSA (bulk, multiple records sekaligus)
+User            : admin
+Kompleksitas    : Medium
+File utama      : app/Jobs/ExportPdsaPdfJob.php
+Trigger         : Bulk action di Admin PdsaRecordResource (hanya status reviewed)
+
+
+--------------------------------------------------------------------------------
+USER MANAGEMENT
+--------------------------------------------------------------------------------
+
+F-UM-01: Manajemen Pengguna
+-----------------------------
+Tujuan          : CRUD user dengan role, unit assignment, tanda tangan digital
+User            : admin
+Masalah         : Tidak ada sistem user management terpusat
+Kompleksitas    : High
+Lokasi          : Admin Panel -> Master Data -> Daftar Pengguna
+File utama      : app/Filament/Admin/Resources/UserResource.php
+Migration       : 2026_04_18_100001_create_users_table + 10+ alter migrations
+Model           : App\Models\User
+Policy          : App\Policies\UserPolicy
+Service         : AuthLockService, UnitAssignmentService
+Job             : ProcessSignatureImageJob (remove background TTD)
+
+Fields          : name, username, nip (10 digit), email, phone (auto-normalize),
+                  roles, unit assignments dengan jabatan_ttd, signature image upload
+
+Phone normalization : 0812... / +62812... -> 62812... (format Fonnte)
+WA opt-out      : toggle, backfill wa_confirmed_at untuk user lama
+
+UserPolicy rules:
+- Admin tidak bisa edit/delete admin lain
+- Admin tidak bisa delete diri sendiri
+
+-------
+
+F-UM-02: Auth Hardening
+-------------------------
+Tujuan          : Proteksi brute-force dan akses tidak sah
+User            : Semua user
+Kompleksitas    : High
+File utama      : app/Services/AuthLockService.php
+Migration       : 2026_06_16_191438_add_auth_hardening_to_users_table
+Listener        : LogAuthEvent
+
+Mekanisme:
+- Failed attempts counter -> soft lock setelah 6 kali (configurable)
+- Soft lock: lock_expires_at = now + 15 menit
+- password_change_required: admin bisa force user ganti password
+- Temp password: format SIMTMP######, ada expiry
+- Admin alert jika soft_lock_count >= 3 cycles
+- Cross-panel redirect: user panel salah -> redirect ke login panel yang benar
+- SecurityHeadersMiddleware: X-Frame-Options, CSP, HSTS, Permissions-Policy
+
+-------
+
+F-UM-03: Manajemen Tanda Tangan Digital
+-----------------------------------------
+Tujuan          : Upload gambar TTD, proses transparansi, embed ke PDF laporan
+User            : admin (upload untuk semua), user (edit profile sendiri)
+Kompleksitas    : Medium
+File utama      : app/Jobs/ProcessSignatureImageJob.php
+
+Proses          : Upload -> Imagick (fuzz 20%, trim) atau GD fallback
+                  (BFS flood-fill 4 corner) -> PNG transparan -> simpan ke users.signature_path
+
+
+--------------------------------------------------------------------------------
+NOTIFICATION
+--------------------------------------------------------------------------------
+
+F-NT-01: WhatsApp Notification System
+---------------------------------------
+Tujuan          : Kirim notifikasi WA otomatis/manual ke PIC unit via Fonnte API
+User            : admin (konfigurasi dan monitor), unit users (penerima)
+Masalah         : Notifikasi manual via WA personal tidak terstruktur, tidak ada tracking
+Kompleksitas    : High
+File utama      : app/Services/WaNotificationService.php
+                  app/Jobs/SendWaMessageJob.php
+Migration       : 2026_04_27_100000_create_wa_tables + beberapa alter
+Model           : WaTemplate, WaNotificationRule, WaSendLog
+Service         : WaNotificationService, WaQuotaService, WaCircuitBreaker,
+                  FonnteApiService, WaFailureGuidanceService, WaFailureClassifier,
+                  WaHealthService, WaMetrics, WaTemplateSafety, WaConnectionService
+Job             : SendWaMessageJob, CheckWaScheduleJob, PollFonnteDevice,
+                  ReconcileStuckWaSending, ReleaseHeldWaMessages, RetryWaMessages
+Widget          : WaHealthStripWidget, WaActionZoneWidget, WaTrafficChartWidget,
+                  WaProblemRecipientsWidget
+Controller      : FonnteWebhookController
+
+19 WaEventType:
+- Scheduled (1) : GracePeriodReminder
+- Manual (1)    : ManualReminder
+- Automatic (17): SubmissionLocked, SubmissionOpened, SubmissionReopened, PeriodReopened,
+                  AdminDataEdited, RevisionRequestSubmitted,
+                  ValidationRequested, ValidationApproved, ValidationRejected,
+                  PdsaGenerated, PdsaSubmitted, PdsaApproved, PdsaReturned,
+                  AtlGenerated, AtlSubmitted, AtlApproved, AtlReturned, SubmissionComplete
+
+Quota system:
+- Monthly cap      : 800 (Fonnte device quota cross-check)
+- Daily cap        : 40
+- Per-recipient    : 2 pesan/hari
+- Cooldown         : 6 jam antar pesan ke nomor yang sama
+- Stagger          : 120 detik antar pesan (anti-ban)
+- Warning threshold: 300 sisa
+
+Circuit breaker:
+- Open setelah 3 consecutive failures
+- Held messages queue saat open
+- Auto-close via webhook connect atau manual admin
+- Release held messages via ReleaseHeldWaMessages
+
+Safety features:
+- WaTemplateSafety::warnings(): lint template
+  (panjang >700 chars, >18 baris, >1 link, emoji, urgency words)
+- Dedup via Redis (5 menit window per message_id+status)
+- Reconcile stuck "sending" >15 menit -> failed dengan catatan "mungkin sudah terkirim"
+- WA opt-out: users.wa_opt_out flag
+
+Source label:
+- "Otomatis dari Jadwal"  = scheduled
+- "Otomatis Sistem"       = event-driven (triggered_by_user_id null, mode automatic)
+- "Dikirim Admin"         = triggered_by_user_id ada
+
+-------
+
+F-NT-02: Template & Rule Management
+-------------------------------------
+Tujuan          : Admin konfigurasi template pesan dan aturan siapa yang terima kapan
+User            : admin
+Lokasi          : Admin Panel -> Notifikasi WA -> Template + Aturan
+File utama      : WaTemplateResource.php, WaNotificationRuleResource.php
+
+Recipient types : unit_pic, admin, pengisi_data_unit, dll
+Template vars   : unit_name, pic_name, deadline, app_url, total_days, dll
+
+-------
+
+F-NT-03: WA Notification Log
+------------------------------
+Tujuan          : Monitor semua pengiriman WA, retry/cancel, lihat health WA sistem
+User            : admin (full), penanggungjawab_unit/pengisi_data_unit (unit-scoped, read-only)
+Lokasi          : Admin: Notifikasi WA -> Riwayat Pengiriman / Unit: Log WhatsApp
+File utama      : WaNotificationLog.php (Admin + Unit)
+
+Admin actions   : detail modal, retry (retryable only, max 3 total), cancel,
+                  bulk retry (max 10), bulk cancel
+
+Health widgets (admin only):
+- Health strip    : 6 tile (device, breaker, failure rate 24h, daily quota, monthly quota, last success)
+- Action zone     : release/cancel/retry bulk
+- Traffic chart   : 24h hourly bar (sent vs failed)
+- Problem recipients: failure >3x dalam 30 hari
+
+
+--------------------------------------------------------------------------------
+SECURITY
+--------------------------------------------------------------------------------
+
+F-SC-01: RBAC Multi-Panel
+---------------------------
+Tujuan          : Isolasi akses per role ke panel yang sesuai
+Kompleksitas    : High
+File utama      : app/Http/Middleware/FilamentAuthenticate.php
+                  app/Http/Middleware/RedirectToCorrectPanel.php
+
+Logic           : User salah panel -> redirect ke login panel yang benar (bukan 403 generik)
+canAccessPanel():
+- admin/manajemen               -> /admin
+- pengisi_data_unit/penanggungjawab_unit -> /unit
+
+-------
+
+F-SC-02: Global Scopes (IDOR Prevention)
+------------------------------------------
+Tujuan          : Semua query unit user otomatis di-filter ke unit mereka sendiri
+Kompleksitas    : Medium
+File utama      : app/Models/Scopes/UnitScope.php
+                  app/Models/Scopes/MappingUnitScope.php
+
+UnitScope       : applied via #[ScopedBy] ke IndicatorUnitMapping, SubmissionPeriod
+MappingUnitScope: applied ke DailyInput, PdsaRecord, AtlRecord (via mapping relationship)
+
+-------
+
+F-SC-03: Security Headers
+---------------------------
+Tujuan          : Hardening HTTP response headers
+Kompleksitas    : Low
+File utama      : app/Http/Middleware/SecurityHeadersMiddleware.php
+
+Headers         : X-Frame-Options: DENY, X-Content-Type-Options: nosniff,
+                  Referrer-Policy: strict-origin-when-cross-origin,
+                  HSTS: max-age=31536000; includeSubDomains,
+                  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+                  Content-Security-Policy (from config/csp.*)
+                  Hapus X-Powered-By
+
+
+--------------------------------------------------------------------------------
+BACKGROUND JOB
+--------------------------------------------------------------------------------
+
+F-BJ-01: Scheduled Jobs
+
+Job                         | Jadwal              | Tujuan
+----------------------------|---------------------|----------------------------------------
+SyncSubmissionPeriods       | Setiap tgl 1 00:01  | Buat SubmissionPeriod semua unit
+LockSubmissionPeriodsJob    | Daily 00:05         | Kunci periode lewat grace period
+GenerateAtlRecordsJob       | Daily 00:10         | Buat ATL indikator tidak tercapai
+GeneratePdsaRecordsJob      | Daily 00:15         | Buat PDSA indikator tidak tercapai
+CheckWaScheduleJob          | Daily 08:00         | Kirim WA reminder grace period
+CleanupExpiredExportsJob    | Daily 02:00         | Hapus file expired, fail ekspor stuck
+PollFonnteDevice            | Every minute        | Poll status koneksi WA
+ReconcileStuckWaSending     | Every 5 minutes     | Fix WA log stuck di "sending" >15 menit
+ExpireRevisionRequestsJob   | Daily 01:00         | Auto-expire pending revision >14 hari
+horizon:snapshot            | Every 5 minutes     | Horizon metrics
+activitylog:clean --days=365| Monthly             | Prune activity log lama
+model:prune (Notification)  | Weekly              | Prune notifikasi lama
+backup:clean                | Daily 02:30         | Cleanup backup lama
+backup:run                  | Daily 02:45         | Jalankan backup
+
+-------
+
+F-BJ-02: Export Jobs
+
+Job                    | Queue   | Timeout | Tujuan
+-----------------------|---------|---------|-------------------------------------------
+ExportLaporanPdfJob    | exports | 120s    | Generate PDF laporan, buat ExportSignature slots
+ExportLaporanExcelJob  | exports | 60s     | Generate Excel laporan
+RenderSignedPdfJob     | exports | 120s    | Re-render PDF setelah TTD ditandatangani
+ExportKamusPdfJob      | exports | 180s    | Generate Kamus PDF (RS atau Unit)
+AssembleKamusRsPdfJob  | exports | 600s    | Assemble final Kamus RS (2-pass + FPDI merge)
+ExportPdsaPdfJob       | exports | 120s    | Generate PDF PDSA bulk
+
+
+--------------------------------------------------------------------------------
+UTILITY
+--------------------------------------------------------------------------------
+
+F-UT-01: System Banner
+-----------------------
+Tujuan          : Tampilkan banner alert sitewide yang bisa di-dismiss
+User            : Semua user (dibuat oleh admin)
+Kompleksitas    : Low
+File utama      : app/Livewire/SystemBanner.php
+Types           : info, warning, danger. Dismissal disimpan di session.
+
+-------
+
+F-UT-02: DocxConverter
+-----------------------
+Tujuan          : Convert DOCX ke HTML untuk TinyMCE editor di kamus
+Kompleksitas    : Medium
+File utama      : app/Services/DocxConverterService.php
+Handle          : word-per-line fragmentation dari PDF-to-Word converter, XSS via HTMLPurifier
+
+-------
+
+F-UT-03: Period Timeline
+-------------------------
+Tujuan          : Timeline visual semua events pada satu SubmissionPeriod
+Kompleksitas    : Low
+File utama      : app/Livewire/Admin/PeriodTimeline.php
+Sources         : Spatie activity_log + Export records, merged dan sorted by occurred_at
+
+
+================================================================================
+3. BUSINESS FLOW
+================================================================================
+
+SIKLUS MUTU BULANAN
+--------------------
+
+SEBELUM SIMUTU:
+  Operator -> isi Excel lokal -> share ke folder -> admin download
+  -> compile manual -> laporan Word -> TTD fisik -> arsip
+
+MASALAH:
+  - Tidak ada validasi N>D
+  - Tidak ada notifikasi deadline
+  - Tidak ada audit trail perubahan
+  - TTD fisik bisa dipalsukan/hilang
+  - Tidak ada monitoring real-time
+  - Kamus mutu tidak sinkron dengan data
+
+SOLUSI SIMUTU:
+
+  Hari ke-1 bulan baru
+  └── SyncSubmissionPeriods: buat SubmissionPeriod untuk semua unit
+
+  Harian (operator)
+  └── Input N/D per indikator via mobile-friendly form
+      ├── Validasi real-time: N <= D
+      ├── DailyInputChanged event -> invalidate cache
+      └── Admin bisa monitor hari itu via MonitoringPengisian
+
+  Akhir bulan - H+5 (grace period)
+  ├── WA reminder otomatis hari deadline (CheckWaScheduleJob)
+  ├── Grace period dashboard: countdown + fill rate warning
+  └── LockSubmissionPeriodsJob: kunci semua periode di 00:05
+
+  Setelah submit (PJ Unit)
+  ├── ValidationService::submit()
+  ├── WA ke admin: ValidationRequested
+  └── Admin review per indikator -> finalisasi
+
+  Setelah periode ditutup
+  ├── GenerateAtlRecordsJob: ATL untuk indikator tidak tercapai
+  └── GeneratePdsaRecordsJob: PDSA untuk kuartal tidak tercapai
+
+  PJ Unit isi PDSA/ATL
+  └── Admin review -> approve / return dengan catatan
+
+  Laporan
+  ├── Admin export PDF -> hash SHA-256 disimpan
+  ├── ExportSignature slot dibuat otomatis
+  ├── Signer TTD via ExportPreview -> PDF di-render ulang dengan TTD embedded
+  └── Download laporan final yang sudah TTD
+
+HASIL:
+  - Data tervalidasi di 3 layer
+  - Audit trail lengkap semua perubahan
+  - Notifikasi WA otomatis + tracking delivery
+  - PDF laporan dengan integritas hash + TTD digital
+  - Monitoring real-time per unit per hari
+
+
+================================================================================
+4. IMPLEMENTATION (Detail Teknis)
+================================================================================
+
+KALKULASI CAPAIAN
+-----------------
+SSOT: LaporanService.php
+
+Input: DailyInput per mapping per bulan
+Strategi: RateCalculation implements CalculationStrategy
+
+Formula:
+  - Exclude baris dimana D = 0 (N=0, D=0 = tidak ada pasien, ADR-011)
+  - capaian_persen = round(SUM(N where D>0) / SUM(D where D>0) * 100, 2)
+  - status: TargetType::isAchieved(capaian, target)
+      maximize: capaian >= target -> Tercapai
+      minimize: capaian <= target -> Tercapai
+
+Cache   : 15 menit per (mapping_id, tahun, bulan)
+Invalidasi: DailyInputChanged event -> InvalidateLaporanCacheListener
+
+-------
+
+DATA FLOW PENGIRIMAN WA
+------------------------
+Trigger (event/manual/scheduled)
+  |
+  v
+WaNotificationService::dispatchForUnit()
+  ├── Resolve recipients (dari WaNotificationRule.recipients)
+  ├── normalizePhone() -> format 62xxx
+  ├── Check opt-out (users.wa_opt_out)
+  ├── Check WaCircuitBreaker.isOpen()
+  ├── Check WaQuotaService.isAllowed()
+  ├── Check WaQuotaService.isRecipientAllowed()
+  ├── Render template dengan context variables
+  └── Buat WaSendLog + dispatch SendWaMessageJob dengan delay
+      (delay = baseIndex x stagger_seconds + random jitter)
+
+SendWaMessageJob (queue: wa, tries: 8)
+  ├── Check log status (skip jika sudah queued/sent/cancelled)
+  ├── Check circuit breaker (hold jika open)
+  ├── FonnteApiService::send()
+  │   ├── Success -> increment quota, simpan fonnte_message_id, status: queued
+  │   └── Failure -> classify:
+  │       ├── Retryable -> rethrow (job retry dengan backoff)
+  │       ├── TripBreaker -> open circuit breaker
+  │       └── Max retries -> status: failed
+
+Webhook callback (FonnteWebhookController::status())
+  ├── Validasi secret
+  ├── Redis dedup (5 menit)
+  ├── Map status Fonnte -> internal
+  ├── Update WaSendLog
+  └── Update WaMetrics + WaCircuitBreaker
+
+-------
+
+EXPORT PDF FLOW
+----------------
+User klik export
+  ├── guardExport(): cek dirty, rate limit, active exports
+  ├── Buat Export record (status: Processing)
+  ├── Dispatch ExportLaporanPdfJob
+  └── Redirect ke Export History
+
+ExportLaporanPdfJob (queue: exports)
+  ├── LaporanService::buildCanonicalReportData()
+  ├── LaporanService::renderLaporanPdf() -> Gotenberg
+  ├── LaporanService::computeReportHash() -> SHA-256
+  ├── Supersede exports lama untuk periode sama
+  ├── Buat ExportSignature slots (SignatureRole::forExportType())
+  └── Update Export status: Ready, notif user + signers
+
+Signing flow
+  ├── Signer buka ExportPreview
+  ├── Klik tanda tangan -> input password
+  ├── Auth::validate() -> update ExportSignature (signed_at, signed_by_id)
+  ├── Export status -> Rendering
+  ├── Dispatch RenderSignedPdfJob (distributed lock)
+  │   ├── Re-render PDF dengan TTD embedded
+  │   ├── Jika semua TTD selesai -> status: Signed
+  │   └── Jika belum -> status: Ready
+  └── ExportPreview polling -> emit js pdf-ready event
+
+-------
+
+SUBMISSION PERIOD LIFECYCLE
+-----------------------------
+States:
+  is_open=true,  validation_status=null      -> Open (pengisian aktif)
+  is_open=true,  validation_status='pending' -> Submitted (menunggu validasi)
+  is_open=true,  validation_status='approved' -> Approved
+  is_open=true,  validation_status='rejected' -> Rejected (perlu revisi)
+  is_open=false                               -> Locked (periode tutup)
+
+Transitions:
+  Locked -> Open     : Admin unlock (password + alasan) ATAU RevisionRequest approved
+  Open -> Submitted  : PJ Unit submit via ValidationService::submit()
+  Submitted -> Approved/Rejected: Admin finalisasi via ValidationService::finalizePeriod()
+  Open -> Locked     : LockSubmissionPeriodsJob (otomatis) ATAU admin manual
+
+
+================================================================================
+5. DOKUMENTASI YANG DIPERLUKAN
+================================================================================
+
+Keterangan: (x) = diperlukan, (-) = tidak diperlukan
+
+Fitur                   | SS  | Modal| DB  | ERD | Flow| Seq | State| Kode | Test
+------------------------|-----|------|-----|-----|-----|-----|------|------|-----
+Manajemen Unit          |  x  |  -   |  x  |  -  |  -  |  -  |  -   |  -   |  x
+Kamus Indikator         |  x  |  x   |  x  |  -  |  -  |  -  |  -   |  x   |  x
+Buku Tahunan            |  x  |  x   |  x  |  x  |  x  |  -  |  x   |  -   |  x
+Pemetaan Matrix         |  x  |  -   |  -  |  x  |  -  |  -  |  -   |  x   |  x
+Kamus RS                |  x  |  x   |  x  |  -  |  x  |  x  |  -   |  -   |  x
+Kamus Unit              |  x  |  -   |  -  |  -  |  x  |  -  |  -   |  -   |  x
+Input Harian            |  x  |  x   |  x  |  -  |  x  |  x  |  -   |  x   |  x
+Riwayat Harian          |  x  |  -   |  -  |  -  |  -  |  -  |  -   |  -   |  x
+Backfill Calendar       |  x  |  -   |  -  |  -  |  -  |  -  |  -   |  -   |  -
+Revision Request        |  x  |  -   |  x  |  -  |  x  |  -  |  x   |  -   |  x
+Monitoring Pengisian    |  x  |  x   |  -  |  -  |  -  |  -  |  -   |  -   |  x
+Validasi Per Indikator  |  x  |  x   |  x  |  -  |  x  |  x  |  -   |  x   |  x
+PDSA                    |  x  |  -   |  x  |  -  |  x  |  -  |  x   |  -   |  x
+ATL                     |  x  |  -   |  x  |  -  |  x  |  -  |  x   |  -   |  x
+Dashboard Admin         |  x  |  -   |  -  |  -  |  -  |  -  |  -   |  x   |  -
+Dashboard Unit          |  x  |  -   |  -  |  -  |  -  |  -  |  -   |  x   |  -
+Figura Mutu             |  x  |  x   |  -  |  -  |  -  |  -  |  -   |  -   |  -
+Laporan RS              |  x  |  -   |  -  |  -  |  x  |  -  |  -   |  x   |  x
+Laporan Unit            |  x  |  x   |  -  |  -  |  -  |  -  |  -   |  -   |  x
+Audit Log               |  x  |  x   |  -  |  -  |  -  |  -  |  -   |  x   |  -
+Export PDF              |  x  |  -   |  x  |  x  |  x  |  x  |  x   |  x   |  x
+Export Excel            |  x  |  -   |  -  |  -  |  -  |  -  |  -   |  -   |  x
+Export History          |  x  |  x   |  -  |  -  |  -  |  -  |  -   |  -   |  x
+Antrian TTD             |  x  |  x   |  -  |  -  |  -  |  x  |  -   |  -   |  x
+ExportPreview           |  x  |  x   |  -  |  -  |  -  |  x  |  -   |  -   |  x
+Manajemen User          |  x  |  x   |  x  |  -  |  -  |  -  |  -   |  x   |  x
+Auth Hardening          |  -  |  -   |  x  |  -  |  -  |  x  |  x   |  x   |  x
+WA Template             |  x  |  -   |  x  |  -  |  -  |  -  |  -   |  x   |  x
+WA Rule                 |  x  |  -   |  -  |  -  |  -  |  -  |  -   |  -   |  x
+WA Notification Log     |  x  |  x   |  -  |  -  |  -  |  x  |  x   |  x   |  x
+WA Circuit Breaker      |  -  |  -   |  -  |  -  |  -  |  x  |  x   |  x   |  x
+Scheduled Jobs          |  -  |  -   |  -  |  -  |  x  |  -  |  -   |  x   |  x
+Export Jobs             |  -  |  -   |  -  |  -  |  -  |  x  |  -   |  x   |  x
+System Banner           |  x  |  -   |  -  |  -  |  -  |  -  |  -   |  -   |  -
+Settings (System)       |  x  |  x   |  -  |  -  |  -  |  -  |  -   |  x   |  x
+
+Keterangan kolom:
+  SS    = Screenshot halaman
+  Modal = Screenshot modal
+  DB    = Screenshot migration / tabel
+  ERD   = Entity Relationship Diagram
+  Flow  = Activity Diagram / Flowchart
+  Seq   = Sequence Diagram
+  State = State Diagram
+  Kode  = Potongan kode
+  Test  = Hasil testing
+
+PRIORITAS DOKUMEN AKADEMIK (urutan kepentingan):
+1. ERD               : minimal 21 tabel + relasi
+2. Activity Diagram  : Input Harian, Validasi Per Indikator, Export & TTD Flow, WA Dispatch
+3. State Diagram     : SubmissionPeriod lifecycle, Export lifecycle, WaCircuitBreaker, WaSendLog
+4. Sequence Diagram  : WA send (trigger -> Fonnte -> webhook), TTD signing, Export PDF generation
+5. Screenshot        : semua halaman utama kedua panel
+6. Tabel fitur       : mapping fitur ke masalah bisnis yang diselesaikan
+7. Potongan kode     : 3-layer validasi, RateCalculation, circuit breaker, kalkulasi capaian
+
+
+================================================================================
+6. RINGKASAN INVENTARISASI
+================================================================================
+
+Komponen                        | Jumlah
+--------------------------------|--------
+Tabel database                  | 21 tabel utama + 5 framework tables
+Migration files                 | ~50 migration files
+Eloquent Models                 | 21 models
+Global Scopes                   | 2 (UnitScope, MappingUnitScope)
+Filament Resources (Admin)      | 11 resources
+Filament Resources (Unit)       | 5 resources
+Filament Pages (Admin)          | 10 pages + 3 child laporan
+Filament Pages (Unit)           | 9 pages
+Filament Widgets (Admin)        | 5 widgets
+Filament Widgets (Unit)         | 1 widget
+Livewire Components             | 10 components
+Service Classes                 | 15 services
+Jobs                            | 16 jobs
+Scheduled Entries               | 13 jadwal
+Events                          | 1 event
+Listeners                       | 2 listeners
+Policies                        | 1 policy (UserPolicy)
+Middleware                      | 3 custom middleware
+FormRequests                    | 1
+Controllers                     | 2 custom controllers
+Enums                           | 7 enums (28 SettingKeys, 19 WaEventType, dll)
+Factories                       | 13 factories
+Seeders                         | 15 seeders
+Fitur total teridentifikasi     | ~35 fitur
+
+
+================================================================================
+DATA LAYER — MODELS
+================================================================================
+
+Model               | Tabel                     | Traits                          | Relasi Utama
+--------------------|---------------------------|----------------------------------|------------------------------------------------
+User                | users                     | HasFactory, HasRoles, LogsActivity, Notifiable, SoftDeletes | units (BTM), enteredInputs (HM), signatureRole (HO)
+Unit                | units                     | HasFactory, LogsActivity, SoftDeletes | picUser (BT), users (BTM), mappings (HM)
+Indicator           | indicators                | HasFactory, LogsActivity, SoftDeletes | books (BTM via BookIndicator), bookIndicators (HM)
+Book                | books                     | HasFactory, LogsActivity        | indicators (BTM), bookIndicators (HM), submissionPeriods (HM)
+BookIndicator       | book_indicators           | LogsActivity (extends Pivot)    | book (BT), indicator (BT), mappings (HM)
+IndicatorUnitMapping| indicator_unit_mappings   | HasFactory, LogsActivity, #[ScopedBy(UnitScope)] | bookIndicator (BT), unit (BT), dailyInputs (HM), submissionPeriods (HM)
+DailyInput          | daily_inputs              | HasFactory, LogsActivity, #[ScopedBy(MappingUnitScope)] | mapping (BT), enteredBy (BT)
+SubmissionPeriod    | submission_periods        | HasFactory, LogsActivity, #[ScopedBy(UnitScope)] | book (BT), unit (BT), indicatorValidations (HM)
+PdsaRecord          | pdsa_records              | LogsActivity, #[ScopedBy(MappingUnitScope)] | mapping (BT), submittedBy (BT)
+AtlRecord           | atl_records               | LogsActivity, #[ScopedBy(MappingUnitScope)] | mapping (BT), submittedBy (BT)
+Setting             | settings                  | LogsActivity                    | updatedBy (BT)
+RevisionRequest     | revision_requests         | HasFactory, LogsActivity        | submissionPeriod (BT), user (BT)
+Export              | exports                   | HasFactory, LogsActivity        | user (BT), signatures (HM)
+ExportSignature     | export_signatures         | -                               | export (BT), user (BT), signedBy (BT)
+SignatureRole       | signature_roles           | -                               | user (BT)
+WaTemplate          | wa_templates              | HasFactory, LogsActivity        | rules (HM)
+WaNotificationRule  | wa_notification_rules     | HasFactory, LogsActivity        | template (BT), logs (HM)
+WaSendLog           | wa_send_logs              | HasFactory                      | rule (BT), unit (BT), triggeredBy (BT)
+IndicatorValidation | indicator_validations     | -                               | submissionPeriod (BT), mapping (BT), validatedBy (BT)
+BookKamusSection    | book_kamus_sections       | -                               | book (BT), unit (BT)
+BookKamusDocument   | book_kamus_documents      | -                               | book (BT), uploader (BT)
+
+Keterangan: BT=BelongsTo, HM=HasMany, BTM=BelongsToMany, HO=HasOne
+
+
+================================================================================
+DATA LAYER — ENUMS
+================================================================================
+
+Enum            | Type   | Cases
+----------------|--------|-------------------------------------------------------------------
+BookStatus      | string | Draft, Active, Archived
+ExportStatus    | string | Processing, Ready, Rendering, Signed, Completed, Failed, Expired, Superseded
+RecordStatus    | string | Pending, Submitted, Returned, Reviewed
+RevisionStatus  | string | Pending, Approved, Rejected, Expired
+TargetType      | string | Maximize (>=target = Tercapai), Minimize (<=target = Tercapai)
+WaEventType     | string | 19 cases (lihat F-NT-01)
+SettingKey      | string | 28 keys (lihat F-MD-02)
+CacheStore      | string | Redis, File
+
+
+================================================================================
+SERVICES — RINGKASAN
+================================================================================
+
+Service                     | Tanggung Jawab
+----------------------------|----------------------------------------------------------------
+LaporanService              | SSOT kalkulasi capaian, build report data, render PDF
+AuthLockService             | Failed attempts, soft lock, temp password, force change
+WaNotificationService       | Orchestrate WA dispatch, quota check, template render
+WaQuotaService              | Redis quota counters, Fonnte quota cross-check
+WaCircuitBreaker            | Redis circuit breaker, held messages, failure counting
+FonnteApiService            | HTTP client wrapper Fonnte API
+WaConnectionService         | Device lifecycle, webhook register, token switch
+WaFailureGuidanceService    | Translate error codes ke UI guidance
+WaFailureClassifier         | Classify retryable vs trip-breaker errors
+WaHealthService             | Aggregate health tiles for admin dashboard
+WaMetrics                   | Per-hour Redis counters for traffic chart
+WaTemplateSafety            | Lint template body, return warnings
+KamusService                | Build data untuk Kamus RS dan Kamus Unit
+KamusPdfAssembler           | 2-pass render + FPDI merge untuk Kamus RS
+KamusUnitPdfService         | render body + merge cover untuk Kamus Unit
+ValidationService           | Submit, approve/reject per indicator, finalisasi
+UnitAssignmentService       | Sync user-unit pivot dengan jabatan_ttd
+DocxConverterService        | Convert DOCX ke clean HTML via phpoffice + HTMLPurifier
+RateCalculation             | Concrete CalculationStrategy (SUM(N)/SUM(D)*100, D>0 only)
+
+
+================================================================================
+JOBS — RINGKASAN
+================================================================================
+
+Job                        | Queue     | Tries | Timeout | Tanggung Jawab
+---------------------------|-----------|-------|---------|------------------------------------------
+SendWaMessageJob           | wa        | 8     | default | Kirim 1 pesan WA via Fonnte
+CheckWaScheduleJob         | wa        | 1     | 30s     | WA reminder grace period
+PollFonnteDevice           | default   | 1     | default | Poll status koneksi WA
+ReconcileStuckWaSending    | wa        | 1     | default | Fix stuck "sending" >15 menit
+ReleaseHeldWaMessages      | default   | -     | default | Release held messages setelah breaker close
+RetryWaMessages            | default   | -     | default | Admin-triggered bulk retry failed WA
+ExportLaporanPdfJob        | exports   | 3     | 120s    | Generate PDF laporan + ExportSignature
+ExportLaporanExcelJob      | exports   | 3     | 60s     | Generate Excel laporan
+RenderSignedPdfJob         | exports   | 3     | 120s    | Re-render PDF setelah TTD
+ExportKamusPdfJob          | exports   | 3     | 180s    | Generate Kamus PDF (RS atau Unit)
+AssembleKamusRsPdfJob      | exports   | 3     | 600s    | Assemble final Kamus RS
+ExportPdsaPdfJob           | exports   | 3     | 120s    | Generate PDF PDSA bulk
+CleanupExpiredExportsJob   | scheduled | 1     | 120s    | Expire stale exports, fail stuck processing
+LockSubmissionPeriodsJob   | scheduled | 1     | 120s    | Auto-lock periode lewat grace period
+GenerateAtlRecordsJob      | scheduled | 1     | 300s    | Auto-generate ATL per bulan
+GeneratePdsaRecordsJob     | scheduled | 1     | 300s    | Auto-generate PDSA per kuartal
+ExpireRevisionRequestsJob  | default   | -     | default | Auto-expire pending revision >14 hari
+ProcessSignatureImageJob   | default   | 3     | 30s     | Remove background gambar TTD
+
+
+================================================================================
+FILAMENT RESOURCES — RINGKASAN
+================================================================================
+
+Resource                  | Panel  | Model              | Nav Group
+--------------------------|--------|--------------------|---------------------------
+AtlRecordResource         | Admin  | AtlRecord          | Tindak Lanjut Unit
+AuditLogResource          | Admin  | Activity (Spatie)  | Sistem
+BookResource              | Admin  | Book               | Master Data
+IndicatorResource         | Admin  | Indicator          | Master Data
+PdsaRecordResource        | Admin  | PdsaRecord         | Tindak Lanjut Unit
+RevisionRequestResource   | Admin  | RevisionRequest    | Tindak Lanjut Unit
+SignatureRoleResource     | Admin  | SignatureRole       | Ekspor & TTD
+UnitResource              | Admin  | Unit               | Master Data
+UserResource              | Admin  | User               | Master Data
+WaNotificationRuleResource| Admin  | WaNotificationRule | Notifikasi WA
+WaTemplateResource        | Admin  | WaTemplate         | Notifikasi WA (hidden)
+AtlRecordResource         | Unit   | AtlRecord          | Ruang Kerja Mutu
+AuditLogResource          | Unit   | Activity (Spatie)  | Sistem
+DailyInputResource        | Unit   | DailyInput         | (hidden)
+PdsaRecordResource        | Unit   | PdsaRecord         | Ruang Kerja Mutu
+RevisionRequestResource   | Unit   | RevisionRequest    | Ruang Kerja Mutu
+
+
+================================================================================
+FILAMENT PAGES — RINGKASAN
+================================================================================
+
+Page                      | Panel  | Nav Group              | Livewire Component
+--------------------------|--------|------------------------|--------------------
+AdminHome                 | Admin  | Beranda                | MonitoringPengisian (nested)
+AntrianTtd                | Admin  | Ekspor & TTD           | -
+BaseLaporanRs             | Admin  | Laporan                | -
+ExportHistory             | Admin  | Ekspor & TTD           | -
+FiguraMutu                | Admin  | Laporan                | -
+LaporanUnit               | Admin  | Laporan                | -
+MappingMatrixPage         | Admin  | -                      | PemetaanMatrix
+MonitoringPengisian       | Admin  | Pengisian Data         | MonitoringPengisian, PeriodTimeline
+SystemSettings            | Admin  | Sistem                 | -
+WaNotificationLog         | Admin  | Notifikasi WA          | -
+Dashboard                 | Unit   | Beranda                | DashboardHeroWidget
+InputHarian               | Unit   | Pengisian Harian       | DailyInputForm
+RiwayatHarian             | Unit   | Pengisian Harian       | -
+ValidasiPengisian         | Unit   | Pengisian Harian       | -
+LaporanUnit               | Unit   | Pelaporan & Dokumen    | -
+ExportHistory             | Unit   | Pelaporan & Dokumen    | ExportPreview
+AntrianTtd                | Unit   | Pelaporan & Dokumen    | ExportPreview
+FiguraMutu                | Unit   | Pelaporan & Dokumen    | -
+WaNotificationLog         | Unit   | Pelaporan & Dokumen    | -
+
+
+================================================================================
+END OF DOCUMENT
+================================================================================

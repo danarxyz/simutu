@@ -151,44 +151,4 @@ class WaActionZoneWidget extends Widget implements HasActions, HasSchemas
                     : $notification->danger()->send();
             });
     }
-
-    public function clearStatusAction(): Action
-    {
-        return Action::make('clearStatus')
-            ->label('Bersihkan status tersimpan')
-            ->icon('heroicon-o-trash')
-            ->color('gray')
-            ->requiresConfirmation()
-            ->modalDescription('Status WhatsApp yang tersimpan di SIMUTU akan dikosongkan. Setelah itu tekan cek koneksi untuk mengambil status terbaru.')
-            ->action(function () {
-                app(WaConnectionService::class)->forgetRuntimeStatus();
-
-                Notification::make()
-                    ->title('Status tersimpan dibersihkan')
-                    ->body('Tekan cek koneksi untuk mengambil status WhatsApp terbaru.')
-                    ->success()
-                    ->send();
-            });
-    }
-
-    public function registerWebhookAction(): Action
-    {
-        return Action::make('registerWebhook')
-            ->label('Daftarkan ulang webhook')
-            ->icon('heroicon-o-link')
-            ->color('gray')
-            ->requiresConfirmation()
-            ->modalDescription('Gunakan setelah ganti token, ganti nomor pengirim, atau mengubah domain SIMUTU.')
-            ->action(function () {
-                $result = app(WaConnectionService::class)->registerWebhooks();
-
-                $notification = Notification::make()
-                    ->title($result['title'])
-                    ->body($result['message']);
-
-                $result['ok']
-                    ? $notification->success()->send()
-                    : $notification->danger()->send();
-            });
-    }
 }

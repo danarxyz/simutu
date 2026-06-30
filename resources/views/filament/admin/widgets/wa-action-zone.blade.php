@@ -3,12 +3,10 @@
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
             <div>
                 <div class="text-sm font-medium text-gray-950 dark:text-white">Kontrol WhatsApp</div>
-                <div class="text-xs text-gray-500 dark:text-gray-400">Gunakan setelah ganti nomor, ganti token, atau saat status pengiriman terlihat tidak sesuai.</div>
+                <div class="text-xs text-gray-500 dark:text-gray-400">Pantau koneksi dan tindak lanjuti pesan yang perlu perhatian.</div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 {{ $this->refreshConnectionAction }}
-                {{ $this->clearStatusAction }}
-                {{ $this->registerWebhookAction }}
             </div>
         </div>
 

@@ -144,11 +144,31 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                         'held' => 'warning',
                         'pending' => 'warning',
                         'queued' => 'info',
+                        'sending' => 'info',
                         'retrying' => 'info',
                         'cancelled' => 'gray',
                         'skipped' => 'gray',
                         default => 'gray',
                     }),
+
+                TextColumn::make('scheduled_send_at')
+                    ->label('Perkiraan Kirim')
+                    ->state(function ($record) {
+                        if ($record->sent_at || ! $record->scheduled_send_at) {
+                            return '—';
+                        }
+                        if (! in_array($record->status, ['pending', 'queued'], true)) {
+                            return '—';
+                        }
+
+                        return $record->scheduled_send_at->isFuture()
+                            ? $record->scheduled_send_at->diffForHumans(['short' => true])
+                            : 'Sedang diproses';
+                    })
+                    ->tooltip(fn ($record) => $record->scheduled_send_at?->format('d/m/Y H:i:s'))
+                    ->badge()
+                    ->color(fn ($state) => $state === '—' ? 'gray' : 'info')
+                    ->toggleable(),
 
                 TextColumn::make('source')
                     ->label('Sumber')
@@ -157,6 +177,7 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                     ->color(fn ($state) => match ($state) {
                         'Dikirim Admin' => 'primary',
                         'Otomatis dari Jadwal' => 'info',
+                        'Otomatis Sistem' => 'info',
                         'Kirim Ulang' => 'warning',
                         'Uji Template' => 'gray',
                         default => 'gray',
@@ -172,8 +193,7 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
 
                 TextColumn::make('error_message')
                     ->label('Keterangan')
-                    ->formatStateUsing(fn ($state, $record) => $state ? self::guidance($record)['message'] : '—')
-                    ->default('—')
+                    ->state(fn ($record) => app(WaFailureGuidanceService::class)->statusDescription($record))
                     ->wrap()
                     ->toggleable(),
             ])
@@ -184,6 +204,7 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                     ->options([
                         'pending' => 'Akan Dikirim',
                         'queued' => 'Di Antrian WA',
+                        'sending' => 'Sedang Dikirim',
                         'held' => 'Tertahan',
                         'sent' => 'Terkirim',
                         'failed' => 'Gagal',
