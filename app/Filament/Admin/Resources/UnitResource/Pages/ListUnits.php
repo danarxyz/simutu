@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Filament\Admin\Resources\UnitResource\Pages;
 
 use App\Filament\Admin\Resources\UnitResource;
@@ -11,6 +12,6 @@ class ListUnits extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return [CreateAction::make()->label('Tambah Unit')];
     }
 }

@@ -1,126 +1,165 @@
 <?php
+
 namespace App\Filament\Admin\Resources\IndicatorResource\Pages;
 
 use App\Filament\Admin\Resources\IndicatorResource;
+use App\Filament\Concerns\HasOrderedFormActions;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
-use Filament\Forms\Components\Select;
-use Filament\Schemas\Components\Callout;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
-use Filament\Resources\Pages\EditRecord\Concerns\HasWizard;
-use Filament\Schemas\Components\Wizard\Step;
 
 class EditIndicator extends EditRecord
 {
-    use HasWizard;
+    use HasOrderedFormActions;
 
     protected static string $resource = IndicatorResource::class;
 
-    protected function getSteps(): array
+    public function getTitle(): string
     {
-        return [
-            Step::make('Identitas')
-                ->description('Informasi dasar indikator')
-                ->schema([
-                    Callout::make('Indikator ini sedang nonaktif. Aktifkan kembali via tombol di header sebelum data digunakan.')
-                        ->warning()
-                        ->visible(fn () => $this->record && ! $this->record->is_active),
-                    TextInput::make('judul_indikator')->label('Judul Indikator')->required()->maxLength(255)->columnSpanFull(),
-                    Select::make('layer')->label('Kategori')->options([
-                        'nasional' => 'Nasional (INM)', 'prioritas_rs' => 'Prioritas RS (IMP-RS)',
-                        'prioritas_unit' => 'Prioritas Unit (IMP-Unit)', 'unit' => 'Unit (IM-Unit)',
-                    ])->required(),
-                    Select::make('dimensi_mutu')->label('Dimensi Mutu')->options([
-                        'keselamatan' => 'Keselamatan', 'efektivitas' => 'Efektivitas',
-                        'berorientasi_pasien' => 'Berorientasi Pasien', 'ketepatan_waktu' => 'Ketepatan Waktu',
-                        'efisiensi' => 'Efisiensi', 'keadilan' => 'Keadilan',
-                    ])->nullable(),
-                    Select::make('jenis_indikator')->label('Jenis')->options([
-                        'input' => 'Input', 'proses' => 'Proses', 'output' => 'Output', 'outcome' => 'Outcome',
-                    ])->nullable(),
-                    Select::make('satuan_pengukur')->label('Satuan')->options([
-                        'persentase' => 'Persentase', 'permil' => 'Permil', 'rasio' => 'Rasio',
-                        'jumlah_hari' => 'Jumlah Hari', 'jumlah_kejadian' => 'Jumlah Kejadian',
-                    ])->nullable(),
-                    Textarea::make('dasar_pemikiran')->label('Dasar Pemikiran')->nullable()->columnSpanFull(),
-                    Textarea::make('tujuan_peningkatan_mutu')->label('Tujuan')->nullable()->columnSpanFull(),
-                    Textarea::make('definisi_operasional')->label('Definisi Operasional')->required()->columnSpanFull(),
-                ])->columns(2),
-
-            Step::make('Formula & Target')
-                ->description('Pembilang, penyebut, dan target capaian')
-                ->schema([
-                    Textarea::make('numerator')->label('Pembilang (Numerator)')->nullable()->columnSpanFull(),
-                    Textarea::make('denominator')->label('Penyebut (Denominator)')->nullable()->columnSpanFull(),
-                    TextInput::make('target_pencapaian')->label('Target (%)')->numeric()->nullable()->minValue(0)->maxValue(100),
-                    Select::make('target_type')->label('Tipe Target')->options([
-                        'maximize' => 'Maksimalkan (≥ target = Tercapai)',
-                        'minimize' => 'Minimalkan (≤ target = Tercapai)',
-                    ])->default('maximize')->required(),
-                ])->columns(2),
-
-            Step::make('Metodologi')
-                ->description('Cara pengumpulan data')
-                ->schema([
-                    Textarea::make('kriteria_inklusi')->label('Kriteria Inklusi')->nullable()->columnSpanFull(),
-                    Textarea::make('kriteria_eksklusi')->label('Kriteria Eksklusi')->nullable()->columnSpanFull(),
-                    Select::make('metode_pengumpulan_data')->label('Metode')->options([
-                        'retrospektif' => 'Retrospektif', 'prospektif' => 'Prospektif', 'concurrent' => 'Concurrent',
-                    ])->nullable(),
-                    TextInput::make('sumber_data')->label('Sumber Data')->nullable(),
-                    TextInput::make('instrumen_pengambilan_data')->label('Instrumen')->nullable(),
-                    TextInput::make('besar_sample')->label('Besar Sample')->nullable(),
-                    Select::make('cara_pengambilan_sample')->label('Cara Sample')->options([
-                        'total' => 'Total', 'random' => 'Simple Random',
-                        'stratified' => 'Stratified', 'systematic' => 'Systematic',
-                    ])->nullable(),
-                    Select::make('periode_pengumpulan_data')->label('Periode Pengumpulan')->options([
-                        'harian' => 'Harian', 'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan',
-                        'semesteran' => 'Semesteran', 'tahunan' => 'Tahunan',
-                    ])->nullable(),
-                    Select::make('penyajian_data')->label('Penyajian Data')->options([
-                        'tabel' => 'Tabel', 'run_chart' => 'Run Chart', 'bar_chart' => 'Bar Chart', 'pie_chart' => 'Pie Chart',
-                    ])->nullable(),
-                ])->columns(2),
-
-            Step::make('Pelaporan & PJ')
-                ->description('Periode analisa dan penanggung jawab')
-                ->schema([
-                    Select::make('periode_analisa_dan_pelaporan')->label('Periode Analisa & Pelaporan')->options([
-                        'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan',
-                    ])->nullable(),
-                    TextInput::make('penanggung_jawab')->label('Penanggung Jawab')->nullable()->maxLength(255),
-                ])->columns(2),
-        ];
+        return 'Ubah Indikator: '.$this->record->judul_indikator;
     }
 
-    protected function hasSkippableSteps(): bool
+    public function getSubheading(): ?string
     {
-        return true;
+        $parts = [];
+        if ($this->record->updated_at) {
+            $parts[] = 'Terakhir diperbarui '.$this->record->updated_at->translatedFormat('d F Y H:i');
+        }
+        $usage = $this->record->bookIndicators()->count();
+        if ($usage > 0) {
+            $parts[] = "Dipakai di {$usage} buku — perubahan dapat mempengaruhi laporan.";
+        }
+
+        return $parts ? implode(' · ', $parts) : null;
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            $this->getCancelFormAction(),
             Action::make('toggleActive')
-                ->label(fn () => $this->record->is_active ? 'Nonaktifkan' : 'Aktifkan')
+                ->label(fn () => $this->record->is_active ? 'Nonaktifkan Indikator' : 'Aktifkan Indikator')
                 ->color('gray')
-                ->icon(fn () => $this->record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-eye')
+                ->icon(fn () => $this->record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-check-circle')
+                ->requiresConfirmation()
+                ->modalHeading(fn () => $this->record->is_active ? 'Nonaktifkan Indikator Ini?' : 'Aktifkan Kembali Indikator Ini?')
+                ->modalDescription(fn () => $this->record->is_active
+                    ? 'Indikator ini akan dinonaktifkan dan tidak akan muncul sebagai pilihan input di unit. Data yang sudah diinput tetap tersimpan.'
+                    : 'Indikator ini akan diaktifkan kembali dan dapat digunakan untuk input data di unit.')
+                ->modalSubmitActionLabel(fn () => $this->record->is_active ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan')
+                ->modalCancelActionLabel('Tidak, Batal')
                 ->action(function () {
-                    $this->record->update(['is_active' => ! $this->record->is_active]);
+                    $newState = ! $this->record->is_active;
+                    $this->record->update(['is_active' => $newState]);
                     Notification::make()
-                        ->title($this->record->is_active ? 'Indikator diaktifkan' : 'Indikator dinonaktifkan')
-                        ->success()
+                        ->title($newState ? 'Indikator diaktifkan' : 'Indikator dinonaktifkan')
+                        ->duration(3000)->success()
                         ->send();
                 }),
             DeleteAction::make(),
             ForceDeleteAction::make(),
             RestoreAction::make(),
         ];
+    }
+
+    protected function afterSave(): void
+    {
+        session()->flash('highlight_indicator_id', $this->record->getKey());
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $raw = $data['cara_pengambilan_sample'] ?? null;
+
+        if (! $raw) {
+            return $data;
+        }
+
+        // Migrate old single-word keys to new composed string format
+        $legacyMap = [
+            'total' => ['tipe' => 'total', 'metode' => null],
+            'random' => ['tipe' => 'non_probability', 'metode' => 'consecutive'],
+            'stratified' => ['tipe' => 'probability', 'metode' => 'stratified'],
+            'systematic' => ['tipe' => 'probability', 'metode' => 'systematic'],
+        ];
+        if (isset($legacyMap[$raw])) {
+            $data['_cara_sampling_tipe'] = $legacyMap[$raw]['tipe'];
+            $data['_cara_sampling_metode'] = $legacyMap[$raw]['metode'];
+
+            return $data;
+        }
+
+        // Parse composed string: "Probability Sampling – Simple Random Sampling"
+        if (str_contains($raw, 'Total')) {
+            $data['_cara_sampling_tipe'] = 'total';
+            $data['_cara_sampling_metode'] = null;
+        } elseif (str_starts_with($raw, 'Non-Probability')) {
+            $data['_cara_sampling_tipe'] = 'non_probability';
+            $metodeStr = trim(substr($raw, (int) strrpos($raw, '–') + 2));
+            $data['_cara_sampling_metode'] = match (true) {
+                str_contains($metodeStr, 'Consecutive') => 'consecutive',
+                str_contains($metodeStr, 'Purposive') => 'purposive',
+                default => null,
+            };
+        } elseif (str_starts_with($raw, 'Probability')) {
+            $data['_cara_sampling_tipe'] = 'probability';
+            $metodeStr = trim(substr($raw, (int) strrpos($raw, '–') + 2));
+            $data['_cara_sampling_metode'] = match (true) {
+                str_contains($metodeStr, 'Simple Random') => 'simple_random',
+                str_contains($metodeStr, 'Systematic') => 'systematic',
+                str_contains($metodeStr, 'Stratified') => 'stratified',
+                default => null,
+            };
+        }
+
+        return $data;
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $richFields = ['dasar_pemikiran', 'tujuan_peningkatan_mutu', 'definisi_operasional', 'kriteria_inklusi', 'kriteria_eksklusi'];
+
+        foreach ($richFields as $field) {
+            if (! isset($data[$field]) || $data[$field] === null) {
+                continue;
+            }
+
+            $html = is_array($data[$field])
+                ? RichContentRenderer::make($data[$field])->toHtml()
+                : (string) $data[$field];
+
+            $data[$field] = strip_tags($html) === '' ? null : $this->sanitizeRichHtml($html);
+        }
+
+        unset($data['_cara_sampling_tipe'], $data['_cara_sampling_metode'], $data['_metodologi_template']);
+
+        return $data;
+    }
+
+    /** Whitelist only formatting tags from our toolbar; strip event handlers and JS protocols. */
+    private function sanitizeRichHtml(string $html): string
+    {
+        $html = strip_tags($html, '<p><strong><em><ul><ol><li><br>');
+        $html = preg_replace('/\s+on\w+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]*)/i', '', $html);
+        $html = preg_replace('/\s+\w[\w-]*\s*=\s*(?:"(?:javascript|data):[^"]*"|\'(?:javascript|data):[^\']*\')/i', '', $html);
+
+        return $html;
+    }
+
+    protected function getSavedNotification(): ?Notification
+    {
+        return Notification::make()
+            ->success()
+            ->title('Indikator diperbarui')
+            ->body($this->record->judul_indikator.' berhasil disimpan.');
     }
 }

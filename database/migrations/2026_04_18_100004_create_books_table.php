@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('books', function (Blueprint $table) {
             $table->id();
-            $table->integer('year')->unique();
+            $table->integer('year');
             $table->string('title');
             $table->string('status')->default('draft');
             $table->timestamps();

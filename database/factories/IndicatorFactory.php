@@ -1,4 +1,5 @@
 <?php
+
 namespace Database\Factories;
 
 use App\Models\Indicator;
@@ -11,15 +12,15 @@ class IndicatorFactory extends Factory
     public function definition(): array
     {
         return [
-            'judul_indikator'            => fake()->sentence(4),
-            'definisi_operasional'       => fake()->paragraph(),
-            'layer'                      => fake()->randomElement(['nasional', 'prioritas_rs', 'prioritas_unit', 'unit']),
-            'numerator'                  => 'Jumlah pasien yang teridentifikasi',
-            'denominator'               => 'Total pasien dalam periode',
-            'target_pencapaian'          => fake()->randomFloat(2, 60, 100),
-            'target_type'               => 'maximize',
-            'is_active'                 => true,
-            'draft_data'                => null,
+            'judul_indikator' => fake()->sentence(4),
+            'definisi_operasional' => fake()->paragraph(),
+            'layer' => fake()->randomElement(['nasional', 'prioritas_rs', 'prioritas_unit', 'unit']),
+            'numerator' => 'Jumlah pasien yang teridentifikasi',
+            'denominator' => 'Total pasien dalam periode',
+            'target_pencapaian' => fake()->randomFloat(2, 60, 100),
+            'target_type' => 'maximize',
+            'is_active' => true,
+            'draft_data' => null,
         ];
     }
 

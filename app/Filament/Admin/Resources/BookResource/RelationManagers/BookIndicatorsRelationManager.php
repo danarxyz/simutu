@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Filament\Admin\Resources\BookResource\RelationManagers;
 
 use App\Models\BookIndicator;
@@ -19,18 +20,29 @@ use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
+use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
 
+#[Lazy]
 class BookIndicatorsRelationManager extends RelationManager
 {
     protected static string $relationship = 'indicators';
+
     protected static ?string $title = 'Indikator dalam Buku';
+
+    public function placeholder(): \Illuminate\View\View
+    {
+        return view('livewire.placeholders.book-indicators-skeleton');
+    }
 
     #[On('mapping-updated')]
     public function refreshTable(): void
     {
         $this->resetTable();
     }
+
+    private ?array $cachedAlreadyAddedIds = null;
 
     public function form(Schema $schema): Schema
     {
@@ -39,7 +51,16 @@ class BookIndicatorsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
+        $bookId = $this->getOwnerRecord()->id;
+
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->addSelect([
+                'unit_mapping_count' => IndicatorUnitMapping::withoutGlobalScopes()
+                    ->selectRaw('count(*)')
+                    ->join('book_indicators', 'indicator_unit_mappings.book_indicator_id', '=', 'book_indicators.id')
+                    ->whereColumn('book_indicators.indicator_id', 'indicators.id')
+                    ->where('book_indicators.book_id', $bookId),
+            ]))
             ->columns([
                 TextColumn::make('judul_indikator')
                     ->label('Nama Indikator')
@@ -50,38 +71,25 @@ class BookIndicatorsRelationManager extends RelationManager
                     ->label('Kategori')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'nasional'       => 'Nasional',
-                        'prioritas_rs'   => 'Prioritas RS',
+                        'nasional' => 'Nasional',
+                        'prioritas_rs' => 'Prioritas RS',
                         'prioritas_unit' => 'Prioritas Unit',
-                        default          => 'Unit',
+                        default => 'Unit',
                     })
                     ->color(fn (string $state): string => match ($state) {
-                        'nasional'       => 'danger',
-                        'prioritas_rs'   => 'warning',
+                        'nasional' => 'danger',
+                        'prioritas_rs' => 'warning',
                         'prioritas_unit' => 'info',
-                        default          => 'gray',
+                        default => 'gray',
                     }),
                 TextColumn::make('target_pencapaian')
                     ->label('Target')
                     ->suffix('%')
                     ->sortable()
                     ->placeholder('-'),
-                TextColumn::make('mapped_units_count')
+                TextColumn::make('unit_mapping_count')
                     ->label('Unit')
-                    ->state(function (Indicator $record): string {
-                        $bookIndicator = $this->getOwnerRecord()
-                            ->bookIndicators()
-                            ->where('indicator_id', $record->id)
-                            ->first();
-
-                        if (! $bookIndicator) return '0 unit';
-
-                        $count = IndicatorUnitMapping::withoutGlobalScopes()
-                            ->where('book_indicator_id', $bookIndicator->id)
-                            ->count();
-
-                        return $count . ' unit';
-                    })
+                    ->state(fn (Indicator $record): string => ($record->unit_mapping_count ?? 0).' unit')
                     ->badge()
                     ->color(fn (string $state): string => (int) $state > 0 ? 'success' : 'gray'),
             ])
@@ -90,14 +98,15 @@ class BookIndicatorsRelationManager extends RelationManager
                 SelectFilter::make('layer')
                     ->label('Kategori')
                     ->options([
-                        'nasional'       => 'Nasional',
-                        'prioritas_rs'   => 'Prioritas RS',
+                        'nasional' => 'Nasional',
+                        'prioritas_rs' => 'Prioritas RS',
                         'prioritas_unit' => 'Prioritas Unit',
-                        'unit'           => 'Unit',
+                        'unit' => 'Unit',
                     ]),
             ])
             ->emptyStateHeading('Belum ada indikator di buku ini')
             ->emptyStateDescription('Klik "Tambah Indikator" untuk memilih indikator aktif dari kamus.')
+            ->emptyStateIcon('heroicon-o-clipboard-document-list')
             ->headerActions([
                 Action::make('tambahIndikator')
                     ->label('Tambah Indikator')
@@ -119,16 +128,16 @@ class BookIndicatorsRelationManager extends RelationManager
                         ToggleButtons::make('layer_filter')
                             ->label('Filter Kategori')
                             ->options([
-                                'nasional'       => 'INM',
-                                'prioritas_rs'   => 'IMP-RS',
+                                'nasional' => 'INM',
+                                'prioritas_rs' => 'IMP-RS',
                                 'prioritas_unit' => 'IMP-Unit',
-                                'unit'           => 'IM-Unit',
+                                'unit' => 'IM-Unit',
                             ])
                             ->colors([
-                                'nasional'       => 'danger',
-                                'prioritas_rs'   => 'warning',
+                                'nasional' => 'danger',
+                                'prioritas_rs' => 'warning',
                                 'prioritas_unit' => 'info',
-                                'unit'           => 'gray',
+                                'unit' => 'gray',
                             ])
                             ->inline()
                             ->live()
@@ -148,13 +157,13 @@ class BookIndicatorsRelationManager extends RelationManager
 
                             BookIndicator::firstOrCreate(
                                 ['book_id' => $book->id, 'indicator_id' => $id],
-                                ['snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR)],
+                                ['snapshot_data' => $indicator->toArray()],
                             );
                         }
 
                         Notification::make()
-                            ->title(count($data['indicator_ids']) . ' indikator ditambahkan ke buku.')
-                            ->success()
+                            ->title(count($data['indicator_ids']).' indikator ditambahkan ke buku')
+                            ->duration(3000)->success()
                             ->send();
                     }),
             ])
@@ -163,7 +172,7 @@ class BookIndicatorsRelationManager extends RelationManager
                     ->label('Kelola Unit')
                     ->icon('heroicon-o-building-office-2')
                     ->color('info')
-                    ->modalHeading(fn (Indicator $record) => 'Kelola Unit — ' . $record->judul_indikator)
+                    ->modalHeading(fn (Indicator $record) => 'Kelola Unit — '.$record->judul_indikator)
                     ->modalWidth(Width::Large)
                     ->fillForm(function (Indicator $record): array {
                         $bookIndicator = $this->getOwnerRecord()
@@ -195,16 +204,18 @@ class BookIndicatorsRelationManager extends RelationManager
                             ->where('indicator_id', $record->id)
                             ->first();
 
-                        if (! $bookIndicator) return;
+                        if (! $bookIndicator) {
+                            return;
+                        }
 
-                        $newUnitIds    = array_map('intval', $data['unit_ids'] ?? []);
-                        $currentMappings = $bookIndicator->mappings()->get();
+                        $newUnitIds = array_map('intval', $data['unit_ids'] ?? []);
+                        $currentMappings = $bookIndicator->mappings()->with('dailyInputs')->get();
 
                         // Remove unchecked units (only if no daily inputs)
                         $blocked = 0;
                         foreach ($currentMappings as $mapping) {
                             if (! in_array($mapping->unit_id, $newUnitIds)) {
-                                if ($mapping->dailyInputs()->exists()) {
+                                if ($mapping->dailyInputs->isNotEmpty()) {
                                     $blocked++;
                                 } else {
                                     $mapping->delete();
@@ -218,20 +229,21 @@ class BookIndicatorsRelationManager extends RelationManager
                             if (! in_array($unitId, $existingUnitIds)) {
                                 IndicatorUnitMapping::create([
                                     'book_indicator_id' => $bookIndicator->id,
-                                    'unit_id'           => $unitId,
+                                    'unit_id' => $unitId,
                                 ]);
                             }
                         }
 
                         if ($blocked > 0) {
                             Notification::make()
-                                ->title("{$blocked} unit tidak bisa dihapus karena sudah ada data input.")
-                                ->warning()
+                                ->title("{$blocked} unit tidak bisa dilepas dari buku ini")
+                                ->body('Unit-unit tersebut sudah memiliki data input. Hapus data harian terlebih dahulu.')
+                                ->duration(5000)->warning()
                                 ->send();
                         } else {
                             Notification::make()
-                                ->title('Pemetaan unit diperbarui.')
-                                ->success()
+                                ->title('Pemetaan unit diperbarui')
+                                ->duration(3000)->success()
                                 ->send();
                         }
                     }),
@@ -245,23 +257,39 @@ class BookIndicatorsRelationManager extends RelationManager
 
                         if ($bookIndicator && $bookIndicator->mappings()->whereHas('dailyInputs')->exists()) {
                             Notification::make()
-                                ->title('Indikator tidak bisa dihapus dari buku karena sudah ada data input.')
-                                ->danger()->send();
+                                ->title('Indikator tidak dapat dihapus dari buku')
+                                ->body('Sudah ada data input untuk indikator ini. Hapus data harian terlebih dahulu.')
+                                ->persistent()->danger()->send();
                             $this->halt();
                         }
+                    })
+                    ->action(function (Indicator $record) {
+                        $bookIndicator = $this->getOwnerRecord()
+                            ->bookIndicators()
+                            ->where('indicator_id', $record->id)
+                            ->first();
+
+                        if ($bookIndicator) {
+                            $bookIndicator->delete();
+                        }
+
+                        Notification::make()
+                            ->title('Indikator berhasil dihapus dari buku')
+                            ->duration(3000)->success()
+                            ->send();
                     }),
             ]);
     }
 
     private function getAlreadyAddedIndicatorIds(): array
     {
-        return $this->getOwnerRecord()
+        return $this->cachedAlreadyAddedIds ??= $this->getOwnerRecord()
             ->bookIndicators()
             ->pluck('indicator_id')
             ->toArray();
     }
 
-    private function getAvailableIndicators(?string $layerFilter, ?string $search = null): \Illuminate\Database\Eloquent\Collection
+    private function getAvailableIndicators(?string $layerFilter, ?string $search = null): Collection
     {
         return Indicator::where('is_active', true)
             ->whereNotIn('id', $this->getAlreadyAddedIndicatorIds())
@@ -276,11 +304,12 @@ class BookIndicatorsRelationManager extends RelationManager
         return $this->getAvailableIndicators($layerFilter, $search)
             ->mapWithKeys(function (Indicator $ind): array {
                 $layer = match ($ind->layer) {
-                    'nasional'       => 'INM',
-                    'prioritas_rs'   => 'IMP-RS',
+                    'nasional' => 'INM',
+                    'prioritas_rs' => 'IMP-RS',
                     'prioritas_unit' => 'IMP-Unit',
-                    default          => 'IM-Unit',
+                    default => 'IM-Unit',
                 };
+
                 return [$ind->id => "[{$layer}] {$ind->judul_indikator}"];
             })
             ->toArray();
@@ -292,9 +321,10 @@ class BookIndicatorsRelationManager extends RelationManager
             ->mapWithKeys(function (Indicator $ind): array {
                 $target = $ind->target_pencapaian !== null
                     ? ($ind->target_type === 'minimize' ? '≤' : '≥')
-                      . ' ' . rtrim(rtrim(number_format((float) $ind->target_pencapaian, 2, '.', ''), '0'), '.') . '%'
+                      .' '.rtrim(rtrim(number_format((float) $ind->target_pencapaian, 2, '.', ''), '0'), '.').'%'
                     : '—';
                 $satuan = $ind->satuan_pengukur ? " · {$ind->satuan_pengukur}" : '';
+
                 return [$ind->id => "{$target}{$satuan}"];
             })
             ->toArray();

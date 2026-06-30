@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Filament\Admin\Resources\UserResource\Pages;
 
 use App\Filament\Admin\Resources\UserResource;
@@ -11,6 +12,6 @@ class ListUsers extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return [CreateAction::make()->label('Tambah Pengguna')];
     }
 }

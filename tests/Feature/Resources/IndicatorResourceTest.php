@@ -1,4 +1,5 @@
 <?php
+
 namespace Tests\Feature\Resources;
 
 use App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator;
@@ -8,6 +9,7 @@ use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
 use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -17,7 +19,8 @@ class IndicatorResourceTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
-    protected string $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
+
+    protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $admin;
 
@@ -29,16 +32,33 @@ class IndicatorResourceTest extends TestCase
         $this->actingAs($this->admin);
     }
 
-    public function test_admin_can_create_indicator_via_wizard(): void
+    public function test_admin_can_create_indicator(): void
     {
         Livewire::test(CreateIndicator::class)
             ->set('data.judul_indikator', 'Kepatuhan Identifikasi Pasien')
             ->set('data.definisi_operasional', 'Pasien diidentifikasi sebelum tindakan')
             ->set('data.layer', 'nasional')
+            ->set('data.dimensi_mutu', 'keselamatan')
+            ->set('data.jenis_indikator', 'proses')
+            ->set('data.satuan_pengukur', 'persentase')
+            ->set('data.periode_analisa_dan_pelaporan', 'bulanan')
+            ->set('data.penanggung_jawab', $this->admin->name)
+            ->set('data.tujuan_peningkatan_mutu', 'Meningkatkan kepatuhan identifikasi pasien')
+            ->set('data.dasar_pemikiran', 'Permenkes Keselamatan Pasien')
             ->set('data.numerator', 'Jumlah pasien teridentifikasi')
             ->set('data.denominator', 'Total pasien')
             ->set('data.target_pencapaian', 100)
             ->set('data.target_type', 'maximize')
+            ->set('data.kriteria_inklusi', 'Seluruh pasien yang diidentifikasi')
+            ->set('data.kriteria_eksklusi', 'Tidak Ada')
+            ->set('data.metode_pengumpulan_data', 'retrospektif')
+            ->set('data.sumber_data', 'Rekam Medis')
+            ->set('data.instrumen_pengambilan_data', 'Lembar Observasi')
+            ->set('data.besar_sample', 'Total populasi')
+            ->set('data._cara_sampling_tipe', 'total')
+            ->set('data.cara_pengambilan_sample', 'Total Populasi')
+            ->set('data.periode_pengumpulan_data', 'bulanan')
+            ->set('data.penyajian_data', ['tabel', 'run_chart'])
             ->set('data.is_active', true)
             ->call('create')
             ->assertHasNoFormErrors();
@@ -88,15 +108,26 @@ class IndicatorResourceTest extends TestCase
     public function test_indicator_list_shows_usage_count(): void
     {
         $indicator = Indicator::factory()->create();
-        $book      = Book::factory()->active()->create();
+        $book = Book::factory()->active()->create();
         BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
 
         Livewire::test(ListIndicators::class)
             ->assertCanSeeTableRecords([$indicator]);
+    }
+
+    public function test_edit_page_shows_dynamic_title_and_renders(): void
+    {
+        $indicator = Indicator::factory()->create(['judul_indikator' => 'Kepatuhan Cuci Tangan']);
+
+        Livewire::test(EditIndicator::class, [
+            'record' => $indicator->getRouteKey(),
+        ])
+            ->assertSee('Ubah Indikator: Kepatuhan Cuci Tangan')
+            ->assertSet('data.judul_indikator', 'Kepatuhan Cuci Tangan');
     }
 
     public function test_draft_can_be_saved(): void
@@ -111,4 +142,117 @@ class IndicatorResourceTest extends TestCase
         $this->assertNotNull($draft);
         $this->assertEquals('Draft Indikator', $draft->draft_data['judul_indikator'] ?? null);
     }
+
+    public function test_selecting_inm_layer_autofills_satuan_when_empty(): void
+    {
+        Livewire::test(\App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator::class)
+            ->set('data.satuan_pengukur', null)
+            ->set('data.layer', 'nasional')
+            ->assertSet('data.satuan_pengukur', 'persentase');
+    }
+
+    public function test_inm_layer_does_not_override_existing_satuan(): void
+    {
+        Livewire::test(\App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator::class)
+            ->set('data.satuan_pengukur', 'rasio')
+            ->set('data.layer', 'nasional')
+            ->assertSet('data.satuan_pengukur', 'rasio');
+    }
+
+    public function test_error_callout_visible_after_invalid_submit(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', '')
+            ->set('data.definisi_operasional', '')
+            ->call('create')
+            ->assertHasFormErrors(['judul_indikator', 'definisi_operasional'])
+            ->assertSee('Lengkapi field bertanda merah');
+    }
+
+    public function test_recently_saved_row_is_marked_for_highlight(): void
+    {
+        $indicator = Indicator::factory()->create();
+        session()->flash('highlight_indicator_id', $indicator->id);
+
+        Livewire::test(ListIndicators::class)
+            ->assertCanSeeTableRecords([$indicator])
+            ->assertSeeHtml('indicator-row-highlight');
+    }
+
+    public function test_can_create_indicator_with_new_penanggung_jawab_name(): void
+    {
+        User::factory()->create(['name' => 'Tim Mutu IGD', 'is_active' => true]);
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Indikator PJ Baru')
+            ->set('data.definisi_operasional', 'Definisi')
+            ->set('data.layer', 'unit')
+            ->set('data.dimensi_mutu', 'keselamatan')
+            ->set('data.jenis_indikator', 'proses')
+            ->set('data.satuan_pengukur', 'persentase')
+            ->set('data.periode_analisa_dan_pelaporan', 'bulanan')
+            ->set('data.tujuan_peningkatan_mutu', 'Tujuan Indikator PJ Baru')
+            ->set('data.dasar_pemikiran', 'Dasar Pemikiran PJ Baru')
+            ->set('data.numerator', 'Numerator Baru')
+            ->set('data.denominator', 'Denominator Baru')
+            ->set('data.target_pencapaian', 80)
+            ->set('data.target_type', 'maximize')
+            ->set('data.kriteria_inklusi', 'Semua pasien yang relevan')
+            ->set('data.kriteria_eksklusi', 'Tidak Ada')
+            ->set('data.metode_pengumpulan_data', 'retrospektif')
+            ->set('data.sumber_data', 'Rekam Medis')
+            ->set('data.instrumen_pengambilan_data', 'Lembar Observasi')
+            ->set('data.besar_sample', 'Total populasi')
+            ->set('data._cara_sampling_tipe', 'total')
+            ->set('data.cara_pengambilan_sample', 'Total Populasi')
+            ->set('data.periode_pengumpulan_data', 'bulanan')
+            ->set('data.penyajian_data', ['tabel'])
+            ->set('data.penanggung_jawab', 'Tim Mutu IGD')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('indicators', [
+            'judul_indikator' => 'Indikator PJ Baru',
+            'penanggung_jawab' => 'Tim Mutu IGD',
+        ]);
+    }
+
+    public function test_can_create_indicator_with_dynamically_created_penanggung_jawab(): void
+    {
+        // "PJ Sangat Baru" does NOT exist in User or existing indicators.
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Indikator PJ Sangat Baru')
+            ->set('data.definisi_operasional', 'Definisi')
+            ->set('data.layer', 'unit')
+            ->set('data.dimensi_mutu', 'keselamatan')
+            ->set('data.jenis_indikator', 'proses')
+            ->set('data.satuan_pengukur', 'persentase')
+            ->set('data.periode_analisa_dan_pelaporan', 'bulanan')
+            ->set('data.tujuan_peningkatan_mutu', 'Tujuan Indikator PJ Baru')
+            ->set('data.dasar_pemikiran', 'Dasar Pemikiran PJ Baru')
+            ->set('data.numerator', 'Numerator Baru')
+            ->set('data.denominator', 'Denominator Baru')
+            ->set('data.target_pencapaian', 80)
+            ->set('data.target_type', 'maximize')
+            ->set('data.kriteria_inklusi', 'Semua pasien yang relevan')
+            ->set('data.kriteria_eksklusi', 'Tidak Ada')
+            ->set('data.metode_pengumpulan_data', 'retrospektif')
+            ->set('data.sumber_data', 'Rekam Medis')
+            ->set('data.instrumen_pengambilan_data', 'Lembar Observasi')
+            ->set('data.besar_sample', 'Total populasi')
+            ->set('data._cara_sampling_tipe', 'total')
+            ->set('data.cara_pengambilan_sample', 'Total Populasi')
+            ->set('data.periode_pengumpulan_data', 'bulanan')
+            ->set('data.penyajian_data', ['tabel'])
+            ->set('data.penanggung_jawab', 'PJ Sangat Baru')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('indicators', [
+            'judul_indikator' => 'Indikator PJ Sangat Baru',
+            'penanggung_jawab' => 'PJ Sangat Baru',
+        ]);
+    }
 }
+

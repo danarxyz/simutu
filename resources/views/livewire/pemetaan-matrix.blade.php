@@ -1,4 +1,4 @@
-<div class="space-y-4">
+<div class="space-y-4" wire:init="initialize" x-on:matrix-load-data.window="$wire.initialize()">
     {{-- Filter bar --}}
     <div class="flex flex-wrap items-center gap-3 p-4 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-800">
         <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">Filter Kategori:</span>
@@ -14,24 +14,18 @@
                 wire:click="$set('selectedLayer', '{{ $value }}')"
                 @class([
                     'px-3 py-1.5 text-xs font-semibold rounded-lg border-2 transition-all cursor-pointer',
-                    'bg-red-600 text-white border-red-600'     => $selectedLayer === $value && $value === 'nasional',
-                    'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'     => $selectedLayer !== $value && $value === 'nasional',
-                    'bg-amber-600 text-white border-amber-600'  => $selectedLayer === $value && $value === 'prioritas_rs',
-                    'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100' => $selectedLayer !== $value && $value === 'prioritas_rs',
-                    'bg-blue-600 text-white border-blue-600'    => $selectedLayer === $value && $value === 'prioritas_unit',
-                    'bg-blue-50 text-blue-700 border-blue-300 hover:bg-blue-100'  => $selectedLayer !== $value && $value === 'prioritas_unit',
-                    'bg-gray-600 text-white border-gray-600'    => $selectedLayer === $value && $value === 'unit',
-                    'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'  => $selectedLayer !== $value && $value === 'unit',
+                    'bg-primary-600 text-white border-primary-600 dark:bg-primary-500 dark:border-primary-500' => $selectedLayer === $value,
+                    'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-600' => $selectedLayer !== $value,
                 ])
             >
                 {{ $layerLabel }}
             </button>
         @endforeach
 
-        @if($selectedLayer)
+        @if($selectedLayer !== 'nasional')
             <button
                 type="button"
-                wire:click="$set('selectedLayer', null)"
+                wire:click="$set('selectedLayer', 'nasional')"
                 class="ml-auto text-xs text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100 underline cursor-pointer"
             >
                 Reset filter
@@ -39,8 +33,47 @@
         @endif
     </div>
 
+    {{-- Skeleton loading --}}
+    @if(! $dataLoaded)
+        <div class="animate-pulse space-y-3">
+            {{-- Skeleton header row --}}
+            <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-600">
+                <table class="w-full text-sm border-collapse">
+                    <thead>
+                        <tr class="bg-gray-100 dark:bg-gray-700">
+                            <th class="px-4 py-3 border-b border-r border-gray-200 dark:border-gray-600 min-w-64">
+                                <div class="h-3 bg-gray-300 dark:bg-gray-600 rounded w-24"></div>
+                            </th>
+                            @foreach(range(1, 6) as $i)
+                                <th class="px-2 py-3 border-b border-r border-gray-200 dark:border-gray-600 min-w-28">
+                                    <div class="flex flex-col items-center gap-1.5">
+                                        <div class="h-3 bg-gray-300 dark:bg-gray-600 rounded w-10"></div>
+                                        <div class="h-2.5 bg-gray-200 dark:bg-gray-500 rounded w-16"></div>
+                                    </div>
+                                </th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach(range(1, 8) as $row)
+                            <tr class="border-b border-gray-200 dark:border-gray-600">
+                                <td class="px-4 py-3 border-r border-gray-200 dark:border-gray-600">
+                                    <div class="h-3 bg-gray-200 dark:bg-gray-600 rounded" style="width: {{ 50 + ($row * 7 % 40) }}%"></div>
+                                </td>
+                                @foreach(range(1, 6) as $col)
+                                    <td class="px-2 py-2 text-center border-r border-gray-100 dark:border-gray-700">
+                                        <div class="w-7 h-7 rounded-full bg-gray-200 dark:bg-gray-600 mx-auto"></div>
+                                    </td>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
     {{-- State: belum pilih layer --}}
-    @if(! $selectedLayer)
+    @elseif(! $selectedLayer)
         <div class="flex flex-col items-center justify-center py-16 text-gray-400">
             <x-heroicon-o-table-cells class="w-12 h-12 mb-3" />
             <p class="text-sm font-medium">Pilih kategori di atas untuk menampilkan matrix pemetaan.</p>
@@ -56,7 +89,53 @@
 
     {{-- Matrix --}}
     @else
-        <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-600">
+        <div
+            class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-600 cursor-grab active:cursor-grabbing select-none"
+            x-data="{
+                dragging: false,
+                didDrag: false,
+                startX: 0,
+                scrollLeft: 0,
+                onMouseDown(e) {
+                    if (e.button !== 0) return;
+                    this.dragging = true;
+                    this.didDrag = false;
+                    this.startX = e.pageX - this.$el.offsetLeft;
+                    this.scrollLeft = this.$el.scrollLeft;
+                },
+                onMouseMove(e) {
+                    if (!this.dragging) return;
+                    const x = e.pageX - this.$el.offsetLeft;
+                    const delta = x - this.startX;
+                    if (Math.abs(delta) > 4) {
+                        e.preventDefault();
+                        this.didDrag = true;
+                        this.$el.scrollLeft = this.scrollLeft - delta;
+                    }
+                },
+                onMouseUp(e) {
+                    this.dragging = false;
+                },
+                onClickCapture(e) {
+                    if (this.didDrag) {
+                        e.stopPropagation();
+                        this.didDrag = false;
+                    }
+                },
+                onWheel(e) {
+                    if (!e.shiftKey) return;
+                    e.preventDefault();
+                    this.$el.scrollLeft += e.deltaY;
+                },
+            }"
+            x-on:mousedown="onMouseDown"
+            x-on:mousemove="onMouseMove"
+            x-on:mouseup="onMouseUp"
+            x-on:mouseleave="dragging = false"
+            x-on:click.capture="onClickCapture"
+            x-on:wheel.passive="false"
+            x-on:wheel="onWheel"
+        >
             <table class="w-full text-sm border-collapse">
                 <thead>
                     <tr class="bg-gray-100 dark:bg-gray-700">

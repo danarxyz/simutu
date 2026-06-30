@@ -183,7 +183,7 @@ return [
     |
     */
 
-    'memory_limit' => 64,
+    'memory_limit' => 128,
 
     /*
     |--------------------------------------------------------------------------
@@ -202,13 +202,48 @@ return [
             'queue' => ['default'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
-            'maxProcesses' => 1,
+            'maxProcesses' => 5,
             'maxTime' => 0,
             'maxJobs' => 0,
             'memory' => 128,
-            'tries' => 1,
             'timeout' => 60,
             'nice' => 0,
+        ],
+        'supervisor-exports' => [
+            'connection' => 'redis',
+            'queue' => ['exports'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 2,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 256,
+            'timeout' => 180,
+            'nice' => 10,
+        ],
+        'supervisor-scheduled' => [
+            'connection' => 'redis',
+            'queue' => ['scheduled'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 2,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 256,
+            'timeout' => 360,
+            'nice' => 10,
+        ],
+        'supervisor-wa' => [
+            'connection' => 'redis',
+            'queue' => ['wa'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 3,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 64,
+            'timeout' => 30,
+            'nice' => 5,
         ],
     ],
 
@@ -219,11 +254,29 @@ return [
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
+            'supervisor-exports' => [
+                'maxProcesses' => 2,
+            ],
+            'supervisor-scheduled' => [
+                'maxProcesses' => 2,
+            ],
+            'supervisor-wa' => [
+                'maxProcesses' => 3,
+            ],
         ],
 
         'local' => [
             'supervisor-1' => [
                 'maxProcesses' => 3,
+            ],
+            'supervisor-exports' => [
+                'maxProcesses' => 1,
+            ],
+            'supervisor-scheduled' => [
+                'maxProcesses' => 1,
+            ],
+            'supervisor-wa' => [
+                'maxProcesses' => 1,
             ],
         ],
     ],

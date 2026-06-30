@@ -54,6 +54,84 @@ Menggunakan **Laravel Horizon** dengan Redis sebagai queue driver.
 
 Container `horizon` dikonfigurasi dengan `restart: unless-stopped` — otomatis restart jika crash. Horizon sendiri punya supervisor bawaan yang restart worker jika ada yang mati.
 
+### Mitigasi Redis Down — Setup External Monitor
+
+`Worker::$stopOnLostConnection = false` (aktif di production) berarti jika Redis mati, Horizon **tidak crash** — worker tetap hidup tapi diam, tidak proses apapun. Docker tidak akan restart Horizon karena prosesnya masih jalan. **Tidak ada alert otomatis dari dalam sistem.**
+
+**Wajib pasang external monitor sebelum production:**
+
+1. Daftar [Uptime Robot](https://uptimerobot.com) (free tier: 50 monitors, interval 5 menit)
+2. Buat monitor tipe **HTTP(s)** ke `https://<domain>/health`
+3. Keyword: `"redis":"ok"` — trigger alert jika keyword tidak ditemukan
+4. Set alert ke WA/email admin
+
+Endpoint `/health` return:
+```json
+{"redis":"ok","db":"ok"}   → HTTP 200
+{"redis":"fail","db":"ok"} → HTTP 503
+```
+
+### Recovery Runbook — Redis Down
+
+**Gejala:** Export stuck "sedang diproses" | WA notif tidak terkirim | `/health` return 503
+
+#### Skenario A: Redis restart singkat (detik — OOM, container restart)
+```bash
+# Docker restart otomatis via restart: unless-stopped
+# Worker reconnect otomatis via stopOnLostConnection = false
+# Tidak perlu action manual — tunggu /health kembali 200
+docker compose logs redis --tail=50   # verifikasi Redis kembali normal
+```
+
+#### Skenario B: Redis mati lama (disk penuh, data corrupt)
+```bash
+# 1. Diagnosa
+docker compose ps                          # cek status semua container
+docker compose logs redis --tail=100       # lihat error Redis
+
+# 2. Fix Redis
+docker compose restart redis               # coba restart dulu
+# Jika gagal:
+docker compose down redis && docker compose up -d redis
+
+# 3. Verifikasi Redis hidup
+docker compose exec redis redis-cli ping   # harus return PONG
+
+# 4. Restart Horizon agar reconnect bersih
+docker compose restart horizon
+
+# 5. Cek worker jalan
+# Buka /horizon di browser — status harus "Active"
+```
+
+#### Recovery Data Setelah Redis Restart
+
+| Data | Status | Action |
+|------|--------|--------|
+| Cache laporan | **Hilang** (Redis flush) | Otomatis rebuild saat request berikutnya — lambat sekali, normal |
+| Session user | **Hilang** (Redis flush) | User logout otomatis, harus login ulang |
+| Queue jobs pending | **Hilang jika Redis data hilang** | Cek tabel di bawah |
+| Failed jobs | **Aman** (di PostgreSQL) | Re-dispatch dari `/horizon` → Failed Jobs |
+
+**Recovery queue jobs yang hilang:**
+```bash
+# Export stuck di status 'processing' → CleanupExpiredExportsJob handle otomatis jam 02:00
+# Atau paksa sekarang:
+docker compose exec app php artisan app:cleanup-expired-exports
+
+# WA log yang pending tapi belum dikirim → cek tabel wa_send_logs
+docker compose exec app php artisan tinker
+>>> App\Models\WaSendLog::where('status', 'pending')->count()
+# Jika ada → re-dispatch manual atau tunggu trigger WA berikutnya
+```
+
+#### Skenario C: Horizon zombie (proses hidup, tidak proses job)
+Terjadi jika Redis sudah kembali tapi Horizon tidak reconnect:
+```bash
+docker compose restart horizon
+# Cek /horizon — tunggu status "Active"
+```
+
 ---
 
 ## 3. Scheduled Tasks

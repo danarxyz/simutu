@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Calculations;
 
-use App\Calculations\RateCalculation;
+use App\Services\Calculations\RateCalculation;
 use Illuminate\Support\Collection;
 use Tests\TestCase;
 
@@ -82,16 +82,16 @@ class RateCalculationTest extends TestCase
 
     public function test_maximize_achieved_when_result_gte_target(): void
     {
-        $this->assertTrue($this->calc->isAchieved(90.0, 90.0, 'maximize'));
-        $this->assertTrue($this->calc->isAchieved(95.0, 90.0, 'maximize'));
-        $this->assertFalse($this->calc->isAchieved(89.99, 90.0, 'maximize'));
+        $this->assertTrue($this->calc->isAchieved(90.0, 90.0, \App\Enums\TargetType::Maximize));
+        $this->assertTrue($this->calc->isAchieved(95.0, 90.0, \App\Enums\TargetType::Maximize));
+        $this->assertFalse($this->calc->isAchieved(89.99, 90.0, \App\Enums\TargetType::Maximize));
     }
 
     public function test_minimize_achieved_when_result_lte_target(): void
     {
-        $this->assertTrue($this->calc->isAchieved(5.0, 10.0, 'minimize'));
-        $this->assertTrue($this->calc->isAchieved(10.0, 10.0, 'minimize'));
-        $this->assertFalse($this->calc->isAchieved(10.01, 10.0, 'minimize'));
+        $this->assertTrue($this->calc->isAchieved(5.0, 10.0, \App\Enums\TargetType::Minimize));
+        $this->assertTrue($this->calc->isAchieved(10.0, 10.0, \App\Enums\TargetType::Minimize));
+        $this->assertFalse($this->calc->isAchieved(10.01, 10.0, \App\Enums\TargetType::Minimize));
     }
 
     public function test_multiple_days_aggregated_correctly(): void

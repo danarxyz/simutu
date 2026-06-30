@@ -1,0 +1,103 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Filament\Admin\Pages\AdminHome;
+use App\Models\Book;
+use App\Models\BookIndicator;
+use App\Models\Indicator;
+use App\Models\IndicatorUnitMapping;
+use App\Models\SubmissionPeriod;
+use App\Models\Unit;
+use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Database\Seeders\SettingsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class AdminHomeSetupStateTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(SettingsSeeder::class);
+
+        $this->admin = User::factory()->create([
+            'name' => 'Administrator',
+            'is_active' => true,
+        ]);
+        $this->admin->assignRole('admin');
+
+        $this->actingAs($this->admin);
+    }
+
+    public function test_fresh_install_menampilkan_setup_dashboard(): void
+    {
+        Livewire::test(AdminHome::class)
+            ->assertSee('Sistem belum siap digunakan.')
+            ->assertSee('Status Setup')
+            ->assertSee('Kondisi Sistem')
+            ->assertSee('2 dari 7 langkah selesai')
+            ->assertSee('Tambah Unit Pertama')
+            ->assertSee('Struktur Organisasi')
+            ->assertSee('Yang masih diperlukan')
+            ->assertSee('Penanggung Jawab Indikator')
+            ->assertSee('Belum tersedia karena')
+            ->assertDontSee('Setelah setup selesai')
+            ->assertDontSee('Pengisian hari ini')
+            ->assertDontSee('Status indikator');
+    }
+
+    public function test_cta_berubah_setelah_unit_pertama_dibuat(): void
+    {
+        Unit::factory()->create(['is_active' => true]);
+
+        Livewire::test(AdminHome::class)
+            ->assertSee('Tambah Pengguna')
+            ->assertDontSee('Tambah Unit Pertama');
+    }
+
+    public function test_dashboard_operasional_muncul_setelah_setup_selesai(): void
+    {
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => today()->year]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        SubmissionPeriod::withoutGlobalScopes()->create([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => today()->month,
+            'period_year' => today()->year,
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        Livewire::test(AdminHome::class)
+            ->assertDontSee('Sistem belum siap digunakan.')
+            ->assertSee('Pengisian hari ini')
+            ->assertSee('Status indikator');
+    }
+}
