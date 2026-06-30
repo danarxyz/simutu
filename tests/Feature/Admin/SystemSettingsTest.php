@@ -79,6 +79,50 @@ class SystemSettingsTest extends TestCase
         $this->assertEquals('Sistem dalam pemeliharaan', Setting::firstWhere('key', 'system_banner_message')?->value);
     }
 
+    public function test_save_admin_wa_number_valid(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Test with a valid 12-digit number starting with 628
+        Livewire::test(SystemSettings::class)
+            ->set('admin_wa_number', '628123456789')
+            ->call('save')
+            ->assertHasNoErrors(['admin_wa_number']);
+
+        $this->assertEquals('628123456789', Setting::firstWhere('key', 'admin_wa_number')?->value);
+
+        // Test with empty string
+        Livewire::test(SystemSettings::class)
+            ->set('admin_wa_number', '')
+            ->call('save')
+            ->assertHasNoErrors(['admin_wa_number']);
+
+        $this->assertEquals('', Setting::firstWhere('key', 'admin_wa_number')?->value);
+    }
+
+    public function test_save_admin_wa_number_invalid_fails_validation(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Test with + prefix
+        Livewire::test(SystemSettings::class)
+            ->set('admin_wa_number', '+628123456789')
+            ->call('save')
+            ->assertHasErrors(['admin_wa_number' => 'regex']);
+
+        // Test with less than 10 digits
+        Livewire::test(SystemSettings::class)
+            ->set('admin_wa_number', '62812345')
+            ->call('save')
+            ->assertHasErrors(['admin_wa_number' => 'regex']);
+
+        // Test with non-digits
+        Livewire::test(SystemSettings::class)
+            ->set('admin_wa_number', '62812345678a')
+            ->call('save')
+            ->assertHasErrors(['admin_wa_number' => 'regex']);
+    }
+
     public function test_save_kirim_notifikasi_sukses(): void
     {
         $this->actingAs($this->admin);
@@ -94,6 +138,48 @@ class SystemSettingsTest extends TestCase
         $this->assertEquals(300, \App\Enums\SettingKey::WaQuotaWarningThreshold->default());
         $this->assertEquals(120, \App\Enums\SettingKey::WaStaggerSeconds->default());
         $this->assertEquals(6, \App\Enums\SettingKey::WaCooldownHours->default());
+    }
+
+    public function test_isdirty_false_saat_mount_tanpa_perubahan(): void
+    {
+        $this->actingAs($this->admin);
+
+        $component = Livewire::test(SystemSettings::class);
+
+        $this->assertFalse($component->instance()->isDirty());
+    }
+
+    public function test_isdirty_true_setelah_mengubah_nilai(): void
+    {
+        $this->actingAs($this->admin);
+
+        $component = Livewire::test(SystemSettings::class)
+            ->set('grace_period_days', '9');
+
+        $this->assertTrue($component->instance()->isDirty());
+    }
+
+    public function test_isdirty_kembali_false_setelah_save(): void
+    {
+        $this->actingAs($this->admin);
+
+        $component = Livewire::test(SystemSettings::class)
+            ->set('grace_period_days', '9')
+            ->call('save');
+
+        $this->assertFalse($component->instance()->isDirty());
+    }
+
+    public function test_save_stagger_120_detik_valid(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->set('wa_stagger_seconds', '120')
+            ->call('save')
+            ->assertHasNoErrors(['wa_stagger_seconds']);
+
+        $this->assertEquals('120', Setting::firstWhere('key', 'wa_stagger_seconds')?->value);
     }
 
     public function test_unit_operator_tidak_dapat_akses(): void

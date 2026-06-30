@@ -19,6 +19,8 @@ class SystemSettings extends Page
 
     protected static ?string $navigationLabel = 'Pengaturan Sistem';
 
+    protected static ?string $title = 'Pengaturan Sistem';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Sistem';
 
     protected static ?int $navigationSort = 1;
@@ -50,6 +52,14 @@ class SystemSettings extends Page
 
     public string $wa_cooldown_hours = '6';
 
+    /**
+     * Snapshot nilai tersimpan, dipakai untuk mendeteksi perubahan
+     * agar tombol "Simpan Pengaturan" nonaktif bila tidak ada perubahan.
+     *
+     * @var array<string, mixed>
+     */
+    public array $original = [];
+
     public function mount(): void
     {
         $this->banner_active = Setting::get(SettingKey::SystemBannerActive);
@@ -64,10 +74,74 @@ class SystemSettings extends Page
         $this->wa_quota_warning_threshold = (string) Setting::get(SettingKey::WaQuotaWarningThreshold);
         $this->wa_stagger_seconds = (string) Setting::get(SettingKey::WaStaggerSeconds);
         $this->wa_cooldown_hours = (string) Setting::get(SettingKey::WaCooldownHours);
+
+        $this->original = $this->snapshot();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshot(): array
+    {
+        return [
+            'banner_active' => $this->banner_active,
+            'banner_message' => $this->banner_message,
+            'banner_type' => $this->banner_type,
+            'grace_period_days' => $this->grace_period_days,
+            'admin_wa_number' => $this->admin_wa_number,
+            'laporan_form_prefix' => $this->laporan_form_prefix,
+            'wa_monthly_cap' => $this->wa_monthly_cap,
+            'wa_quota_warning_threshold' => $this->wa_quota_warning_threshold,
+            'wa_stagger_seconds' => $this->wa_stagger_seconds,
+            'wa_cooldown_hours' => $this->wa_cooldown_hours,
+        ];
+    }
+
+    public function isDirty(): bool
+    {
+        return $this->snapshot() !== $this->original;
     }
 
     public function save(): void
     {
+        $rules = [
+            'banner_active' => ['boolean'],
+            'banner_message' => ['nullable', 'string'],
+            'banner_type' => ['required', 'in:info,warning,danger'],
+            'grace_period_days' => ['required', 'integer', 'min:0', 'max:30'],
+            'admin_wa_number' => ['nullable', 'regex:/^(628\d{7,12})?$/'],
+            'laporan_form_prefix' => ['required', 'string', 'max:10'],
+            'wa_monthly_cap' => ['required', 'integer', 'min:100', 'max:1000'],
+            'wa_quota_warning_threshold' => ['required', 'integer', 'min:50'],
+            'wa_stagger_seconds' => ['required', 'integer', 'min:1', 'max:300'],
+            'wa_cooldown_hours' => ['required', 'integer', 'min:1', 'max:24'],
+        ];
+
+        $messages = [
+            'admin_wa_number.regex' => 'Format nomor WhatsApp Admin harus dimulai dengan 628 dan terdiri dari 10 hingga 15 digit angka (tanpa tanda +).',
+            'grace_period_days.required' => 'Grace period harus diisi.',
+            'grace_period_days.integer' => 'Grace period harus berupa angka.',
+            'grace_period_days.min' => 'Grace period minimal 0 hari.',
+            'grace_period_days.max' => 'Grace period maksimal 30 hari.',
+            'wa_monthly_cap.required' => 'Batas pesan bulanan harus diisi.',
+            'wa_monthly_cap.integer' => 'Batas pesan bulanan harus berupa angka.',
+            'wa_monthly_cap.min' => 'Batas pesan bulanan minimal 100.',
+            'wa_monthly_cap.max' => 'Batas pesan bulanan maksimal 1000.',
+            'wa_quota_warning_threshold.required' => 'Threshold kuota harus diisi.',
+            'wa_quota_warning_threshold.integer' => 'Threshold kuota harus berupa angka.',
+            'wa_quota_warning_threshold.min' => 'Threshold kuota minimal 50.',
+            'wa_stagger_seconds.required' => 'Jeda stagger harus diisi.',
+            'wa_stagger_seconds.integer' => 'Jeda stagger harus berupa angka.',
+            'wa_stagger_seconds.min' => 'Jeda stagger minimal 1 detik.',
+            'wa_stagger_seconds.max' => 'Jeda stagger maksimal 300 detik.',
+            'wa_cooldown_hours.required' => 'Jeda cooldown harus diisi.',
+            'wa_cooldown_hours.integer' => 'Jeda cooldown harus berupa angka.',
+            'wa_cooldown_hours.min' => 'Jeda cooldown minimal 1 jam.',
+            'wa_cooldown_hours.max' => 'Jeda cooldown maksimal 24 jam.',
+        ];
+
+        $this->validate($rules, $messages);
+
         $userId = Auth::id();
 
         $updates = [
@@ -86,6 +160,8 @@ class SystemSettings extends Page
         foreach ($updates as $key => $value) {
             Setting::firstWhere('key', $key)?->update(['value' => $value, 'updated_by' => $userId]);
         }
+
+        $this->original = $this->snapshot();
 
         Notification::make()
             ->title('Pengaturan disimpan')
@@ -119,7 +195,7 @@ class SystemSettings extends Page
             ->icon('heroicon-o-link')
             ->color('primary')
             ->modalHeading('Hubungkan nomor WhatsApp')
-            ->modalDescription('Masukkan token Fonnte. Sistem akan memvalidasi token, mendaftarkan webhook, dan membersihkan data nomor lama. Pesan tertahan dari nomor sebelumnya akan berhenti.')
+            ->modalDescription('Masukkan token Fonnte. Sistem akan memvalidasi token, menyiapkan pembaruan status otomatis, dan membersihkan data nomor lama. Pesan tertahan dari nomor sebelumnya akan berhenti.')
             ->modalSubmitActionLabel('Simpan & Hubungkan')
             ->form([
                 TextInput::make('token')
@@ -141,13 +217,56 @@ class SystemSettings extends Page
             });
     }
 
+    public function refreshWaStatusAction(): Action
+    {
+        return Action::make('refreshWaStatus')
+            ->label('Muat ulang status WhatsApp')
+            ->icon('heroicon-o-arrow-path')
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalDescription('SIMUTU akan mengambil ulang kondisi nomor pengirim dari Fonnte. Gunakan kalau status koneksi terlihat tidak sesuai.')
+            ->action(function (): void {
+                $result = app(WaConnectionService::class)->refreshStatus();
+
+                $notification = Notification::make()
+                    ->title($result['title'])
+                    ->body($result['message'])
+                    ->persistent();
+
+                $result['ok'] ? $notification->success() : $notification->danger();
+                $notification->send();
+            });
+    }
+
+    public function syncWaStatusAction(): Action
+    {
+        return Action::make('syncWaStatus')
+            ->label('Sinkronkan status WhatsApp')
+            ->icon('heroicon-o-arrows-right-left')
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalDescription('Gunakan kalau pesan di Fonnte sudah berubah status, tetapi status di SIMUTU belum ikut berubah.')
+            ->action(function (): void {
+                $result = app(WaConnectionService::class)->registerWebhooks();
+
+                $notification = Notification::make()
+                    ->title($result['title'])
+                    ->body($result['message'])
+                    ->persistent();
+
+                $result['ok'] ? $notification->success() : $notification->danger();
+                $notification->send();
+            });
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             Action::make('save')
-                ->label('Simpan Pengaturan')
-                ->icon('heroicon-o-check')
+                ->label(fn (): string => $this->isDirty() ? 'Simpan Pengaturan' : 'Tersimpan')
+                ->icon(fn (): string => $this->isDirty() ? 'heroicon-o-check' : 'heroicon-o-check-circle')
                 ->color('primary')
+                ->disabled(fn (): bool => ! $this->isDirty())
                 ->action('save'),
         ];
     }
