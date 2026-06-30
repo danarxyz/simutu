@@ -1,58 +1,90 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# 🏥 SIMUTU — Sistem Indikator Mutu RS Prima Medika
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+SIMUTU adalah sistem manajemen, pencatatan, validasi, dan pelaporan indikator mutu terintegrasi untuk **RS Prima Medika**. Dibangun menggunakan teknologi modern berbasis Laravel 13, Filament v5, PostgreSQL, dan Redis untuk memberikan performa tinggi dan keandalan data.
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## 🛠️ Fitur Utama
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- **Kamus Profil Mutu**: Penyusunan dan pengelolaan kamus profil mutu rumah sakit yang dinamis dan terstruktur.
+- **Pengisian Harian Terstruktur**: Antarmuka ramah pengguna untuk pengisian numerator & denominator harian dengan validasi otomatis (termasuk penanganan kasus *no-patient*).
+- **Validasi Berjenjang & Alur Persetujuan (Validation Workflow)**: Mekanisme peninjauan data bulanan oleh Penanggungjawab (PJ) Unit sebelum data dikunci untuk laporan.
+- **Tanda Tangan Elektronik (TTE) & Antrean TTD**: Pengesahan laporan resmi menggunakan tanda tangan digital/paraf penanggungjawab yang di-overlay langsung ke dokumen PDF.
+- **Ekspor Dokumen PDF & Word**: Pembuatan dokumen Kamus Mutu (DOCX) dan Laporan Capaian Bulanan/Tahunan (PDF) secara presisi menggunakan **Gotenberg rendering engine**.
+- **Notifikasi WhatsApp Otomatis**: Pengiriman reminder pengisian, notifikasi revisi data, dan pengesahan laporan secara realtime via **Fonnte API Gateway** dengan dukungan manajemen antrean **Laravel Horizon**.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+## 🚀 Spesifikasi Teknologi (Tech Stack)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- **Backend Framework**: PHP 8.4 + Laravel 13
+- **Administration Panel**: Filament v5 (TailwindCSS v4 + Alpine.js + Livewire v4)
+- **Database**: PostgreSQL 18 + PGBouncer (Connection Pooling)
+- **Caching & Queue**: Redis 8 + Laravel Horizon
+- **PDF Rendering**: Gotenberg 8 (via Spatie Laravel PDF)
+- **Local Mail Testing**: Mailpit
+- **Containerization**: Docker & Docker Compose
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+---
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## 📦 Panduan Instalasi Lokal (Quick Start)
 
-## Agentic Development
+SIMUTU dirancang untuk dapat dijalankan secara instan menggunakan Docker. Pastikan Anda telah memasang **Docker** dan **Docker Compose** di komputer Anda.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
+### 1. Kloning Repositori
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone https://github.com/danarxyz/simutu.git
+cd simutu
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### 2. Salin Konfigurasi Environment
+```bash
+cp .env.example .env
+```
+*Konfigurasi default di `.env.example` sudah dioptimalkan untuk langsung terhubung dengan container Docker.*
 
-## Contributing
+### 3. Jalankan Container Docker
+```bash
+docker compose up -d
+```
+*Perintah ini akan membangun image dan menginstal dependensi Composer/NPM di latar belakang.*
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### 4. Setup Aplikasi (Generate Key & Database)
+Jalankan perintah berikut untuk menginisialisasi aplikasi Anda:
+```bash
+# Membuat application key
+docker compose exec app php artisan key:generate
 
-## Code of Conduct
+# Migrasi tabel database dan seeding data default (Role, Permission, & Akun Admin)
+docker compose exec app php artisan migrate --seed
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
+## 🌐 Akses Layanan Lokal
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Setelah container menyala, Anda dapat mengakses layanan berikut di peramban Anda:
 
-## License
+| Layanan | URL | Kredensial Bawaan |
+| :--- | :--- | :--- |
+| **SIMUTU Panel** | [http://localhost:8000/admin](http://localhost:8000/admin) | **Username:** `admin` <br> **Password:** *Sesuai nilai `ADMIN_DEFAULT_PASSWORD` di `.env`* |
+| **Laravel Horizon** | [http://localhost:8000/horizon](http://localhost:8000/horizon) | Akses khusus Administrator |
+| **Mailpit Console** | [http://localhost:8025](http://localhost:8025) | Tidak memerlukan login |
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+---
+
+## 📂 Struktur Repositori & Kontribusi
+
+- `/app` — Logika inti aplikasi (Models, Controllers, Livewire, Services).
+- `/database` — Migrasi skema database, Factories, dan Seeders.
+- `/resources` — Tampilan Blade, komponen Livewire, CSS, dan aset mentah.
+- `/routes` — Definisi routing web dan konsol.
+- `/tests` — Pengujian otomatis unit & fitur (PHPUnit).
+
+> [!NOTE]  
+> Berkas konfigurasi sensitif (`.env`), telemetry agent (`.agents`, `.claude`), berkas penunjang magang (`jurnaluntuklaporanmagang/`), serta berkas cache terabaikan secara permanen oleh `.gitignore` demi menjaga keamanan kode publik.
+
+---
+
+## ⚖️ Lisensi
+Aplikasi ini dikembangkan untuk kebutuhan internal **RSU Prima Medika** dan dilindungi hak cipta.
