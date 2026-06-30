@@ -123,7 +123,7 @@ class SystemSettings extends Page
             'admin_wa_number' => ['nullable', 'regex:/^(628\d{7,12})?$/'],
             'laporan_form_prefix' => ['required', 'string', 'max:10'],
             'wa_monthly_cap' => ['required', 'integer', 'min:100', 'max:1000'],
-            'wa_quota_warning_threshold' => ['required', 'integer', 'min:50'],
+            'wa_quota_warning_threshold' => ['required', 'integer', 'min:50', 'max:1000'],
             'wa_stagger_seconds' => ['required', 'integer', 'min:1', 'max:300'],
             'wa_cooldown_hours' => ['required', 'integer', 'min:1', 'max:24'],
         ];
@@ -140,6 +140,7 @@ class SystemSettings extends Page
             'wa_monthly_cap.max' => 'Batas pesan bulanan maksimal 1000.',
             'wa_quota_warning_threshold.required' => 'Threshold kuota harus diisi.',
             'wa_quota_warning_threshold.integer' => 'Threshold kuota harus berupa angka.',
+            'wa_quota_warning_threshold.max' => 'Threshold kuota maksimal 1000.',
             'wa_quota_warning_threshold.min' => 'Threshold kuota minimal 50.',
             'wa_stagger_seconds.required' => 'Jeda stagger harus diisi.',
             'wa_stagger_seconds.integer' => 'Jeda stagger harus berupa angka.',

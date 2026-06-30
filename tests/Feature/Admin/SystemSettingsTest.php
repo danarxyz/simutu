@@ -195,6 +195,16 @@ class SystemSettingsTest extends TestCase
         $this->assertEquals('120', Setting::firstWhere('key', 'wa_stagger_seconds')?->value);
     }
 
+    public function test_threshold_kuota_di_atas_1000_ditolak(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->set('wa_quota_warning_threshold', '1500')
+            ->call('save')
+            ->assertHasErrors(['wa_quota_warning_threshold' => 'max']);
+    }
+
     public function test_unit_operator_tidak_dapat_akses(): void
     {
         $unitOperator = User::factory()->create(['is_active' => true]);

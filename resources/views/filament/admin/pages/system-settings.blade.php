@@ -53,8 +53,9 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Grace Period (hari)</label>
                     <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Jumlah hari setelah akhir bulan sebelum periode input dikunci otomatis.</p>
-                    <input type="number" wire:model.blur="grace_period_days" min="0" max="30"
-                        class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                    <input type="number" inputmode="numeric" wire:model.blur="grace_period_days" min="0" max="30"
+                        oninput="this.value = this.value.slice(0, 2)"
+                        class="block w-16 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                     @error('grace_period_days')
                         <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
@@ -63,8 +64,8 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Nomor WhatsApp Admin</label>
                     <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Awalan 0 atau +62 otomatis dikonversi ke 62. Contoh: 628123456789. Digunakan untuk deep link wa.me.</p>
-                    <input type="text" wire:model.blur="admin_wa_number" placeholder="628123456789"
-                        class="block w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                    <input type="text" inputmode="numeric" wire:model.blur="admin_wa_number" placeholder="628123456789" maxlength="15"
+                        class="block w-52 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                     @error('admin_wa_number')
                         <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
@@ -73,8 +74,8 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Prefiks Nomor Form Laporan</label>
                     <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Nomor urut form pada header PDF laporan. Contoh: 02 → 02/IGD/2025.</p>
-                    <input type="text" wire:model.blur="laporan_form_prefix" placeholder="02"
-                        class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                    <input type="text" wire:model.blur="laporan_form_prefix" placeholder="02" maxlength="10"
+                        class="block w-24 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                     @error('laporan_form_prefix')
                         <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
@@ -91,8 +92,9 @@
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Batas Pesan per Bulan</label>
                     <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Berapa pesan maksimal yang boleh dikirim bulan ini. Batas Fonnte 1.000, tapi disarankan pakai angka lebih rendah untuk berjaga-jaga.</p>
                     <div class="flex items-center gap-2">
-                        <input type="number" wire:model.blur="wa_monthly_cap" min="100" max="1000"
-                            class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <input type="number" inputmode="numeric" wire:model.blur="wa_monthly_cap" min="100" max="1000"
+                            oninput="this.value = this.value.slice(0, 4)"
+                            class="block w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                         <span class="text-sm text-gray-500">pesan</span>
                     </div>
                     @error('wa_monthly_cap')
@@ -104,8 +106,9 @@
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Ingatkan saya ketika sisa pesan tinggal...</label>
                     <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Sistem akan menampilkan peringatan ketika sisa pesan bulan ini di bawah angka ini.</p>
                     <div class="flex items-center gap-2">
-                        <input type="number" wire:model.blur="wa_quota_warning_threshold" min="50"
-                            class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <input type="number" inputmode="numeric" wire:model.blur="wa_quota_warning_threshold" min="50" max="1000"
+                            oninput="this.value = this.value.slice(0, 4)"
+                            class="block w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                         <span class="text-sm text-gray-500">pesan lagi</span>
                     </div>
                     @error('wa_quota_warning_threshold')
@@ -117,8 +120,9 @@
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Antar Pengiriman</label>
                     <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Waktu tunggu antara satu pesan dan berikutnya saat mengirim ke banyak unit sekaligus. Membantu agar akun WhatsApp tidak diblokir.</p>
                     <div class="flex items-center gap-2">
-                        <input type="number" wire:model.blur="wa_stagger_seconds" min="1" max="300"
-                            class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <input type="number" inputmode="numeric" wire:model.blur="wa_stagger_seconds" min="1" max="300"
+                            oninput="this.value = this.value.slice(0, 3)"
+                            class="block w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                         <span class="text-sm text-gray-500">detik</span>
                     </div>
                     @error('wa_stagger_seconds')
@@ -130,8 +134,9 @@
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Notifikasi ke Nomor Sama</label>
                     <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Satu nomor tidak akan menerima lebih dari satu notifikasi dalam jangka waktu ini, meskipun ada event berbeda.</p>
                     <div class="flex items-center gap-2">
-                        <input type="number" wire:model.blur="wa_cooldown_hours" min="1" max="24"
-                            class="block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <input type="number" inputmode="numeric" wire:model.blur="wa_cooldown_hours" min="1" max="24"
+                            oninput="this.value = this.value.slice(0, 2)"
+                            class="block w-16 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                         <span class="text-sm text-gray-500">jam</span>
                     </div>
                     @error('wa_cooldown_hours')
