@@ -2,35 +2,38 @@
 
 namespace App\Filament\Unit\Pages;
 
-use Filament\Pages\Page;
-use BackedEnum;
-use Filament\Forms\Contracts\HasForms;
-use Filament\Forms\Concerns\InteractsWithForms;
-use App\Models\Unit;
-use Filament\Forms\Components\Select;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
-use Filament\Schemas\Components\View;
-use App\Services\LaporanService;
-use App\Models\IndicatorUnitMapping;
-use App\Models\Scopes\UnitScope;
-use App\Jobs\ExportLaporanExcelJob;
-use App\Jobs\ExportLaporanPdfJob;
 use App\Enums\ExportStatus;
 use App\Enums\RecordStatus;
+use App\Filament\Concerns\ValidatesReportFilters;
+use App\Jobs\ExportLaporanExcelJob;
+use App\Jobs\ExportLaporanPdfJob;
 use App\Models\AtlRecord;
 use App\Models\Export;
-use Filament\Forms\Components\Textarea;
-use Illuminate\Support\Facades\RateLimiter;
+use App\Models\IndicatorUnitMapping;
+use App\Models\Scopes\UnitScope;
+use App\Models\Unit;
+use App\Services\LaporanService;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Hidden;
-
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 
 class LaporanUnit extends Page implements HasForms
 {
     use InteractsWithForms;
+    use ValidatesReportFilters;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-presentation-chart-bar';
     protected string $view = 'filament.unit.pages.laporan-unit';
@@ -224,6 +227,11 @@ class LaporanUnit extends Page implements HasForms
         $this->updateColumns();
     }
 
+    public function reportFiltersReady(): bool
+    {
+        return $this->reportFiltersComplete(requiresUnit: true);
+    }
+
     protected function updateColumns(): void
     {
         $periodeType = $this->data['tampilan_periode'] ?? null;
@@ -231,9 +239,9 @@ class LaporanUnit extends Page implements HasForms
         $allMonths   = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
 
         $this->columns = match ($periodeType) {
-            'bulanan'  => [$allMonths[max(0, $val - 1)]],
-            'triwulan' => array_slice($allMonths, ($val - 1) * 3, 3),
-            'semester' => array_slice($allMonths, ($val - 1) * 6, 6),
+            'bulanan'  => $val >= 1 && $val <= 12 ? [$allMonths[$val - 1]] : [],
+            'triwulan' => $val >= 1 && $val <= 4 ? array_slice($allMonths, ($val - 1) * 3, 3) : [],
+            'semester' => $val >= 1 && $val <= 2 ? array_slice($allMonths, ($val - 1) * 6, 6) : [],
             'tahunan'  => $allMonths,
             default    => [], // null / belum dipilih → kosong
         };
@@ -241,8 +249,22 @@ class LaporanUnit extends Page implements HasForms
 
     private function guardExport(): bool
     {
+        try {
+            $this->validateReportFilters(
+                requiresUnit: true,
+                allowedUnitIds: auth()->user()->units->pluck('id')->map(fn ($id) => (int) $id)->all(),
+            );
+        } catch (ValidationException $e) {
+            Notification::make()
+                ->title('Filter Belum Lengkap')
+                ->body('Pilih unit dan periode, lalu tampilkan laporan terlebih dahulu.')
+                ->duration(5000)->warning()
+                ->send();
+            return true;
+        }
+
         if (empty($this->tableData)) {
-            \Filament\Notifications\Notification::make()
+            Notification::make()
                 ->title('Tampilkan laporan dulu')
                 ->body('Klik Tampilkan sebelum export.')
                 ->duration(5000)->warning()
@@ -250,8 +272,17 @@ class LaporanUnit extends Page implements HasForms
             return true;
         }
 
+        if ($this->filtersDirty) {
+            Notification::make()
+                ->title('Tampilkan laporan dulu')
+                ->body('Filter berubah. Klik Tampilkan sebelum export.')
+                ->duration(5000)->warning()
+                ->send();
+            return true;
+        }
+
         if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
-            \Filament\Notifications\Notification::make()
+            Notification::make()
                 ->title('Export Sedang Diproses')
                 ->body('Tunggu export sebelumnya selesai.')
                 ->duration(5000)->warning()
@@ -265,7 +296,7 @@ class LaporanUnit extends Page implements HasForms
         if (! app()->isLocal() && RateLimiter::tooManyAttempts($key, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($key);
             $wait    = $seconds >= 3600 ? ceil($seconds / 3600) . ' jam' : ceil($seconds / 60) . ' menit';
-            \Filament\Notifications\Notification::make()
+            Notification::make()
                 ->title('Batas export tercapai')
                 ->body("Maksimal {$maxAttempts} export per jam. Coba lagi dalam {$wait}.")
                 ->persistent()->danger()
@@ -280,19 +311,18 @@ class LaporanUnit extends Page implements HasForms
     public function submit(LaporanService $laporanService)
     {
         $this->form->getState();
-        $this->filtersDirty = false;
+
+        $filters = $this->validateReportFilters(
+            requiresUnit: true,
+            allowedUnitIds: auth()->user()->units->pluck('id')->map(fn ($id) => (int) $id)->all(),
+        );
         $this->updateColumns();
 
-        $unitId = $this->resolveOwnedUnitId((int) ($this->data['unit_id'] ?? 0));
-        $periodeType = $this->data['tampilan_periode'] ?? null;
-        $val         = (int)($this->data['dinamis'] ?? 1);
-        $tahun       = (int)($this->data['tahun'] ?? date('Y'));
-
-        // Guard: unit dan periode wajib diisi
-        if (!$unitId || !$periodeType) {
-            $this->tableData = [];
-            return;
-        }
+        $unitId = $this->resolveOwnedUnitId((int) $filters['unit_id']);
+        $periodeType = $filters['tampilan_periode'];
+        $val         = (int)($filters['dinamis'] ?? 1);
+        $tahun       = (int)$filters['tahun'];
+        $this->filtersDirty = false;
 
         $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->where('unit_id', $unitId)

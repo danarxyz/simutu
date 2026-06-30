@@ -645,12 +645,16 @@
                 wire:click="requestConfirm({{ $selectedMappingId }})"
                 wire:loading.attr="disabled"
                 wire:target="requestConfirm({{ $selectedMappingId }})"
-                class="w-full bg-primary-600 hover:bg-primary-700 disabled:opacity-60 text-white font-medium rounded-xl py-3 text-sm transition shadow-md">
+                @disabled(! $canSubmit)
+                class="w-full bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-xl py-3 text-sm transition shadow-md">
                 <span wire:loading.remove wire:target="requestConfirm({{ $selectedMappingId }})">
-                    {{ $isNoPatient ? 'Simpan — Tidak Ada Pasien' : 'Simpan Data' }}
+                    {{ $isNoPatient ? 'Simpan, Tidak Ada Pasien' : 'Simpan Data' }}
                 </span>
                 <span wire:loading wire:target="requestConfirm({{ $selectedMappingId }})">Memproses...</span>
             </button>
+            @unless($canSubmit)
+                <p class="text-center text-xs text-gray-400 -mt-2">Isi Numerator dan Denominator dulu, atau aktifkan "Tidak Ada Pasien".</p>
+            @endunless
         </div>
     @endif
 

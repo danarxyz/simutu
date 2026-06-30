@@ -2,29 +2,32 @@
 
 namespace App\Filament\Admin\Pages;
 
-use Filament\Pages\Page;
+use App\Enums\ExportStatus;
+use App\Filament\Concerns\ValidatesReportFilters;
+use App\Jobs\ExportLaporanExcelJob;
+use App\Jobs\ExportLaporanPdfJob;
+use App\Models\Book;
+use App\Models\BookIndicator;
+use App\Models\Export;
+use App\Services\LaporanService;
 use BackedEnum;
-use Filament\Forms\Contracts\HasForms;
-use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
-use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
-use App\Services\LaporanService;
-use App\Models\BookIndicator;
-use App\Models\Book;
-use App\Jobs\ExportLaporanExcelJob;
-use App\Jobs\ExportLaporanPdfJob;
-use App\Enums\ExportStatus;
-use App\Models\Export;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Url;
 
 abstract class BaseLaporanRs extends Page implements HasForms
 {
     use InteractsWithForms;
+    use ValidatesReportFilters;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-presentation-chart-bar';
     protected string $view = 'filament.admin.pages.laporan-rs';
@@ -195,6 +198,11 @@ abstract class BaseLaporanRs extends Page implements HasForms
         $this->updateColumns();
     }
 
+    public function reportFiltersReady(): bool
+    {
+        return $this->reportFiltersComplete();
+    }
+
     protected function updateColumns(): void
     {
         $periodeType = $this->data['tampilan_periode'] ?? null;
@@ -202,9 +210,9 @@ abstract class BaseLaporanRs extends Page implements HasForms
         $allMonths   = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
 
         $this->columns = match ($periodeType) {
-            'bulanan'  => [$allMonths[max(0, $val - 1)]],
-            'triwulan' => array_slice($allMonths, ($val - 1) * 3, 3),
-            'semester' => array_slice($allMonths, ($val - 1) * 6, 6),
+            'bulanan'  => $val >= 1 && $val <= 12 ? [$allMonths[$val - 1]] : [],
+            'triwulan' => $val >= 1 && $val <= 4 ? array_slice($allMonths, ($val - 1) * 3, 3) : [],
+            'semester' => $val >= 1 && $val <= 2 ? array_slice($allMonths, ($val - 1) * 6, 6) : [],
             'tahunan'  => $allMonths,
             default    => [],
         };
@@ -212,8 +220,10 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
     private function guardExport(): bool
     {
-        if (!($this->data['tampilan_periode'] ?? null)) {
-            \Filament\Notifications\Notification::make()
+        try {
+            $this->validateReportFilters();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            Notification::make()
                 ->title('Filter Belum Lengkap')
                 ->body('Pilih periode dan tampilkan laporan terlebih dahulu.')
                 ->duration(5000)->warning()
@@ -221,8 +231,17 @@ abstract class BaseLaporanRs extends Page implements HasForms
             return true;
         }
 
+        if ($this->filtersDirty || empty($this->tableData)) {
+            Notification::make()
+                ->title('Tampilkan laporan dulu')
+                ->body('Filter berubah. Klik Tampilkan sebelum export.')
+                ->duration(5000)->warning()
+                ->send();
+            return true;
+        }
+
         if (!app()->isLocal() && Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
-            \Filament\Notifications\Notification::make()
+            Notification::make()
                 ->title('Export Sedang Diproses')
                 ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
                 ->duration(5000)->warning()
@@ -238,7 +257,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
             $wait = $seconds >= 3600
                 ? ceil($seconds / 3600) . ' jam'
                 : ceil($seconds / 60) . ' menit';
-            \Filament\Notifications\Notification::make()
+            Notification::make()
                 ->title('Batas export tercapai')
                 ->body("Maksimal {$maxAttempts} export per jam. Coba lagi dalam {$wait}.")
                 ->persistent()->danger()
@@ -253,16 +272,13 @@ abstract class BaseLaporanRs extends Page implements HasForms
     public function submit(LaporanService $laporanService)
     {
         $this->form->getState();
-        $this->filtersDirty = false;
-        $this->updateColumns();
-        $periodeType = $this->data['tampilan_periode'] ?? null;
-        $val         = (int)($this->data['dinamis'] ?? 1);
-        $tahun       = (int)($this->data['tahun'] ?? date('Y'));
 
-        if (!$periodeType) {
-            $this->tableData = [];
-            return;
-        }
+        $filters = $this->validateReportFilters();
+        $this->updateColumns();
+        $periodeType = $filters['tampilan_periode'];
+        $val         = (int)($filters['dinamis'] ?? 1);
+        $tahun       = (int)$filters['tahun'];
+        $this->filtersDirty = false;
 
         // Get all book indicators for this layer in the active book for the selected year
         $bookIndicators = BookIndicator::whereHas('book', fn ($q) => $q->where('year', $tahun))

@@ -6,6 +6,7 @@ use App\Models\Book;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
 use App\Enums\SettingKey;
+use App\Filament\Concerns\ValidatesReportFilters;
 use App\Models\Setting;
 use App\Models\Unit;
 use BackedEnum;
@@ -27,6 +28,7 @@ use Livewire\Attributes\Url;
 class FiguraMutu extends Page implements HasForms
 {
     use InteractsWithForms;
+    use ValidatesReportFilters;
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-document-text';
     protected static ?string $navigationLabel = 'Figura Mutu';
     protected static ?string $title = 'Figura Mutu';
@@ -60,10 +62,17 @@ class FiguraMutu extends Page implements HasForms
         $this->filtersDirty = true;
     }
 
+    public function reportFiltersReady(): bool
+    {
+        return $this->figuraFiltersComplete();
+    }
+
     public function load(): void
     {
-        $this->selectedUnitId = $this->data['unit_id'] ? (int) $this->data['unit_id'] : null;
-        $this->selectedYear   = (int) ($this->data['year'] ?? now()->year);
+        $filters = $this->validateFiguraFilters();
+
+        $this->selectedUnitId = (int) $filters['unit_id'];
+        $this->selectedYear   = (int) $filters['year'];
         unset($this->indicatorRows, $this->selectedUnit);
         $this->filtersDirty = false;
     }
@@ -159,14 +168,14 @@ class FiguraMutu extends Page implements HasForms
                 ->label('Refresh')
                 ->icon('heroicon-o-arrow-path')
                 ->color('gray')
-                ->visible(fn () => (bool) $this->selectedUnitId)
+                ->visible(fn () => (bool) $this->selectedUnitId && ! $this->filtersDirty)
                 ->action(fn () => $this->refresh()),
 
             Action::make('downloadPdf')
                 ->label('Unduh PDF')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('primary')
-                ->visible(fn () => (bool) $this->selectedUnitId)
+                ->visible(fn () => (bool) $this->selectedUnitId && ! $this->filtersDirty)
                 ->url(fn () => $this->selectedUnitId
                     ? route('figura-mutu.pdf', ['unit' => $this->selectedUnitId, 'year' => $this->selectedYear, 'download' => 1])
                     : null)

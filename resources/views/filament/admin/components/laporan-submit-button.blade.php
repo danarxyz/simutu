@@ -1,3 +1,6 @@
+@php
+    $filtersReady = method_exists($this, 'reportFiltersReady') ? $this->reportFiltersReady() : true;
+@endphp
 <div class="flex h-full items-end pb-[2px]">
     <x-filament::button
         type="submit"
@@ -6,10 +9,12 @@
         class="w-full"
         wire:loading.attr="disabled"
         wire:target="submit"
-        :disabled="! $this->filtersDirty"
+        :disabled="! $filtersReady || ! $this->filtersDirty"
     >
         <span wire:loading.remove wire:target="submit">
-            @if(! $this->filtersDirty)
+            @if(! $filtersReady)
+                Tampilkan
+            @elseif(! $this->filtersDirty)
                 Sudah Tampil
             @else
                 Tampilkan
