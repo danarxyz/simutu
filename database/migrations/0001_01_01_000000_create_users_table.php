@@ -17,8 +17,8 @@ return new class extends Migration
             $table->string('password')->nullable();
             $table->string('auth_provider')->default('local');
             $table->rememberToken();
-            $table->string('phone_number');
-            $table->string('signature_path');
+            $table->string('phone_number')->nullable();
+            $table->string('signature_path')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
             $table->softDeletes();

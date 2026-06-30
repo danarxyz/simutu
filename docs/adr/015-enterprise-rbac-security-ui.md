@@ -1,4 +1,4 @@
-# ADR-015 — Enterprise RBAC, Security, & Single Portal UI/UX
+# ADR-015 — Enterprise RBAC, Security, & Single Entry Multi-Panel UI/UX
 **Tanggal:** 2026-04-14
 **Status:** Accepted
 
@@ -8,19 +8,19 @@
 
 Arahan terbaru dari *Project Lead* menetapkan standar sistem di level *Enterprise* ($100k USD value). Prototipe HTML statis lama (`prototype/`) resmi didepresiasi (tidak lagi di-update). 
 
-Fokus pengembangan beralih pada penciptaan **Satu Portal Tunggal (Single Portal)** yang elegan, bersih, profesional, dan terintegrasi secara mulus (*seamless integration*). Portal tunggal ini harus melayani dua dunia yang bertolak belakang secara aman: Admin (God-mode) dan Unit (Siloed Operations).
-
-Dokumen ini mematenkan bagaimana Role-Based Access Control (RBAC), Autentikasi (AuthN), Autorisasi (AuthZ), Keamanan, dan Antarmuka (UI/UX) bekerja sama untuk mewujudkan visi tersebut.
+Fokus pengembangan beralih pada arsitektur **Single Entry Multi-Panel**. Sistem tetap menggunakan satu pintu login terpusat (Shared Auth), namun secara teknis memisahkan antarmuka pengguna ke dalam dua panel Filament yang berbeda: **Panel Admin (`/admin`)** dan **Panel Unit (`/unit`)**. Hal ini bertujuan untuk memberikan pengalaman yang elegan, bersih, profesional, dan terintegrasi secara mulus (*seamless integration*) bagi dua dunia yang bertolak belakang: Admin (Helicopter View) dan Unit (Siloed Operations).
 
 ---
 
-## 1. Arsitektur Single Portal & UI/UX
+## 1. Arsitektur Single Entry Multi-Panel & UI/UX
 
-Aplikasi tidak lagi membedakan *routing* secara fisik (seperti `/admin` vs `/unit`). Seluruh pengguna masuk melalui satu pintu gerbang (Login) yang sama.
+Sistem menggunakan satu pintu gerbang Login (`/login`) yang sama, namun setelah otentikasi, sistem akan melakukan pengalihan cerdas (*smart redirect*) ke panel yang sesuai berdasarkan *role* pengguna.
 
 ### Filosofi Desain (Clean & Elegant)
 - **Minimalism:** Menghilangkan elemen visual yang bising (*noisy*). Fokus pada tipografi, *whitespace* yang lega, dan warna kontekstual (hanya menggunakan warna merah/kuning/hijau untuk status capaian, sisanya *monochrome/neutral*).
-- **Adaptive Rendering:** UI merender komponen berbeda berdasarkan kapabilitas perangkat (Desktop vs Mobile) dan Role pengguna.
+- **Separation of Concerns (UI):** 
+  - **Panel Admin:** Dioptimalkan untuk layar Desktop, menyediakan kontrol penuh bagi Komite Mutu dan Direktur.
+  - **Panel Unit:** Dioptimalkan untuk layar Smartphone (Mobile-first), menyediakan antarmuka operasional yang fokus untuk staf unit (Input Data & Kalender).
 - **Depresiasi Prototipe:** Folder `prototype/` tidak lagi menjadi rujukan implementasi. *Frontend* akan dibangun langsung menggunakan ekosistem Filament v5 (TALL Stack: Tailwind, Alpine, Laravel, Livewire) yang menjamin standar *Enterprise UI*.
 
 ---

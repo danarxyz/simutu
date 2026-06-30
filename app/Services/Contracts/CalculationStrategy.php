@@ -2,6 +2,7 @@
 
 namespace App\Services\Contracts;
 
+use App\Enums\TargetType;
 use Illuminate\Support\Collection;
 
 interface CalculationStrategy
@@ -16,5 +17,5 @@ interface CalculationStrategy
      * Tentukan apakah capaian tercapai berdasarkan target dan jenis target.
      * maximize → result >= target, minimize → result <= target.
      */
-    public function isAchieved(float $result, float $target, string $targetType): bool;
+    public function isAchieved(float $result, float $target, TargetType $targetType): bool;
 }

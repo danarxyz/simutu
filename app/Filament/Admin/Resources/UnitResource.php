@@ -1,24 +1,21 @@
 <?php
+
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\UnitResource\Pages;
 use App\Filament\Admin\Resources\UnitResource\RelationManagers\IndicatorMappingsRelationManager;
 use App\Models\Unit;
-use Filament\Actions\BulkAction;
-use Filament\Actions\BulkActionGroup;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ForceDeleteAction;
-use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
-use Filament\Actions\RestoreBulkAction;
-use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
-use Illuminate\Database\Eloquent\Collection;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Grid;
@@ -26,43 +23,95 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class UnitResource extends Resource
 {
+    use ManajemenReadonly;
+
     protected static ?string $model = Unit::class;
+
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-building-office-2';
+
     protected static ?string $modelLabel = 'Unit';
-    protected static ?string $pluralModelLabel = 'Unit';
-    protected static ?string $navigationLabel = 'Unit';
+
+    protected static ?string $pluralModelLabel = 'Daftar Unit';
+
+    protected static ?string $navigationLabel = 'Daftar Unit';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Master Data';
+
     protected static ?int $navigationSort = 1;
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([
-            Callout::make('Unit nonaktif — operator tidak dapat menginput data dan unit tidak tampil di laporan. Klik tombol "Aktifkan" di kanan atas untuk mengaktifkan kembali.')
+        return $schema->columns(1)->components([
+            Callout::make('Unit ini sedang nonaktif. Operator tidak dapat menginput data dan unit tidak tampil di laporan. Klik tombol "Aktifkan" di kanan atas untuk mengaktifkan kembali.')
                 ->warning()
                 ->visible(fn (?Unit $record) => $record && ! $record->is_active),
-            TextInput::make('name')
-                ->label('Nama Unit')
-                ->required()
-                ->maxLength(255),
-            TextInput::make('code')
-                ->label('Kode Unit')
-                ->required()
-                ->unique(Unit::class, 'code', ignoreRecord: true)
-                ->maxLength(50),
-            Select::make('pic_user_id')
-                ->label('PIC Unit')
-                ->relationship('picUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at')->role('unit_manager'))
-                ->searchable()
-                ->preload()
-                ->nullable(),
+
+            Grid::make(12)->schema([
+
+                // ── Kiri (7/12): Identitas Unit ──────────────────────────────────
+                Section::make('1. Identitas Unit')
+                    ->description('Nama dan kode unik unit kerja di rumah sakit.')
+                    ->icon('heroicon-o-building-office-2')
+                    ->schema([
+                        Grid::make(2)->schema([
+                            TextInput::make('name')
+                                ->label('Nama Unit')
+                                ->helperText('Nama lengkap unit kerja. Contoh: Instalasi Gawat Darurat, Ruang ICU.')
+                                ->required()
+                                ->maxLength(100)
+                                ->live(onBlur: true)
+                                ->rules(['regex:/^[^<>]+$/'])
+                                ->validationMessages([
+                                    'required' => 'Nama Unit wajib diisi.',
+                                    'max' => 'Nama Unit tidak boleh lebih dari 100 karakter.',
+                                    'regex' => 'Nama Unit tidak boleh mengandung karakter < atau >.',
+                                ]),
+                            TextInput::make('code')
+                                ->label('Kode Unit')
+                                ->helperText('Singkatan unik, tampil di tabel dan laporan. Contoh: IGD, ICU, POLI-UM.')
+                                ->required()
+                                ->unique(Unit::class, 'code', ignoreRecord: true)
+                                ->maxLength(10)
+                                ->live(onBlur: true)
+                                ->afterStateUpdated(fn ($state, callable $set) => $set('code', strtoupper(trim((string) $state))))
+                                ->dehydrateStateUsing(fn ($state) => strtoupper(trim((string) $state)))
+                                ->rules(['alpha_dash', 'max:10'])
+                                ->validationMessages([
+                                    'required' => 'Kode Unit wajib diisi.',
+                                    'alpha_dash' => 'Kode Unit hanya boleh berisi huruf, angka, dan tanda hubung.',
+                                    'max' => 'Kode Unit tidak boleh lebih dari 10 karakter.',
+                                    'unique' => 'Kode Unit ini sudah digunakan.',
+                                ]),
+                        ]),
+                    ])
+                    ->columnSpan(['default' => 12, 'lg' => 7]),
+
+                // ── Kanan (5/12): Penanggung Jawab ───────────────────────────────
+                Section::make('2. Penanggung Jawab Mutu')
+                    ->description('Person In Charge yang bertanggung jawab atas mutu unit ini.')
+                    ->icon('heroicon-o-user-circle')
+                    ->schema([
+                        Select::make('pic_user_id')
+                            ->label('PIC Unit')
+                            ->helperText('Opsional. Hanya pengguna dengan role Penanggung Jawab Mutu Unit yang tampil.')
+                            ->relationship('picUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at')->role('penanggungjawab_unit'))
+                            ->searchable()
+                            ->preload()
+                            ->nullable(),
+                        Callout::make('Jika belum ada PIC, unit tetap dapat digunakan. PIC dapat ditambahkan kapan saja.')
+                            ->info(),
+                    ])
+                    ->columnSpan(['default' => 12, 'lg' => 5]),
+
+            ]),
         ]);
     }
 
@@ -82,6 +131,7 @@ class UnitResource extends Resource
                 ]),
             Section::make('PIC Unit')
                 ->description('Person In Charge — penanggungjawab unit')
+                ->visible(fn (Unit $record): bool => $record->picUser !== null)
                 ->schema([
                     Grid::make(2)->schema([
                         TextEntry::make('picUser.name')->label('Nama PIC')->default('-'),
@@ -106,6 +156,7 @@ class UnitResource extends Resource
         return $table
             ->recordUrl(null)
             ->recordAction('view')
+            ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('code')->label('Kode')->searchable()->sortable(),
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
@@ -118,7 +169,23 @@ class UnitResource extends Resource
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
             ])
-            ->filters([TrashedFilter::make()])
+            ->filtersTriggerAction(
+                fn (Action $action) => $action
+                    ->button()
+                    ->label('Filter')
+                    ->icon('heroicon-m-funnel')
+            )
+            ->filters([
+                SelectFilter::make('is_active')
+                    ->label('Status')
+                    ->options([1 => 'Aktif', 0 => 'Nonaktif'])
+                    ->placeholder('Semua Status'),
+                TrashedFilter::make(),
+            ])
+            ->emptyStateHeading('Tidak ada unit ditemukan')
+            ->emptyStateDescription('Coba ubah kata kunci atau filter pencarian.')
+            ->emptyStateIcon('heroicon-o-building-office')
+            ->emptyStateActions([])
             ->recordActions([
                 ViewAction::make()
                     ->extraModalFooterActions(fn (Unit $record): array => self::waUrl($record->picUser?->phone_number)
@@ -134,11 +201,16 @@ class UnitResource extends Resource
                     ),
                 EditAction::make(),
                 DeleteAction::make()
+                    ->modalHeading(fn (Unit $record): string => 'Hapus "'.$record->name.'"?')
+                    ->modalDescription('Tindakan ini bersifat permanen dan tidak dapat dibatalkan. Unit dengan pemetaan indikator tidak dapat dihapus.')
+                    ->modalSubmitActionLabel('Ya, Hapus Permanen')
+                    ->modalCancelActionLabel('Batal')
                     ->before(function (DeleteAction $action, Unit $record) {
                         if ($record->mappings()->exists()) {
                             Notification::make()
-                                ->title('Unit tidak dapat dihapus karena masih memiliki pemetaan indikator aktif.')
-                                ->danger()
+                                ->title('Unit tidak dapat dihapus')
+                                ->body('Unit masih memiliki pemetaan indikator aktif. Hapus semua pemetaan terlebih dahulu.')
+                                ->persistent()->danger()
                                 ->send();
                             $action->halt();
                         }
@@ -146,45 +218,18 @@ class UnitResource extends Resource
                 RestoreAction::make(),
                 ForceDeleteAction::make(),
             ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    BulkAction::make('activateSelected')
-                        ->label('Aktifkan')
-                        ->icon('heroicon-o-check-circle')
-                        ->color('success')
-                        ->action(function (Collection $records) {
-                            $changed = $records->filter(fn ($r) => ! $r->is_active)->each->update(['is_active' => true])->count();
-                            $skipped = $records->count() - $changed;
-                            $body = $changed > 0 ? "{$changed} unit diaktifkan." : null;
-                            if ($skipped > 0) $body .= ($body ? " " : "") . "{$skipped} unit sudah aktif, dilewati.";
-                            Notification::make()->title($body)->success()->send();
-                        })
-                        ->deselectRecordsAfterCompletion(),
-                    BulkAction::make('deactivateSelected')
-                        ->label('Nonaktifkan')
-                        ->icon('heroicon-o-eye-slash')
-                        ->color('warning')
-                        ->action(function (Collection $records) {
-                            $changed = $records->filter(fn ($r) => $r->is_active)->each->update(['is_active' => false])->count();
-                            $skipped = $records->count() - $changed;
-                            $body = $changed > 0 ? "{$changed} unit dinonaktifkan." : null;
-                            if ($skipped > 0) $body .= ($body ? " " : "") . "{$skipped} unit sudah nonaktif, dilewati.";
-                            Notification::make()->title($body)->warning()->send();
-                        })
-                        ->deselectRecordsAfterCompletion(),
-                    DeleteBulkAction::make(),
-                    RestoreBulkAction::make(),
-                    ForceDeleteBulkAction::make(),
-                ]),
-            ]);
+            ->toolbarActions([]);
     }
 
     protected static function waUrl(?string $phone): ?string
     {
-        if (blank($phone)) return null;
+        if (blank($phone)) {
+            return null;
+        }
         $digits = preg_replace('/[^0-9]/', '', $phone);
         $normalized = preg_replace('/^0/', '62', $digits);
-        return 'https://wa.me/' . $normalized;
+
+        return 'https://wa.me/'.$normalized;
     }
 
     public static function getEloquentQuery(): Builder
@@ -199,15 +244,18 @@ class UnitResource extends Resource
 
     public static function getRelations(): array
     {
-        return [IndicatorMappingsRelationManager::class];
+        return [
+            IndicatorMappingsRelationManager::class,
+            UnitResource\RelationManagers\UsersRelationManager::class,
+        ];
     }
 
     public static function getPages(): array
     {
         return [
-            'index'  => Pages\ListUnits::route('/'),
+            'index' => Pages\ListUnits::route('/'),
             'create' => Pages\CreateUnit::route('/create'),
-            'edit'   => Pages\EditUnit::route('/{record}/edit'),
+            'edit' => Pages\EditUnit::route('/{record}/edit'),
         ];
     }
 }

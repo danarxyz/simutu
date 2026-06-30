@@ -2,31 +2,30 @@
 
 namespace App\Services\Calculations;
 
-use App\Exceptions\DenominatorZeroException;
+use App\Enums\TargetType;
 use App\Services\Contracts\CalculationStrategy;
 use Illuminate\Support\Collection;
 
-/**
- * v1 strategy: capaian = SUM(N) / SUM(D) * 100.
- * Inputs sudah difilter denominator > 0 sebelum dipanggil (ADR-011).
- */
 class RateCalculation implements CalculationStrategy
 {
     public function calculate(Collection $inputs): float
     {
-        $totalD = (float) $inputs->sum('denominator_value');
+        // ADR-011: N=0,D=0 = tidak ada pasien, dikecualikan dari kalkulasi
+        $valid = $inputs->filter(fn ($row) => $row->denominator_value > 0);
+
+        $totalD = (float) $valid->sum('denominator_value');
 
         if ($totalD == 0.0) {
-            throw new DenominatorZeroException();
+            return 0.0;
         }
 
-        $totalN = (float) $inputs->sum('numerator_value');
+        $totalN = (float) $valid->sum('numerator_value');
 
-        return $totalN / $totalD * 100;
+        return round($totalN / $totalD * 100, 2);
     }
 
-    public function isAchieved(float $result, float $target, string $targetType): bool
+    public function isAchieved(float $result, float $target, TargetType $targetType): bool
     {
-        return $targetType === 'maximize' ? $result >= $target : $result <= $target;
+        return $targetType->isAchieved($result, $target);
     }
 }

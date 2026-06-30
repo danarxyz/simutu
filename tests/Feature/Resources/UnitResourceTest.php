@@ -1,4 +1,5 @@
 <?php
+
 namespace Tests\Feature\Resources;
 
 use App\Filament\Admin\Resources\UnitResource\Pages\CreateUnit;
@@ -10,6 +11,7 @@ use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Unit;
 use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -19,7 +21,8 @@ class UnitResourceTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
-    protected string $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
+
+    protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $admin;
 
@@ -77,17 +80,17 @@ class UnitResourceTest extends TestCase
 
     public function test_cannot_delete_unit_with_active_mappings(): void
     {
-        $unit      = Unit::factory()->create();
+        $unit = Unit::factory()->create();
         $indicator = Indicator::factory()->create();
-        $book      = Book::factory()->active()->create();
-        $bi        = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+        $book = Book::factory()->active()->create();
+        $bi = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
         IndicatorUnitMapping::withoutGlobalScopes()->create([
             'book_indicator_id' => $bi->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
         Livewire::test(ListUnits::class)

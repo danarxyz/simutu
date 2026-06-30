@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Filament\Admin\Resources\IndicatorResource\Pages;
 
 use App\Filament\Admin\Resources\IndicatorResource;
@@ -11,6 +12,6 @@ class ListIndicators extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return [CreateAction::make()->label('Tambah Indikator')];
     }
 }

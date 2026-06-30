@@ -5,6 +5,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: development
     container_name: simutu_app
     restart: unless-stopped
     working_dir: /var/www
@@ -13,12 +14,12 @@ services:
       - ./storage:/var/www/storage
     command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && php-fpm"
     environment:
-      - APP_ENV=local
+      - APP_ENV=${APP_ENV:-local}
     networks:
       - simutu_network
     depends_on:
-      db:
-        condition: service_healthy
+      pgbouncer:
+        condition: service_started
       redis:
         condition: service_healthy
 
@@ -44,9 +45,9 @@ services:
     restart: unless-stopped
     environment:
       PGDATA: /var/lib/postgresql/data
-      POSTGRES_DB: simutu
-      POSTGRES_USER: simutu
-      POSTGRES_PASSWORD: rsprimamedika
+      POSTGRES_DB: ${POSTGRES_DB:-simutu}
+      POSTGRES_USER: ${POSTGRES_USER:-simutu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres:/docker-entrypoint-initdb.d
@@ -60,11 +61,35 @@ services:
       timeout: 5s
       retries: 5
 
+  # ─── PgBouncer Connection Pooler ──────────────────────────────
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: simutu_pgbouncer
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgres://${POSTGRES_USER:-simutu}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-simutu}
+      - POOL_MODE=transaction
+      - MAX_CLIENT_CONN=100
+      - DEFAULT_POOL_SIZE=20
+      - SERVER_RESET_QUERY=DISCARD ALL
+      - AUTH_TYPE=scram-sha-256
+      - IGNORE_STARTUP_PARAMETERS=extra_float_digits,options
+      - LOG_CONNECTIONS=0
+      - LOG_DISCONNECTIONS=0
+    volumes:
+      - ./docker/pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt
+    networks:
+      - simutu_network
+    depends_on:
+      db:
+        condition: service_healthy
+
   # ─── Redis Cache & Queue ───────────────────────────────────────
   redis:
-    image: redis:7-alpine
+    image: redis:8.8-alpine
     container_name: simutu_redis
     restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
     volumes:
       - redis_data:/data
     networks:
@@ -80,6 +105,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: development
     container_name: simutu_horizon
     restart: unless-stopped
     working_dir: /var/www
@@ -89,14 +115,17 @@ services:
     networks:
       - simutu_network
     depends_on:
-      - app
-      - redis
+      app:
+        condition: service_started
+      redis:
+        condition: service_healthy
 
   # ─── Laravel Scheduler ────────────────────────────────────────
   scheduler:
     build:
       context: .
       dockerfile: Dockerfile
+      target: development
     container_name: simutu_scheduler
     restart: unless-stopped
     working_dir: /var/www
@@ -107,13 +136,15 @@ services:
       - simutu_network
     depends_on:
       - app
-      - db
+      - pgbouncer
 
   # ─── Gotenberg (PDF Rendering) ─────────────────────────────────
   gotenberg:
     image: gotenberg/gotenberg:8
     container_name: simutu_gotenberg
     restart: unless-stopped
+    volumes:
+      - ./docker/gotenberg/fonts:/usr/local/share/fonts/custom:ro
     networks:
       - simutu_network
 

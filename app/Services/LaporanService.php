@@ -1,18 +1,65 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
+use App\Enums\CacheStore;
+use App\Enums\SettingKey;
+use App\Enums\TargetType;
 use App\Exceptions\DenominatorZeroException;
+use App\Models\BookIndicator;
 use App\Models\DailyInput;
+use App\Models\Export;
 use App\Models\IndicatorUnitMapping;
+use App\Models\PdsaRecord;
+use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
+use App\Models\Setting;
+use App\Models\Unit;
 use App\Services\Contracts\CalculationStrategy;
+use Carbon\Carbon;
+use Illuminate\Container\Attributes\Cache;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
+use Spatie\LaravelPdf\Drivers\GotenbergDriver;
+use Spatie\LaravelPdf\Facades\Pdf;
 
 class LaporanService
 {
-    public function __construct(private readonly CalculationStrategy $strategy) {}
+    private readonly CacheRepository $cache;
+
+    public function __construct(
+        private readonly CalculationStrategy $strategy,
+        #[Cache(CacheStore::Redis)] ?CacheRepository $cache = null,
+    ) {
+        $this->cache = $cache ?? app(CacheRepository::class);
+    }
+
+    public function getIncompleteDaysCount(Unit $unit, int $year, int $month): int
+    {
+        $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('unit_id', $unit->id)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+            ->pluck('id');
+
+        if ($mappingIds->isEmpty()) {
+            return 0;
+        }
+
+        $targetMonth = Carbon::createFromDate($year, $month, 1);
+
+        $filledDays = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $mappingIds)
+            ->where('input_date', '>=', $targetMonth->copy()->startOfMonth())
+            ->where('input_date', '<', $targetMonth->copy()->addMonth()->startOfMonth())
+            ->select('input_date')
+            ->groupBy('input_date')
+            ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$mappingIds->count()])
+            ->count();
+
+        return $targetMonth->daysInMonth - $filledDays;
+    }
 
     /**
      * Hitung capaian satu mapping untuk satu bulan.
@@ -22,42 +69,46 @@ class LaporanService
      */
     public function getCapaianBulanan(int $mappingId, int $tahun, int $bulan): array
     {
-        $key = "capaian:{$mappingId}:{$tahun}:{$bulan}";
+        $appKey = config('app.name', 'simutu');
+        $key = "{$appKey}:capaian:{$mappingId}:{$tahun}:{$bulan}";
 
-        return Cache::remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $bulan) {
-            $mapping = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-                ->with('bookIndicator')
-                ->findOrFail($mappingId);
+        return $this->cache->remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $bulan) {
+            $hasInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+                ->where('mapping_id', $mappingId)
+                ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
+                ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
+                ->exists();
 
             // ADR-011: N=0 D=0 dikecualikan dari kalkulasi — filter denominator > 0
-            $inputs = DailyInput::withoutGlobalScope(UnitScope::class)
+            $inputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
                 ->where('mapping_id', $mappingId)
-                ->whereMonth('input_date', $bulan)
-                ->whereYear('input_date', $tahun)
+                ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
+                ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
                 ->where('denominator_value', '>', 0)
                 ->get();
 
             if ($inputs->isEmpty()) {
-                return $this->emptyResult();
+                return array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
             }
 
             try {
                 $capaian = round($this->strategy->calculate($inputs), 2);
             } catch (DenominatorZeroException) {
-                return $this->emptyResult();
+                return array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
             }
 
-            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
-            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $snapshot = $this->getMappingSnapshot($mappingId);
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
 
             return [
-                'total_n'        => (float) $inputs->sum('numerator_value'),
-                'total_d'        => (float) $inputs->sum('denominator_value'),
+                'total_n' => (float) $inputs->sum('numerator_value'),
+                'total_d' => (float) $inputs->sum('denominator_value'),
                 'capaian_persen' => $capaian,
-                'status'         => $target !== null
-                    ? ($this->strategy->isAchieved($capaian, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
+                'status' => $target !== null
+                    ? ($targetType->isAchieved($capaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
+                'has_inputs' => $hasInputs,
             ];
         });
     }
@@ -65,13 +116,14 @@ class LaporanService
     /**
      * Capaian semua mapping milik sebuah unit dalam satu bulan.
      *
-     * @return Collection<int, array>  keyed by mapping_id
+     * @return Collection<int, array> keyed by mapping_id
      */
     public function getCapaianBulananUnit(int $unitId, int $tahun, int $bulan): Collection
     {
-        $key = "capaian:unit:{$unitId}:{$tahun}:{$bulan}";
+        $appKey = config('app.name', 'simutu');
+        $key = "{$appKey}:capaian:unit:{$unitId}:{$tahun}:{$bulan}";
 
-        return Cache::remember($key, now()->addMinutes(15), function () use ($unitId, $tahun, $bulan) {
+        return $this->cache->remember($key, now()->addMinutes(15), function () use ($unitId, $tahun, $bulan) {
             $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
                 ->where('unit_id', $unitId)
                 ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $tahun))
@@ -91,9 +143,10 @@ class LaporanService
      */
     public function getCapaianBulananRS(int $bookId, int $tahun, int $bulan): array
     {
-        $key = "capaian:rs:{$bookId}:{$tahun}:{$bulan}";
+        $appKey = config('app.name', 'simutu');
+        $key = "{$appKey}:capaian:rs:{$bookId}:{$tahun}:{$bulan}";
 
-        return Cache::remember($key, now()->addMinutes(15), function () use ($bookId, $tahun, $bulan) {
+        return $this->cache->remember($key, now()->addMinutes(15), function () use ($bookId, $tahun, $bulan) {
             $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
                 ->whereHas('bookIndicator', fn ($q) => $q->where('book_id', $bookId))
                 ->pluck('id');
@@ -104,9 +157,9 @@ class LaporanService
                 ->pluck('capaian_persen');
 
             return [
-                'total_mappings'     => $mappingIds->count(),
+                'total_mappings' => $mappingIds->count(),
                 'mappings_with_data' => $capaians->count(),
-                'capaian_persen'     => $capaians->isNotEmpty()
+                'capaian_persen' => $capaians->isNotEmpty()
                     ? round($capaians->avg(), 2)
                     : null,
             ];
@@ -122,9 +175,10 @@ class LaporanService
      */
     public function getAgregatTriwulan(int $mappingId, int $tahun, int $triwulan): array
     {
-        $key = "capaian:triwulan:{$mappingId}:{$tahun}:{$triwulan}";
+        $appKey = config('app.name', 'simutu');
+        $key = "{$appKey}:capaian:triwulan:{$mappingId}:{$tahun}:{$triwulan}";
 
-        return Cache::remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $triwulan) {
+        return $this->cache->remember($key, now()->addMinutes(15), function () use ($mappingId, $tahun, $triwulan) {
             $bulanAwal = ($triwulan - 1) * 3 + 1;
 
             $capaians = collect(range($bulanAwal, $bulanAwal + 2))
@@ -138,25 +192,700 @@ class LaporanService
 
             $avg = round($capaians->avg(), 2);
 
-            $mapping    = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-                ->with('bookIndicator')
-                ->findOrFail($mappingId);
-            $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
-            $target     = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $snapshot = $this->getMappingSnapshot($mappingId);
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
 
             return [
-                'capaian_persen'    => $avg,
-                'status'            => $target !== null
-                    ? ($this->strategy->isAchieved($avg, $target, $targetType) ? 'Tercapai' : 'Tidak Tercapai')
+                'capaian_persen' => $avg,
+                'status' => $target !== null
+                    ? ($targetType->isAchieved($avg, $target) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
                 'bulan_dengan_data' => $capaians->count(),
             ];
         });
     }
 
+    /**
+     * @return array{rows: array, days_in_month: int, today_day: int}
+     */
+    public function getDailyMatrix(int $unitId, int $year, int $month): array
+    {
+        $startOfMonth = Carbon::create($year, $month, 1)->startOfMonth();
+        $daysInMonth = $startOfMonth->daysInMonth;
+        $today = now();
+        $todayDay = ($today->year === $year && $today->month === $month) ? $today->day : 0;
+
+        $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('unit_id', $unitId)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+            ->with(['bookIndicator.indicator'])
+            ->get();
+
+        $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $mappings->pluck('id'))
+            ->whereBetween('input_date', [
+                $startOfMonth->toDateString(),
+                $startOfMonth->copy()->endOfMonth()->toDateString(),
+            ])
+            ->get()
+            ->groupBy('mapping_id')
+            ->map(fn ($inputs) => $inputs->keyBy(fn ($i) => Carbon::parse($i->input_date)->day));
+
+        $rows = [];
+
+        foreach ($mappings as $mapping) {
+            $indicator = $mapping->bookIndicator->indicator;
+            $snapshot = $mapping->bookIndicator->snapshot_data ?: $indicator->toArray();
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
+            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+
+            $kode = 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT);
+            $dayInputs = $allInputs->get($mapping->id, collect());
+
+            $days = [];
+            $totalN = 0.0;
+            $totalD = 0.0;
+
+            for ($d = 1; $d <= $daysInMonth; $d++) {
+                $isFuture = $todayDay > 0 && $d > $todayDay;
+
+                if ($isFuture) {
+                    $days[$d] = ['future' => true, 'empty' => false, 'no_patient' => false, 'capaian' => 0.0, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
+
+                    continue;
+                }
+
+                $input = $dayInputs->get($d);
+
+                if (! $input) {
+                    $days[$d] = ['future' => false, 'empty' => true, 'no_patient' => false, 'capaian' => 0.0, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
+
+                    continue;
+                }
+
+                $n = (float) $input->numerator_value;
+                $dVal = (float) $input->denominator_value;
+
+                if ($n === 0.0 && $dVal === 0.0) {
+                    $days[$d] = ['future' => false, 'empty' => false, 'no_patient' => true, 'capaian' => 0.0, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
+
+                    continue;
+                }
+
+                $capaian = $dVal > 0 ? round($n / $dVal * 100, 2) : 0.0;
+                $status = $target !== null
+                    ? ($targetType->isAchieved($capaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    : '';
+
+                $days[$d] = ['future' => false, 'empty' => false, 'no_patient' => false, 'capaian' => $capaian, 'n' => $n, 'd' => $dVal, 'status' => $status];
+
+                if ($dVal > 0) {
+                    $totalN += $n;
+                    $totalD += $dVal;
+                }
+            }
+
+            if ($totalD > 0) {
+                $akumulasiCapaian = round($totalN / $totalD * 100, 2);
+                $akumulasiStatus = $target !== null
+                    ? ($targetType->isAchieved($akumulasiCapaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    : null;
+            } else {
+                $akumulasiCapaian = null;
+                $akumulasiStatus = null;
+            }
+
+            $rows[] = [
+                'mapping_id' => $mapping->id,
+                'kode' => $kode,
+                'judul' => $indicator->judul_indikator,
+                'target_type' => $targetType->value,
+                'numerator_label' => $snapshot['numerator'] ?? $indicator->numerator ?? '',
+                'denominator_label' => $snapshot['denominator'] ?? $indicator->denominator ?? '',
+                'target_label' => $target !== null
+                    ? $targetType->symbol().' '.$target.($expectedFormat === 'persentase' ? '%' : '')
+                    : '-',
+                'days' => $days,
+                'akumulasi_capaian' => $akumulasiCapaian,
+                'akumulasi_status' => $akumulasiStatus,
+                'total_n' => $totalN,
+                'total_d' => $totalD,
+            ];
+        }
+
+        return [
+            'rows' => $rows,
+            'days_in_month' => $daysInMonth,
+            'today_day' => $todayDay,
+        ];
+    }
+
+    /**
+     * @return array{0: array, 1: array} [$columns, $tableData]
+     */
+    public function buildUnitData(array $filters): array
+    {
+        [$columns, $monthsToFetch, $tahun] = $this->parsePeriodFilters($filters);
+
+        $unitId = (int) $filters['unit_id'];
+
+        $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->where('unit_id', $unitId)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $tahun))
+            ->with(['bookIndicator.indicator'])
+            ->get();
+
+        $mappingIds = $mappings->pluck('id')->all();
+        foreach ($monthsToFetch as $m) {
+            $this->getCapaianBulananBulk($mappingIds, $tahun, $m);
+        }
+
+        $tableData = [];
+
+        foreach ($mappings as $mapping) {
+            $indicator = $mapping->bookIndicator->indicator;
+            $snapshot = $mapping->bookIndicator->snapshot_data ?: $indicator->toArray();
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
+            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+
+            $row = [
+                'mapping_id' => $mapping->id,
+                'kode' => 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
+                'judul' => $indicator->judul_indikator,
+                'numerator_desc' => $snapshot['numerator'] ?? $indicator->numerator ?? '',
+                'denominator_desc' => $snapshot['denominator'] ?? $indicator->denominator ?? '',
+                'target_label' => $target !== null ? $targetType->symbol().' '.$target.($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_value' => $target,
+                'target_type' => $targetType->value,
+                'data_bulanan' => [],
+                'total_n' => 0,
+                'total_d' => 0,
+            ];
+
+            foreach ($monthsToFetch as $m) {
+                $capaian = $this->getCapaianBulanan($mapping->id, $tahun, $m);
+                $row['data_bulanan'][$m] = $capaian;
+                $row['total_n'] += $capaian['total_n'];
+                $row['total_d'] += $capaian['total_d'];
+            }
+
+            if ($row['total_d'] > 0) {
+                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
+                $row['akumulasi_status'] = $targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
+            } else {
+                $row['akumulasi_capaian'] = null;
+                $row['akumulasi_status'] = null;
+            }
+
+            $tableData[] = $row;
+        }
+
+        $tableData = $this->attachPdsaData($tableData, $mappingIds, $monthsToFetch, $tahun);
+
+        return [$columns, $tableData];
+    }
+
+    /**
+     * @param  array<int, array>  $tableData
+     * @param  array<int>  $mappingIds
+     * @param  array<int>  $monthsToFetch
+     * @return array<int, array>
+     */
+    private function attachPdsaData(array $tableData, array $mappingIds, array $monthsToFetch, int $tahun): array
+    {
+        $quarterMonths = [1 => [1, 2, 3], 2 => [4, 5, 6], 3 => [7, 8, 9], 4 => [10, 11, 12]];
+
+        $completedQuarters = array_keys(array_filter(
+            $quarterMonths,
+            fn ($months) => count(array_intersect($monthsToFetch, $months)) === 3
+        ));
+
+        if (empty($completedQuarters)) {
+            foreach ($tableData as &$row) {
+                $row['pdsa_quarters'] = [];
+            }
+
+            return $tableData;
+        }
+
+        $pdsaRecords = PdsaRecord::withoutGlobalScopes()
+            ->whereIn('mapping_id', $mappingIds)
+            ->whereIn('trigger_quarter', $completedQuarters)
+            ->where('trigger_year_start', $tahun)
+            ->get()
+            ->keyBy(fn ($r) => $r->mapping_id.'_'.$r->trigger_quarter);
+
+        foreach ($tableData as &$row) {
+            $pdsaQuarters = [];
+            $targetVal = $row['target_value'];
+            $isMinimize = $row['target_type'] === 'minimize';
+
+            foreach ($completedQuarters as $q) {
+                $qN = 0;
+                $qD = 0;
+                foreach ($quarterMonths[$q] as $m) {
+                    $b = $row['data_bulanan'][$m] ?? null;
+                    if ($b) {
+                        $qN += $b['total_n'];
+                        $qD += $b['total_d'];
+                    }
+                }
+                $qCapaian = $qD > 0 ? round($qN / $qD * 100, 2) : null;
+                $targetMissed = $qCapaian !== null && $targetVal !== null && (
+                    $isMinimize ? $qCapaian > $targetVal : $qCapaian < $targetVal
+                );
+
+                if (! $targetMissed) {
+                    continue;
+                }
+
+                $pdsaQuarters[$q] = [
+                    'quarter' => $q,
+                    'capaian_quarter' => $qCapaian,
+                    'pdsa' => $pdsaRecords[$row['mapping_id'].'_'.$q] ?? null,
+                ];
+            }
+
+            $row['pdsa_quarters'] = $pdsaQuarters;
+        }
+
+        return $tableData;
+    }
+
+    /**
+     * @return array{0: array, 1: array} [$columns, $tableData]
+     */
+    public function buildRsData(array $filters, string $layerFilter = 'nasional'): array
+    {
+        [$columns, $monthsToFetch, $tahun] = $this->parsePeriodFilters($filters);
+
+        $bookIndicators = BookIndicator::whereHas('book', fn ($q) => $q->where('year', $tahun))
+            ->whereHas('indicator', fn ($q) => $q->where('layer', $layerFilter))
+            ->with(['indicator', 'mappings.unit'])
+            ->get();
+
+        $allMappingIds = $bookIndicators->flatMap(fn ($bi) => $bi->mappings->pluck('id'))->unique()->values()->all();
+        foreach ($monthsToFetch as $m) {
+            $this->getCapaianBulananBulk($allMappingIds, $tahun, $m);
+        }
+
+        $tableData = [];
+
+        foreach ($bookIndicators as $bi) {
+            $indicator = $bi->indicator;
+            $snapshot = $bi->snapshot_data ?: $indicator->toArray();
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
+            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+
+            $row = [
+                'kode' => 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
+                'judul' => $indicator->judul_indikator,
+                'kategori' => $indicator->layer,
+                'target_label' => $target !== null ? $targetType->symbol().' '.$target.($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_value' => $target,
+                'target_type' => $targetType->value,
+                'data_bulanan' => [],
+                'total_n' => 0,
+                'total_d' => 0,
+                'units' => [],
+            ];
+
+            foreach ($monthsToFetch as $m) {
+                $row['data_bulanan'][$m] = ['total_n' => 0, 'total_d' => 0, 'capaian_persen' => null, 'status' => null];
+            }
+
+            foreach ($bi->mappings as $mapping) {
+                $unitRow = ['unit_name' => $mapping->unit->name, 'data_bulanan' => [], 'total_n' => 0, 'total_d' => 0];
+
+                foreach ($monthsToFetch as $m) {
+                    $capaian = $this->getCapaianBulanan($mapping->id, $tahun, $m);
+                    $unitRow['data_bulanan'][$m] = $capaian;
+                    $unitRow['total_n'] += $capaian['total_n'];
+                    $unitRow['total_d'] += $capaian['total_d'];
+                    $row['data_bulanan'][$m]['total_n'] += $capaian['total_n'];
+                    $row['data_bulanan'][$m]['total_d'] += $capaian['total_d'];
+                }
+
+                if ($unitRow['total_d'] > 0) {
+                    $unitRow['akumulasi_capaian'] = round(($unitRow['total_n'] / $unitRow['total_d']) * 100, 2);
+                    $unitRow['akumulasi_status'] = $targetType->isAchieved($unitRow['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
+                } else {
+                    $unitRow['akumulasi_capaian'] = null;
+                    $unitRow['akumulasi_status'] = null;
+                }
+
+                $row['units'][] = $unitRow;
+            }
+
+            foreach ($monthsToFetch as $m) {
+                $n = $row['data_bulanan'][$m]['total_n'];
+                $d = $row['data_bulanan'][$m]['total_d'];
+                if ($d > 0) {
+                    $p = round(($n / $d) * 100, 2);
+                    $row['data_bulanan'][$m]['capaian_persen'] = $p;
+                    $row['data_bulanan'][$m]['status'] = $targetType->isAchieved($p, $target) ? 'Tercapai' : 'Tidak Tercapai';
+                }
+                $row['total_n'] += $n;
+                $row['total_d'] += $d;
+            }
+
+            if ($row['total_d'] > 0) {
+                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
+                $row['akumulasi_status'] = $targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
+            } else {
+                $row['akumulasi_capaian'] = null;
+                $row['akumulasi_status'] = null;
+            }
+
+            $tableData[] = $row;
+        }
+
+        return [$columns, $tableData];
+    }
+
+    private function parsePeriodFilters(array $filters): array
+    {
+        $periodeType = $filters['tampilan_periode'];
+        $val = (int) ($filters['dinamis'] ?? 1);
+        $tahun = (int) ($filters['tahun'] ?? date('Y'));
+
+        $allMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+        $columns = match ($periodeType) {
+            'bulanan' => [$allMonths[max(0, $val - 1)]],
+            'triwulan' => array_slice($allMonths, ($val - 1) * 3, 3),
+            'semester' => array_slice($allMonths, ($val - 1) * 6, 6),
+            'tahunan' => $allMonths,
+            default => [],
+        };
+
+        $monthsToFetch = match ($periodeType) {
+            'bulanan' => [$val],
+            'triwulan' => [($val - 1) * 3 + 1, ($val - 1) * 3 + 2, ($val - 1) * 3 + 3],
+            'semester' => range(($val - 1) * 6 + 1, ($val - 1) * 6 + 6),
+            'tahunan' => range(1, 12),
+            default => [],
+        };
+
+        return [$columns, $monthsToFetch, $tahun];
+    }
+
+    /**
+     * Bulk-load capaian untuk banyak mapping sekaligus dalam satu bulan.
+     * Cache miss → 1 DailyInput query untuk semua missing IDs.
+     * Hasil disimpan ke individual cache (key sama dengan getCapaianBulanan).
+     *
+     * @param  int[]  $mappingIds
+     * @return Collection<int, array> keyed by mapping_id
+     */
+    public function getCapaianBulananBulk(array $mappingIds, int $tahun, int $bulan): Collection
+    {
+        $appKey = config('app.name', 'simutu');
+        $results = collect();
+        $missing = [];
+
+        foreach ($mappingIds as $id) {
+            $cached = $this->cache->get("{$appKey}:capaian:{$id}:{$tahun}:{$bulan}");
+            if ($cached !== null) {
+                $results->put($id, $cached);
+            } else {
+                $missing[] = $id;
+            }
+        }
+
+        if (empty($missing)) {
+            return $results;
+        }
+
+        $hasInputsMap = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $missing)
+            ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
+            ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
+            ->pluck('mapping_id')
+            ->unique()
+            ->flip()
+            ->map(fn () => true);
+
+        $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $missing)
+            ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
+            ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
+            ->where('denominator_value', '>', 0)
+            ->get()
+            ->groupBy('mapping_id');
+
+        foreach ($missing as $id) {
+            $inputs = $allInputs->get($id, collect());
+            $hasInputs = $hasInputsMap->has($id);
+
+            if ($inputs->isEmpty()) {
+                $capaian = array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
+            } else {
+                try {
+                    $capaianVal = round($this->strategy->calculate($inputs), 2);
+                    $snapshot = $this->getMappingSnapshot($id);
+                    $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+                    $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
+
+                    $capaian = [
+                        'total_n' => (float) $inputs->sum('numerator_value'),
+                        'total_d' => (float) $inputs->sum('denominator_value'),
+                        'capaian_persen' => $capaianVal,
+                        'status' => $target !== null
+                            ? ($targetType->isAchieved($capaianVal, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                            : null,
+                        'has_inputs' => $hasInputs,
+                    ];
+                } catch (DenominatorZeroException) {
+                    $capaian = array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
+                }
+            }
+
+            $this->cache->put("{$appKey}:capaian:{$id}:{$tahun}:{$bulan}", $capaian, now()->addMinutes(15));
+            $results->put($id, $capaian);
+        }
+
+        return $results;
+    }
+
+    private function getMappingSnapshot(int $mappingId): array
+    {
+        $appKey = config('app.name', 'simutu');
+
+        return $this->cache->remember(
+            "{$appKey}:mapping:snapshot:{$mappingId}",
+            now()->addHour(),
+            function () use ($mappingId) {
+                $bookIndicator = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                    ->with('bookIndicator.indicator')
+                    ->findOrFail($mappingId)
+                    ->bookIndicator;
+
+                // Snapshot capture historical indicator values (ADR-008). Bila kosong
+                // — mis. ditambahkan via seeder lama — fall back ke nilai indikator live
+                // agar target tetap tampil di laporan, konsisten dgn numerator/denominator.
+                return array_merge(
+                    $bookIndicator->indicator?->toArray() ?? [],
+                    $bookIndicator->snapshot_data ?: []
+                );
+            }
+        );
+    }
+
+    /**
+     * Render laporan PDF via Gotenberg dan simpan ke $tmpPath.
+     * Dipakai oleh ExportLaporanPdfJob (initial render) dan RenderSignedPdfJob (re-render dengan TTD).
+     *
+     * @param  array  $signers  Keyed by slot: 'verifikasi', 'mengetahui', 'disusun_oleh' — ExportSignature|null
+     */
+    public function renderLaporanPdf(Export $export, array $signers, string $tmpPath): void
+    {
+        $filters = $export->filters ?? [];
+        $type = str_contains($export->type, 'unit') ? 'unit' : 'rs';
+
+        ['columns' => $columns, 'tableData' => $tableData] = $this->buildCanonicalReportData($export);
+
+        $periodeType = $filters['tampilan_periode'] ?? 'bulanan';
+        $hasCharts = $periodeType !== 'bulanan';
+
+        $unitName = null;
+        $unitCode = null;
+        if ($type === 'unit' && isset($filters['unit_id'])) {
+            $unit = Unit::find($filters['unit_id']);
+            $unitName = $unit?->name;
+            $unitCode = $unit?->code;
+        }
+
+        $formPrefix = Setting::get(SettingKey::LaporanFormPrefix);
+
+        $driver = new GotenbergDriver(config('laravel-pdf.gotenberg'));
+        $view = $type === 'unit' ? 'exports.laporan-unit-pdf' : 'exports.laporan-rs-pdf';
+
+        @mkdir(dirname($tmpPath), 0755, true);
+
+        Pdf::view($view, [
+            'columns' => $columns,
+            'tableData' => $tableData,
+            'periodeLabel' => $this->buildPeriodeLabel($filters),
+            'periodeHeaderData' => $this->buildPeriodeHeaderData($filters),
+            'periodeType' => $periodeType,
+            'dinamis' => (int) ($filters['dinamis'] ?? 1),
+            'tahun' => $filters['tahun'] ?? date('Y'),
+            'unitName' => $unitName,
+            'unitCode' => $unitCode,
+            'formPrefix' => $formPrefix,
+            'signers' => $this->enrichSignersWithDataUris(
+                array_merge(['verifikasi' => null, 'mengetahui' => null, 'disusun_oleh' => null], $signers)
+            ),
+            'generatedAt' => now()->format('d/m/Y H:i'),
+            'hasCharts' => $hasCharts,
+        ])
+            ->setDriver($driver)
+            ->format('a4')
+            ->landscape()
+            ->save($tmpPath);
+    }
+
+    /**
+     * Build the exact report payload used by PDF rendering.
+     *
+     * @return array{columns: array, tableData: array}
+     */
+    public function buildCanonicalReportData(Export $export): array
+    {
+        $filters = $export->filters ?? [];
+        $type = str_contains($export->type, 'unit') ? 'unit' : 'rs';
+        $layerFilter = $filters['layer_filter'] ?? $filters['layer'] ?? 'nasional';
+
+        [$columns, $tableData] = $type === 'unit'
+            ? $this->buildUnitData($filters)
+            : $this->buildRsData($filters, $layerFilter);
+
+        return ['columns' => $columns, 'tableData' => $tableData];
+    }
+
+    public function computeReportHash(array $reportData): string
+    {
+        $this->ksortRecursive($reportData);
+
+        return hash('sha256', json_encode(
+            $reportData,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+        ));
+    }
+
+    private function ksortRecursive(array &$array): void
+    {
+        ksort($array);
+
+        foreach ($array as &$value) {
+            if (is_array($value)) {
+                $this->ksortRecursive($value);
+            }
+        }
+    }
+
+    private function enrichSignersWithDataUris(array $signers): array
+    {
+        foreach ($signers as $sig) {
+            if (! $sig?->signed_at) {
+                continue;
+            }
+            if (! $sig?->user?->signature_path) {
+                continue;
+            }
+            $path = storage_path('app/private/'.$sig->user->signature_path);
+            if (! file_exists($path)) {
+                continue;
+            }
+            $cacheKey = 'sig_transparent_uri:'.md5($sig->user->signature_path.filemtime($path));
+            $sig->signature_data_uri = $this->cache->remember($cacheKey, now()->addDay(), fn () => $this->signatureToTransparentDataUri($path));
+        }
+
+        return $signers;
+    }
+
+    private function signatureToTransparentDataUri(string $path): string
+    {
+        if (extension_loaded('imagick')) {
+            try {
+                $imagick = new \Imagick($path);
+                $imagick->setImageColorspace(\Imagick::COLORSPACE_SRGB);
+                $imagick->setImageAlphaChannel(\Imagick::ALPHACHANNEL_SET);
+                $fuzz = 0.22 * $imagick->getQuantumRange()['quantumRangeLong'];
+                $imagick->transparentPaintImage('#ffffff', 0, $fuzz, false);
+                $imagick->trimImage(0);
+                $imagick->resetImagePage('');
+                $imagick->setImageFormat('png');
+                $png = $imagick->getImageBlob();
+                $imagick->clear();
+
+                return 'data:image/png;base64,'.base64_encode($png);
+            } catch (\Throwable) {
+                // fall through to GD
+            }
+        }
+
+        $mime = mime_content_type($path) ?: 'image/png';
+        $img = match ($mime) {
+            'image/png' => @imagecreatefrompng($path),
+            'image/jpeg', 'image/jpg' => @imagecreatefromjpeg($path),
+            'image/webp' => @imagecreatefromwebp($path),
+            default => null,
+        };
+
+        if (! $img) {
+            return 'data:image/png;base64,'.base64_encode(file_get_contents($path));
+        }
+
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $out = imagecreatetruecolor($w, $h);
+        imagealphablending($out, false);
+        imagesavealpha($out, true);
+        imagefill($out, 0, 0, imagecolorallocatealpha($out, 255, 255, 255, 127));
+
+        for ($x = 0; $x < $w; $x++) {
+            for ($y = 0; $y < $h; $y++) {
+                $c = imagecolorat($img, $x, $y);
+                $r = ($c >> 16) & 0xFF;
+                $g = ($c >> 8) & 0xFF;
+                $b = $c & 0xFF;
+                if ($r >= 220 && $g >= 220 && $b >= 220) {
+                    imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, 255, 255, 255, 127));
+                } else {
+                    imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, $r, $g, $b, 0));
+                }
+            }
+        }
+
+        ob_start();
+        imagepng($out);
+
+        return 'data:image/png;base64,'.base64_encode(ob_get_clean());
+    }
+
+    public function buildPeriodeHeaderData(array $filters): array
+    {
+        $periodeType = $filters['tampilan_periode'] ?? 'bulanan';
+        $val = (int) ($filters['dinamis'] ?? 1);
+        $tahun = (int) ($filters['tahun'] ?? date('Y'));
+
+        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
+
+        return match ($periodeType) {
+            'bulanan' => [['label' => 'BULAN', 'value' => Carbon::create(2000, $val, 1)->locale('id')->translatedFormat('F')], ['label' => 'TAHUN', 'value' => $tahun]],
+            'triwulan' => [['label' => 'TRIWULAN', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
+            'semester' => [['label' => 'SEMESTER', 'value' => $roman[$val]], ['label' => 'TAHUN', 'value' => $tahun]],
+            'tahunan' => [['label' => 'TAHUN', 'value' => $tahun]],
+            default => [],
+        };
+    }
+
+    public function buildPeriodeLabel(array $filters): string
+    {
+        $periodeType = $filters['tampilan_periode'] ?? 'bulanan';
+        $val = (int) ($filters['dinamis'] ?? 1);
+        $tahun = (int) ($filters['tahun'] ?? date('Y'));
+
+        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI'];
+
+        $prefix = match ($periodeType) {
+            'bulanan' => Carbon::create(2000, $val, 1)->locale('id')->translatedFormat('F'),
+            'triwulan' => 'Triwulan '.$roman[$val],
+            'semester' => 'Semester '.$roman[$val],
+            'tahunan' => 'Tahunan',
+            default => '',
+        };
+
+        return trim($prefix.' '.$tahun);
+    }
+
     private function emptyResult(): array
     {
-        return ['total_n' => 0.0, 'total_d' => 0.0, 'capaian_persen' => null, 'status' => null];
+        return ['total_n' => 0.0, 'total_d' => 0.0, 'capaian_persen' => null, 'status' => null, 'has_inputs' => false];
     }
 }

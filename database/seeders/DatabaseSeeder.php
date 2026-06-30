@@ -15,7 +15,10 @@ class DatabaseSeeder extends Seeder
         ]);
 
         if (app()->isLocal()) {
-            $this->call([DevSeeder::class]);
+            $this->call([
+                DevSeeder::class,
+                FullDataSeeder::class,
+            ]);
         }
     }
 }

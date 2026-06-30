@@ -1,0 +1,588 @@
+================================================================================
+SIMUTU AUTH SYSTEM — DESIGN SPECIFICATION
+Tanggal: 2026-06-16
+Revisi  : 2026-06-16 v3 (hapus automated hard lock — lihat revision log)
+Status  : Approved for implementation
+================================================================================
+
+
+1. ACCOUNT STATES
+================================================================================
+
+State machine — 4 states (hard lock dihapus dari automated path):
+
+  INACTIVE <------------------------------------- ACTIVE
+                                                    |   ^
+             +-- attempts >= 6 --> SOFT_LOCKED      |   |
+             |                      |    |          |   |
+             |          auto-       |    | admin    |   |
+             |          expire      |    | unlock   |   |
+             |          15 menit    |    |          |   |
+             |                      v    |          |   |
+             +-------(siklus ulang)------+          |   |
+             |                                      |   |
+             |   [WA alert ke admin di siklus ke-3] |   |
+             |   [Admin bisa MANUAL hard lock]       |   |
+             |                                      |   |
+             |   HARD_LOCKED  <-- admin action only  |   |
+             |         |                             |   |
+             |         | admin                       |   | change
+             |         | reset                       |   | password
+             |         v                             |   |
+             |   PASS_CHANGE_REQUIRED ---------------+   |
+             |                                          |
+             +-- admin reset password ----> PASS_CHANGE_REQUIRED
+                                                       |
+                                           user ganti  |
+                                           password ----+
+
+Transitions OTOMATIS:
+  ACTIVE              -> SOFT_LOCKED           failed_login_attempts >= 6
+  SOFT_LOCKED         -> ACTIVE               lock_expires_at < now()
+  ACTIVE              -> PASS_CHANGE_REQUIRED  admin reset password
+  ACTIVE              -> INACTIVE              admin nonaktifkan
+  INACTIVE            -> ACTIVE               admin aktifkan
+
+Transitions MANUAL (hanya oleh admin):
+  ACTIVE/SOFT_LOCKED  -> HARD_LOCKED           admin memutuskan akun mencurigakan
+  HARD_LOCKED         -> PASS_CHANGE_REQUIRED  admin reset password
+  PASS_CHANGE_REQUIRED -> ACTIVE              user berhasil ganti password
+
+Catatan desain — mengapa automated hard lock dihapus:
+  Automated hard lock menjawab pertanyaan yang salah untuk konteks SIMUTU.
+  Soft lock + WA alert sudah cukup sebagai automated protection karena:
+    (a) Layer 1 (Livewire rateLimit per IP) mencegah scripted attack
+    (b) Soft lock cycle sudah dramatik memperlambat: 6 attempt / 15 menit
+        = 576 attempt / hari — secara praktis tidak feasible untuk brute force
+    (c) WA alert ke admin memberi visibility tanpa memaksa admin bekerja
+    (d) Admin bisa memutuskan sendiri apakah perlu hard lock berdasarkan
+        konteks yang mereka tahu (kenal usernya, situasi RS, dll)
+  Biaya automated hard lock (admin harus turun tangan setiap kejadian)
+  lebih besar dari manfaatnya untuk threat model RS internal 80-150 user.
+  Hard lock tetap ada sebagai alat manual admin untuk kasus nyata yang
+  membutuhkan investigasi.
+
+
+2. LOGIN FLOW
+================================================================================
+
+User buka /login
+         |
+         v
+  +----------------------------------------------------------+
+  |  [Form] Username / NIP + Password  [Masuk]               |
+  +----------------------------------------------------------+
+         |
+         v
+  Resolve: username ATAU nip -> dapatkan User record
+         |
+         +-- User tidak ditemukan --> Error-A (generic)
+         |
+         v
+  Cek account state:
+         |
+         +-- INACTIVE        --> Error-E "Akun tidak aktif"
+         |
+         +-- HARD_LOCKED     --> Error-D "Akun dikunci, hub. admin"
+         |                       + [Tombol Butuh Bantuan?]
+         |
+         +-- SOFT_LOCKED     --> lock_expires_at < now()?
+         |                            |
+         |                       YES: reset ke ACTIVE, lanjut
+         |                       NO:  Error-C "Coba lagi dalam X menit"
+         |
+         v
+  Validasi credentials (Auth::attemptWhen)
+         |
+         +-- SALAH --> increment failed_login_attempts
+         |                  |
+         |             attempts 1-3  --> Error-A (generic)
+         |             attempts 4-5  --> Error-B (+ hint admin)
+         |             attempts >= 6 --> SOFT_LOCK 15 menit
+         |                              increment soft_lock_count
+         |                              Error-C
+         |                              soft_lock_count >= 3?
+         |                                YES: kirim WA alert ke admin
+         |                                     (admin tidak wajib act)
+         |                  |
+         |             Log: auth.login_failed + attempts + soft_lock_count
+         |
+         v
+  Credentials benar
+         |
+         +-- reset failed_login_attempts = 0
+         +-- reset soft_lock_count = 0
+         +-- update last_login_at
+         +-- Log: auth.login_success
+         |
+         v
+  password_change_required?
+         |
+         +-- YES --> redirect ke /[panel]/change-password (forced)
+         |
+         +-- NO  --> redirect ke panel sesuai role
+
+
+3. RATE LIMITING STRATEGY
+================================================================================
+
+Dua layer, berbeda tujuan:
+
+  Layer 1 — Livewire (sudah ada)
+    Mekanisme : rateLimit(5, 600) berbasis IP + username
+    Trigger   : semua submit form yang terlalu cepat
+    Reset     : auto 10 menit
+    Tujuan    : mencegah scripted/automated attack dari luar
+
+  Layer 2 — DB (baru)
+    Mekanisme : failed_login_attempts + soft_lock_count per-user
+    Trigger   : credentials salah
+    Reset     : auto (soft lock expire)
+    Tujuan    : progressive friction, WA alert jika pola mencurigakan
+
+Threshold (config/auth.php):
+  Soft lock threshold         : 6  (auth.soft_lock_threshold)
+  Admin alert setelah N siklus: 3  (auth.alert_after_soft_cycles)
+  Soft lock duration          : 15 menit (auth.soft_lock_minutes)
+
+Efektivitas soft lock terhadap brute force:
+  6 attempt / 15 menit = 24 attempt / jam = 576 attempt / hari
+  Password 10 karakter lowercase saja: 26^10 kombinasi ~ 1.4 triliun
+  576 attempt/hari = tidak feasible secara praktis
+
+
+4. ERROR MESSAGES (PROGRESSIVE)
+================================================================================
+
+  Kondisi                  | Pesan
+  -------------------------|------------------------------------------------------
+  Attempt 1-3              | "Username atau password salah."
+  Attempt 4-5              | "Username atau password salah. Butuh bantuan?
+                           |  Hubungi admin unit Anda."
+  Attempt >= 6 (soft lock) | "Terlalu banyak percobaan gagal. Akun dikunci
+                           |  sementara. Coba lagi setelah pukul {HH:mm}."
+  Soft locked (revisit)    | "Akun Anda dikunci sementara. Coba lagi
+                           |  dalam {X} menit."
+  Hard locked (manual)     | "Akun Anda dikunci. Hubungi admin unit untuk
+                           |  membuka kembali akses Anda."
+                           |  + [Tombol: Butuh Bantuan?]
+  Inactive                 | "Akun Anda tidak aktif. Hubungi admin
+                           |  untuk bantuan."
+  Temp password expired    | "Password sementara sudah tidak berlaku. Hubungi
+                           |  admin unit untuk reset ulang."
+
+Aturan:
+  - Tidak pernah menyebut "password salah" vs "username salah" — generic
+  - Waktu absolut, bukan countdown ("setelah pukul 14:35", bukan "14 menit lagi")
+  - Tidak ada jargon teknis
+
+
+5. ADMIN RESET FLOW
+================================================================================
+
+Admin buka UserResource -> pilih user -> klik "Reset Password"
+         |
+         v
+  Modal konfirmasi:
+  +------------------------------------------------------------------+
+  |  Reset Password                                                    |
+  |                                                                    |
+  |  Password sementara akan dikirim ke WhatsApp                       |
+  |  Siti Rahayu (+62812-xxxx-1234).                                   |
+  |                                                                    |
+  |  Anda tidak akan menyimpan password baru pengguna.                 |
+  |                                                                    |
+  |              [Batal]   [Kirim Password Sementara]                  |
+  +------------------------------------------------------------------+
+         |
+         v Admin konfirmasi
+  System:
+    1. Generate temp: "SIMTMP" + 6 digit random
+    2. SET users.password = bcrypt(temp_password)
+    3. SET users.password_change_required = true
+    4. SET users.temp_password_set_at = now()
+    5. SET users.temp_password_expires_at = now() + 30 hari
+    6. SET users.failed_login_attempts = 0
+    7. SET users.soft_lock_count = 0
+    8. SET users.locked_at = null, lock_expires_at = null, lock_type = null
+    9. INCREMENT users.password_reset_count
+   10. SET users.last_password_reset_at = now()
+   11. Kirim WA ke user.phone_number via WaNotificationService
+   12. Log: auth.password_reset_by_admin
+         |
+         v
+  Toast (jika phone_number ada): "Password sementara telah dikirim ke
+                                   WhatsApp Siti Rahayu."
+  Toast (jika phone_number null): "Pengguna tidak memiliki nomor WhatsApp.
+                                   Berikan password sementara secara langsung:
+                                   SIMTMP382741"
+                                   (tampil SEKALI, tidak disimpan)
+
+Format temp: "SIMTMP" + 6 digit. Bisa dieja lewat telepon.
+Expiry: 30 hari. Jika expired: user masuk Error-F, bukan Error-A.
+
+
+6. TEMP PASSWORD FLOW (SISI USER)
+================================================================================
+
+User terima WA -> login dengan SIMTMP382741
+         |
+         +-- temp_password_expires_at < now() --> Error-F
+         |   "Password sementara sudah tidak berlaku.
+         |    Hubungi admin unit untuk reset ulang."
+         |   (jangan generic Error-A — user harus tahu apa yang terjadi)
+         |
+         v
+Credentials valid, password_change_required = true
+         |
+         v
+Redirect ke /[panel]/change-password
+
+  +------------------------------------------------------------------+
+  |  Ganti Password                                                    |
+  |                                                                    |
+  |  Admin telah menyetel password sementara untuk Anda.              |
+  |  Ganti sekarang untuk melanjutkan.                                 |
+  |                                                                    |
+  |  Password Baru        [________________________________]           |
+  |  Konfirmasi Password  [________________________________]           |
+  |                                                                    |
+  |                              [Simpan Password]                     |
+  +------------------------------------------------------------------+
+
+  Validasi:
+    - minimum 10 karakter
+    - tidak sama dengan temp password
+    - konfirmasi cocok
+    - tidak perlu simbol, uppercase, angka
+
+  Setelah berhasil:
+    SET password = bcrypt(new)
+    SET password_change_required = false
+    SET password_changed_at = now()
+    SET temp_password_set_at = null, temp_password_expires_at = null
+    Log: auth.password_changed {was_temp: true}
+    WA: "Password SIMUTU Anda berhasil diganti."
+    Redirect ke dashboard + Toast: "Password berhasil diganti."
+
+
+7. FORCE PASSWORD CHANGE FLOW
+================================================================================
+
+Admin -> UserResource -> "Paksa Ganti Password" (tanpa reset password)
+         |
+         v
+  SET users.password_change_required = true
+  INCREMENT users.password_reset_count
+  SET users.last_password_reset_at = now()
+  Log: auth.force_password_change {forced_by: admin_user_id}
+  WA ke user: "Anda diminta mengganti password SIMUTU sebelum
+               melanjutkan. Ganti saat login berikutnya: {link}"
+
+User login dengan password lama -> redirect ke /change-password:
+
+  +------------------------------------------------------------------+
+  |  Ganti Password                                                    |
+  |                                                                    |
+  |  Anda diminta mengganti password sebelum melanjutkan.             |
+  |                                                                    |
+  |  Password Saat Ini    [________________________________]           |
+  |  Password Baru        [________________________________]           |
+  |  Konfirmasi Password  [________________________________]           |
+  |                                                                    |
+  |                              [Simpan Password]                     |
+  +------------------------------------------------------------------+
+
+
+8. USER ASSISTANCE FLOW
+================================================================================
+
+Muncul di: Error attempt 4-5 (link kecil) + HARD_LOCKED (tombol prominens)
+
+  +------------------------------------------------------------------+
+  |  Butuh Bantuan?                                                    |
+  |                                                                    |
+  |  Hubungi admin SIMUTU untuk membuka akses Anda:                   |
+  |                                                                    |
+  |  [Nama Admin Unit]                                                 |
+  |  [Nomor WA]  ->  [Buka WhatsApp]                                   |
+  |                                                                    |
+  |  Sampaikan: nama Anda dan bahwa akun SIMUTU perlu direset.        |
+  |                                                                    |
+  |                               [Tutup]                              |
+  +------------------------------------------------------------------+
+
+Sumber: admin user dengan relasi ke unit yang sama.
+Fallback: settings.admin_contact_wa.
+
+Link: https://wa.me/62{nomor}?text=Halo+Admin%2C+akun+SIMUTU+saya+perlu+
+      direset.+Nama%3A+{nama}
+
+
+9. DISTRESS TRACKING (Support Intelligence)
+================================================================================
+
+Bukan security field — support field.
+Tujuan: visibility untuk admin, bukan auto-action.
+
+  Field                  | Tujuan
+  -----------------------|------------------------------------------------------
+  password_reset_count   | Total reset sejak akun dibuat. Sinyal kesulitan user.
+  last_password_reset_at | Kapan terakhir reset. Untuk pola dalam window waktu.
+
+Trigger increment:
+  - Admin melakukan Reset Password
+  - Admin melakukan Force Password Change
+
+Contoh use case di admin panel:
+  - Badge "Reset {N}x" di UserResource jika password_reset_count >= 3
+  - Filter "Sering reset" untuk proactive outreach
+  - Query: user yang reset >= 3x dalam 30 hari terakhir
+
+  User::where('password_reset_count', '>=', 3)
+      ->where('last_password_reset_at', '>=', now()->subDays(30))
+      ->get();
+
+Insight yang mungkin ditemukan: user perlu training, UI membingungkan,
+atau ada user yang berbagi akun.
+
+
+10. DATABASE FIELDS (MIGRATION)
+================================================================================
+
+Schema::table('users', function (Blueprint $table) {
+    $table->unsignedSmallInteger('failed_login_attempts')
+          ->default(0)->after('password');
+    $table->unsignedTinyInteger('soft_lock_count')
+          ->default(0)->after('failed_login_attempts');
+    $table->timestamp('locked_at')
+          ->nullable()->after('soft_lock_count');
+    $table->timestamp('lock_expires_at')
+          ->nullable()->after('locked_at');
+    $table->string('lock_type', 10)
+          ->nullable()->after('lock_expires_at');         // 'soft' | 'hard'
+    $table->timestamp('last_login_at')
+          ->nullable()->after('lock_type');
+    $table->string('last_login_ip', 45)
+          ->nullable()->after('last_login_at');            // low ROI, audit only
+    $table->timestamp('password_changed_at')
+          ->nullable()->after('last_login_ip');
+    $table->boolean('password_change_required')
+          ->default(false)->after('password_changed_at');
+    $table->timestamp('temp_password_set_at')
+          ->nullable()->after('password_change_required');
+    $table->timestamp('temp_password_expires_at')
+          ->nullable()->after('temp_password_set_at');
+    $table->unsignedSmallInteger('password_reset_count')
+          ->default(0)->after('temp_password_expires_at');
+    $table->timestamp('last_password_reset_at')
+          ->nullable()->after('password_reset_count');
+
+    $table->index('lock_type');
+    $table->index('last_password_reset_at');
+});
+
+Catatan last_login_ip: ROI rendah untuk RS (user berganti WiFi/seluler sering).
+Dipertahankan untuk completeness audit trail. Kandidat hapus di iterasi berikutnya.
+
+
+11. PASSWORD POLICY
+================================================================================
+
+  Aturan     | Value | Alasan
+  -----------|-------|-------------------------------------------------------
+  Minimum    | 10    | Lebih kuat dari default, cukup untuk data RS
+  Maximum    | 128   | Tidak ada alasan membatasi
+  Simbol     | TIDAK | Panjang > kompleksitas (NIST SP 800-63B 2024)
+  Uppercase  | TIDAK | Tidak meningkatkan keamanan nyata untuk target user
+  Angka      | TIDAK | Tidak perlu
+  Tidak sama | YA    | Tidak boleh sama dengan temp password terakhir
+
+Pesan validasi:
+  Terlalu pendek : "Password minimal 10 karakter."
+  Sama temp      : "Buat password baru yang berbeda dari password sementara."
+
+
+12. EVENTS YANG DICATAT
+================================================================================
+
+  Event                    | Kapan                     | Properties
+  -------------------------|---------------------------|----------------------
+  login                    | Login berhasil            | ip, user_agent
+  login_failed             | Credentials salah         | ip, identifier,
+                           |                           | attempts, soft_lock_count
+  logout                   | Logout                    | ip
+  account_locked_soft      | Attempt >= 6              | attempts, soft_lock_count
+                           |                           | lock_expires_at, ip
+  account_soft_cycle_alert | soft_lock_count >= 3      | soft_lock_count, ip
+                           | (WA alert ke admin)       | (admin awareness only)
+  account_locked_hard      | Admin manual hard lock    | locked_by (admin id)
+  account_unlocked         | Admin buka kunci          | unlocked_by (admin id)
+  password_reset_by_admin  | Admin reset password      | reset_by, wa_sent,
+                           |                           | reset_count
+  force_password_change    | Admin paksa ganti         | forced_by, reset_count
+  password_changed         | User ganti password       | was_temp (bool)
+  temp_password_expired    | Login dengan temp expired | set_at
+
+
+13. WA NOTIFICATIONS
+================================================================================
+
+Template 1: TEMP_PASSWORD_ISSUED
+  Trigger   : auth.password_reset_by_admin
+  Recipient : user.phone_number
+  Body      :
+    Halo {nama},
+
+    Password SIMUTU Anda telah direset oleh admin.
+
+    Password sementara: {temp_password}
+    Berlaku hingga: {temp_expires|d M Y}
+
+    Segera login dan ganti password Anda:
+    {login_url}
+
+    Jangan bagikan password ini kepada siapapun.
+
+---
+
+Template 2: SOFT_CYCLE_ALERT (ke admin)
+  Trigger   : soft_lock_count >= 3 pada saat soft lock
+  Recipient : admin unit terkait + fallback settings.admin_contact_wa
+  Body      :
+    Halo Admin,
+
+    Akun {nama_user} ({unit}) mengalami gagal login berulang
+    ({soft_lock_count}x terkunci sementara).
+
+    Tidak ada aksi wajib — sistem masih berjalan normal.
+    Jika perlu, Anda bisa reset password di:
+    {admin_user_reset_url}
+
+  Catatan: pesan eksplisit "tidak ada aksi wajib" — admin tidak
+  merasa harus segera act, tapi punya informasi jika ternyata
+  ada sesuatu yang perlu diselidiki.
+
+---
+
+Template 3: HARD_LOCK_NOTIFICATION (ke user, jika admin hard lock manual)
+  Trigger   : admin melakukan manual hard lock
+  Recipient : user.phone_number
+  Body      :
+    Halo {nama},
+
+    Akun SIMUTU Anda dikunci oleh admin. Hubungi admin unit
+    Anda untuk membuka kembali akses:
+    {admin_contact_wa}
+
+---
+
+Template 4: PASSWORD_CHANGED_CONFIRMATION
+  Trigger   : auth.password_changed
+  Recipient : user.phone_number (skip jika null)
+  Body      :
+    Halo {nama},
+
+    Password SIMUTU Anda berhasil diganti pada {waktu}.
+
+    Jika bukan Anda yang melakukan ini, segera hubungi
+    admin unit Anda.
+
+---
+
+Template 5: FORCE_PASSWORD_CHANGE
+  Trigger   : auth.force_password_change
+  Recipient : user.phone_number (skip jika null)
+  Body      :
+    Halo {nama},
+
+    Anda diminta mengganti password SIMUTU sebelum
+    melanjutkan. Ganti saat login berikutnya:
+    {login_url}
+
+
+14. FILE YANG PERLU DIBUAT / DIUBAH
+================================================================================
+
+  File                                                          | Aksi
+  --------------------------------------------------------------|------
+  database/migrations/..._add_auth_hardening_to_users_table.php | Buat
+  app/Enums/AccountLockType.php                                  | Buat
+  app/Services/AuthLockService.php                               | Buat
+  app/Filament/Pages/Auth/Login.php                              | Ubah
+  app/Filament/Pages/Auth/ChangePassword.php                     | Buat
+  app/Listeners/LogAuthEvent.php                                 | Ubah
+  app/Filament/Admin/Resources/UserResource/
+    Actions/ResetPasswordAction.php                              | Buat
+  app/Filament/Admin/Resources/UserResource/
+    Actions/ForcePasswordChangeAction.php                        | Buat
+  app/Filament/Admin/Resources/UserResource/
+    Actions/HardLockAction.php                                   | Buat
+  app/Models/User.php                                            | Ubah
+  resources/views/filament/pages/auth/login.blade.php            | Ubah
+  config/auth.php                                                | Ubah
+  database/seeders (wa_templates + wa_notification_rules)        | Seed
+
+AuthLockService:
+  - checkAccountState(User $user): string
+  - recordFailedAttempt(User $user): void
+  - softLock(User $user): void
+  - manualHardLock(User $user, User $admin): void
+  - resetLock(User $user): void
+  - generateTempPassword(): string
+  - resetPassword(User $user, User $admin): string
+  - recordSuccessfulLogin(User $user): void
+  - shouldAlertAdmin(User $user): bool
+
+
+15. KEPUTUSAN YANG SUDAH DITETAPKAN
+================================================================================
+
+  Keputusan                         | Alasan
+  ----------------------------------|------------------------------------------
+  Tidak ada automated hard lock     | Biaya operasional (admin harus act) >
+                                    | manfaat security untuk RS 80-150 user.
+                                    | Soft lock + WA alert cukup sebagai
+                                    | automated barrier. Hard lock tetap ada
+                                    | sebagai aksi manual admin.
+  WA alert soft cycle ke-3          | Admin dapat visibility tanpa kewajiban.
+  "Tidak ada aksi wajib" di WA      | Admin tidak panic, tapi tetap informed.
+  Soft lock 15 menit                | Cukup waktu user minta bantuan
+  3x soft lock -> WA alert          | Pola behavioral, bukan angka absolut
+  Temp password expire 30 hari      | Realistis RS, tidak abadi, tidak panik
+  Password minimum 10 karakter      | Panjang > kompleksitas (NIST 2024)
+  Admin tidak lihat final password  | Admin generate temp, user set sendiri
+  Satu field password_change_required | Covers temp password + force change
+  WA ke admin unit terkait saja     | Bukan siaran ke semua admin
+  password_reset_count              | Support field, bukan security field
+  last_login_ip low priority        | ROI rendah untuk RS, kandidat hapus
+
+
+================================================================================
+REVISION LOG
+================================================================================
+
+v1 (2026-06-16):
+  Desain awal.
+
+v2 (2026-06-16):
+  - Hard lock: dari angka absolut 11 ke pattern-based 3x soft lock cycle
+  - Temp password expiry: dari tidak expire ke 30 hari
+  - Password policy: dari min 8 ke min 10 karakter
+  - Tambah distress tracking: password_reset_count + last_password_reset_at
+  - Tambah soft_lock_count sebagai counter siklus
+  - last_login_ip: dipertahankan dengan catatan low ROI
+
+v3 (2026-06-16):
+  - Automated hard lock dihapus dari state machine.
+    Alasan: biaya operasional melebihi manfaat untuk threat model RS internal.
+    Soft lock + WA alert sudah cukup sebagai automated protection.
+    Hard lock dipertahankan sebagai aksi manual admin saja.
+  - WA soft cycle alert diubah copy: "tidak ada aksi wajib" agar admin
+    tidak merasa terpaksa act di setiap notifikasi.
+  - Tambah Template 3: HARD_LOCK_NOTIFICATION ke user saat admin manual lock.
+  - Tambah HardLockAction.php ke file list.
+
+================================================================================
+END OF SPEC
+================================================================================

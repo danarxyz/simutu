@@ -364,23 +364,253 @@ docker compose up -d
 
 ---
 
+## Audit Temuan — 2026-05-01
+
+Audit menyeluruh dilakukan terhadap implementasi aktual. Berikut gap yang ditemukan:
+
+### 🔴 Critical
+
+**C4. Direktur bisa CRUD WaTemplate dan WaNotificationRule**
+
+`WaTemplateResource` dan `WaNotificationRuleResource` tidak punya `canCreate`/`canEdit`/`canDelete` dan tidak pakai trait `DirekturReadonly`. Direktur dapat membuat, mengubah, dan menghapus template WA dan aturan notifikasi — padahal direktur seharusnya view-only di seluruh admin panel.
+
+```php
+// Fix — tambahkan ke WaTemplateResource dan WaNotificationRuleResource:
+use App\Filament\Admin\Concerns\DirekturReadonly;
+
+class WaTemplateResource extends Resource
+{
+    use DirekturReadonly;
+    ...
+}
+```
+
+**C5. Direktur bisa edit DailyInput dan kirim WA reminder via MonitoringPengisian**
+
+`MonitoringPengisian` Filament Page tidak ada `canAccess()` restriction. Livewire component `app/Livewire/Admin/MonitoringPengisian.php` — method `saveEdit()` (edit daily input langsung ke DB) dan action "Kirim Reminder WA" tidak ada role check.
+
+Direktur dapat:
+1. Edit daily input unit manapun melalui admin edit flow
+2. Dispatch `SendWaMessageJob` ke unit manapun
+
+```php
+// Fix 1 — MonitoringPengisian Filament Page:
+public static function canAccess(): bool
+{
+    return auth()->user()->hasRole('admin');
+}
+
+// Fix 2 — MonitoringPengisian Livewire component, method saveEdit():
+public function saveEdit(): void
+{
+    if (! auth()->user()->hasRole('admin')) {
+        $this->addError('editGeneral', 'Tidak diizinkan.');
+        return;
+    }
+    // ...
+}
+```
+
+**C6. `User::logAll()` mencatat password hash ke `activity_log`**
+
+`User` model: `LogOptions::defaults()->logAll()->logOnlyDirty()`. `logAll()` log semua attribute model termasuk `password` dan `signature_path`. Saat admin reset password atau user ganti password, Argon2id hash ditulis ke tabel `activity_log`. `$hidden = ['password']` hanya mencegah serialisasi JSON, tidak mencegah Spatie Activitylog membacanya dari attribute langsung.
+
+Dampak: siapa pun dengan akses read ke DB dapat extract semua hash password yang pernah diubah.
+
+```php
+// Fix — app/Models/User.php:
+return LogOptions::defaults()
+    ->logAll()
+    ->logOnlyDirty()
+    ->dontLogIfAttributesChangedOnly(['remember_token', 'updated_at'])
+    ->dontLog(['password', 'signature_path']);
+```
+
+**C7. Tidak ada audit trail auth events (login/logout/failed)**
+
+Spatie Activitylog hanya log model events. Login sukses, login gagal, logout, dan IP asal tidak dicatat di mana pun. Untuk konteks RS (akreditasi KARS), audit trail "siapa login jam berapa dari IP mana" adalah persyaratan.
+
+```php
+// Fix — tambah listener di EventServiceProvider atau bootstrap/app.php:
+Event::listen(Login::class, fn ($e) => activity('auth')
+    ->causedBy($e->user)
+    ->withProperties(['ip' => request()->ip(), 'user_agent' => request()->userAgent()])
+    ->log('login'));
+
+Event::listen(Failed::class, fn ($e) => activity('auth')
+    ->withProperties(['ip' => request()->ip(), 'email' => $e->credentials['email'] ?? null])
+    ->log('login_failed'));
+
+Event::listen(Logout::class, fn ($e) => activity('auth')
+    ->causedBy($e->user)
+    ->withProperties(['ip' => request()->ip()])
+    ->log('logout'));
+```
+
+**C1. `APP_DEBUG=true` di `.env`**
+Stack trace expose ke browser jika ada error. Harus `APP_DEBUG=false` sebelum deploy production.
+
+**C2. Download route `/export/download` tidak ada auth check**
+```php
+Route::get('/export/download', ...)->middleware(['web']); // bukan 'auth'
+```
+Siapa pun dengan URL + valid timestamp bisa download laporan. Fix via ADR-018 (route baru `/exports/{id}/download` dengan auth + ownership check).
+
+**C3. `StoreDailyInputRequest` tidak ada `authorize()`**
+Unit_operator bisa forge `mapping_id` milik unit lain dan inject data ke sana. UnitScope hanya protect read queries, tidak protect write via FormRequest.
+
+```php
+// Wajib ditambahkan:
+public function authorize(): bool
+{
+    $mapping = IndicatorUnitMapping::find($this->mapping_id);
+    return $mapping && auth()->user()->units->pluck('id')->contains($mapping->unit_id);
+}
+```
+
+### 🟡 Medium
+
+**M1. Security headers di nginx BELUM diimplementasi**
+`docker/nginx/default.conf` tidak ada satu pun security header. ADR ini mendefinisikan headers tapi belum di-apply ke config aktual.
+
+**M2. `SESSION_SECURE_COOKIE` tidak di-set**
+`config/session.php` — `'secure' => env('SESSION_SECURE_COOKIE')` → null → false. Cookie bisa dikirim via HTTP. Wajib set `SESSION_SECURE_COOKIE=true` di `.env` production.
+
+**M3. `AtlRecord` dan `DailyInput` tidak punya `UnitScope`**
+`SubmissionPeriod`, `IndicatorUnitMapping`, `PdsaRecord` — semua punya `#[ScopedBy([UnitScope::class])]`. `AtlRecord` dan `DailyInput` tidak — mengandalkan manual filter di resource. Rentan jika ada query baru yang lupa filter.
+
+**M4. `withoutGlobalScopes` di unit panel PDSA Resource**
+`Unit/Resources/PdsaRecordResource.php` bypass UnitScope lalu filter manual. Pattern inkonsisten — developer baru bisa menambah query tanpa `whereIn unit_id`.
+
+**M5. Nginx hanya listen port 80 — tidak ada HTTPS**
+Production harus force HTTPS. Tambah port 443 + redirect 80 → 443 di nginx config.
+
+### 🟡 Low
+
+**L1. `server_tokens` nginx tidak di-off**
+Nginx expose versi server di response header. Tambah `server_tokens off;`.
+
+**L2. Export tidak ada rate limit**
+User bisa dispatch puluhan export job sekaligus (resource exhaustion). Implementasi via ADR-018.
+
+**L3. Signing audit log tidak terstruktur**
+Saat admin sign atas nama direktur, Spatie Activitylog mencatat perubahan model tapi tidak mencatat siapa yang input password, dari IP mana, jam berapa secara terstruktur. Tambah explicit audit log di `SignExportJob`.
+
+**L4. `signature_path` ikut di-log di `activity_log`**
+`User::logAll()` mencatat perubahan `signature_path`. Path file tanda tangan tersimpan di log — bisa digunakan untuk construct URL akses file jika storage tidak properly protected. Fix bersama C6 (`dontLog(['password', 'signature_path'])`).
+
+---
+
+### 🔴 Critical (Infrastructure)
+
+**C8. `POSTGRES_PASSWORD: rsprimamedika` hardcoded di `docker-compose.yml`**
+
+```yaml
+# docker-compose.yml:49
+environment:
+  POSTGRES_PASSWORD: rsprimamedika
+```
+
+Plain-text password DB hardcoded di file yang di-commit ke version control. Siapa pun dengan akses repo mendapatkan credential DB RS Prima Medika. Jika `docker-compose.yml` bocor (repo public, screenshot, shared file), DB langsung bisa diakses.
+
+**Fix:** Gunakan env interpolation dari `.env` (tidak di-commit):
+```yaml
+POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+POSTGRES_USER: ${POSTGRES_USER}
+POSTGRES_DB: ${POSTGRES_DB}
+```
+
+**C9. `APP_ENV=local` hardcoded di `docker-compose.yml`**
+
+```yaml
+environment:
+  - APP_ENV=local
+```
+
+Container selalu jalan sebagai `local` bahkan di production server. Dampak: Telescope aktif di production, Laravel cache dan optimization tidak optimal, debug behavior enabled.
+
+**Fix:**
+```yaml
+environment:
+  - APP_ENV=${APP_ENV:-local}
+```
+
+### 🟡 Medium (Infrastructure & Logging)
+
+**M6. `LOG_LEVEL=debug` default di `.env.example`**
+
+Fresh install copy `.env.example` ke `.env` → production jalan dengan `LOG_LEVEL=debug`. SQL queries, request bodies, stack traces masuk ke log file. Data sensitif berpotensi ter-log.
+
+**Fix:** `LOG_LEVEL=warning` di `.env.example`. Dev set `debug` secara eksplisit.
+
+**M7. `LOG_STACK=single` — log file tidak di-rotate**
+
+`storage/logs/laravel.log` tumbuh selamanya. Di production, disk penuh menyebabkan seluruh aplikasi gagal write log (dan possibily crash). Tidak ada alerting.
+
+**Fix:**
+```bash
+LOG_STACK=daily
+LOG_DAILY_DAYS=30
+```
+
+**M8. `activity_log` tidak di-prune — pertumbuhan tidak terkontrol**
+
+`DailyInput` menggunakan `logAll()->logOnlyDirty()`. Setiap create/update DailyInput = 1-2 log entries. Estimasi: 20 unit × 20 indikator × 365 hari = **~146.000 entries/tahun** dari satu model saja. Tanpa pruning, tabel ini menjadi query bottleneck setelah 2-3 tahun.
+
+Spatie Activitylog punya `artisan activitylog:clean` tapi tidak dijadwalkan di `routes/console.php`.
+
+**Fix:**
+```php
+// routes/console.php
+Schedule::command('activitylog:clean --days=365')->monthly();
+```
+
+**M9. Redis tanpa password di Docker network**
+
+Redis berjalan tanpa `--requirepass`. Jika container lain di network yang sama compromised, Redis (termasuk queue job data dan cache) dapat diakses tanpa autentikasi.
+
+**Fix:**
+```yaml
+redis:
+  command: redis-server --requirepass ${REDIS_PASSWORD}
+```
+
+---
+
 ## Ringkasan — Security Checklist
 
-| # | Item | Layer | Prioritas |
-|---|------|-------|-----------|
-| 1 | Argon2id password hashing | Aplikasi | 🔴 Wajib |
-| 2 | R2 private bucket + signed URL 5 menit | Infrastruktur | 🔴 Wajib |
-| 3 | Security headers Nginx | Infrastruktur | 🔴 Wajib |
-| 4 | Docker non-root user | Infrastruktur | 🔴 Wajib |
-| 5 | PostgreSQL tidak exposed ke host (production) | Infrastruktur | 🔴 Wajib |
-| 6 | Session secure + http_only + samesite | Aplikasi | 🔴 Wajib |
-| 7 | Log tidak catat data sensitif | Aplikasi | 🔴 Wajib |
-| 8 | `composer audit` di CI/CD pipeline | CI/CD | 🔴 Wajib |
-| 9 | `.env` tidak di-commit, placeholder kosong | Ops | 🔴 Wajib |
-| 10 | Rate limiting export + WA (bukan hanya login) | Aplikasi | 🟡 Penting |
-| 11 | Backup harian ke R2 via spatie/laravel-backup | Ops | 🔴 Wajib |
-| 12 | R2 token terpisah (write-only di server, read-only offline) | Ops | 🔴 Wajib |
-| 13 | SOP operator IT RS + rekomendasi UPS, RAID, patch | Ops | 🟡 Penting |
+| # | Item | Layer | Prioritas | Status |
+|---|------|-------|-----------|--------|
+| 1 | Argon2id password hashing | Aplikasi | 🔴 Wajib | ✅ Done |
+| 2 | R2 private bucket + signed URL | Infrastruktur | 🔴 Wajib | ⏳ Pending (R2 creds belum ada) |
+| 3 | Security headers Nginx | Infrastruktur | 🔴 Wajib | ❌ Belum diimplementasi |
+| 4 | Docker non-root user | Infrastruktur | 🔴 Wajib | ⏳ Belum diverifikasi |
+| 5 | PostgreSQL tidak exposed ke host | Infrastruktur | 🔴 Wajib | ✅ Done |
+| 6 | Session secure + http_only + samesite | Aplikasi | 🔴 Wajib | ⚠️ Partial (secure cookie belum di-.env) |
+| 7 | Log tidak catat data sensitif | Aplikasi | 🔴 Wajib | ✅ Done |
+| 8 | `composer audit` di CI/CD | CI/CD | 🔴 Wajib | ⏳ Belum diverifikasi |
+| 9 | `.env` tidak di-commit | Ops | 🔴 Wajib | ✅ Done |
+| 10 | Rate limiting export + WA | Aplikasi | 🟡 Penting | ❌ Belum (ADR-018) |
+| 11 | Backup harian ke R2 | Ops | 🔴 Wajib | ⏳ Pending (R2 creds belum ada) |
+| 12 | R2 token terpisah (write/read) | Ops | 🔴 Wajib | ⏳ Pending (R2 creds belum ada) |
+| 13 | SOP operator IT RS | Ops | 🟡 Penting | ✅ Documented |
+| 14 | `APP_DEBUG=false` di production | Aplikasi | 🔴 Wajib | ❌ Saat ini `true` |
+| 15 | Download route auth check | Aplikasi | 🔴 Wajib | ❌ ADR-018 |
+| 16 | `StoreDailyInputRequest::authorize()` | Aplikasi | 🔴 Wajib | ❌ Missing |
+| 17 | `AtlRecord` + `DailyInput` UnitScope | Aplikasi | 🟡 Penting | ❌ Missing |
+| 18 | HTTPS di nginx (port 443) | Infrastruktur | 🟡 Penting | ❌ Missing |
+| 19 | `server_tokens off` nginx | Infrastruktur | 🟡 Low | ❌ Missing |
+| 20 | `DirekturReadonly` di WaTemplateResource + WaNotificationRuleResource | Aplikasi | 🔴 Wajib | ❌ Missing (C4) |
+| 21 | Role check di MonitoringPengisian (Page + Livewire `saveEdit`) | Aplikasi | 🔴 Wajib | ❌ Missing (C5) |
+| 22 | `User::dontLog(['password', 'signature_path'])` | Aplikasi | 🔴 Wajib | ❌ Missing (C6) |
+| 23 | Auth event logging (login/logout/failed) | Aplikasi | 🔴 Wajib | ❌ Missing (C7) |
+| 24 | `POSTGRES_PASSWORD` via env var, bukan hardcoded | Infrastruktur | 🔴 Wajib | ❌ Hardcoded (C8) |
+| 25 | `APP_ENV` via env var di docker-compose | Infrastruktur | 🔴 Wajib | ❌ Hardcoded `local` (C9) |
+| 26 | `LOG_LEVEL=warning` di `.env.example` | Ops | 🟡 Penting | ❌ Saat ini `debug` (M6) |
+| 27 | Log rotation `daily` + 30 hari | Ops | 🟡 Penting | ❌ Saat ini `single` (M7) |
+| 28 | `activitylog:clean` dijadwalkan | Ops | 🟡 Penting | ❌ Missing (M8) |
+| 29 | Redis `--requirepass` | Infrastruktur | 🟡 Penting | ❌ Missing (M9) |
+| 30 | Signing audit log terstruktur | Aplikasi | 🟡 Low | ❌ ADR-018 |
 
 ---
 

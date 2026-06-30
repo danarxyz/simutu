@@ -1,4 +1,5 @@
 <?php
+
 namespace Database\Factories;
 
 use App\Models\Book;
@@ -11,8 +12,8 @@ class BookFactory extends Factory
     public function definition(): array
     {
         return [
-            'year'   => fake()->unique()->numberBetween(2000, 2099),
-            'title'  => 'Buku Indikator Mutu ' . fake()->year(),
+            'year' => fake()->unique()->numberBetween(2000, 2099),
+            'title' => 'Buku Indikator Mutu '.fake()->year(),
             'status' => 'draft',
         ];
     }

@@ -1,0 +1,648 @@
+<?php
+
+namespace App\Filament\Unit\Pages;
+
+use App\Enums\SettingKey;
+use App\Models\DailyInput;
+use App\Models\IndicatorUnitMapping;
+use App\Models\IndicatorValidation;
+use App\Models\RevisionRequest;
+use App\Models\Setting;
+use App\Models\SubmissionPeriod;
+use App\Services\ValidationService;
+use BackedEnum;
+use Carbon\Carbon;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Url;
+
+class InputHarian extends Page
+{
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-pencil-square';
+
+    protected static ?string $navigationLabel = 'Input Harian';
+
+    protected static ?string $title = 'Input Harian Mutu';
+
+    protected static ?string $slug = 'input-harian';
+
+    protected static \UnitEnum|string|null $navigationGroup = 'Pengisian Harian';
+
+    protected static ?int $navigationSort = 10;
+
+    protected string $view = 'filament.unit.pages.input-harian';
+
+    public ?int $selectedUnitId = null;
+
+    public ?string $currentMonth = null;
+
+    #[Url(as: 'tanggal', except: '', history: true)]
+    public ?string $selectedDate = null;
+
+    #[Url(as: 'indikator', except: '', history: true)]
+    public ?int $selectedMappingId = null;
+
+    public array $userUnits = [];
+
+    public array $calendarDays = [];
+
+    public array $inputs = [];
+
+    public string $monthLabel = '';
+
+    public bool $currentPeriodOpen = false;
+
+    public ?string $currentPeriodLockedAt = null;
+
+    public ?int $currentPeriodId = null;
+
+    public ?int $currentPeriodPendingRequestId = null;
+
+    public array $deadlineHints = [];
+
+    public bool $showConfirmModal = false;
+
+    public ?int $pendingMappingId = null;
+
+    public ?string $pendingNavUrl = null;
+
+    public ?string $pendingNavMethod = null;
+
+    public bool $isDirty = false;
+
+    public ?string $currentPeriodValidationStatus = null;
+
+    public ?string $currentPeriodRejectionNote = null;
+
+    /** @var array<array{judul: string, note: string}> */
+    public array $rejectedIndicators = [];
+
+    public array $periodProgress = [];
+
+    public function mount(): void
+    {
+        $units = Auth::user()->units()->orderBy('units.name')->get(['units.id', 'units.name', 'units.code']);
+        $this->userUnits = $units->map(fn ($u) => ['id' => $u->id, 'label' => "{$u->code} — {$u->name}"])->toArray();
+        $this->selectedUnitId = $units->first()?->id;
+
+        $requestedMonth = request()->query('month');
+        $this->currentMonth = ($requestedMonth && preg_match('/^\d{4}-\d{2}$/', $requestedMonth))
+            ? $requestedMonth
+            : now()->format('Y-m');
+
+        $this->refreshCalendar();
+
+        if ($this->selectedDate) {
+            $this->loadInputs();
+        }
+    }
+
+    public function switchUnit($unitId): void
+    {
+        if (! Auth::user()->units()->where('units.id', $unitId)->exists()) {
+            return;
+        }
+        $this->selectedUnitId = $unitId;
+        $this->selectedDate = null;
+        $this->selectedMappingId = null;
+        $this->inputs = [];
+        $this->refreshCalendar();
+    }
+
+    public function refreshCalendar(): void
+    {
+        $this->refreshPeriodStatus();
+        $this->refreshDeadlineHints();
+        if ($this->selectedDate) {
+            return;
+        }
+        $this->monthLabel = Carbon::parse($this->currentMonth.'-01')->isoFormat('MMMM YYYY');
+        $this->calendarDays = $this->buildCalendarDays();
+    }
+
+    private function refreshCalendarDot(): void
+    {
+        if ($this->selectedDate === null) {
+            return;
+        }
+
+        $filledCount = collect($this->inputs)->filter(
+            fn ($inp) => ($inp['no_patient'] ?? false) || ($inp['n'] !== '' && $inp['d'] !== '')
+        )->count();
+        $totalMappings = count($this->inputs);
+
+        $status = match (true) {
+            $filledCount === 0 => 'empty',
+            $filledCount < $totalMappings => 'partial',
+            default => 'full',
+        };
+
+        foreach ($this->calendarDays as $i => $day) {
+            if ($day['date'] !== $this->selectedDate) {
+                continue;
+            }
+            $isToday = $day['is_today'];
+            $base = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square transition ';
+            $cellClass = $isToday
+                ? $base.'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold'
+                : match ($status) {
+                    'full' => $base.'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
+                    'partial' => $base.'bg-amber-100 text-amber-600 hover:bg-amber-200',
+                    default => $base.'bg-white text-gray-500 border border-dashed border-gray-300 hover:bg-gray-50',
+                };
+            $this->calendarDays[$i]['status'] = $status;
+            $this->calendarDays[$i]['cellClass'] = $cellClass;
+            break;
+        }
+    }
+
+    private function refreshPeriodStatus(): void
+    {
+        [$year, $month] = explode('-', $this->currentMonth);
+        $period = SubmissionPeriod::where('unit_id', $this->selectedUnitId)
+            ->where('period_month', (int) $month)
+            ->where('period_year', (int) $year)
+            ->first();
+
+        $this->currentPeriodOpen = $period?->is_effectively_open ?? false;
+        $this->currentPeriodId = $period?->id;
+        $this->currentPeriodValidationStatus = $period?->validation_status;
+        $this->currentPeriodRejectionNote = $period?->rejection_note;
+
+        $this->rejectedIndicators = [];
+        if ($period && $period->validation_status === 'rejected') {
+            $this->rejectedIndicators = IndicatorValidation::where('submission_period_id', $period->id)
+                ->where('status', 'rejected')
+                ->whereNotNull('note')
+                ->join('indicator_unit_mappings', 'indicator_unit_mappings.id', '=', 'indicator_validations.mapping_id')
+                ->join('book_indicators', 'book_indicators.id', '=', 'indicator_unit_mappings.book_indicator_id')
+                ->join('indicators', 'indicators.id', '=', 'book_indicators.indicator_id')
+                ->select('indicators.judul_indikator as judul', 'indicator_validations.note')
+                ->get()
+                ->map(fn ($r) => ['judul' => $r->judul, 'note' => $r->note])
+                ->toArray();
+        }
+        $this->currentPeriodPendingRequestId = $period
+            ? RevisionRequest::where('submission_period_id', $period->id)
+                ->where('status', 'pending')
+                ->value('id')
+            : null;
+        $this->currentPeriodLockedAt = $period?->locked_at
+            ? Carbon::parse($period->locked_at)->translatedFormat('d M Y, H:i')
+            : null;
+
+        $this->periodProgress = app(ValidationService::class)
+            ->getPeriodProgress($this->selectedUnitId, (int) $year, (int) $month);
+    }
+
+    private function refreshDeadlineHints(): void
+    {
+        $today = today();
+        $graceDays = Setting::get(SettingKey::GracePeriodDays);
+        $deadline = $today->copy()->startOfMonth()->addDays($graceDays - 1);
+        $daysRemaining = $today->diffInDays($deadline, false);
+
+        if ($daysRemaining < 0 || $daysRemaining >= $graceDays) {
+            $this->deadlineHints = [];
+
+            return;
+        }
+
+        $prevMonth = $today->copy()->subMonth();
+        $prevYear = $prevMonth->year;
+        $prevMonthNum = $prevMonth->month;
+        $totalDays = $prevMonth->daysInMonth;
+
+        $mappingSubquery = app(ValidationService::class)
+            ->getActiveMappingQuery($this->selectedUnitId, $prevYear, $prevMonthNum)
+            ->select('indicator_unit_mappings.id');
+        $totalMappings = (clone $mappingSubquery)->count();
+        $filledDays = 0;
+
+        if ($totalMappings > 0) {
+            $filledDays = DailyInput::selectRaw('input_date, COUNT(DISTINCT mapping_id) as cnt')
+                ->whereIn('mapping_id', $mappingSubquery)
+                ->where('input_date', '>=', Carbon::create($prevYear, $prevMonthNum, 1)->startOfMonth())
+                ->where('input_date', '<', Carbon::create($prevYear, $prevMonthNum, 1)->addMonth()->startOfMonth())
+                ->groupBy('input_date')
+                ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$totalMappings])
+                ->count();
+        }
+
+        $this->deadlineHints = [[
+            'type' => 'grace',
+            'prevMonthName' => $prevMonth->translatedFormat('F Y'),
+            'label' => $daysRemaining === 0 ? 'HARI INI TERAKHIR!' : "Sisa {$daysRemaining} hari",
+            'filledDays' => $filledDays,
+            'totalDays' => $totalDays,
+            'urgent' => $daysRemaining <= 1,
+        ]];
+    }
+
+    public function buildCalendarDays(): array
+    {
+        [$year, $month] = explode('-', $this->currentMonth);
+        $date = Carbon::createFromDate($year, $month, 1);
+        $today = today();
+
+        $mappingSubquery = app(ValidationService::class)
+            ->getActiveMappingQuery($this->selectedUnitId, (int) $year, (int) $month)
+            ->select('indicator_unit_mappings.id');
+
+        $totalMappings = (clone $mappingSubquery)->count();
+
+        $filledByDate = $totalMappings > 0
+            ? DailyInput::selectRaw('input_date as date, COUNT(DISTINCT mapping_id) as filled')
+                ->whereIn('mapping_id', $mappingSubquery)
+                ->where('input_date', '>=', Carbon::create($year, $month, 1)->startOfMonth())
+                ->where('input_date', '<', Carbon::create($year, $month, 1)->addMonth()->startOfMonth())
+                ->groupBy('input_date')
+                ->pluck('filled', 'date')
+            : collect();
+
+        $days = [];
+        $startOfWeek = $date->copy()->startOfWeek(Carbon::MONDAY);
+        $endOfWeek = $date->copy()->endOfMonth()->endOfWeek(Carbon::SUNDAY);
+        $current = $startOfWeek->copy();
+
+        while ($current <= $endOfWeek) {
+            $isCurrentMonth = $current->month == (int) $month;
+            $isToday = $current->isToday();
+            $isFuture = $current->gt($today);
+            $dateString = $current->format('Y-m-d');
+
+            $status = 'empty';
+            if ($isCurrentMonth && ! $isFuture) {
+                $filledCount = (int) ($filledByDate[$dateString] ?? 0);
+
+                $status = match (true) {
+                    $filledCount === 0 => 'empty',
+                    $filledCount < $totalMappings => 'partial',
+                    default => 'full',
+                };
+            }
+
+            $disabled = ! $isCurrentMonth || $isFuture;
+
+            $base = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square transition ';
+            $cellClass = match (true) {
+                ! $isCurrentMonth => $base.'text-transparent cursor-default',
+                $isFuture => $base.'text-gray-200 opacity-30 cursor-default',
+                $isToday => $base.'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold',
+                $status === 'full' => $base.'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
+                $status === 'partial' => $base.'bg-amber-100 text-amber-600 hover:bg-amber-200',
+                default => $base.'bg-white text-gray-500 border border-dashed border-gray-300 hover:bg-gray-50',
+            };
+
+            $days[] = [
+                'date' => $dateString,
+                'day' => $current->day,
+                'is_current_month' => $isCurrentMonth,
+                'is_today' => $isToday,
+                'status' => $status,
+                'disabled' => $disabled,
+                'cellClass' => $cellClass,
+            ];
+            $current->addDay();
+        }
+
+        return $days;
+    }
+
+    public function selectDate(string $date): void
+    {
+        $this->selectedDate = $date;
+        $this->selectedMappingId = null;
+        $this->loadInputs();
+    }
+
+    public function backToCalendar(): void
+    {
+        $this->selectedDate = null;
+        $this->selectedMappingId = null;
+        $this->inputs = [];
+        $this->showConfirmModal = false;
+        $this->pendingMappingId = null;
+        $this->pendingNavUrl = null;
+        $this->pendingNavMethod = null;
+        $this->isDirty = false;
+    }
+
+    public function backToIndicators(): void
+    {
+        $this->selectedMappingId = null;
+        $this->showConfirmModal = false;
+        $this->pendingMappingId = null;
+        $this->pendingNavUrl = null;
+        $this->pendingNavMethod = null;
+        $this->isDirty = false;
+    }
+
+    public function selectMapping(int $mappingId): void
+    {
+        if ($this->currentPeriodValidationStatus === 'approved') {
+            Notification::make()
+                ->title('Pengisian sudah divalidasi')
+                ->body('Periode ini telah dinyatakan valid. Ajukan permintaan buka periode ke admin jika perlu koreksi.')
+                ->persistent()->warning()->send();
+
+            return;
+        }
+
+        if (! $this->currentPeriodOpen) {
+            Notification::make()
+                ->title('Periode terkunci')
+                ->body('Periode input sudah ditutup. Ajukan permintaan buka periode jika perlu koreksi.')
+                ->persistent()->danger()->send();
+
+            return;
+        }
+
+        $this->selectedMappingId = $mappingId;
+    }
+
+    private function loadInputs(): void
+    {
+        $date = Carbon::parse($this->selectedDate);
+
+        $mappings = app(ValidationService::class)
+            ->getActiveMappingQuery($this->selectedUnitId, $date->year, $date->month)
+            ->join('indicators', 'indicators.id', '=', 'book_indicators.indicator_id')
+            ->join('units', 'units.id', '=', 'indicator_unit_mappings.unit_id')
+            ->select([
+                'indicator_unit_mappings.id',
+                'indicators.judul_indikator',
+                'indicators.target_pencapaian',
+                'indicators.target_type',
+                'units.code as unit_code',
+            ])
+            ->get();
+
+        $existingInputs = DailyInput::select(['mapping_id', 'numerator_value', 'denominator_value', 'notes', 'updated_at'])
+            ->whereIn('mapping_id', $mappings->pluck('id'))
+            ->where('input_date', $this->selectedDate)
+            ->get()
+            ->keyBy('mapping_id');
+
+        $this->inputs = [];
+        $this->isDirty = false;
+        foreach ($mappings as $mapping) {
+            $existing = $existingInputs->get($mapping->id);
+
+            $n = $existing !== null ? (string) $existing->numerator_value : '';
+            $d = $existing !== null ? (string) $existing->denominator_value : '';
+
+            $noPatient = $existing !== null
+                && $existing->numerator_value == 0
+                && $existing->denominator_value == 0;
+
+            $capaian = ($d !== '' && (float) $d > 0)
+                ? round((float) $n / (float) $d * 100, 2)
+                : null;
+
+            $status = $this->computeStatus($capaian, $mapping->target_pencapaian, $mapping->target_type);
+
+            $this->inputs[$mapping->id] = [
+                'judul' => $mapping->judul_indikator,
+                'unit' => $mapping->unit_code,
+                'target' => $mapping->target_pencapaian,
+                'target_type' => $mapping->target_type,
+                'n' => $n,
+                'd' => $d,
+                'no_patient' => $noPatient,
+                'notes' => $existing?->notes ?? '',
+                'updated_at' => $existing?->updated_at?->toJSON(),
+                'capaian' => $capaian,
+                'status' => $status,
+                'error' => '',
+            ];
+        }
+    }
+
+    public function saveAndLeave(string $url, string $method = ''): void
+    {
+        $this->pendingNavUrl = $url ?: null;
+        $this->pendingNavMethod = $method ?: null;
+        if (! $this->showConfirmModal) {
+            $this->requestConfirm($this->selectedMappingId);
+        }
+    }
+
+    public function updatedInputs(): void
+    {
+        $this->isDirty = true;
+    }
+
+    public function toggleNoPatient(int $mappingId): void
+    {
+        $this->inputs[$mappingId]['no_patient'] = ! ($this->inputs[$mappingId]['no_patient'] ?? false);
+        $this->inputs[$mappingId]['error'] = '';
+        $this->isDirty = true;
+    }
+
+    public function requestConfirm(int $mappingId): void
+    {
+        if ($this->currentPeriodValidationStatus === 'approved') {
+            return;
+        }
+
+        if (! $this->currentPeriodOpen) {
+            Notification::make()
+                ->title('Periode terkunci')
+                ->body('Periode input sudah ditutup. Ajukan permintaan buka periode jika perlu koreksi.')
+                ->persistent()->danger()->send();
+
+            return;
+        }
+
+        $data = $this->inputs[$mappingId] ?? null;
+        $noPatient = (bool) ($data['no_patient'] ?? false);
+
+        $this->inputs[$mappingId]['error'] = '';
+
+        if (! $noPatient) {
+            $n = $data['n'] ?? '';
+            $d = $data['d'] ?? '';
+
+            if ($n === '' || $d === '') {
+                $this->inputs[$mappingId]['error'] = 'Isi Numerator dan Denumerator terlebih dahulu.';
+
+                return;
+            }
+
+            if ((float) $n > 0 && (float) $d == 0) {
+                $this->inputs[$mappingId]['error'] = 'Denumerator tidak boleh 0 jika Numerator diisi.';
+
+                return;
+            }
+
+            if ((float) $d > 0 && (float) $n > (float) $d) {
+                $this->inputs[$mappingId]['error'] = 'Numerator tidak boleh melebihi Denumerator.';
+
+                return;
+            }
+        }
+
+        $this->pendingMappingId = $mappingId;
+        $this->showConfirmModal = true;
+    }
+
+    public function saveOne(): void
+    {
+        $mappingId = $this->pendingMappingId;
+        $this->showConfirmModal = false;
+        $this->pendingMappingId = null;
+
+        if (! $this->currentPeriodOpen || $mappingId === null) {
+            return;
+        }
+
+        $data = $this->inputs[$mappingId] ?? null;
+        if ($data === null) {
+            return;
+        }
+
+        // UnitScope auto-filters — returns null if mapping belongs to another unit
+        if (! IndicatorUnitMapping::whereKey($mappingId)->exists()) {
+            abort(403);
+        }
+
+        $noPatient = (bool) ($data['no_patient'] ?? false);
+
+        if ($noPatient) {
+            $n = '0';
+            $d = '0';
+        } else {
+            $n = $data['n'];
+            $d = $data['d'];
+        }
+
+        $currentInput = DailyInput::where('mapping_id', $mappingId)
+            ->where('input_date', $this->selectedDate)
+            ->first();
+
+        $currentUpdatedAt = $currentInput?->updated_at?->toJSON();
+        if ($currentUpdatedAt !== ($data['updated_at'] ?? null)) {
+            Notification::make()
+                ->title('Data sudah berubah')
+                ->body('Data indikator ini berubah di sesi lain. Layar diperbarui, periksa kembali sebelum menyimpan.')
+                ->persistent()
+                ->warning()
+                ->send();
+
+            $this->loadInputs();
+
+            return;
+        }
+
+        $input = DailyInput::updateOrCreate(
+            ['mapping_id' => $mappingId, 'input_date' => $this->selectedDate],
+            [
+                'numerator_value' => (float) $n,
+                'denominator_value' => (float) $d,
+                'notes' => $data['notes'],
+                'entered_by' => Auth::id(),
+            ]
+        );
+
+        $dVal = (float) $d;
+        $capaian = $dVal > 0 ? round((float) $n / $dVal * 100, 2) : null;
+        $status = $this->computeStatus($capaian, $this->inputs[$mappingId]['target'], $this->inputs[$mappingId]['target_type']);
+
+        $this->inputs[$mappingId]['capaian'] = $capaian;
+        $this->inputs[$mappingId]['status'] = $status;
+        $this->inputs[$mappingId]['no_patient'] = $noPatient;
+        $this->inputs[$mappingId]['updated_at'] = $input->updated_at?->toJSON();
+        $this->isDirty = false;
+        $this->dispatch('input-harian-saved');
+        $this->refreshCalendarDot();
+
+        Notification::make()
+            ->title('Data berhasil disimpan')
+            ->success()
+            ->send();
+
+        if ($this->pendingNavUrl) {
+            $this->redirect($this->pendingNavUrl);
+
+            return;
+        }
+
+        if ($this->pendingNavMethod === 'backToIndicators') {
+            $this->pendingNavMethod = null;
+            $this->backToIndicators();
+
+            return;
+        }
+
+        $this->selectedMappingId = null;
+    }
+
+    public function submitValidation(): void
+    {
+        if (! $this->currentPeriodId) {
+            return;
+        }
+
+        $period = SubmissionPeriod::find($this->currentPeriodId);
+
+        if (! $period) {
+            return;
+        }
+
+        try {
+            app(ValidationService::class)->submit($period, Auth::user());
+        } catch (\RuntimeException $e) {
+            Notification::make()
+                ->title('Tidak dapat mengajukan validasi')
+                ->body($e->getMessage())
+                ->danger()->send();
+
+            return;
+        }
+
+        $this->currentPeriodValidationStatus = 'pending';
+        $this->currentPeriodRejectionNote = null;
+        $this->rejectedIndicators = [];
+
+        Notification::make()
+            ->title('Validasi diajukan')
+            ->body('Notifikasi WhatsApp akan dikirim ke penanggung jawab unit.')
+            ->success()->send();
+    }
+
+    private function computeStatus(?float $capaian, mixed $target, ?string $targetType): ?string
+    {
+        if ($capaian === null || $target === null) {
+            return null;
+        }
+
+        return ($targetType === 'minimize')
+            ? ($capaian <= (float) $target ? 'Tercapai' : 'Tidak Tercapai')
+            : ($capaian >= (float) $target ? 'Tercapai' : 'Tidak Tercapai');
+    }
+
+    public function prevMonth(): void
+    {
+        $this->changeMonth(-1);
+    }
+
+    public function nextMonth(): void
+    {
+        $this->changeMonth(1);
+    }
+
+    private function changeMonth(int $delta): void
+    {
+        $newMonth = Carbon::parse($this->currentMonth.'-01')->addMonths($delta);
+        if ($newMonth->isFuture()) {
+            return;
+        }
+        $this->currentMonth = $newMonth->format('Y-m');
+        $this->selectedDate = null;
+        $this->selectedMappingId = null;
+        $this->inputs = [];
+        $this->refreshCalendar();
+    }
+}

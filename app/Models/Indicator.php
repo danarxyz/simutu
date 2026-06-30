@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -8,6 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 #[Fillable([
     'judul_indikator', 'dasar_pemikiran', 'dimensi_mutu', 'tujuan_peningkatan_mutu', 'definisi_operasional',
@@ -21,11 +26,46 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 class Indicator extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory;
+    use LogsActivity;
+    use SoftDeletes;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
+    }
+
+    public function tapActivity(Activity $activity, string $_eventName): void
+    {
+        $activity->properties = $activity->properties->put('subject_label', $this->judul_indikator);
+    }
 
     protected static function booted(): void
     {
-        static::creating(fn (self $indicator) => $indicator->formula ??= 'Numerator / Denominator × 100%');
+        static::saving(function (self $indicator) {
+            // Sanitize RichEditor HTML fields — only allow safe formatting tags
+            $allowedTags = ['p', 'br', 'strong', 'em', 'ul', 'ol', 'li'];
+            $richFields = ['dasar_pemikiran', 'tujuan_peningkatan_mutu', 'definisi_operasional', 'kriteria_inklusi', 'kriteria_eksklusi'];
+
+            foreach ($richFields as $field) {
+                if ($indicator->$field !== null) {
+                    $indicator->$field = mb_substr(strip_tags($indicator->$field, $allowedTags), 0, 10000);
+                }
+            }
+
+            $n = $indicator->numerator ?? 'Numerator';
+            $d = $indicator->denominator ?? 'Denominator';
+
+            $indicator->formula = match ($indicator->satuan_pengukur) {
+                'persentase' => "{$n} / {$d} × 100%",
+                'permil' => "{$n} / {$d} × 1.000‰",
+                'rasio' => "{$n} / {$d}",
+                'indeks' => "{$n} / {$d}",
+                'jumlah_hari' => $n,
+                'jumlah_kejadian' => $n,
+                default => "{$n} / {$d} × 100%",
+            };
+        });
     }
 
     protected function casts(): array
@@ -34,6 +74,7 @@ class Indicator extends Model
             'is_active' => 'boolean',
             'draft_data' => 'array',
             'target_pencapaian' => 'decimal:2',
+            'periode_analisa_dan_pelaporan' => 'array',
         ];
     }
 

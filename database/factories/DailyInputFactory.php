@@ -11,12 +11,12 @@ class DailyInputFactory extends Factory
     public function definition(): array
     {
         return [
-            'mapping_id'        => IndicatorUnitMapping::factory(),
-            'entered_by'        => User::factory(),
-            'input_date'        => now()->subDays(rand(1, 28)),
-            'numerator_value'   => 8,
+            'mapping_id' => IndicatorUnitMapping::factory(),
+            'entered_by' => User::factory(),
+            'input_date' => now()->subDays(rand(1, 28)),
+            'numerator_value' => 8,
             'denominator_value' => 10,
-            'notes'             => null,
+            'notes' => null,
         ];
     }
 
