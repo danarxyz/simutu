@@ -224,13 +224,11 @@ class LaporanService
 
         $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
             ->whereIn('mapping_id', $mappings->pluck('id'))
-            ->whereBetween('input_date', [
-                $startOfMonth->toDateString(),
-                $startOfMonth->copy()->endOfMonth()->toDateString(),
-            ])
+            ->whereYear('input_date', $year)
+            ->whereMonth('input_date', $month)
             ->get()
             ->groupBy('mapping_id')
-            ->map(fn ($inputs) => $inputs->keyBy(fn ($i) => Carbon::parse($i->input_date)->day));
+            ->map(fn ($inputs) => $inputs->keyBy(fn ($i) => $i->input_date->timezone(config('app.timezone'))->day));
 
         $rows = [];
 

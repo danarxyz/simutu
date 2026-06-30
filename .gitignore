@@ -63,3 +63,20 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 .worktrees/
+
+# Internal agent configs, telemetry, and private documentations
+.junie/
+.codex/
+.superpowers/
+.ai/
+.remember/
+docs/security/
+docs/superpowers/
+docs/bab_2_tinjauan_pustaka.md
+docs/engineering-decisions.txt
+docs/inventarisasi-project.txt
+docs/latar_belakang_magang.md
+jurnaluntuklaporanmagang/
+.vite/
+.github/copilot-instructions.md
+
