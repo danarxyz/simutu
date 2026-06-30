@@ -1,0 +1,486 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+@import '@fontsource-variable/inter';
+
+@source '../../../views/**/*.blade.php';
+@source '../../../../app/Livewire/*.php';
+@source '../../../../app/Filament/**/*.php';
+
+:root {
+  --font-family: 'Inter Variable';
+}
+
+[x-cloak] { display: none !important; }
+
+
+/* ============================================================
+   SIMUTU Design System — Layer 1: Design Tokens
+   Source: docs/design/layer-1-design-token.md
+   ============================================================ */
+
+@theme {
+  /* --- Brand Color — orange RS Prima Medika --- */
+  /* Dipakai: tombol primary, nav aktif, focus ring, link */
+  --color-brand-50:  oklch(0.977 0.014 63.055);
+  --color-brand-100: oklch(0.950 0.033 63.055);
+  --color-brand-200: oklch(0.905 0.063 63.055);
+  --color-brand-500: oklch(0.683 0.170 63.055);   /* #F3900F */
+  --color-brand-600: oklch(0.598 0.169 63.055);
+  --color-brand-700: oklch(0.515 0.149 63.055);
+
+  /* --- Warning — amber, distinctly lighter dari brand --- */
+  /* Dipakai: deadline mepet, grace period, item perlu perhatian */
+  --color-warning-100: oklch(0.96 0.06 85);
+  --color-warning-500: oklch(0.85 0.15 85);
+  --color-warning-700: oklch(0.65 0.14 85);
+
+  /* --- Danger — merah --- */
+  /* Dipakai: hapus, overdue, Tidak Tercapai, error */
+  --color-danger-100: #fee2e2;
+  --color-danger-500: #dc2626;
+  --color-danger-700: #b91c1c;
+
+  /* --- Success — hijau --- */
+  /* Dipakai: Tercapai, aksi berhasil, semua unit sudah isi */
+  --color-success-100: #dcfce7;
+  --color-success-500: #16a34a;
+  --color-success-700: #15803d;
+
+  /* --- Info — biru, informasi netral --- */
+  /* Dipakai: hint, tooltip, informasi non-urgent */
+  --color-info-100: #dbeafe;
+  --color-info-500: #2563eb;
+  --color-info-700: #1d4ed8;
+
+  /* --- Surface & Background --- */
+  --color-page-bg: #F9F7F3;   /* warm white, bukan putih murni */
+  --color-surface: #FFFFFF;
+
+  /* --- Spacing Scale (semua kelipatan 4px) --- */
+  --spacing-1: 0.25rem;   /* 4px */
+  --spacing-2: 0.5rem;    /* 8px */
+  --spacing-3: 0.75rem;   /* 12px */
+  --spacing-4: 1rem;      /* 16px */
+  --spacing-5: 1.25rem;   /* 20px */
+  --spacing-6: 1.5rem;    /* 24px */
+  --spacing-8: 2rem;      /* 32px */
+  --spacing-12: 3rem;     /* 48px */
+
+  /* --- Border Radius --- */
+  --radius-sm: 0.375rem;   /* 6px */
+  --radius-md: 0.5rem;     /* 8px */
+  --radius-lg: 0.75rem;    /* 12px */
+  --radius-xl: 1rem;       /* 16px */
+
+  /* --- Motion Duration --- */
+  --duration-fast: 100ms;
+  --duration-base: 150ms;
+  --duration-slow: 250ms;
+
+  /* --- Elevation --- */
+  /* Shadow HANYA untuk modal — tidak ada shadow card */
+  --shadow-modal: 0 20px 60px -10px rgb(0 0 0 / 0.3), 0 8px 24px -4px rgb(0 0 0 / 0.15);
+
+  /* --- Semantic Text Colors (Layer 2) --- */
+  --color-text-primary:   #111827;
+  --color-text-secondary: #6B7280;
+  --color-text-tertiary:  #9CA3AF;
+
+  /* --- Semantic Surface Colors (Layer 2) --- */
+  --color-background-primary:   #FFFFFF;
+  --color-background-secondary: #F3F4F6;
+
+  /* --- Semantic Border Colors (Layer 2) --- */
+  --color-border-subtle:   #F3F4F6;
+  --color-border-default:  #E5E7EB;
+  --color-border-strong:   #D1D5DB;
+  --color-border-tertiary: #E5E7EB;
+}
+
+/* --- Utility: tabular numbers untuk semua angka di tabel --- */
+.font-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Angka di tabel Filament selalu tabular */
+.fi-ta-cell .fi-ta-text {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Utility: page background warm white --- */
+.bg-page {
+  background-color: var(--color-page-bg);
+}
+
+/* Apply page-bg ke Filament body */
+.fi-body {
+  background-color: var(--color-page-bg);
+}
+
+/* --- Reduced Motion Kill-Switch --- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* --- Skeleton Loading Animation --- */
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to   { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    oklch(0.94 0 0) 25%,
+    oklch(0.90 0 0) 50%,
+    oklch(0.94 0 0) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer var(--duration-slow, 250ms) ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+    background: oklch(0.94 0 0);
+  }
+}
+
+/* ============================================================
+   SIMUTU Design System — Layer 2: Interactive State Matrix
+   Source: docs/design/layer-2-interactive-state-matrix.md
+   ============================================================ */
+
+/* --- Focus Ring — brand orange, outline-based --- */
+.fi-btn:focus-visible,
+.fi-input:focus-visible,
+.fi-select-input:focus-visible,
+.fi-checkbox-input:focus-visible,
+.fi-radio-input:focus-visible,
+.fi-tabs-tab:focus-visible,
+.fi-sidebar-item-btn:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* --- Button: active state scale --- */
+.fi-btn:active:not(:disabled):not([wire\:loading]) {
+  transform: scale(0.98);
+  transition-duration: var(--duration-fast);
+}
+
+/* --- Button: loading cursor --- */
+.fi-btn[wire\:loading] {
+  cursor: wait;
+}
+
+/* --- Button: disabled pointer-events --- */
+.fi-btn:disabled,
+.fi-btn[disabled] {
+  pointer-events: none;
+}
+
+/* --- Input: hover border --- */
+.fi-input:hover:not(:disabled):not(:focus) {
+  border-color: var(--color-border-strong);
+  transition: border-color var(--duration-fast) ease;
+}
+
+/* --- Table Row: hover (only clickable rows) --- */
+.fi-ta-row.cursor-pointer:hover .fi-ta-cell {
+  background-color: var(--color-background-secondary);
+  transition: background-color var(--duration-fast) ease;
+}
+
+/* --- Sidebar Nav Item: Hover & Active States --- */
+
+/* Hover state for non-active items: soft orange background and orange text/icon */
+.fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover {
+  background-color: var(--color-brand-100) !important;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover .fi-sidebar-item-label,
+.fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover .fi-sidebar-item-icon {
+  color: var(--color-brand-700) !important;
+}
+
+/* Active state: bright orange background and white text/icon/bullet */
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+  background-color: var(--color-brand-500) !important;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label,
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-icon {
+  color: #ffffff !important;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-grouped-border-part {
+  background-color: #ffffff !important;
+}
+
+/* Hover state for active items: keep it bright orange or slightly darker */
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover {
+  background-color: var(--color-brand-600) !important;
+}
+
+/* --- Triage Item Utility Classes (home page) --- */
+.triage-urgent {
+  background-color: #FFF5F5;
+  border-left: 3px solid var(--color-danger-500);
+  border-bottom: 0.5px solid var(--color-border-subtle);
+}
+.triage-urgent:hover {
+  background-color: var(--color-danger-100);
+  transition: background-color var(--duration-fast) ease;
+}
+.triage-urgent:focus-visible {
+  outline: 2px solid var(--color-danger-500);
+  outline-offset: -1px;
+}
+
+.triage-attention {
+  background-color: #FFFFFF;
+  border-left: 3px solid var(--color-warning-500);
+  border-bottom: 0.5px solid var(--color-border-subtle);
+}
+.triage-attention:hover {
+  background-color: var(--color-warning-100);
+  transition: background-color var(--duration-fast) ease;
+}
+.triage-attention:focus-visible {
+  outline: 2px solid var(--color-warning-500);
+  outline-offset: -1px;
+}
+
+.triage-normal {
+  background-color: #FFFFFF;
+  border-bottom: 0.5px solid var(--color-border-subtle);
+}
+.triage-normal:hover {
+  background-color: var(--color-background-secondary);
+  transition: background-color var(--duration-fast) ease;
+}
+.triage-normal:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: -1px;
+}
+
+/* --- Status Badge Utilities --- */
+.badge-success { background-color: var(--color-success-100); color: var(--color-success-700); }
+.badge-danger  { background-color: var(--color-danger-100);  color: var(--color-danger-700);  }
+.badge-warning { background-color: var(--color-warning-100); color: var(--color-warning-700); }
+.badge-info    { background-color: var(--color-info-100);    color: var(--color-info-700);    }
+
+/* --- Infolist links: primary color + hover underline --- */
+.fi-in-text-entry a {
+  color: var(--color-primary-600);
+}
+.fi-in-text-entry a:hover {
+  text-decoration: underline;
+}
+
+/* --- Global focus-visible — custom non-fi elements --- */
+[wire\:click]:not([class*="fi-"]):focus-visible,
+a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ============================================================
+   Scrollbar — thin branded, cross-browser
+   ============================================================ */
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: oklch(0.70 0 0 / 0.35) transparent;
+}
+
+/* Chrome / Edge / Safari */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: oklch(0.70 0 0 / 0.35);
+  border-radius: 9999px;
+  transition: background var(--duration-fast) ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.70 0 0 / 0.65);
+}
+/* ============================================================
+   Error field scroll offset — kompensasi sticky header (Layer 4)
+   Filament v5 auto-scroll ke field invalid via scrollIntoView,
+   offset ini mencegah field tertutup header/action bar.
+   ============================================================ */
+
+.fi-fo-field-wrp:has(.fi-fo-field-wrp-error-message) {
+  scroll-margin-top: 6rem;
+}
+
+/* ============================================================
+   Highlight sementara baris indikator yang baru dibuat/diubah (Layer 5)
+   ============================================================ */
+
+@keyframes indicator-row-flash {
+    0%   { background-color: rgb(252 211 77 / 0.45); }
+    100% { background-color: transparent; }
+}
+.indicator-row-highlight {
+    animation: indicator-row-flash 4s ease-out forwards;
+}
+.indicator-row-highlight td:first-child { scroll-margin-top: 6rem; }
+
+/* ============================================================
+   Styling Header Section Form (Visual Separator)
+   ============================================================ */
+.fi-section-header {
+  background-color: #F1EDE4 !important; /* Soft warm gray-cream */
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
+  padding: 1rem 1.5rem !important;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+/* Tingkatkan Kontras Teks & Ikon di dalam Header Section */
+.fi-section-header-heading {
+  color: #111827 !important; /* Slate 900 - Kontras gelap maksimal */
+  font-weight: 600 !important;
+}
+
+.fi-section-header-description {
+  color: #1f2937 !important; /* Slate 800 - Kontras lebih tinggi (sangat terbaca) */
+}
+
+.fi-section-header-icon {
+  color: oklch(0.56 0.16 55) !important; /* Lebih gelap (brand-700) untuk kontras tinggi */
+}
+
+.dark .fi-section-header {
+  background-color: rgba(255, 255, 255, 0.03) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.dark .fi-section-header-heading {
+  color: #FFFFFF !important;
+}
+
+.dark .fi-section-header-description {
+  color: #E5E7EB !important; /* Gray 200 */
+}
+
+.dark .fi-section-header-icon {
+  color: oklch(0.70 0.18 55) !important; /* Brand-500 untuk dark mode */
+}
+
+/* ============================================================
+   Global Form Action Button Order and Contrast
+   ============================================================ */
+.fi-form-actions {
+  flex-direction: row-reverse !important;
+  justify-content: flex-end !important;
+  gap: 0.75rem !important;
+}
+
+/* Actions column header: override Filament's hardcoded fi-align-end */
+th.fi-ta-header-cell.fi-align-end:last-child {
+  text-align: start;
+}
+
+/* ============================================================
+   Date Time Picker Calendar - Modern Premium Design
+   Today: normal text color with a subtle brand outline ring
+   Selected: solid brand background with white text
+   ============================================================ */
+.fi-fo-date-time-picker-calendar-day.fi-selected {
+  background-color: var(--color-brand-500) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+.fi-fo-date-time-picker-calendar-day-today:not(.fi-selected) {
+  color: var(--color-text-primary) !important;
+  font-weight: 600 !important;
+  box-shadow: inset 0 0 0 1px var(--color-brand-500) !important;
+}
+
+.dark .fi-fo-date-time-picker-calendar-day-today:not(.fi-selected) {
+  color: #ffffff !important;
+  box-shadow: inset 0 0 0 1px var(--color-brand-500) !important;
+}
+
+.fi-fo-date-time-picker-calendar-day-today.fi-disabled {
+  box-shadow: inset 0 0 0 1px var(--color-border-strong) !important;
+  opacity: 0.5 !important;
+}
+
+.fi-fo-date-time-picker-calendar-day.fi-focused:not(.fi-selected):not(.fi-disabled) {
+  background-color: var(--color-background-secondary) !important;
+  color: var(--color-text-primary) !important;
+}
+
+.dark .fi-fo-date-time-picker-calendar-day.fi-focused:not(.fi-selected):not(.fi-disabled) {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  color: var(--color-text-primary) !important;
+}
+
+/* ── RichEditor: min-height untuk box yang lebih nyaman ditulis ── */
+.fi-fo-rich-editor .ProseMirror {
+  min-height: 8rem;
+}
+
+/* ── Rich prose: render HTML dari RichEditor di infolist ── */
+.rich-prose ul,
+.rich-prose ol {
+  padding-left: 1.5rem;
+  margin: 0.25rem 0;
+}
+.rich-prose ul { list-style-type: disc; }
+.rich-prose ol { list-style-type: decimal; }
+.rich-prose li { margin: 0.15rem 0; }
+.rich-prose strong { font-weight: 600; }
+.rich-prose em { font-style: italic; }
+.rich-prose p { margin: 0.2rem 0; }
+.rich-prose p:first-child { margin-top: 0; }
+.rich-prose p:last-child { margin-bottom: 0; }
+
+
+
+
+
+
+/* ── RichEditor (TipTap): kurangi spacing antar paragraf di editor ── */
+.tiptap p,
+.ProseMirror p {
+  margin: 0;
+  margin-bottom: 0.15rem;
+}
+.tiptap ul,
+.tiptap ol,
+.ProseMirror ul,
+.ProseMirror ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.tiptap li,
+.ProseMirror li {
+  margin: 0;
+  margin-bottom: 0.1rem;
+}
+.tiptap li p,
+.ProseMirror li p {
+  margin: 0;
+}

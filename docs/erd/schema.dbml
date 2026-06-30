@@ -1,0 +1,293 @@
+﻿// SIMUTU — Sistem Indikator Mutu
+// Rumah Sakit Prima Medika
+// ERD Schema — dbdiagram.io
+// Versi: 1.7 | Tanggal: 2026-03-26
+
+// ─────────────────────────────────────────
+// USERS & UNITS
+// ─────────────────────────────────────────
+
+Table users {
+  id bigint [pk, increment]
+  name varchar [not null]
+  username varchar [unique, not null, note: 'Identifier utama untuk login']
+  email varchar [unique, null, note: 'Opsional — untuk keperluan password reset jika ada']
+  email_verified_at timestamp [null, note: 'Null jika belum verifikasi email — dibutuhkan Laravel auth & password reset']
+  password varchar [null, note: 'Nullable untuk SSO-readiness (v2). v1: selalu diisi via standalone auth. v2: null jika user auth via SSO/gateway — tidak punya local password. Validasi: login form wajib password hanya jika auth_provider = ''local''']
+  auth_provider varchar [not null, default: 'local', note: 'Driver auth yang dipakai: local (username+password) | sso (API gateway RS) | ldap. v1 selalu local. v2 bisa ganti per-user tanpa ubah schema.']
+  remember_token varchar [null, note: 'Token "remember me" — dibutuhkan Laravel auth']
+  phone_number varchar [note: 'Nomor WA untuk notifikasi reminder — format: 628xxxxxxxxx']
+  signature_path varchar [null, note: 'Path file gambar tanda tangan (JPG/PNG) user untuk export laporan']
+  is_active boolean [default: true]
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [note: 'Soft delete — null jika aktif']
+
+  note: 'Role dikelola oleh Spatie Laravel Permission (tabel roles/model_has_roles) — tidak ada kolom role di sini'
+}
+
+Table units {
+  id bigint [pk, increment]
+  name varchar [not null]
+  code varchar [unique, not null, note: 'Kode singkat unit, contoh: IGD, ICU']
+  pic_user_id bigint [ref: > users.id, note: 'User yang ditunjuk sebagai PIC unit — penerima reminder WA. Nullable: unit bisa belum punya PIC.']
+  is_active boolean [default: true]
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [note: 'Soft delete — null jika aktif']
+}
+
+Table unit_user {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  unit_id bigint [not null, ref: > units.id]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (user_id, unit_id) [unique]
+  }
+
+  note: 'Pivot: satu user bisa terhubung ke banyak unit. Satu unit bisa punya banyak staf.'
+}
+
+// ─────────────────────────────────────────
+// KAMUS INDIKATOR
+// ─────────────────────────────────────────
+
+Table indicators {
+  id bigint [pk, increment]
+
+  // Identitas
+  judul_indikator varchar [not null]
+  dasar_pemikiran text
+  dimensi_mutu varchar [note: 'Keselamatan | Efektivitas | Berorientasi Pasien | Ketepatan Waktu | Efisiensi | Keadilan']
+  tujuan_peningkatan_mutu text
+  definisi_operasional text
+
+  // Klasifikasi
+  jenis_indikator varchar [note: 'Input | Proses | Output | Outcome']
+  satuan_pengukur varchar [note: 'Persentase | Permil | Rasio | Jumlah hari | Jumlah kejadian']
+  layer varchar [not null, note: 'nasional | imp_rs | imp_unit | unit']
+
+  // Formula
+  numerator text
+  denominator text
+  formula varchar [note: 'Field ke-11 dari 21 field resmi kamus — untuk cetak dokumen KARS. Nilai: Numerator / Denominator x 100%. Tidak dipakai kalkulasi — dipakai display & cetak.']
+  target_pencapaian decimal(8,2)
+  target_type varchar [not null, default: 'maximize', note: 'maximize = capaian lebih tinggi lebih baik (Tercapai jika hasil ≥ target) | minimize = capaian lebih rendah lebih baik (Tercapai jika hasil ≤ target). Contoh minimize: Penundaan Operasi Elektif (target ≤5%), Angka Kecelakaan (target 0%).']
+
+  // Kriteria
+  kriteria_inklusi text
+  kriteria_eksklusi text
+
+  // Metodologi
+  metode_pengumpulan_data varchar [note: 'Retrospektif | Prospektif | Concurrent']
+  sumber_data varchar
+  instrumen_pengambilan_data varchar
+  besar_sample varchar
+  cara_pengambilan_sample varchar [note: 'Total | Simple Random | Stratified | Systematic']
+  periode_pengumpulan_data varchar [note: 'Harian | Bulanan | Triwulanan | Semesteran | Tahunan']
+  penyajian_data varchar [note: 'Tabel | Run Chart | Bar Chart | Pie Chart']
+  periode_analisa_dan_pelaporan varchar [note: 'Bulanan | Triwulan | Tahunan']
+  penanggung_jawab varchar
+
+  is_active boolean [default: true]
+  draft_data json [note: 'Wizard draft — null jika indikator sudah final. Diisi saat admin memulai wizard kamus tapi belum klik Simpan di step 4. Struktur: {current_step: 1|2|3|4, step1: {...}, step2: {...}, ...}. Setelah final → null. Lihat ADR-003 section Wizard State & Draft.']
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [note: 'Soft delete — null jika aktif']
+}
+
+// ─────────────────────────────────────────
+// BUKU INDIKATOR TAHUNAN
+// ─────────────────────────────────────────
+
+Table books {
+  id bigint [pk, increment]
+  year int [not null, note: 'Hanya 1 buku berstatus active per tahun — dijaga partial unique index di DB + validasi aplikasi']
+  title varchar [not null, note: 'Contoh: Buku Indikator 2026']
+  status varchar [not null, default: 'draft', note: 'Enum: draft | active | archived. draft = baru dibuat, belum siap digunakan. active = buku tahun berjalan, menerima input. archived = buku tahun lalu, read-only.']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (year) [name: 'books_year_active_unique', note: 'Partial unique index — hanya berlaku saat status = active. Enforced via migration: CREATE UNIQUE INDEX books_year_active_unique ON books (year) WHERE status = \'active\'']
+  }
+}
+
+Table book_indicators {
+  id bigint [pk, increment]
+  book_id bigint [not null, ref: > books.id]
+  indicator_id bigint [not null, ref: > indicators.id]
+  snapshot_data json [not null, note: 'Salinan lengkap semua 21 field indikator saat dipilih ke buku — perubahan kamus tidak mempengaruhi data ini']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (book_id, indicator_id) [unique, note: 'Cegah indikator yang sama ditambahkan dua kali ke buku yang sama']
+  }
+}
+
+// ─────────────────────────────────────────
+// PEMETAAN INDIKATOR KE UNIT
+// ─────────────────────────────────────────
+
+Table indicator_unit_mappings {
+  id bigint [pk, increment]
+  book_indicator_id bigint [not null, ref: > book_indicators.id]
+  unit_id bigint [not null, ref: > units.id]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (book_indicator_id, unit_id) [unique]
+  }
+
+  note: 'Menentukan unit mana yang wajib mengisi indikator mana dalam buku tertentu. Tidak bisa dihapus jika sudah ada data input.'
+}
+
+// ─────────────────────────────────────────
+// INPUT DATA HARIAN
+// ─────────────────────────────────────────
+
+Table daily_inputs {
+  id bigint [pk, increment]
+  mapping_id bigint [not null, ref: > indicator_unit_mappings.id]
+  entered_by bigint [not null, ref: > users.id, note: 'User yang menginput — bisa Admin atas nama unit']
+  input_date date [not null, note: 'Tanggal pengisian (bukan tanggal created_at). Tidak boleh tanggal masa depan.']
+  numerator_value decimal(10,2) [not null]
+  denominator_value decimal(10,2) [not null, note: 'Wajib >= 0. D=0 hanya boleh jika N=0 (tidak ada pasien/tindakan) — divalidasi di Form Request (ADR-011). Kalkulasi capaian mengecualikan baris D=0 dari SUM.']
+  notes text
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (mapping_id, input_date) [unique, note: 'Satu data per mapping per tanggal — cegah duplikasi']
+  }
+
+  note: 'Input harian N+D per indikator per unit. Kolom result TIDAK disimpan — selalu dihitung on-the-fly. N=0,D=0 diizinkan (tidak ada pasien/tindakan hari itu) — dikecualikan dari kalkulasi SUM. Capaian bulanan = SUM(N where D>0)/SUM(D where D>0)x100. CHECK constraint: denominator_value >= 0 AND (denominator_value > 0 OR numerator_value = 0).'
+}
+
+// ─────────────────────────────────────────
+// PERIODE PENGISIAN (LOCKING MECHANISM)
+// ─────────────────────────────────────────
+
+Table submission_periods {
+  id bigint [pk, increment]
+  book_id bigint [not null, ref: > books.id]
+  unit_id bigint [not null, ref: > units.id]
+  period_month tinyint [not null, note: '1–12']
+  period_year int [not null]
+  is_open boolean [default: true, note: 'true = bisa diisi, false = terkunci']
+  opened_at timestamp [note: 'Kapan periode ini dibuka (termasuk backfill oleh Admin)']
+  locked_at timestamp [note: 'Kapan periode ini terkunci (otomatis atau manual)']
+  opened_by bigint [ref: > users.id, note: 'Admin yang membuka periode lampau — null jika dibuka otomatis']
+  open_reason varchar [note: 'Alasan Admin membuka periode (opsional, diisi via modal konfirmasi). Null jika dibuka otomatis oleh Scheduler. Untuk keperluan audit trail KARS.']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (book_id, unit_id, period_month, period_year) [unique]
+  }
+
+  note: '''
+  LIFECYCLE:
+  1. DIBUAT otomatis oleh Scheduler setiap tanggal 1 bulan berjalan, untuk semua unit yang punya minimal 1 mapping aktif di buku tahun berjalan. is_open = true.
+  2. AUTO-LOCKED oleh Scheduler setiap hari pukul 00:05 — cek apakah sudah H+3 bulan berikutnya. Jika ya: is_open = false, locked_at = now().
+  3. DIBUKA MANUAL oleh Admin dari halaman Monitoring — is_open = true, opened_at = now(), opened_by = admin.id.
+  4. Jika unit belum punya row untuk bulan berjalan (misal baru ditambah mapping di tengah bulan) — row dibuat on-demand saat unit pertama kali mencoba input.
+  '''
+}
+
+// ─────────────────────────────────────────
+// PDSA — TINDAK LANJUT CAPAIAN
+// ─────────────────────────────────────────
+// Figura mutu TIDAK lagi memiliki kolom keterangan/customisasi.
+// Figura hanya menampilkan Nama Indikator + Target. (ADR-011, revisi 2026-04-08)
+
+Table pdsa_records {
+  id bigint [pk, increment]
+  mapping_id bigint [not null, ref: > indicator_unit_mappings.id]
+
+  // Window 3 bulan yang men-trigger PDSA ini
+  trigger_quarter tinyint [not null, note: 'Kuartal (Quarter) di mana indikator Tidak Tercapai. 1-4.']
+  trigger_year_start int [not null]
+
+  // 4 bagian PDSA
+  plan text [note: 'P: Rencana perbaikan']
+  do_description text [note: 'D: Pelaksanaan yang sudah dilakukan']
+  study text [note: 'S: Analisis hasil pelaksanaan']
+  action_taken text [note: 'A: Tindakan/standar baru yang ditetapkan']
+
+  status varchar [default: 'pending', note: 'pending = belum diisi unit | submitted = sudah diisi unit']
+  submitted_by bigint [ref: > users.id, note: 'Staf Unit yang mengisi dan submit form PDSA']
+  submitted_at timestamp
+
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (mapping_id, trigger_quarter, trigger_year_start) [unique, note: 'Satu PDSA per kuartal per mapping']
+  }
+
+  note: '''
+  Di-trigger otomatis saat rata-rata capaian Triwulan (Q1-Q4) Tidak Tercapai (sesuai ADR-012).
+  Non-blocking: unit tetap bisa input data meski PDSA belum diisi.
+  Ditampilkan sebagai banner reminder di Dashboard Unit dan badge di Laporan Unit.
+  Admin bisa memonitor semua PDSA pending dari Dashboard Admin.
+  '''
+}
+
+// ─────────────────────────────────────────
+// -----------------------------------------
+// ANALISA BULANAN (A&TL) -- TINDAK LANJUT LAPIS 1
+// -----------------------------------------
+
+Table atl_records {
+  id bigint [pk, increment]
+  mapping_id bigint [not null, ref: > indicator_unit_mappings.id]
+
+  period_month tinyint [not null, note: 'Bulan yang gagal mencapai target (1-12)']
+  period_year int [not null]
+
+  root_cause text [note: 'Analisa Akar Masalah - wajib diisi sebelum submit']
+  action_plan text [note: 'Rencana Tindak Lanjut - wajib diisi sebelum submit']
+
+  status varchar [default: 'pending', note: 'pending = belum diisi unit | submitted = sudah diisi unit']
+  submitted_by bigint [ref: > users.id, note: 'Staf Unit yang submit. Nullable selama pending.']
+  submitted_at timestamp [note: 'Null selama pending.']
+
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (mapping_id, period_month, period_year) [unique, note: 'Satu A&TL per mapping per bulan - idempotent firstOrCreate']
+  }
+
+  note: 'Di-trigger Scheduler tanggal 1 tiap bulan untuk setiap mapping yang capaian bulan lalu Tidak Tercapai. Berbeda dari PDSA (triwulanan): A&TL bersifat bulanan, 2 kolom isian saja. Non-blocking. Admin pantau via menu Pantau Analisa.'
+}
+// SETTINGS SISTEM
+// ─────────────────────────────────────────
+
+Table settings {
+  id bigint [pk, increment]
+  key varchar [unique, not null, note: 'Identifier setting. Contoh: grace_period_days, admin_wa_number']
+  value text [not null, note: 'Nilai setting dalam bentuk string — cast di aplikasi sesuai kebutuhan']
+  description varchar [note: 'Keterangan setting untuk ditampilkan di halaman Pengaturan']
+  updated_by bigint [ref: > users.id, note: 'Admin yang terakhir mengubah setting ini — untuk audit trail']
+  created_at timestamp
+  updated_at timestamp
+
+  note: '''
+  Key-value store untuk konfigurasi sistem yang bisa diubah Admin dari halaman Pengaturan.
+  Seed awal:
+    grace_period_days = "3"         (min: 1, max: 7 — dikontrol validasi di aplikasi)
+    admin_wa_number   = ""          (format: 628xxxxxxxxx — untuk deep link wa.me di kalender terkunci)
+  Perubahan grace_period_days berlaku untuk periode berikutnya, tidak retroaktif.
+  Scheduler membaca grace_period_days dari tabel ini — tidak di-hardcode.
+  '''
+}
+}
+
+

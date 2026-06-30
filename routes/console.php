@@ -1,0 +1,34 @@
+<?php
+
+use App\Console\Commands\SyncSubmissionPeriods;
+use App\Jobs\CheckWaScheduleJob;
+use App\Jobs\CleanupExpiredExportsJob;
+use App\Jobs\PollFonnteDevice;
+use App\Jobs\ReconcileStuckWaSending;
+use App\Jobs\ExpireRevisionRequestsJob;
+use App\Jobs\GeneratePdsaRecordsJob;
+use App\Jobs\GenerateAtlRecordsJob;
+use App\Jobs\LockSubmissionPeriodsJob;
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
+
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');
+
+Schedule::command(SyncSubmissionPeriods::class)->monthlyOn(1, '00:01');
+Schedule::job(new LockSubmissionPeriodsJob())->dailyAt('00:05');
+Schedule::job(new GenerateAtlRecordsJob())->dailyAt('00:10');
+Schedule::job(new GeneratePdsaRecordsJob())->dailyAt('00:15');
+Schedule::job(new CheckWaScheduleJob())->dailyAt('08:00');
+Schedule::command('horizon:snapshot')->everyFiveMinutes();
+Schedule::command('activitylog:clean --days=365')->monthly();
+Schedule::command('model:prune', ['--model' => [DatabaseNotification::class]])->weekly();
+Schedule::job(new CleanupExpiredExportsJob())->dailyAt('02:00');
+Schedule::job(new PollFonnteDevice())->everyMinute();
+Schedule::job(new ReconcileStuckWaSending())->everyFiveMinutes();
+Schedule::job(new ExpireRevisionRequestsJob())->dailyAt('01:00');
+Schedule::command('backup:clean')->dailyAt('02:30');
+Schedule::command('backup:run')->dailyAt('02:45');

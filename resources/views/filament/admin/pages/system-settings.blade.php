@@ -1,0 +1,220 @@
+<x-filament-panels::page>
+    <form wire:submit.prevent="save" class="space-y-6">
+
+        {{-- Banner Pengumuman --}}
+        <x-filament::section>
+            <x-slot name="heading">Banner Pengumuman Sistem</x-slot>
+            <x-slot name="description">Tampilkan pesan pengumuman di bagian atas semua panel. Dismissible per sesi pengguna.</x-slot>
+
+            <div class="space-y-4">
+                <div class="flex items-center gap-3">
+                    <x-filament::input.checkbox wire:model.live="banner_active" id="banner_active" />
+                    <label for="banner_active" class="text-sm font-medium text-gray-700 dark:text-gray-200">
+                        Aktifkan banner pengumuman
+                    </label>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Tipe Banner</label>
+                    <select wire:model.live="banner_type" class="fi-select-input block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200">
+                        <option value="info">Info (biru)</option>
+                        <option value="warning">Peringatan (kuning)</option>
+                        <option value="danger">Bahaya (merah)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Pesan Banner</label>
+                    <textarea
+                        wire:model.blur="banner_message"
+                        rows="3"
+                        placeholder="Contoh: Sistem akan menjalani maintenance pada Sabtu 24 Mei 2026 pukul 22:00–00:00 WIB."
+                        class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+                    ></textarea>
+                    @error('banner_message')
+                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                @if ($banner_active && $banner_message)
+                    <div class="mt-2">
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Preview:</p>
+                        <livewire:system-banner key="preview" />
+                    </div>
+                @endif
+            </div>
+        </x-filament::section>
+
+        {{-- Pengaturan Umum --}}
+        <x-filament::section>
+            <x-slot name="heading">Pengaturan Umum</x-slot>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Grace Period (hari)</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Jumlah hari setelah akhir bulan sebelum periode input dikunci otomatis.</p>
+                    <input type="number" inputmode="numeric" wire:model.blur="grace_period_days" min="0" max="30"
+                        oninput="this.value = this.value.slice(0, 2)"
+                        class="block w-16 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                    @error('grace_period_days')
+                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Nomor WhatsApp Admin</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Awalan 0 atau +62 otomatis dikonversi ke 62. Contoh: 628123456789. Digunakan untuk deep link wa.me.</p>
+                    <input type="text" inputmode="numeric" wire:model.blur="admin_wa_number" placeholder="628123456789" maxlength="15"
+                        class="block w-52 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                    @error('admin_wa_number')
+                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Prefiks Nomor Form Laporan</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Nomor urut form pada header PDF laporan. Contoh: 02 → 02/IGD/2025.</p>
+                    <input type="text" wire:model.blur="laporan_form_prefix" placeholder="02" maxlength="10"
+                        class="block w-24 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                    @error('laporan_form_prefix')
+                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+        </x-filament::section>
+
+        {{-- Pengaturan WhatsApp --}}
+        <x-filament::section>
+            <x-slot name="heading">Pengaturan WhatsApp</x-slot>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Batas Pesan per Bulan</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Berapa pesan maksimal yang boleh dikirim bulan ini. Batas Fonnte 1.000, tapi disarankan pakai angka lebih rendah untuk berjaga-jaga.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="number" inputmode="numeric" wire:model.blur="wa_monthly_cap" min="100" max="1000"
+                            oninput="this.value = this.value.slice(0, 4)"
+                            class="block w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">pesan</span>
+                    </div>
+                    @error('wa_monthly_cap')
+                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Ingatkan saya ketika sisa pesan tinggal...</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Sistem akan menampilkan peringatan ketika sisa pesan bulan ini di bawah angka ini.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="number" inputmode="numeric" wire:model.blur="wa_quota_warning_threshold" min="50" max="1000"
+                            oninput="this.value = this.value.slice(0, 4)"
+                            class="block w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">pesan lagi</span>
+                    </div>
+                    @error('wa_quota_warning_threshold')
+                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Antar Pengiriman</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Waktu tunggu antara satu pesan dan berikutnya saat mengirim ke banyak unit sekaligus. Membantu agar akun WhatsApp tidak diblokir.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="number" inputmode="numeric" wire:model.blur="wa_stagger_seconds" min="1" max="300"
+                            oninput="this.value = this.value.slice(0, 3)"
+                            class="block w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">detik</span>
+                    </div>
+                    @error('wa_stagger_seconds')
+                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Notifikasi ke Nomor Sama</label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Satu nomor tidak akan menerima lebih dari satu notifikasi dalam jangka waktu ini, meskipun ada event berbeda.</p>
+                    <div class="flex items-center gap-2">
+                        <input type="number" inputmode="numeric" wire:model.blur="wa_cooldown_hours" min="1" max="24"
+                            oninput="this.value = this.value.slice(0, 2)"
+                            class="block w-16 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">jam</span>
+                    </div>
+                    @error('wa_cooldown_hours')
+                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+        </x-filament::section>
+
+        {{-- Integrasi WhatsApp --}}
+        @php($wa = $this->waConnectionStatus())
+        <x-filament::section>
+            <x-slot name="heading">Integrasi WhatsApp (Fonnte)</x-slot>
+            <x-slot name="description">Nomor pengirim WhatsApp diatur lewat token Fonnte. Ganti akun atau nomor langsung dari tombol di bawah.</x-slot>
+
+            <div class="space-y-4">
+                {{-- Status koneksi saat ini --}}
+                <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
+                    @if (! $wa['configured'])
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block h-2.5 w-2.5 rounded-full bg-gray-400"></span>
+                            <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">Belum diatur</span>
+                        </div>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            Token Fonnte belum dipasang. Tekan "Hubungkan WhatsApp" untuk memasang token dan nomor pengirim.
+                        </p>
+                    @elseif ($wa['connected'])
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block h-2.5 w-2.5 rounded-full bg-green-500"></span>
+                            <span class="text-sm font-semibold text-green-700 dark:text-green-400">Terhubung</span>
+                        </div>
+                    @else
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-500"></span>
+                            <span class="text-sm font-semibold text-amber-700 dark:text-amber-400">Belum terhubung</span>
+                        </div>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            Token tersimpan, tetapi nomor pengirim belum terhubung. Scan QR di dashboard Fonnte, lalu cek koneksi di menu Notifikasi WhatsApp.
+                        </p>
+                    @endif
+
+                    @if ($wa['configured'])
+                        <dl class="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+                            <div class="flex justify-between sm:block">
+                                <dt class="text-gray-500 dark:text-gray-400">Nomor pengirim</dt>
+                                <dd class="font-medium text-gray-800 dark:text-gray-100">{{ $wa['number'] ?? 'Belum diketahui' }}{{ $wa['name'] ? " ({$wa['name']})" : '' }}</dd>
+                            </div>
+                            <div class="flex justify-between sm:block">
+                                <dt class="text-gray-500 dark:text-gray-400">Sisa kuota</dt>
+                                <dd class="font-medium text-gray-800 dark:text-gray-100">{{ $wa['quota'] !== null ? $wa['quota'].' pesan' : 'Belum diketahui' }}</dd>
+                            </div>
+                        </dl>
+
+                        <div class="mt-4 border-t border-gray-200 pt-4 dark:border-gray-700">
+                            <div class="mb-3">
+                                <div class="text-sm font-medium text-gray-800 dark:text-gray-100">Perbaikan status</div>
+                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                    Gunakan hanya kalau status koneksi atau status pesan di SIMUTU tidak sesuai dengan Fonnte.
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                {{ $this->refreshWaStatusAction }}
+                                {{ $this->syncWaStatusAction }}
+                            </div>
+                        </div>
+                    @endif
+                </div>
+
+                <p class="text-sm text-gray-600 dark:text-gray-300">
+                    Saat token diganti, sistem otomatis menghubungkan akun baru, menyiapkan pembaruan status,
+                    dan membersihkan data nomor lama. Tidak perlu restart atau pengaturan manual lain.
+                </p>
+
+                <div>
+                    {{ $this->connectFonnteAction }}
+                </div>
+            </div>
+        </x-filament::section>
+
+    </form>
+</x-filament-panels::page>
