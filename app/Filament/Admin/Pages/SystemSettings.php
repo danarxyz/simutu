@@ -104,6 +104,17 @@ class SystemSettings extends Page
 
     public function save(): void
     {
+        // Normalisasi nomor WA Admin: awalan 0 atau +62 otomatis jadi 62,
+        // konsisten dengan field nomor WA lain (UserResource). Lakukan
+        // sebelum validasi agar admin gaptek tidak perlu ketik 628 manual.
+        if (filled($this->admin_wa_number)) {
+            $this->admin_wa_number = preg_replace(
+                '/^0/',
+                '62',
+                preg_replace('/\D/', '', $this->admin_wa_number)
+            );
+        }
+
         $rules = [
             'banner_active' => ['boolean'],
             'banner_message' => ['nullable', 'string'],

@@ -104,23 +104,36 @@ class SystemSettingsTest extends TestCase
     {
         $this->actingAs($this->admin);
 
-        // Test with + prefix
-        Livewire::test(SystemSettings::class)
-            ->set('admin_wa_number', '+628123456789')
-            ->call('save')
-            ->assertHasErrors(['admin_wa_number' => 'regex']);
-
-        // Test with less than 10 digits
+        // Terlalu pendek (628 + 5 digit) tetap gagal walau sudah dinormalisasi
         Livewire::test(SystemSettings::class)
             ->set('admin_wa_number', '62812345')
             ->call('save')
             ->assertHasErrors(['admin_wa_number' => 'regex']);
 
-        // Test with non-digits
+        // Awalan 0 lalu terlalu pendek (0812 → 62812) tetap gagal
         Livewire::test(SystemSettings::class)
-            ->set('admin_wa_number', '62812345678a')
+            ->set('admin_wa_number', '0812')
             ->call('save')
             ->assertHasErrors(['admin_wa_number' => 'regex']);
+    }
+
+    public function test_save_admin_wa_number_dinormalisasi(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Awalan 0 → 62
+        Livewire::test(SystemSettings::class)
+            ->set('admin_wa_number', '08123456789')
+            ->call('save')
+            ->assertHasNoErrors(['admin_wa_number']);
+        $this->assertEquals('628123456789', Setting::firstWhere('key', 'admin_wa_number')?->value);
+
+        // +62 dan pemisah (spasi/strip) dibersihkan
+        Livewire::test(SystemSettings::class)
+            ->set('admin_wa_number', '+62 812-3456-789')
+            ->call('save')
+            ->assertHasNoErrors(['admin_wa_number']);
+        $this->assertEquals('628123456789', Setting::firstWhere('key', 'admin_wa_number')?->value);
     }
 
     public function test_save_kirim_notifikasi_sukses(): void

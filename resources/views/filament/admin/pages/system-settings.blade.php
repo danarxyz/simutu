@@ -62,7 +62,7 @@
 
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Nomor WhatsApp Admin</label>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Format: 628xxxxxxxxx (tanpa +). Digunakan untuk deep link wa.me.</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Awalan 0 atau +62 otomatis dikonversi ke 62. Contoh: 628123456789. Digunakan untuk deep link wa.me.</p>
                     <input type="text" wire:model.blur="admin_wa_number" placeholder="628123456789"
                         class="block w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                     @error('admin_wa_number')
