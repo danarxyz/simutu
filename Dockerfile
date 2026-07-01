@@ -10,7 +10,7 @@ RUN chmod +x /usr/local/bin/install-php-extensions \
     && install-php-extensions \
         pdo_pgsql pgsql mbstring exif pcntl bcmath gd zip intl opcache redis imagick
 
-RUN apk add --no-cache git curl unzip postgresql-client
+RUN apk add --no-cache git curl unzip postgresql-client su-exec
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
