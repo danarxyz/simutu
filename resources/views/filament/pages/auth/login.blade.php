@@ -51,7 +51,7 @@
                 @php $adminWa = \App\Models\Setting::get(\App\Enums\SettingKey::AdminWaNumber); @endphp
                 <div class="text-center" x-data="{ open: false }">
                     <button type="button" @click="open = !open"
-                        class="text-sm text-gray-400 hover:text-amber-600 transition-colors underline underline-offset-2">
+                        class="text-sm text-gray-600 hover:text-amber-600 transition-colors underline underline-offset-2">
                         Lupa password?
                     </button>
                     <div x-show="open" x-transition class="mt-2 text-sm text-gray-500">
@@ -77,7 +77,7 @@
                     $targetUrl = url($targetPanel);
                 @endphp
 
-                <p class="text-sm text-gray-400">
+                <p class="text-sm text-gray-600">
                     {{ $contextPrefix }}
                     <a href="{{ $targetUrl }}" class="group inline-flex items-center gap-1 font-bold text-gray-700 underline underline-offset-2 hover:text-amber-600 transition-colors">
                         {{ $targetLabel }}
@@ -85,7 +85,7 @@
                     </a>
                 </p>
 
-                <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
+                <p class="text-[10px] text-gray-600 font-bold uppercase tracking-widest">
                     &copy; {{ date('Y') }} RS Prima Medika
                 </p>
             </div>

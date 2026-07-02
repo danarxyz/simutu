@@ -156,13 +156,15 @@
             $filledDays    = $periodProgress['filled_days'] ?? 0;
             $totalDays     = $periodProgress['total_days'] ?? 0;
             $missingDates  = $periodProgress['missing_dates'] ?? [];
+            $deadlineHint  = $deadlineHints[0] ?? null;
+            $isTargetGraceMonth = (($deadlineHint['context'] ?? null) === 'target');
         @endphp
 
         @if($isPastMonth && $currentPeriodId && $validStatus !== 'approved')
             <div class="rounded-xl border {{ $progressDone ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-gray-50' }} p-4 shadow-sm space-y-2">
                 <div class="flex items-center justify-between">
                     <p class="text-sm font-semibold {{ $progressDone ? 'text-emerald-800' : 'text-gray-700' }}">
-                        Pengisian {{ $monthLabel }} — {{ $filledDays }} / {{ $totalDays }} hari lengkap
+                        Pengisian {{ $monthLabel }}: {{ $filledDays }} dari {{ $totalDays }} hari lengkap
                         @if($progressDone) ✓ @endif
                     </p>
 
@@ -198,44 +200,54 @@
 
                 @if(! $progressDone && count($missingDates) > 0 && count($missingDates) <= 5)
                     <p class="text-xs text-gray-500">
-                        Hari yang belum diisi:
+                        Tanggal yang masih kosong:
                         {{ collect($missingDates)->map(fn ($d) => \Carbon\Carbon::parse($d)->translatedFormat('j M'))->implode(', ') }}
                     </p>
                 @elseif(! $progressDone && count($missingDates) > 5)
                     <p class="text-xs text-gray-500">
-                        {{ count($missingDates) }} hari belum terisi.
+                        Masih ada {{ count($missingDates) }} hari yang bisa dilengkapi.
+                    </p>
+                @endif
+
+                @if($isTargetGraceMonth)
+                    <p class="text-xs text-primary-600">
+                        Boleh dilengkapi sampai {{ $deadlineHint['deadlineDate'] }}. Setelah tanggal itu, data {{ $monthLabel }} akan terkunci otomatis dan tidak bisa diubah lagi kecuali diajukan ke admin.
                     </p>
                 @endif
             </div>
         @endif
 
-        {{-- GRACE PERIOD BANNER --}}
-        @if($deadlineHints)
+        {{-- Grace period reminder --}}
+        @php
+            $reminderHint = $deadlineHints[0] ?? null;
+            $showGraceReminder = $reminderHint && (($reminderHint['context'] ?? 'reminder') === 'reminder');
+        @endphp
+        @if($showGraceReminder)
             @php
-                $hint = $deadlineHints[0];
-                $emptyDays = $hint['totalDays'] - $hint['filledDays'];
+                $emptyDays = $reminderHint['totalDays'] - $reminderHint['filledDays'];
+                $showUrgentTone = $reminderHint['urgent'];
             @endphp
-            <div class="rounded-xl border p-4 shadow-sm
-                {{ $hint['urgent'] ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200' }}">
-                <div class="flex flex-col gap-3">
-                    <div class="flex items-start gap-3">
-                        <div class="shrink-0 mt-0.5 {{ $hint['urgent'] ? 'text-red-500' : 'text-amber-500' }}">
-                            @svg('heroicon-s-clock', 'w-5 h-5', ['aria-hidden' => 'true'])
+            <div class="rounded-lg border bg-white px-3 py-2.5 shadow-xs {{ $showUrgentTone ? 'border-red-200' : 'border-gray-200' }}">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex min-w-0 items-start gap-2.5">
+                        <div class="mt-0.5 shrink-0 {{ $showUrgentTone ? 'text-red-500' : 'text-amber-500' }}">
+                            @svg($showUrgentTone ? 'heroicon-s-exclamation-triangle' : 'heroicon-s-clock', 'w-4 h-4', ['aria-hidden' => 'true'])
                         </div>
-                        <p class="text-sm font-bold {{ $hint['urgent'] ? 'text-red-800' : 'text-amber-800' }}">
-                            {{ $hint['label'] }} — data {{ $hint['prevMonthName'] }} akan dikunci.
-                            @if($emptyDays > 0)
-                                Masih ada {{ $emptyDays }} hari kosong.
+                        <p class="min-w-0 text-xs leading-5 {{ $showUrgentTone ? 'text-red-700' : 'text-gray-600' }}">
+                            <span class="font-semibold {{ $showUrgentTone ? 'text-red-800' : 'text-gray-800' }}">{{ $reminderHint['prevMonthName'] }}:</span>
+                            {{ $emptyDays }} tanggal kosong.
+                            @if($reminderHint['daysRemaining'] > 0)
+                                Deadline {{ $reminderHint['deadlineDate'] }}.
+                            @else
+                                Ditutup setelah hari ini.
                             @endif
                         </p>
                     </div>
-                    <button wire:click="prevMonth"
+                    <button wire:click="goToDeadlineMonth('{{ $reminderHint['targetMonth'] }}')"
                         wire:loading.attr="disabled"
-                        wire:target="prevMonth,nextMonth"
-                        class="w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed
-                            {{ $hint['urgent'] ? 'bg-red-500 hover:bg-red-600 active:bg-red-700' : 'bg-amber-500 hover:bg-amber-600 active:bg-amber-700' }}">
-                        Lengkapi Sekarang
-                        @svg('heroicon-s-arrow-right', 'w-4 h-4', ['aria-hidden' => 'true'])
+                        wire:target="goToDeadlineMonth"
+                        class="shrink-0 rounded-md px-2 py-1 text-xs font-medium transition disabled:opacity-50 disabled:cursor-not-allowed {{ $showUrgentTone ? 'text-red-700 hover:bg-red-50' : 'text-primary-600 hover:bg-primary-50' }}">
+                        Lihat
                     </button>
                 </div>
             </div>
@@ -382,7 +394,7 @@
         <div class="flex items-center justify-center gap-2 mt-4 px-4 text-sm text-gray-400"
             x-data="{ dismissed: localStorage.getItem('simutu_swipe_hint_seen') === '1' }"
             x-show="!dismissed"
-            x-transition:leave="transition ease-in duration-200"
+            x-transition:leave="transition ease-out duration-200"
             x-transition:leave-start="opacity-100"
             x-transition:leave-end="opacity-0"
             x-init="setTimeout(() => { dismissed = true; localStorage.setItem('simutu_swipe_hint_seen', '1') }, 8000)">
@@ -416,7 +428,7 @@
             @if(! $currentPeriodOpen)
                 <div class="px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-sm text-amber-800">
                     @svg('heroicon-s-lock-closed', 'w-4 h-4 shrink-0 text-amber-600', ['aria-hidden' => 'true'])
-                    <span>Periode ini terkunci — input tidak tersedia. Ajukan buka periode dari halaman kalender bila perlu koreksi.</span>
+                    <span>Periode ini terkunci, input tidak tersedia. Ajukan buka periode dari halaman kalender bila perlu koreksi.</span>
                 </div>
             @endif
 
@@ -437,49 +449,53 @@
                     $isNoPatient = $input['no_patient'] ?? false;
                     $capaianFmt  = $input['capaian'] !== null
                         ? rtrim(rtrim(number_format($input['capaian'], 2, '.', ''), '0'), '.') . '%'
-                        : ($isNoPatient ? 'Tdk Ada Pasien' : '—');
+                        : ($isNoPatient ? '0 / 0' : '—');
                     $targetFmt  = $input['target'] !== null
                         ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
                         : null;
                     $filledAttr = ($hasEntry || $isNoPatient) ? 'true' : 'false';
+                    $statusLabel = match (true) {
+                        $isNoPatient => 'Tidak ada pasien',
+                        $hasEntry => 'Sudah diisi',
+                        default => 'Belum diisi',
+                    };
+                    $statusClass = match (true) {
+                        $isNoPatient => 'bg-amber-50 text-amber-700 border-amber-200',
+                        $hasEntry => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                        default => 'bg-gray-50 text-gray-600 border-gray-200',
+                    };
                 @endphp
                 <button
                     x-show="filter === 'semua' || (filter === 'sudah' && {{ $filledAttr }}) || (filter === 'belum' && !{{ $filledAttr }})"
                     x-cloak
                     @if($currentPeriodOpen) wire:click="selectMapping({{ $mappingId }})" @else disabled @endif
-                    class="w-full text-left bg-white rounded-xl border border-gray-200 px-4 py-3 flex items-center justify-between transition shadow-sm {{ $currentPeriodOpen ? 'hover:bg-gray-50' : 'opacity-60 cursor-not-allowed' }}">>
-                    <div class="flex-1 min-w-0">
-                        <p class="text-xs text-gray-400 uppercase tracking-wide mb-0.5">{{ $input['unit'] }}</p>
-                        <p class="text-sm font-medium text-gray-800 leading-snug truncate">{{ $input['judul'] }}</p>
-                        {{-- Target row --}}
-                        <div class="flex items-center gap-2 mt-1.5 flex-wrap">
+                    class="w-full text-left bg-white rounded-xl border border-gray-200 px-4 py-3 transition shadow-sm {{ $currentPeriodOpen ? 'hover:border-primary-200 hover:bg-gray-50' : 'opacity-60 cursor-not-allowed' }}">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="mb-1 flex items-center gap-2">
+                                <span class="text-xs font-semibold text-gray-400 uppercase tracking-wide">{{ $input['unit'] }}</span>
+                                <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold {{ $statusClass }}">
+                                    {{ $statusLabel }}
+                                </span>
+                            </div>
+                            <p class="text-sm font-semibold text-gray-800 leading-snug">{{ $input['judul'] }}</p>
                             @if ($targetFmt)
-                                <span class="text-xs text-gray-500">Target: <span class="font-semibold text-gray-700">{{ $targetFmt }}</span></span>
+                                <p class="mt-1 text-xs text-gray-500">Target: <span class="font-semibold text-gray-700">{{ $targetFmt }}</span></p>
                             @endif
                         </div>
-                    </div>
-                    <div class="flex items-center gap-3 shrink-0 ml-3">
-                        <div class="text-right">
-                            <p class="text-lg font-semibold leading-none {{ $isNoPatient ? 'text-amber-500' : ($input['status'] === 'Tercapai' ? 'text-emerald-600' : ($input['status'] === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-700')) }}">
-                                {{ $capaianFmt }}
-                            </p>
-                            @if($hasEntry && ! $isNoPatient)
-                                <p class="text-[10px] text-gray-400 mt-1 font-medium">{{ $input['n'] ?: '0' }} / {{ $input['d'] ?: '0' }}</p>
+                        <div class="flex shrink-0 items-center gap-2">
+                            <div class="text-right">
+                                <p class="text-base font-bold leading-none {{ $isNoPatient ? 'text-amber-600' : ($input['status'] === 'Tercapai' ? 'text-emerald-600' : ($input['status'] === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-700')) }}">
+                                    {{ $capaianFmt }}
+                                </p>
+                                @if($hasEntry && ! $isNoPatient)
+                                    <p class="mt-1 text-[10px] font-medium text-gray-400">{{ $input['n'] ?: '0' }} / {{ $input['d'] ?: '0' }}</p>
+                                @endif
+                            </div>
+                            @if($currentPeriodOpen)
+                                @svg('heroicon-o-chevron-right', 'w-5 h-5 text-gray-400', ['aria-hidden' => 'true'])
                             @endif
                         </div>
-                        @php
-                            $dotColor = match(true) {
-                                ! $hasEntry  => 'bg-gray-300',
-                                $isNoPatient => 'bg-amber-400',
-                                $input['status'] === 'Tercapai'       => 'bg-emerald-500',
-                                $input['status'] === 'Tidak Tercapai' => 'bg-red-500',
-                                default      => 'bg-gray-300',
-                            };
-                        @endphp
-                        <span class="w-3 h-3 rounded-full {{ $dotColor }} shadow-sm"></span>
-                        @if($currentPeriodOpen)
-                            @svg('heroicon-o-chevron-right', 'w-5 h-5 text-gray-400', ['aria-hidden' => 'true'])
-                        @endif
                     </div>
                 </button>
             @empty
@@ -495,7 +511,8 @@
             $isNoPatient = (bool)($input['no_patient'] ?? false);
             $hasN        = ($input['n'] ?? '') !== '';
             $hasD        = ($input['d'] ?? '') !== '';
-            $canSubmit   = $isNoPatient || ($hasN && $hasD);
+            $hasRequiredInput = $isNoPatient || ($hasN && $hasD);
+            $canSubmit   = $hasRequiredInput && $currentPeriodOpen && $currentPeriodValidationStatus !== 'approved';
             $capaianFmt  = $input['capaian'] !== null
                 ? rtrim(rtrim(number_format($input['capaian'], 2, '.', ''), '0'), '.') . '%'
                 : null;
@@ -581,20 +598,24 @@
                 <div class="bg-white rounded-xl border border-gray-200 p-4 space-y-3 shadow-sm">
                     <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-sm font-semibold text-gray-600 mb-2">Numerator (N)</label>
+                            <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Pembilang (N)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
+                                id="input-n-{{ $selectedMappingId }}"
                                 wire:model="inputs.{{ $selectedMappingId }}.n"
                                 data-draft-field="n_{{ $selectedMappingId }}"
+                                @if($input['error'] ?? '') aria-invalid="true" aria-describedby="input-error-{{ $selectedMappingId }}" @endif
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-4 focus:ring-primary-100 transition shadow-sm
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
                                 placeholder="—">
                         </div>
                         <div>
-                            <label class="block text-sm font-semibold text-gray-600 mb-2">Denumerator (D)</label>
+                            <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Penyebut (D)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
+                                id="input-d-{{ $selectedMappingId }}"
                                 wire:model="inputs.{{ $selectedMappingId }}.d"
                                 data-draft-field="d_{{ $selectedMappingId }}"
+                                @if($input['error'] ?? '') aria-invalid="true" aria-describedby="input-error-{{ $selectedMappingId }}" @endif
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-4 focus:ring-primary-100 transition shadow-sm
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
@@ -616,16 +637,16 @@
                         </div>
                     @endif
                     @if ($input['error'] ?? '')
-                        <div class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-1">
+                        <div id="input-error-{{ $selectedMappingId }}" role="alert" class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-1">
                             <p class="text-xs text-red-700 font-semibold flex items-center gap-1">
                                 @svg('heroicon-s-exclamation-circle', 'w-3.5 h-3.5 shrink-0', ['aria-hidden' => 'true'])
                                 {{ $input['error'] }}
                             </p>
                             <p class="text-xs text-red-600 pl-[18px]">
                                 @if(str_contains($input['error'], 'Denominator') || str_contains($input['error'], 'denominator'))
-                                    Isi angka positif di kolom Denominator (D), atau aktifkan "Tidak Ada Pasien" jika memang tidak ada kasus.
+                                    Isi angka positif di kolom Penyebut (D), atau aktifkan "Tidak Ada Pasien" jika memang tidak ada kasus.
                                 @elseif(str_contains($input['error'], 'Numerator') || str_contains($input['error'], 'numerator'))
-                                    Pastikan Numerator (N) tidak melebihi Denominator (D) dan berupa angka valid.
+                                    Pastikan Pembilang (N) tidak melebihi Penyebut (D) dan berupa angka valid.
                                 @else
                                     Periksa kembali angka yang dimasukkan, atau aktifkan "Tidak Ada Pasien" jika hari ini tidak ada kasus.
                                 @endif
@@ -633,8 +654,8 @@
                         </div>
                     @endif
                     <div>
-                        <label class="block text-sm font-semibold text-gray-600 mb-2">Catatan (opsional)</label>
-                        <textarea wire:model="inputs.{{ $selectedMappingId }}.notes" rows="2"
+                        <label for="input-notes-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Catatan (opsional)</label>
+                        <textarea id="input-notes-{{ $selectedMappingId }}" wire:model="inputs.{{ $selectedMappingId }}.notes" rows="2"
                             class="w-full rounded-xl border-2 border-gray-200 p-4 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-100 transition shadow-sm"
                             placeholder="Tambahkan keterangan jika diperlukan..."></textarea>
                     </div>
@@ -652,8 +673,8 @@
                 </span>
                 <span wire:loading wire:target="requestConfirm({{ $selectedMappingId }})">Memproses...</span>
             </button>
-            @unless($canSubmit)
-                <p class="text-center text-xs text-gray-400 -mt-2">Isi Numerator dan Denominator dulu, atau aktifkan "Tidak Ada Pasien".</p>
+            @unless($hasRequiredInput)
+                <p class="text-center text-xs text-gray-500 -mt-2">Isi Pembilang dan Penyebut dulu, atau aktifkan "Tidak Ada Pasien".</p>
             @endunless
         </div>
     @endif
@@ -691,7 +712,7 @@
             x-transition:enter="transition ease-out duration-150"
             x-transition:enter-start="opacity-0"
             x-transition:enter-end="opacity-100"
-            x-transition:leave="transition ease-in duration-100"
+            x-transition:leave="transition ease-out duration-100"
             x-transition:leave-start="opacity-100"
             x-transition:leave-end="opacity-0"
             x-on:keydown.escape.window="open = false; setTimeout(() => $wire.set('showConfirmModal', false), 100)"
@@ -699,10 +720,13 @@
             class="fixed inset-0 z-50 flex items-end sm:items-center justify-center px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/40 backdrop-blur-sm">
             <div
                 x-show="open"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="confirm-input-title-{{ $pendingMappingId }}"
                 x-transition:enter="transition ease-out duration-200"
                 x-transition:enter-start="opacity-0 translate-y-3"
                 x-transition:enter-end="opacity-100 translate-y-0"
-                x-transition:leave="transition ease-in duration-100"
+                x-transition:leave="transition ease-out duration-100"
                 x-transition:leave-start="opacity-100 translate-y-0"
                 x-transition:leave-end="opacity-0 translate-y-2"
                 class="relative bg-white rounded-2xl shadow-2xl w-full sm:max-w-sm flex flex-col max-h-[85dvh]">
@@ -711,7 +735,7 @@
                 <div class="overflow-y-auto flex-1 p-6 space-y-4">
                     {{-- Header --}}
                     <div>
-                        <p class="text-sm font-semibold text-gray-900 leading-snug">{{ $pi['judul'] }}</p>
+                        <p id="confirm-input-title-{{ $pendingMappingId }}" class="text-sm font-semibold text-gray-900 leading-snug">{{ $pi['judul'] }}</p>
                         <p class="text-xs text-gray-400 mt-1">{{ $pi['unit'] }} · {{ $piDate }}</p>
                     </div>
 
@@ -723,12 +747,12 @@
                         @else
                             <div class="flex items-center gap-4">
                                 <div>
-                                    <p class="text-xs text-gray-400">Numerator</p>
+                                    <p class="text-xs text-gray-500">Pembilang</p>
                                     <p class="text-2xl font-bold text-gray-800">{{ $piN }}</p>
                                 </div>
                                 <div class="text-gray-300 text-2xl font-light">/</div>
                                 <div>
-                                    <p class="text-xs text-gray-400">Denumerator</p>
+                                    <p class="text-xs text-gray-500">Penyebut</p>
                                     <p class="text-2xl font-bold text-gray-800">{{ $piD }}</p>
                                 </div>
                                 @if ($piCapaianFmt)
@@ -791,15 +815,18 @@
             x-transition:enter="transition ease-out duration-150"
             x-transition:enter-start="opacity-0"
             x-transition:enter-end="opacity-100"
-            x-transition:leave="transition ease-in duration-100"
+            x-transition:leave="transition ease-out duration-100"
             x-transition:leave-start="opacity-100"
             x-transition:leave-end="opacity-0">
             <div
                 x-show="leaveModal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="leave-guard-title"
                 x-transition:enter="transition ease-out duration-200"
                 x-transition:enter-start="opacity-0 translate-y-4"
                 x-transition:enter-end="opacity-100 translate-y-0"
-                x-transition:leave="transition ease-in duration-100"
+                x-transition:leave="transition ease-out duration-100"
                 x-transition:leave-start="opacity-100 translate-y-0"
                 x-transition:leave-end="opacity-0 translate-y-2"
                 class="w-full sm:max-w-sm bg-white rounded-2xl shadow-xl p-6 space-y-4">
@@ -808,7 +835,7 @@
                         @svg('heroicon-s-exclamation-triangle', 'w-5 h-5 text-red-500', ['aria-hidden' => 'true'])
                     </div>
                     <div>
-                        <p class="font-semibold text-gray-900">Data belum disimpan</p>
+                        <p id="leave-guard-title" class="font-semibold text-gray-900">Data belum disimpan</p>
                         <p class="text-sm text-gray-500 mt-1">Yakin ingin meninggalkan halaman? Data yang sudah diketik akan hilang.</p>
                     </div>
                 </div>
@@ -836,7 +863,7 @@
     </template>
 </div>
 
-{{-- Draft Restore Modal --}}
+{{-- Unsaved input restore modal --}}
 <template x-teleport="body">
     <div
         x-data="{ show: false, draftTime: '', onRestore: null, onDiscard: null }"
@@ -847,15 +874,18 @@
         x-transition:enter="transition ease-out duration-150"
         x-transition:enter-start="opacity-0"
         x-transition:enter-end="opacity-100"
-        x-transition:leave="transition ease-in duration-100"
+        x-transition:leave="transition ease-out duration-100"
         x-transition:leave-start="opacity-100"
         x-transition:leave-end="opacity-0">
         <div
             x-show="show"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="draft-restore-title"
             x-transition:enter="transition ease-out duration-200"
             x-transition:enter-start="opacity-0 translate-y-4"
             x-transition:enter-end="opacity-100 translate-y-0"
-            x-transition:leave="transition ease-in duration-100"
+            x-transition:leave="transition ease-out duration-100"
             x-transition:leave-start="opacity-100 translate-y-0"
             x-transition:leave-end="opacity-0 translate-y-2"
             class="w-full sm:max-w-sm bg-white rounded-2xl shadow-xl p-6 space-y-4">
@@ -864,30 +894,28 @@
                     @svg('heroicon-s-document-text', 'w-5 h-5 text-amber-600', ['aria-hidden' => 'true'])
                 </div>
                 <div>
-                    <p class="font-semibold text-gray-900">Draft tersimpan</p>
-                    <p class="text-sm text-gray-500 mt-1">Ada draft yang belum disimpan (<span x-text="draftTime"></span>). Pulihkan data ini?</p>
+                    <p id="draft-restore-title" class="font-semibold text-gray-900">Perubahan belum disimpan</p>
+                    <p class="text-sm text-gray-500 mt-1">Ada isian yang belum disimpan (<span x-text="draftTime"></span>). Pulihkan isian ini?</p>
                 </div>
             </div>
             <div class="flex flex-col gap-2">
                 <button
                     x-on:click="show = false; if (onRestore) onRestore()"
                     class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-sm font-semibold transition">
-                    Pulihkan Draft
+                    Pulihkan Isian
                 </button>
                 <button
                     x-on:click="show = false; if (onDiscard) onDiscard()"
                     class="w-full py-2.5 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50 active:bg-gray-100 transition">
-                    Buang Draft
+                    Buang Isian
                 </button>
             </div>
         </div>
     </div>
 </template>
 
-{{-- Draft Autosave --}}
-<div x-data="inputHarianDraft()" x-init="init()" class="hidden"></div>
-
-@script
+{{-- Plain (non-@script) tag: Alpine evaluates x-data="inputHarianDraft()" synchronously
+     during its initial DOM walk, before Livewire's @script blocks are guaranteed to have run. --}}
 <script>
     function inputHarianDraft() {
         return {
@@ -998,14 +1026,20 @@
             },
         };
     }
+</script>
 
+<div x-data="inputHarianDraft()" x-init="init()" class="hidden"></div>
+
+<script>
     document.addEventListener('livewire:navigate', (event) => {
-        if (!$wire.selectedMappingId) return;
-        if (!$wire.isDirty && !$wire.$dirty('inputs') && !$wire.showConfirmModal) return;
+        if (!window.Livewire) return;
+        const component = Livewire.find(document.querySelector('[wire\:id]')?.getAttribute('wire:id'));
+        if (!component) return;
+        if (!component.get('selectedMappingId')) return;
+        if (!component.get('isDirty') && !component.get('showConfirmModal')) return;
         event.preventDefault();
         const url = event.detail.url?.href ?? String(event.detail.url);
         window.dispatchEvent(new CustomEvent('show-leave-guard', { detail: { url } }));
     });
 </script>
-@endscript
 </x-filament-panels::page>
