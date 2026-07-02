@@ -28,15 +28,26 @@ colors:
   border-subtle: "#F3F4F6"
   border-default: "#E5E7EB"
   border-strong: "#D1D5DB"
+  section-header-bg: "#F1EDE4"
+  section-header-border: "rgba(0, 0, 0, 0.06)"
+  section-header-desc-dark-contrast: "#1f2937"
+  section-icon: "oklch(0.56 0.16 55)"
+  section-icon-dark: "oklch(0.70 0.18 55)"
+  scrollbar-thumb: "oklch(0.70 0 0 / 0.35)"
+  scrollbar-thumb-hover: "oklch(0.70 0 0 / 0.65)"
+  flash-highlight-amber: "rgb(252 211 77 / 0.45)"
+  flash-highlight-success: "oklch(0.74 0.15 160 / 0.13)"
 typography:
   body:
     fontFamily: "Inter Variable, sans-serif"
     fontFeature: "tabular-nums (semua angka tabel)"
 rounded:
+  xs: "4px"
   sm: "6px"
   md: "8px"
   lg: "12px"
   xl: "16px"
+  full: "9999px"
 spacing:
   1: "4px"
   2: "8px"
@@ -110,6 +121,12 @@ Palet institusional bertumpu pada satu warna brand oranye, dikelilingi empat war
 - **Ink Secondary** (`#6B7280`): teks pendukung, label.
 - **Ink Tertiary** (`#9CA3AF`): placeholder, metadata.
 - **Border Subtle → Strong** (`#F3F4F6` / `#E5E7EB` / `#D1D5DB`): pembatas tabel, divider, hover border input.
+
+### Utility (non-role, dipakai di komponen spesifik)
+- **Section Header Cream** (`#F1EDE4`): latar header section form/card, pemisah visual lembut dari body (bukan warna brand/neutral utama, one-off untuk konteks ini saja).
+- **Scrollbar Thumb** (`oklch(0.70 0 0 / 0.35)` default, `/0.65` hover): scrollbar tipis cross-browser, netral abu-abu agar tidak bersaing dengan brand.
+- **Flash Highlight Amber** (`rgb(252 211 77 / 0.45)`): animasi flash 4 detik saat baris indikator baru dibuat/diubah.
+- **Flash Highlight Success** (`oklch(0.74 0.15 160 / 0.13)`): animasi flash hijau saat baris tervalidasi/disetujui.
 
 ### Named Rules
 **The No Text-on-Brand Rule.** Brand orange (`brand-500`) tidak pernah dipakai sebagai warna teks kecil; kontrasnya (2.9:1) gagal WCAG AA. Untuk teks, turunkan ke `brand-700`.

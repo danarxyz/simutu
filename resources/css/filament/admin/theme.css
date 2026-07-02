@@ -76,6 +76,10 @@
   --duration-base: 150ms;
   --duration-slow: 250ms;
 
+  /* --- Motion Easing (strong curves, per Emil Kowalski's design-eng skill) --- */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
   /* --- Elevation --- */
   /* Shadow HANYA untuk modal — tidak ada shadow card */
   --shadow-modal: 0 20px 60px -10px rgb(0 0 0 / 0.3), 0 8px 24px -4px rgb(0 0 0 / 0.15);
@@ -228,9 +232,41 @@
   background-color: var(--color-brand-600) !important;
 }
 
+/* Mobile sidebar close button: Filament's default close control lives in the
+   topbar, which is easy to miss once the drawer is open on small screens. */
+.simutu-sidebar-mobile-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: auto;
+  border-radius: var(--radius-lg);
+  color: var(--color-text-secondary);
+  background-color: #ffffff;
+  border: 1px solid var(--color-border-default);
+}
+
+.simutu-sidebar-mobile-close:hover {
+  color: var(--color-text-primary);
+  background-color: var(--color-background-secondary);
+}
+
+.simutu-sidebar-mobile-close:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .simutu-sidebar-mobile-close {
+    display: none;
+  }
+}
+
 /* --- Triage Item Utility Classes (home page) --- */
 .triage-urgent {
   background-color: #FFF5F5;
+  /* impeccable-disable-next-line side-tab: sanctioned triage urgency marker, see DESIGN.md Do's and Don'ts */
   border-left: 3px solid var(--color-danger-500);
   border-bottom: 0.5px solid var(--color-border-subtle);
 }
@@ -245,6 +281,7 @@
 
 .triage-attention {
   background-color: #FFFFFF;
+  /* impeccable-disable-next-line side-tab: sanctioned triage urgency marker, see DESIGN.md Do's and Don'ts */
   border-left: 3px solid var(--color-warning-500);
   border-bottom: 0.5px solid var(--color-border-subtle);
 }
@@ -295,6 +332,11 @@ a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
 /* ============================================================
    Scrollbar — thin branded, cross-browser
    ============================================================ */
+
+/* Reserve scrollbar space to prevent layout shift when it appears/disappears */
+html {
+  scrollbar-gutter: stable;
+}
 
 /* Firefox */
 * {

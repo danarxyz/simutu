@@ -79,6 +79,10 @@
   --duration-base: 150ms;
   --duration-slow: 250ms;
 
+  /* --- Motion Easing (strong curves, per Emil Kowalski's design-eng skill) --- */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
   /* --- Elevation --- */
   /* Shadow HANYA untuk modal — tidak ada shadow card */
   --shadow-modal: 0 20px 60px -10px rgb(0 0 0 / 0.3), 0 8px 24px -4px rgb(0 0 0 / 0.15);
@@ -183,6 +187,16 @@
   transition-duration: var(--duration-fast);
 }
 
+/* --- Non-Filament pressable elements: press feedback ---
+   Custom buttons/links in InputHarian, RiwayatHarian, ValidasiPengisian, and
+   DashboardHeroWidget only darkened on :active; they had no physical "press"
+   feel. Applies to any pressable element (Emil Kowalski design-eng skill). */
+button:not([class*="fi-"]):active:not(:disabled),
+a:not([class*="fi-"]):active {
+  transform: scale(0.97);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
 /* --- Button: loading cursor --- */
 .fi-btn[wire\:loading] {
   cursor: wait;
@@ -238,9 +252,41 @@
   background-color: var(--color-brand-600) !important;
 }
 
+/* Mobile sidebar close button: Filament's default close control lives in the
+   topbar, which is easy to miss once the drawer is open on small screens. */
+.simutu-sidebar-mobile-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: auto;
+  border-radius: var(--radius-lg);
+  color: var(--color-text-secondary);
+  background-color: #ffffff;
+  border: 1px solid var(--color-border-default);
+}
+
+.simutu-sidebar-mobile-close:hover {
+  color: var(--color-text-primary);
+  background-color: var(--color-background-secondary);
+}
+
+.simutu-sidebar-mobile-close:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .simutu-sidebar-mobile-close {
+    display: none;
+  }
+}
+
 /* --- Triage Item Utility Classes (home page) --- */
 .triage-urgent {
   background-color: #FFF5F5;
+  /* impeccable-disable-next-line side-tab: sanctioned triage urgency marker, see DESIGN.md Do's and Don'ts */
   border-left: 3px solid var(--color-danger-500);
   border-bottom: 0.5px solid var(--color-border-subtle);
 }
@@ -255,6 +301,7 @@
 
 .triage-attention {
   background-color: #FFFFFF;
+  /* impeccable-disable-next-line side-tab: sanctioned triage urgency marker, see DESIGN.md Do's and Don'ts */
   border-left: 3px solid var(--color-warning-500);
   border-bottom: 0.5px solid var(--color-border-subtle);
 }
@@ -297,6 +344,11 @@ a:not([class*="fi-"]):not([class*="triage"]):focus-visible {
 /* ============================================================
    Scrollbar — thin branded, cross-browser
    ============================================================ */
+
+/* Reserve scrollbar space to prevent layout shift when it appears/disappears */
+html {
+  scrollbar-gutter: stable;
+}
 
 /* Firefox */
 * {
@@ -410,6 +462,7 @@ th.fi-ta-header-cell.fi-align-end:last-child {
   color: var(--color-text-primary) !important;
 }
 
+/* impeccable-disable-next-line side-tab, gray-on-color: Tailwind v4 safelist string (class-name list for dynamic Blade classes), not an applied CSS rule */
 @source inline("grid grid-cols-7 gap-1 gap-2 gap-3 gap-4 p-2 p-3 p-4 px-3 px-4 py-1.5 py-2 py-3 pt-2 mb-2 bg-white bg-gray-50 bg-gray-100 bg-primary-50 bg-primary-600 bg-primary-700 bg-emerald-500 bg-amber-400 bg-gray-300 border border-gray-100 border-gray-200 border-b border-t rounded-lg rounded-xl rounded-full text-xs text-sm text-gray-400 text-gray-500 text-gray-600 text-gray-700 text-gray-800 text-white text-primary-600 text-danger-600 font-medium font-semibold font-bold w-full w-1.5 w-2 w-4 w-5 h-1.5 h-2 h-4 h-5 flex items-center justify-between space-y-3 space-y-4 space-y-6 mt-0.5 mt-1 mt-3 mt-4 mb-1 mb-3 pl-3 leading-snug hover:bg-gray-50 hover:bg-gray-100 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 ring-2 ring-primary-500 ring-offset-1 transition cursor-pointer cursor-default disabled:opacity-60 opacity-60 capitalize uppercase tracking-wide overflow-hidden border-l-2 border-gray-300 prose prose-xs prose-sm max-w-none bg-success-50 bg-danger-50 border-success-200 border-danger-200 bg-success-500 bg-danger-500 text-success-700 text-danger-700 w-9 h-9 shrink-0 gap-3");
 
 /* ============================================================
