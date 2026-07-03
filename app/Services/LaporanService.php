@@ -38,27 +38,31 @@ class LaporanService
 
     public function getIncompleteDaysCount(Unit $unit, int $year, int $month): int
     {
-        $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-            ->where('unit_id', $unit->id)
-            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
-            ->pluck('id');
+        $cacheKey = "monitoring:progress:count:{$unit->id}:{$year}:{$month}";
 
-        if ($mappingIds->isEmpty()) {
-            return 0;
-        }
+        return $this->cache->remember($cacheKey, now()->addMinutes(15), function () use ($unit, $year, $month) {
+            $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                ->where('unit_id', $unit->id)
+                ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
+                ->pluck('id');
 
-        $targetMonth = Carbon::createFromDate($year, $month, 1);
+            if ($mappingIds->isEmpty()) {
+                return 0;
+            }
 
-        $filledDays = DailyInput::withoutGlobalScope(MappingUnitScope::class)
-            ->whereIn('mapping_id', $mappingIds)
-            ->where('input_date', '>=', $targetMonth->copy()->startOfMonth())
-            ->where('input_date', '<', $targetMonth->copy()->addMonth()->startOfMonth())
-            ->select('input_date')
-            ->groupBy('input_date')
-            ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$mappingIds->count()])
-            ->count();
+            $targetMonth = Carbon::createFromDate($year, $month, 1);
 
-        return $targetMonth->daysInMonth - $filledDays;
+            $filledDays = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+                ->whereIn('mapping_id', $mappingIds)
+                ->where('input_date', '>=', $targetMonth->copy()->startOfMonth())
+                ->where('input_date', '<', $targetMonth->copy()->addMonth()->startOfMonth())
+                ->select('input_date')
+                ->groupBy('input_date')
+                ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$mappingIds->count()])
+                ->count();
+
+            return $targetMonth->daysInMonth - $filledDays;
+        });
     }
 
     /**
@@ -404,6 +408,8 @@ class LaporanService
         if (empty($completedQuarters)) {
             foreach ($tableData as &$row) {
                 $row['pdsa_quarters'] = [];
+                $row['pdsa_record_id'] = null;
+                $row['pdsa_status'] = null;
             }
 
             return $tableData;
@@ -448,6 +454,15 @@ class LaporanService
             }
 
             $row['pdsa_quarters'] = $pdsaQuarters;
+
+            if (count($completedQuarters) === 1) {
+                $pdsa = $pdsaQuarters[$completedQuarters[0]]['pdsa'] ?? null;
+                $row['pdsa_record_id'] = $pdsa?->id;
+                $row['pdsa_status'] = $pdsa?->status;
+            } else {
+                $row['pdsa_record_id'] = null;
+                $row['pdsa_status'] = null;
+            }
         }
 
         return $tableData;
@@ -647,6 +662,45 @@ class LaporanService
         }
 
         return $results;
+    }
+
+    /**
+     * Bulk quarterly aggregate for many mappings at once: fetches each of the
+     * quarter's 3 months via getCapaianBulananBulk() (one query per month for
+     * missing cache entries) instead of a per-mapping query pair per month.
+     *
+     * @param  int[]  $mappingIds
+     * @return Collection<int, array{capaian_persen: float|null, status: string|null, bulan_dengan_data: int}>
+     */
+    public function getAgregatTriwulanBulk(array $mappingIds, int $tahun, int $triwulan): Collection
+    {
+        $bulanAwal = ($triwulan - 1) * 3 + 1;
+
+        $perMonth = collect(range($bulanAwal, $bulanAwal + 2))
+            ->map(fn (int $bulan) => $this->getCapaianBulananBulk($mappingIds, $tahun, $bulan));
+
+        return collect($mappingIds)->mapWithKeys(function (int $mappingId) use ($perMonth) {
+            $capaians = $perMonth
+                ->map(fn (Collection $byMapping) => $byMapping->get($mappingId)['capaian_persen'] ?? null)
+                ->filter(fn ($c) => $c !== null);
+
+            if ($capaians->isEmpty()) {
+                return [$mappingId => ['capaian_persen' => null, 'status' => null, 'bulan_dengan_data' => 0]];
+            }
+
+            $avg = round($capaians->avg(), 2);
+            $snapshot = $this->getMappingSnapshot($mappingId);
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+            $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
+
+            return [$mappingId => [
+                'capaian_persen' => $avg,
+                'status' => $target !== null
+                    ? ($targetType->isAchieved($avg, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    : null,
+                'bulan_dengan_data' => $capaians->count(),
+            ]];
+        });
     }
 
     private function getMappingSnapshot(int $mappingId): array
