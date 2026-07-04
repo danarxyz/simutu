@@ -42,6 +42,12 @@ class AssembleKamusRsPdfJob implements ShouldQueue
         return [30, 60, 120];
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['export', 'kamus-rs', 'pdf-assembly', "book:{$this->bookId}", "export:{$this->exportId}", "user:{$this->userId}"];
+    }
+
     public function handle(KamusPdfAssembler $assembler): void
     {
         $book = Book::findOrFail($this->bookId);

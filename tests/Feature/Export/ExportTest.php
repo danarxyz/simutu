@@ -391,6 +391,23 @@ class ExportTest extends TestCase
         Storage::disk('local')->assertMissing('exports/signed.pdf');
     }
 
+    // ─── ExportPreview Livewire (halaman /exports/{id}/view) ─────────────────
+
+    public function test_export_preview_mount_tidak_error_untuk_semua_status(): void
+    {
+        foreach (ExportStatus::cases() as $status) {
+            $export = Export::create([
+                'user_id' => $this->manager->id,
+                'type'    => 'laporan_unit_pdf',
+                'status'  => $status,
+                'filters' => [],
+            ]);
+
+            Livewire::test(\App\Livewire\ExportPreview::class, ['export' => $export])
+                ->assertOk();
+        }
+    }
+
     // ─── supersedePreviousExports ─────────────────────────────────────────────
 
     public function test_supersede_export_lama_dengan_tipe_sama(): void

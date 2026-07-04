@@ -44,6 +44,12 @@ class ExportLaporanExcelJob implements ShouldQueue, PreparesForDispatch
         return Export::where('id', $this->exportId)->exists();
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['export', 'excel', "export:{$this->exportId}", "user:{$this->userId}"];
+    }
+
     public function backoff(): array
     {
         return [30, 60, 120];
