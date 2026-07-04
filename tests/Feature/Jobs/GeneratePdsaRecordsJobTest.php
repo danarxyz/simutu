@@ -9,14 +9,19 @@ use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Setting;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\LaporanService;
 use Carbon\Carbon;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class GeneratePdsaRecordsJobTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected bool $seed = true;
+    protected string $seeder = RolesAndPermissionsSeeder::class;
 
     /**
      * Helper: set Carbon::now() to exactly the PDSA cutoff date for a given quarter.
@@ -53,9 +58,9 @@ class GeneratePdsaRecordsJobTest extends TestCase
     /**
      * Helper: create an IndicatorUnitMapping with an active book.
      */
-    private function createActiveMappingWithBook(): IndicatorUnitMapping
+    private function createActiveMappingWithBook(int $year = 2026): IndicatorUnitMapping
     {
-        $book = Book::factory()->active()->create();
+        $book = Book::factory()->active()->create(['year' => $year]);
         $indicator = Indicator::factory()->create();
         $unit = Unit::factory()->create();
 
@@ -79,14 +84,14 @@ class GeneratePdsaRecordsJobTest extends TestCase
         $mapping = $this->createActiveMappingWithBook();
 
         $this->mock(LaporanService::class, function ($mock) use ($mapping) {
-            $mock->shouldReceive('getAgregatTriwulan')
+            $mock->shouldReceive('getAgregatTriwulanBulk')
                 ->once()
-                ->with($mapping->id, 2026, 1)
-                ->andReturn([
+                ->with([$mapping->id], 2026, 1)
+                ->andReturn(collect([$mapping->id => [
                     'capaian_persen'   => 83.33,
                     'status'           => 'Tidak Tercapai',
                     'bulan_dengan_data' => 3,
-                ]);
+                ]]));
         });
 
         // Act
@@ -109,14 +114,14 @@ class GeneratePdsaRecordsJobTest extends TestCase
         $mapping = $this->createActiveMappingWithBook();
 
         $this->mock(LaporanService::class, function ($mock) use ($mapping) {
-            $mock->shouldReceive('getAgregatTriwulan')
+            $mock->shouldReceive('getAgregatTriwulanBulk')
                 ->once()
-                ->with($mapping->id, 2026, 1)
-                ->andReturn([
+                ->with([$mapping->id], 2026, 1)
+                ->andReturn(collect([$mapping->id => [
                     'capaian_persen'   => 100.0,
                     'status'           => 'Tercapai',
                     'bulan_dengan_data' => 3,
-                ]);
+                ]]));
         });
 
         // Act
@@ -134,14 +139,14 @@ class GeneratePdsaRecordsJobTest extends TestCase
         $mapping = $this->createActiveMappingWithBook();
 
         $this->mock(LaporanService::class, function ($mock) use ($mapping) {
-            $mock->shouldReceive('getAgregatTriwulan')
+            $mock->shouldReceive('getAgregatTriwulanBulk')
                 ->once()
-                ->with($mapping->id, 2026, 1)
-                ->andReturn([
+                ->with([$mapping->id], 2026, 1)
+                ->andReturn(collect([$mapping->id => [
                     'capaian_persen'   => null,
                     'status'           => 'Tidak Tercapai',
                     'bulan_dengan_data' => 0,
-                ]);
+                ]]));
         });
 
         // Act
@@ -159,14 +164,14 @@ class GeneratePdsaRecordsJobTest extends TestCase
         $mapping = $this->createActiveMappingWithBook();
 
         $this->mock(LaporanService::class, function ($mock) use ($mapping) {
-            $mock->shouldReceive('getAgregatTriwulan')
-                ->twice()
-                ->with($mapping->id, 2026, 1)
-                ->andReturn([
+            $mock->shouldReceive('getAgregatTriwulanBulk')
+                ->once()
+                ->with([$mapping->id], 2026, 1)
+                ->andReturn(collect([$mapping->id => [
                     'capaian_persen'   => 66.67,
                     'status'           => 'Tidak Tercapai',
                     'bulan_dengan_data' => 2,
-                ]);
+                ]]));
         });
 
         $service = app(LaporanService::class);
@@ -177,6 +182,117 @@ class GeneratePdsaRecordsJobTest extends TestCase
 
         // Assert — only one record created
         $this->assertDatabaseCount('pdsa_records', 1);
+    }
+
+    /**
+     * Fix audit scheduler: job PDSA dulunya cuma boleh proses dalam window
+     * cutoffDate..cutoffDate+3 hari. Untuk PDSA ini dulu jauh lebih riskan karena
+     * cutoff-nya cuma 4x setahun (per kuartal). Batas atas window sudah dihapus
+     * (lihat GeneratePdsaRecordsJob::handle) sehingga job sekarang self-healing:
+     * selama masih di kuartal evaluasi yang sama, tick berikutnya yang berhasil
+     * tetap memproses triwulan itu, berapa pun lama downtime-nya.
+     */
+    public function test_recovers_even_after_the_old_fixed_catchup_window_would_have_expired(): void
+    {
+        $this->setCutoffDayForPdsa(quarter: 1, evalYear: 2026);
+        // Dulu window = cutoff .. cutoff+3. Majukan 4 hari lagi (dulu: permanen ke-skip).
+        Carbon::setTestNow(Carbon::now()->addDays(4));
+
+        $mapping = $this->createActiveMappingWithBook();
+
+        $this->mock(LaporanService::class, function ($mock) use ($mapping) {
+            $mock->shouldReceive('getAgregatTriwulanBulk')
+                ->once()
+                ->with([$mapping->id], 2026, 1)
+                ->andReturn(collect([$mapping->id => [
+                    'capaian_persen'    => 83.33,
+                    'status'            => 'Tidak Tercapai',
+                    'bulan_dengan_data' => 3,
+                ]]));
+        });
+
+        app(GeneratePdsaRecordsJob::class)->handle(app(LaporanService::class));
+
+        $this->assertDatabaseHas('pdsa_records', [
+            'mapping_id'         => $mapping->id,
+            'trigger_quarter'    => 1,
+            'trigger_year_start' => 2026,
+        ]);
+    }
+
+    /**
+     * Fix audit scheduler: karena job self-healing (tanpa batas atas window) dan
+     * dijadwalkan dailyAt, job ini bisa terpanggil berkali-kali untuk kuartal yang
+     * sama pada hari-hari berbeda selama sisa periode itu. firstOrCreate() sudah
+     * mencegah duplikasi RECORD; fix `wasRecentlyCreated` di GeneratePdsaRecordsJob
+     * memastikan notifikasi ke manajer unit juga cuma terkirim SEKALI.
+     */
+    public function test_repeated_daily_runs_within_the_catchup_window_do_not_resend_notifications(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+
+        $this->setCutoffDayForPdsa(quarter: 1, evalYear: 2026);
+        $mapping = $this->createActiveMappingWithBook();
+
+        $manager = User::factory()->create(['is_active' => true]);
+        $manager->assignRole('penanggungjawab_unit');
+        $manager->units()->attach($mapping->unit_id);
+
+        $this->mock(LaporanService::class, function ($mock) use ($mapping) {
+            $mock->shouldReceive('getAgregatTriwulanBulk')
+                ->once()
+                ->with([$mapping->id], 2026, 1)
+                ->andReturn(collect([$mapping->id => [
+                    'capaian_persen'    => 66.67,
+                    'status'            => 'Tidak Tercapai',
+                    'bulan_dengan_data' => 2,
+                ]]));
+        });
+
+        $service = app(LaporanService::class);
+
+        // Hari pertama dalam window (cutoff).
+        app(GeneratePdsaRecordsJob::class)->handle($service);
+
+        // Cron berikutnya, masih dalam window yang sama (cutoff+1).
+        Carbon::setTestNow(Carbon::now()->addDay());
+        app(GeneratePdsaRecordsJob::class)->handle($service);
+
+        $this->assertDatabaseCount('pdsa_records', 1);
+        $this->assertDatabaseCount('notifications', 1);
+    }
+
+    public function test_recovers_quarterly_backlog_after_crossing_into_a_later_month(): void
+    {
+        Setting::create(['key' => 'grace_period_days', 'value' => '5']);
+        Carbon::setTestNow(Carbon::create(2026, 5, 15, 0, 15));
+
+        $mapping = $this->createActiveMappingWithBook(2026);
+
+        $this->mock(LaporanService::class, function ($mock) use ($mapping) {
+            $mock->shouldReceive('getAgregatTriwulanBulk')
+                ->once()
+                ->with([$mapping->id], 2026, 1)
+                ->andReturn(collect([$mapping->id => [
+                    'capaian_persen' => 66.67,
+                    'status' => 'Tidak Tercapai',
+                    'bulan_dengan_data' => 3,
+                ]]));
+        });
+
+        app(GeneratePdsaRecordsJob::class)->handle(app(LaporanService::class));
+
+        $this->assertDatabaseHas('pdsa_records', [
+            'mapping_id' => $mapping->id,
+            'trigger_quarter' => 1,
+            'trigger_year_start' => 2026,
+        ]);
+        $this->assertDatabaseHas('scheduled_job_runs', [
+            'job_name' => 'generate_pdsa_records',
+            'period_key' => '2026-Q1',
+            'status' => 'success',
+            'records_created' => 1,
+        ]);
     }
 
     public function test_does_not_process_inactive_book_mappings(): void
@@ -201,7 +317,7 @@ class GeneratePdsaRecordsJobTest extends TestCase
 
         $this->mock(LaporanService::class, function ($mock) {
             // Should never be called — the job should filter out non-active books
-            $mock->shouldReceive('getAgregatTriwulan')->never();
+            $mock->shouldReceive('getAgregatTriwulanBulk')->never();
         });
 
         // Act

@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\SubmissionPeriod;
 use App\Models\User;
 use App\Services\WaNotificationService;
+use Carbon\Carbon;
 use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
@@ -33,6 +34,12 @@ class LockSubmissionPeriodsJob implements ShouldQueue
         $this->onQueue('scheduled');
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['scheduler', 'submission-periods'];
+    }
+
     /**
      * Execute the job.
      */
@@ -46,16 +53,30 @@ class LockSubmissionPeriodsJob implements ShouldQueue
         SubmissionPeriod::where('is_open', true)
             ->whereNotNull('open_until')
             ->where('open_until', '<=', now())
-            ->chunk(100, function ($periods) use ($now) {
+            ->chunkById(100, function ($periods) use ($now) {
+                $unitIds = $periods->pluck('unit_id')->unique()->filter();
+
+                // Get all relevant users in one query
+                $users = User::whereHas('units', fn ($q) => $q->whereIn('units.id', $unitIds))
+                    ->whereHas('roles', fn ($q) => $q->whereIn('name', ['pengisi_data_unit', 'penanggungjawab_unit']))
+                    ->with('units')
+                    ->get();
+
+                // Group users by unit ID
+                $usersByUnit = $users->flatMap(function ($user) {
+                    return $user->units->map(fn ($unit) => [
+                        'unit_id' => $unit->id,
+                        'user' => $user,
+                    ]);
+                })->groupBy('unit_id');
+
                 foreach ($periods as $period) {
                     $period->update(['is_open' => false, 'locked_at' => $now]);
 
                     $period->loadMissing('unit');
-                    $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+                    $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
 
-                    $unitUsers = User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
-                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['pengisi_data_unit', 'penanggungjawab_unit']))
-                        ->get();
+                    $unitUsers = $usersByUnit->get($period->unit_id, collect())->pluck('user');
 
                     Notification::make()
                         ->title('Periode Input Dikunci Kembali')
@@ -68,15 +89,38 @@ class LockSubmissionPeriodsJob implements ShouldQueue
         // Find open periods and check if they have passed their grace period
         SubmissionPeriod::where('is_open', true)
             ->whereNull('open_until')
-            ->chunk(100, function ($periods) use ($now, $graceDays) {
-            foreach ($periods as $period) {
-                // The cutoff date is the start of the next month + grace days
-                $cutoffDate = \Carbon\Carbon::create($period->period_year, $period->period_month, 1)
-                                ->addMonth()
-                                ->addDays($graceDays)
-                                ->startOfDay();
+            ->chunkById(100, function ($periods) use ($now, $graceDays) {
+                // First, determine which periods should be locked
+                $periodsToLock = $periods->filter(function ($period) use ($now, $graceDays) {
+                    $cutoffDate = Carbon::create($period->period_year, $period->period_month, 1)
+                        ->addMonth()
+                        ->addDays($graceDays)
+                        ->startOfDay();
 
-                if ($now->greaterThanOrEqualTo($cutoffDate)) {
+                    return $now->greaterThanOrEqualTo($cutoffDate);
+                });
+
+                if ($periodsToLock->isEmpty()) {
+                    return;
+                }
+
+                $unitIds = $periodsToLock->pluck('unit_id')->unique()->filter();
+
+                // Get all relevant users in one query
+                $users = User::whereHas('units', fn ($q) => $q->whereIn('units.id', $unitIds))
+                    ->whereHas('roles', fn ($q) => $q->whereIn('name', ['pengisi_data_unit', 'penanggungjawab_unit']))
+                    ->with('units')
+                    ->get();
+
+                // Group users by unit ID
+                $usersByUnit = $users->flatMap(function ($user) {
+                    return $user->units->map(fn ($unit) => [
+                        'unit_id' => $unit->id,
+                        'user' => $user,
+                    ]);
+                })->groupBy('unit_id');
+
+                foreach ($periodsToLock as $period) {
                     $period->update([
                         'is_open' => false,
                         'locked_at' => $now,
@@ -84,23 +128,21 @@ class LockSubmissionPeriodsJob implements ShouldQueue
 
                     $period->loadMissing('unit.picUser');
 
-                    $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
+                    $monthYear = Carbon::create($period->period_year, $period->period_month)->translatedFormat('F Y');
 
                     if ($period->unit) {
                         app(WaNotificationService::class)->dispatchForUnit(
                             WaEventType::SubmissionLocked,
                             $period->unit,
                             [
-                                'unit_name'  => $period->unit->name,
-                                'pic_name'   => $period->unit->picUser?->name ?? '-',
+                                'unit_name' => $period->unit->name,
+                                'pic_name' => $period->unit->picUser?->name ?? '-',
                                 'month_year' => $monthYear,
                             ]
                         );
                     }
 
-                    $unitUsers = User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
-                        ->whereHas('roles', fn ($q) => $q->whereIn('name', ['pengisi_data_unit', 'penanggungjawab_unit']))
-                        ->get();
+                    $unitUsers = $usersByUnit->get($period->unit_id, collect())->pluck('user');
 
                     Notification::make()
                         ->title('Periode Input Dikunci')
@@ -113,8 +155,7 @@ class LockSubmissionPeriodsJob implements ShouldQueue
                         ])
                         ->sendToDatabase($unitUsers);
                 }
-            }
-        });
+            });
     }
 
     public function failed(?\Throwable $exception): void

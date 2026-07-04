@@ -6,14 +6,16 @@ namespace App\Jobs;
 
 use App\Enums\BookStatus;
 use App\Enums\RecordStatus;
+use App\Enums\SettingKey;
+use App\Jobs\Concerns\TracksScheduledJobRun;
+use App\Models\Book;
 use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
+use App\Models\Scopes\MappingUnitScope;
 use App\Models\Scopes\UnitScope;
-use App\Models\Unit;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\LaporanService;
-use App\Enums\SettingKey;
-use App\Models\Setting;
 use Carbon\Carbon;
 use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
@@ -30,107 +32,170 @@ use Illuminate\Queue\SerializesModels;
 #[FailOnTimeout]
 class GeneratePdsaRecordsJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TracksScheduledJobRun;
 
     public int $timeout = 300;
+
+    private const JOB_NAME = 'generate_pdsa_records';
 
     public function __construct()
     {
         $this->onQueue('scheduled');
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['scheduler', 'pdsa'];
+    }
+
     /**
      * Execute the job.
      *
-     * Runs daily at 00:15, but only processes on the exact day after grace period ends
-     * for January, April, July, October.
-     * Evaluates the just-completed quarter and auto-generates PdsaRecord entries
-     * for every active IndicatorUnitMapping whose quarterly aggregate is 'Tidak Tercapai'.
+     * Runs daily at 00:15, but only evaluates once we're in the quarter following
+     * January, April, July, or October's just-completed quarter. Evaluates the
+     * just-completed quarter and auto-generates PdsaRecord entries for every
+     * active IndicatorUnitMapping whose quarterly aggregate is 'Tidak Tercapai'.
+     * No upper bound on the catch-up window: if a run is missed (server downtime),
+     * the next successful run within the same evaluation quarter will self-heal,
+     * since record creation is idempotent and notifications only fire for
+     * newly-created records. A run that dies mid-flight (timeout, worker crash)
+     * is recovered by recoverStaleRuns() so the next tick retries it instead of
+     * leaving it stuck at status='running' forever.
      */
     public function handle(LaporanService $laporanService): void
     {
+        $this->recoverStaleRuns(self::JOB_NAME);
+
         $now = now();
-
-        if (!in_array($now->month, [1, 4, 7, 10])) {
-            return; // Only process at the start of a new quarter
-        }
-
-        [$quarter, $evalYear] = match ($now->month) {
-            1  => [4, $now->year - 1],
-            4  => [1, $now->year],
-            7  => [2, $now->year],
-            10 => [3, $now->year],
-        };
-
-        // For PDSA, the evaluated month is the last month of the quarter: Mar, Jun, Sep, Dec
-        $evalMonth = match ($quarter) {
-            1 => 3,
-            2 => 6,
-            3 => 9,
-            4 => 12,
-        };
-
         $graceDays = (int) Setting::get(SettingKey::GracePeriodDays);
-        $cutoffDate = Carbon::create($evalYear, $evalMonth, 1)
-            ->addMonth()
-            ->addDays($graceDays)
-            ->startOfDay();
 
-        // Only run on the exact cutoff date
-        $windowEnd = $cutoffDate->copy()->addDays(3);
-        if ($now->lt($cutoffDate) || $now->gt($windowEnd)) {
-            return;
+        foreach ($this->eligiblePeriods($now, $graceDays) as [$evalYear, $quarter]) {
+            $this->processPeriod($laporanService, $evalYear, $quarter);
         }
+    }
+
+    /** @return array<int, array{0: int, 1: int}> */
+    private function eligiblePeriods(Carbon $now, int $graceDays): array
+    {
+        $completed = $this->completedPeriodKeys(self::JOB_NAME);
+
+        return Book::query()
+            ->where('status', BookStatus::Active)
+            ->pluck('year')
+            ->unique()
+            ->flatMap(function (int $year) use ($now, $graceDays, $completed): array {
+                $periods = [];
+
+                for ($quarter = 1; $quarter <= 4; $quarter++) {
+                    $cutoffDate = Carbon::create($year, $this->quarterEndMonth($quarter), 1)
+                        ->addMonth()
+                        ->addDays($graceDays)
+                        ->startOfDay();
+
+                    if ($now->gte($cutoffDate) && ! isset($completed[$this->periodKey($year, $quarter)])) {
+                        $periods[] = [$year, $quarter];
+                    }
+                }
+
+                return $periods;
+            })
+            ->values()
+            ->all();
+    }
+
+    private function processPeriod(LaporanService $laporanService, int $evalYear, int $quarter): void
+    {
+        $run = $this->beginRun(self::JOB_NAME, $this->periodKey($evalYear, $quarter), [
+            'period_type' => 'quarterly',
+            'period_month' => null,
+            'period_quarter' => $quarter,
+            'period_year' => $evalYear,
+        ]);
 
         $affectedUnitIds = collect();
+        $recordsCreated = 0;
 
-        IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-            ->whereHas('bookIndicator.book', fn ($q) => $q->where('status', BookStatus::Active))
-            ->chunk(100, function ($mappings) use ($laporanService, $quarter, $evalYear, &$affectedUnitIds) {
+        try {
+            IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->whereHas('bookIndicator.book', fn ($q) => $q
+                ->where('status', BookStatus::Active)
+                ->where('year', $evalYear))
+            ->chunk(100, function ($mappings) use ($laporanService, $quarter, $evalYear, &$affectedUnitIds, &$recordsCreated) {
+                $agregatByMapping = $laporanService->getAgregatTriwulanBulk($mappings->pluck('id')->all(), $evalYear, $quarter);
+
                 foreach ($mappings as $mapping) {
-                    $agregat = $laporanService->getAgregatTriwulan($mapping->id, $evalYear, $quarter);
+                    $agregat = $agregatByMapping->get($mapping->id, ['status' => null, 'bulan_dengan_data' => 0]);
 
                     if ($agregat['status'] !== 'Tidak Tercapai' || ($agregat['bulan_dengan_data'] ?? 0) <= 0) {
                         continue;
                     }
 
                     try {
-                        PdsaRecord::withoutGlobalScope(UnitScope::class)
+                        $record = PdsaRecord::withoutGlobalScope(MappingUnitScope::class)
                             ->firstOrCreate(
                                 [
-                                    'mapping_id'         => $mapping->id,
-                                    'trigger_quarter'    => $quarter,
+                                    'mapping_id' => $mapping->id,
+                                    'trigger_quarter' => $quarter,
                                     'trigger_year_start' => $evalYear,
                                 ],
                                 ['status' => RecordStatus::Pending]
                             );
-                        $affectedUnitIds->push($mapping->unit_id);
+
+                        if ($record->wasRecentlyCreated) {
+                            $affectedUnitIds->push($mapping->unit_id);
+                            $recordsCreated++;
+                        }
                     } catch (UniqueConstraintViolationException) {
                         // Idempotent — a concurrent run already created it, skip silently.
                     }
                 }
             });
 
-        $uniqueUnitIds = $affectedUnitIds->unique()->values();
-        $unitsById     = Unit::whereIn('id', $uniqueUnitIds)->get()->keyBy('id');
+            $notified = $this->notifyUnitManagers(
+                $affectedUnitIds,
+                fn ($unit) => Notification::make()
+                    ->title('PDSA Baru Perlu Diisi')
+                    ->body("Unit {$unit?->name}, Triwulan {$quarter} {$evalYear}: PDSA baru tersedia.")
+                    ->actions([
+                        NotificationAction::make('lihat')
+                            ->label('Buka PDSA')
+                            ->url(url('/unit/resources/pdsa-records')),
+                    ]),
+            );
 
-        $uniqueUnitIds->each(function (int $unitId) use ($quarter, $evalYear, $unitsById) {
-            $managers = User::whereHas('roles', fn ($q) => $q->where('name', 'penanggungjawab_unit'))
-                ->whereHas('units', fn ($q) => $q->where('units.id', $unitId))
-                ->get();
+            $run->update([
+                'status' => 'success',
+                'finished_at' => now(),
+                'records_created' => $recordsCreated,
+                'notifications_sent' => $notified,
+            ]);
+        } catch (\Throwable $exception) {
+            $run->update([
+                'status' => 'failed',
+                'finished_at' => now(),
+                'records_created' => $recordsCreated,
+                'notifications_sent' => $affectedUnitIds->unique()->count(),
+                'error_message' => $exception->getMessage(),
+            ]);
 
-            $unit = $unitsById->get($unitId);
+            throw $exception;
+        }
+    }
 
-            Notification::make()
-                ->title('PDSA Baru Perlu Diisi')
-                ->body("Unit {$unit?->name} — Triwulan {$quarter} {$evalYear} — PDSA baru tersedia.")
-                ->actions([
-                    NotificationAction::make('lihat')
-                        ->label('Buka PDSA')
-                        ->url(url('/unit/resources/pdsa-records')),
-                ])
-                ->sendToDatabase($managers);
-        });
+    private function quarterEndMonth(int $quarter): int
+    {
+        return match ($quarter) {
+            1 => 3,
+            2 => 6,
+            3 => 9,
+            4 => 12,
+        };
+    }
+
+    private function periodKey(int $year, int $quarter): string
+    {
+        return sprintf('%04d-Q%d', $year, $quarter);
     }
 
     public function failed(?\Throwable $exception): void

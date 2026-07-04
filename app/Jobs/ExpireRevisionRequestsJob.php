@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Enums\RevisionStatus;
 use App\Models\RevisionRequest;
+use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -16,23 +17,25 @@ class ExpireRevisionRequestsJob implements ShouldQueue
 
     public function handle(): void
     {
-        $expired = RevisionRequest::where('status', RevisionStatus::Pending)
+        RevisionRequest::where('status', RevisionStatus::Pending)
             ->where('created_at', '<', now()->subDays(14))
             ->with('submissionPeriod.unit', 'user')
-            ->get();
+            ->chunkById(100, function ($expired) {
+                foreach ($expired as $request) {
+                    $request->update(['status' => RevisionStatus::Expired]);
 
-        foreach ($expired as $request) {
-            $request->update(['status' => RevisionStatus::Expired]);
+                    $period = $request->submissionPeriod;
+                    if ($period && $period->unit && $request->user) {
+                        $monthYear = Carbon::create($period->period_year, $period->period_month, 1)
+                            ->translatedFormat('F Y');
 
-            $period    = $request->submissionPeriod;
-            $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month, 1)
-                ->translatedFormat('F Y');
-
-            Notification::make()
-                ->title('Pengajuan Buka Periode Kadaluarsa')
-                ->body("Pengajuan untuk periode {$monthYear} unit {$period->unit->name} tidak mendapat respons selama 14 hari dan otomatis ditutup.")
-                ->warning()
-                ->sendToDatabase($request->user);
-        }
+                        Notification::make()
+                            ->title('Pengajuan Buka Periode Kadaluarsa')
+                            ->body("Pengajuan untuk periode {$monthYear} unit {$period->unit->name} tidak mendapat respons selama 14 hari dan otomatis ditutup.")
+                            ->warning()
+                            ->sendToDatabase($request->user);
+                    }
+                }
+            });
     }
 }

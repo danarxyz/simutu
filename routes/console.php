@@ -17,16 +17,16 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command(SyncSubmissionPeriods::class)->monthlyOn(1, '00:01');
-Schedule::job(new LockSubmissionPeriodsJob())->dailyAt('00:05');
-Schedule::job(new GenerateAtlRecordsJob())->dailyAt('00:10');
-Schedule::job(new GeneratePdsaRecordsJob())->dailyAt('00:15');
-Schedule::job(new CheckWaScheduleJob())->dailyAt('08:00');
+Schedule::command(SyncSubmissionPeriods::class)->dailyAt('00:01')->withoutOverlapping();
+Schedule::job(new LockSubmissionPeriodsJob())->dailyAt('00:05')->withoutOverlapping();
+Schedule::job(new GenerateAtlRecordsJob())->dailyAt('00:10')->withoutOverlapping();
+Schedule::job(new GeneratePdsaRecordsJob())->dailyAt('00:15')->withoutOverlapping();
+Schedule::job(new CheckWaScheduleJob())->dailyAt('08:00')->withoutOverlapping();
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
-Schedule::command('activitylog:clean --days=365')->monthly();
-Schedule::command('model:prune', ['--model' => [DatabaseNotification::class]])->weekly();
-Schedule::job(new CleanupExpiredExportsJob())->dailyAt('02:00');
-Schedule::job(new PollFonnteDevice())->everyMinute();
-Schedule::job(new ExpireRevisionRequestsJob())->dailyAt('01:00');
-Schedule::command('backup:clean')->dailyAt('02:30');
-Schedule::command('backup:run')->dailyAt('02:45');
+Schedule::command('activitylog:clean --days=365')->monthly()->withoutOverlapping();
+Schedule::command('model:prune', ['--model' => [DatabaseNotification::class]])->weekly()->withoutOverlapping();
+Schedule::job(new CleanupExpiredExportsJob())->dailyAt('02:00')->withoutOverlapping();
+Schedule::job(new PollFonnteDevice())->everyMinute()->withoutOverlapping();
+Schedule::job(new ExpireRevisionRequestsJob())->dailyAt('01:00')->withoutOverlapping();
+Schedule::command('backup:clean')->dailyAt('02:30')->withoutOverlapping();
+Schedule::command('backup:run')->dailyAt('02:45')->withoutOverlapping();

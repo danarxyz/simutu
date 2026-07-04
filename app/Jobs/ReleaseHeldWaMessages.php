@@ -19,16 +19,18 @@ class ReleaseHeldWaMessages implements ShouldQueue
     public function handle(): void
     {
         $perMinute = (int) config('wa.release_per_minute', 6);
-        $gap       = (int) ceil(60 / max($perMinute, 1));
+        $gap = (int) ceil(60 / max($perMinute, 1));
+        $i = 0;
 
         WaSendLog::where('status', 'held')
             ->orderBy('id')
-            ->get()
-            ->values()
-            ->each(function ($log, int $i) use ($gap): void {
-                SendWaMessageJob::dispatch($log->id, $log->recipient_phone, $log->message_sent)
-                    ->delay(now()->addSeconds($i * $gap));
-                $log->update(['status' => 'pending']);
+            ->chunkById(100, function ($logs) use ($gap, &$i) {
+                foreach ($logs as $log) {
+                    SendWaMessageJob::dispatch($log->id, $log->recipient_phone, $log->message_sent)
+                        ->delay(now()->addSeconds($i * $gap));
+                    $log->update(['status' => 'pending']);
+                    $i++;
+                }
             });
 
         Redis::set('wa:breaker:held_count', 0);

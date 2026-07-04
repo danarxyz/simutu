@@ -31,6 +31,12 @@ class CleanupExpiredExportsJob implements ShouldQueue
         $this->onQueue('scheduled');
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['scheduler', 'export-cleanup'];
+    }
+
     public function handle(): void
     {
         $this->expireStaleExports();
