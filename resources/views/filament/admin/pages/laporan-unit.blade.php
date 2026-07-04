@@ -190,7 +190,7 @@
                                                     }
                                                 @endphp
                                                 
-                                                @if($pdsaRecord)
+                                                @if($pdsaRecordId)
                                                     <x-filament::link
                                                         :color="$pdsaColor"
                                                         tag="a"
@@ -261,14 +261,7 @@
                                                         return { labels, data, target: row.target_value };
                                                     },
                                                     initChart() {
-                                                        if (typeof Chart === 'undefined') {
-                                                            let script = document.createElement('script');
-                                                            script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
-                                                            script.onload = () => this.renderChart();
-                                                            document.head.appendChild(script);
-                                                        } else {
-                                                            this.renderChart();
-                                                        }
+                                                        this.renderChart();
                                                     },
                                                     renderChart() {
                                                         const { labels, data, target } = this.getChartData();
@@ -393,14 +386,7 @@
                 <div
                     x-data="{
                         initChart() {
-                            if (typeof Chart === 'undefined') {
-                                let script = document.createElement('script');
-                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
-                                script.onload = () => this.renderChart();
-                                document.head.appendChild(script);
-                            } else {
-                                this.renderChart();
-                            }
+                            this.renderChart();
                         },
                         renderChart() {
                             const tableData = this.$wire.tableData || [];

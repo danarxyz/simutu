@@ -92,8 +92,16 @@ class UnitPanelProvider extends PanelProvider
                 fn () => view('components.drag-scroll'),
             )
             ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn () => \Illuminate\Support\Facades\Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
+            )
+            ->renderHook(
                 PanelsRenderHook::BODY_START,
                 fn () => Livewire::mount('system-banner'),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_LOGO_AFTER,
+                fn () => view('filament.components.sidebar-mobile-close'),
             )
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,

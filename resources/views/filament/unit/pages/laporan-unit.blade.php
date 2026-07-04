@@ -124,58 +124,59 @@
                                                         $atlYear = $this->data['tahun'] ?? date('Y');
                                                         $atlActionArgs = "{ mapping_id: {$row['mapping_id']}, period_month: {$m}, period_year: {$atlYear} }";
                                                     @endphp
-                                                    <div class="mt-1.5 flex justify-center">
+                                                    <div class="mt-1.5 flex flex-col items-center gap-0.5">
                                                         @if($atlStatus === 'reviewed')
                                                             <button
                                                                 type="button"
-                                                                title="Analisa sudah diverifikasi admin"
                                                                 wire:click="mountAction('fillAtl', {{ $atlActionArgs }})"
-                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-success-100 text-success-700 hover:bg-success-200 dark:bg-success-900/40 dark:text-success-300 dark:hover:bg-success-900/60 transition-colors"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-success-100 text-success-700 hover:bg-success-200 dark:bg-success-900/40 dark:text-success-300 dark:hover:bg-success-900/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
                                                             >
                                                                 <x-heroicon-m-shield-check class="w-3 h-3 shrink-0" aria-hidden="true" />
                                                                 ATL
                                                             </button>
+                                                            <span class="text-[9px] text-success-600 dark:text-success-400 leading-none">Terverifikasi admin</span>
                                                         @elseif($atlStatus === 'submitted')
                                                             <button
                                                                 type="button"
-                                                                title="Analisa terkirim — menunggu tinjauan admin"
                                                                 wire:click="mountAction('fillAtl', {{ $atlActionArgs }})"
-                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-info-100 text-info-700 hover:bg-info-200 dark:bg-info-900/40 dark:text-info-300 dark:hover:bg-info-900/60 transition-colors"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-info-100 text-info-700 hover:bg-info-200 dark:bg-info-900/40 dark:text-info-300 dark:hover:bg-info-900/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
                                                             >
                                                                 <x-heroicon-m-check-circle class="w-3 h-3 shrink-0" aria-hidden="true" />
                                                                 ATL
                                                             </button>
+                                                            <span class="text-[9px] text-info-600 dark:text-info-400 leading-none">Menunggu tinjauan admin</span>
                                                         @elseif($atlStatus === 'returned')
                                                             <button
                                                                 type="button"
-                                                                title="Ada masukan dari admin — perlu diperbaiki"
                                                                 wire:click="mountAction('fillAtl', {{ $atlActionArgs }})"
-                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-warning-100 text-warning-700 hover:bg-warning-200 dark:bg-warning-900/40 dark:text-warning-300 dark:hover:bg-warning-900/60 transition-colors"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-warning-100 text-warning-700 hover:bg-warning-200 dark:bg-warning-900/40 dark:text-warning-300 dark:hover:bg-warning-900/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
                                                             >
                                                                 <x-heroicon-m-exclamation-circle class="w-3 h-3 shrink-0" aria-hidden="true" />
                                                                 ATL
                                                             </button>
+                                                            <span class="text-[9px] text-warning-700 dark:text-warning-400 leading-none">Ada masukan, perlu diperbaiki</span>
                                                         @else
                                                             {{-- pending or no record yet --}}
                                                             <button
                                                                 type="button"
-                                                                title="Belum diisi — klik untuk isi ATL"
                                                                 wire:click="mountAction('fillAtl', {{ $atlActionArgs }})"
-                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-danger-100 text-danger-700 hover:bg-danger-200 dark:bg-danger-900/40 dark:text-danger-300 dark:hover:bg-danger-900/70 transition-colors"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-danger-100 text-danger-700 hover:bg-danger-200 dark:bg-danger-900/40 dark:text-danger-300 dark:hover:bg-danger-900/70 active:scale-[0.97] transition-[background-color,transform] duration-150"
                                                             >
                                                                 <x-heroicon-m-exclamation-triangle class="w-3 h-3 shrink-0" aria-hidden="true" />
                                                                 ATL
                                                             </button>
+                                                            <span class="text-[9px] text-danger-600 dark:text-danger-400 leading-none">Klik untuk isi</span>
                                                         @endif
                                                     </div>
                                                 @endif
                                             @elseif($capaian && ($capaian['has_inputs'] ?? false))
-                                                <div class="flex flex-col items-center cursor-help" title="Data telah diisi oleh unit kerja, tetapi tidak ada pasien/kegiatan (0/0)">
+                                                <div class="flex flex-col items-center">
                                                     <span class="text-sm font-medium text-gray-400 dark:text-gray-500">0%</span>
                                                     <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">0/0</span>
+                                                    <span class="text-[9px] text-gray-400 dark:text-gray-500 leading-none mt-0.5">tidak ada pasien</span>
                                                 </div>
                                             @else
-                                                <span class="text-xs text-gray-400 dark:text-gray-500 cursor-help font-medium italic" title="Petugas belum menginput data untuk bulan ini">
+                                                <span class="text-xs text-gray-400 dark:text-gray-500 font-medium italic">
                                                     Belum diisi
                                                 </span>
                                             @endif
@@ -268,10 +269,13 @@
                                                         {{ $pdsaLabel }}
                                                     </x-filament::link>
                                                 @else
-                                                    <span class="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 rounded-md cursor-help" title="Sistem baru akan men-generate form PDSA setelah triwulan terkait berakhir dan dievaluasi.">
-                                                        <x-heroicon-m-clock class="w-3.5 h-3.5" aria-hidden="true" />
-                                                        {{ $pdsaLabel }}
-                                                    </span>
+                                                    <div class="flex flex-col items-center gap-0.5">
+                                                        <span class="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 rounded-md">
+                                                            <x-heroicon-m-clock class="w-3.5 h-3.5" aria-hidden="true" />
+                                                            {{ $pdsaLabel }}
+                                                        </span>
+                                                        <span class="text-[9px] text-gray-400 dark:text-gray-500 leading-tight text-center max-w-[140px]">Form dibuat sistem setelah triwulan berakhir dan dievaluasi</span>
+                                                    </div>
                                                 @endif
                                             @else
                                                 <x-heroicon-m-check-circle class="w-5 h-5 text-gray-200 dark:text-gray-700" aria-hidden="true" />
@@ -307,14 +311,7 @@
                                                     data:   @js($chartDataY),
                                                     target: @js($row['target_value']),
                                                     initChart() {
-                                                        if (typeof Chart === 'undefined') {
-                                                            let script = document.createElement('script');
-                                                            script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
-                                                            script.onload = () => this.renderChart();
-                                                            document.head.appendChild(script);
-                                                        } else {
-                                                            this.renderChart();
-                                                        }
+                                                        this.renderChart();
                                                     },
                                                     renderChart() {
                                                         const isDark = document.documentElement.classList.contains('dark');
@@ -322,7 +319,9 @@
                                                         const labelColor = isDark ? '#9ca3af' : '#4b5563';
                                                         const sysFont    = window.getComputedStyle(document.body).fontFamily || 'inherit';
                                                         const ctx = this.$refs.canvas.getContext('2d');
-                                                        
+                                                        const existing = Chart.getChart(ctx);
+                                                        if (existing) existing.destroy();
+
                                                         new Chart(ctx, {
                                                             type: 'line',
                                                             data: {
@@ -449,14 +448,7 @@
                         capaian: @js($barCapaian),
                         target: @js($barTarget),
                         initChart() {
-                            if (typeof Chart === 'undefined') {
-                                let script = document.createElement('script');
-                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
-                                script.onload = () => this.renderChart();
-                                document.head.appendChild(script);
-                            } else {
-                                this.renderChart();
-                            }
+                            this.renderChart();
                         },
                         renderChart() {
                             const isDark = document.documentElement.classList.contains('dark');
@@ -464,7 +456,9 @@
                             const labelColor = isDark ? '#9ca3af' : '#4b5563';
                             const sysFont    = window.getComputedStyle(document.body).fontFamily || 'inherit';
                             const ctx = this.$refs.barCanvas.getContext('2d');
-                            
+                            const existing = Chart.getChart(ctx);
+                            if (existing) existing.destroy();
+
                             new Chart(ctx, {
                                 type: 'bar',
                                 data: {

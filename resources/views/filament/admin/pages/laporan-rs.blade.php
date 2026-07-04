@@ -44,7 +44,7 @@
                         </thead>
                         @foreach($tableData as $idx => $row)
                             <tbody x-data="{ expanded: false, chartInit: false }" class="divide-y divide-gray-200 dark:divide-white/10 bg-white dark:bg-gray-900">
-                                <tr class="fi-ta-row group transition duration-75 hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer" @click="expanded = !expanded">
+                                <tr class="fi-ta-row group transition duration-75 hover:bg-gray-50 dark:hover:bg-white/5">
                                     {{-- No + Toggle --}}
                                     <td class="px-4 py-4 text-center align-middle border-r border-gray-200 dark:border-white/10">
                                         <div class="flex items-center justify-center gap-2">
@@ -297,14 +297,7 @@
                                                             return { labels, data, target: row.target_value };
                                                         },
                                                         initChart() {
-                                                            if (typeof Chart === 'undefined') {
-                                                                let script = document.createElement('script');
-                                                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
-                                                                script.onload = () => this.renderChart();
-                                                                document.head.appendChild(script);
-                                                            } else {
-                                                                this.renderChart();
-                                                            }
+                                                            this.renderChart();
                                                         },
                                                         renderChart() {
                                                             const { labels, data, target } = this.getChartData();
@@ -454,14 +447,7 @@
                 <div
                     x-data="{
                         initChart() {
-                            if (typeof Chart === 'undefined') {
-                                let script = document.createElement('script');
-                                script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
-                                script.onload = () => this.renderChart();
-                                document.head.appendChild(script);
-                            } else {
-                                this.renderChart();
-                            }
+                            this.renderChart();
                         },
                         renderChart() {
                             const tableData = this.$wire.tableData || [];
