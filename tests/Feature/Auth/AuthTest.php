@@ -219,6 +219,34 @@ class AuthTest extends TestCase
         $this->assertGreaterThan(540, RateLimiter::availableIn($key));
     }
 
+    public function test_disable_rate_limit_env_has_no_effect_outside_local_and_testing(): void
+    {
+        // DISABLE_RATE_LIMIT is documented as "Dev/QA only, never true in production".
+        // authenticate() must ignore it unless app()->environment() is local/testing,
+        // so a stray .env value can never disable the login lockout in production.
+        $this->app['env'] = 'production';
+        putenv('DISABLE_RATE_LIMIT=true');
+
+        try {
+            $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1|tidakada');
+            for ($i = 0; $i < 5; $i++) {
+                RateLimiter::hit($key, 600);
+            }
+
+            Livewire::test(Login::class)
+                ->set('data.username', 'tidakada')
+                ->set('data.password', 'salah')
+                ->call('authenticate')
+                ->assertHasNoErrors()
+                ->assertNoRedirect();
+
+            $this->assertGuest();
+        } finally {
+            putenv('DISABLE_RATE_LIMIT');
+            $this->app['env'] = 'testing';
+        }
+    }
+
     public function test_rate_limit_resets_after_successful_login(): void
     {
         $user = User::factory()->create(['username' => 'validuser', 'is_active' => true]);
@@ -354,7 +382,8 @@ class AuthTest extends TestCase
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole('pengisi_data_unit');
 
-        $this->actingAs($user)->get('/unit')->assertOk();
+        // Pengisi data diarahkan langsung ke Input Harian, dashboard tidak relevan untuk role ini.
+        $this->actingAs($user)->get('/unit')->assertRedirect('/unit/input-harian');
     }
 
     public function test_unit_manager_can_access_unit_panel(): void

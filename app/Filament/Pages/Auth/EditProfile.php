@@ -10,11 +10,22 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use App\Filament\Concerns\HasOrderedFormActions;
 
 class EditProfile extends BaseEditProfile
 {
-    use HasOrderedFormActions;
+    protected function getFormActions(): array
+    {
+        return [
+            $this->getCancelFormAction()->label('Batal Edit'),
+            $this->getSaveFormAction()->label('Simpan Perubahan'),
+        ];
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->getCancelFormAction()->label('Batal Edit')];
+    }
+
     protected function afterSave(): void
     {
         $user = $this->getRecord();
