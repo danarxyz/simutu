@@ -13,6 +13,14 @@
     /* ===== PAGE BREAKS ===== */
     .section-2, .section-3 { page-break-before: always; break-before: page; }
     .indicator-block { page-break-inside: avoid; break-inside: avoid; }
+    .main-table .row-n {
+        page-break-inside: avoid; break-inside: avoid;
+        page-break-after: avoid; break-after: avoid-page;
+    }
+    .main-table .row-d {
+        page-break-inside: avoid; break-inside: avoid;
+        page-break-before: avoid; break-before: avoid-page;
+    }
 
     /* ===== SECTION 1: FISIO TABLE ===== */
     .page-header { border: 1.5px solid #000; }
@@ -55,7 +63,10 @@
     .col-standar { width: 58px; text-align: center; font-weight: bold; }
 
     /* ===== TTD ===== */
-    .ttd-wrapper { border: 1.5px solid #000; border-top: 0; padding: 14px 18px; }
+    .ttd-wrapper {
+        border: 1.5px solid #000; padding: 14px 18px; margin-top: -1.5px;
+        page-break-inside: avoid; break-inside: avoid;
+    }
     .ttd-row { display: flex; justify-content: space-between; }
     .ttd-block { flex: 1; text-align: center; padding: 0 12px; font-size: 12px; }
     .ttd-block:not(:last-child) { border-right: 1px solid #ddd; }
@@ -192,7 +203,7 @@
                 $fmtNum = fn($v) => $v === null ? '-'
                     : ($v == 0 ? '0' : rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.'));
             @endphp
-            <tr>
+            <tr class="row-n">
                 <td class="col-no" rowspan="2" style="text-align:center; vertical-align:middle">{{ $i + 1 }}</td>
                 <td class="col-judul" rowspan="2" style="vertical-align:middle">{{ $row['judul'] }}</td>
                 <td class="col-nd-letter"><strong>N</strong></td>
@@ -201,7 +212,7 @@
                 <td class="col-capaian" rowspan="2" style="vertical-align:middle;{{ $isMissed ? 'color:#dc2626;' : '' }}">{{ $capaianFmt }}</td>
                 <td class="col-standar" rowspan="2" style="vertical-align:middle">{{ $row['target_label'] }}</td>
             </tr>
-            <tr>
+            <tr class="row-d">
                 <td class="col-nd-letter"><strong>D</strong></td>
                 <td>{{ $row['denominator_desc'] ?? '' }}</td>
                 <td class="col-hasil">{{ $fmtNum($displayD) }}</td>
