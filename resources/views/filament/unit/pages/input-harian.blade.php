@@ -76,19 +76,14 @@
             $yesterdayEmpty     = $yesterdayInMonth && ($yesterdayCalDay['status'] ?? '') === 'empty' && $currentPeriodOpen;
         @endphp
 
-        @if($currentPeriodOpen && $todayInMonth)
+        @if($currentPeriodOpen && $todayInMonth && $todayStatus !== 'full')
             <button wire:click="selectDate('{{ $todayStr }}')"
                 wire:loading.attr="disabled"
                 wire:target="selectDate"
                 class="w-full flex items-center justify-between gap-3 px-4 py-4 rounded-2xl bg-primary-600 hover:bg-primary-700 active:bg-primary-800 transition mb-2 disabled:opacity-60 disabled:cursor-not-allowed">
                 <div class="text-left">
-                    <p class="text-base font-bold text-white mb-0.5">Catat data mutu hari ini</p>
+                    <p class="text-base font-bold text-white mb-0.5">{{ $todayStatus === 'partial' ? 'Lengkapi data mutu hari ini' : 'Catat data mutu hari ini' }}</p>
                     <p class="text-xs font-medium text-primary-100 capitalize leading-tight">{{ today()->isoFormat('dddd, D MMMM YYYY') }}</p>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    @if($todayStatus === 'full')
-                        <span class="text-xs font-semibold bg-white/25 text-white rounded-full px-2.5 py-1">Lengkap ✓</span>
-                    @endif
                 </div>
                 @svg('heroicon-s-arrow-right', 'w-6 h-6 text-white shrink-0', ['aria-hidden' => 'true'])
             </button>
@@ -377,11 +372,12 @@
             <span>Geser kiri/kanan untuk ganti bulan</span>
             @svg('heroicon-o-chevron-right', 'w-4 h-4 animate-pulse', ['aria-hidden' => 'true'])
         </div>
-        <p class="text-center text-xs text-gray-400 mt-2 px-4"
+        <div class="flex items-center justify-center gap-1.5 mt-4 px-4 text-sm font-medium text-gray-600"
             x-data="{ dismissed: localStorage.getItem('simutu_swipe_hint_seen') === '1' }"
             x-show="dismissed">
-            Ketuk tanggal untuk isi data · geser kiri/kanan ganti bulan
-        </p>
+            @svg('heroicon-o-hand-raised', 'w-4 h-4 shrink-0 text-gray-400', ['aria-hidden' => 'true'])
+            <span>Ketuk tanggal untuk isi data · geser kiri/kanan ganti bulan</span>
+        </div>
 
     {{-- STATE 2: List indikator --}}
     @elseif(! $selectedMappingId)
@@ -494,6 +490,12 @@
             $targetFmt   = $input['target'] !== null
                 ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
                 : null;
+
+            // Orientation awareness: posisi indikator saat ini dalam urutan input
+            $mappingIds        = array_keys($inputs);
+            $currentIndex      = array_search($selectedMappingId, $mappingIds, true);
+            $currentStepNumber = $currentIndex !== false ? $currentIndex + 1 : 1;
+            $totalIndicators   = count($mappingIds);
         @endphp
         <div class="space-y-4">
             {{-- Breadcrumb --}}
@@ -513,10 +515,25 @@
                 </nav>
             </div>
 
-            {{-- Indicator title --}}
-            <div>
-                <p class="text-xs text-gray-400 uppercase tracking-wide mb-0.5">{{ $input['unit'] }}</p>
-                <h2 class="text-base font-semibold text-gray-900 leading-snug">{{ $input['judul'] }}</h2>
+            {{-- Indicator title dengan progress indicator --}}
+            <div
+                x-data="{ highlight: false }"
+                x-init="$watch(() => $wire.selectedMappingId, (next, prev) => { if (next && next !== prev) { highlight = true; setTimeout(() => highlight = false, 1200) } })"
+                :class="highlight && 'transition-colors duration-700 ease-out'"
+                class="rounded-lg px-2 py-1 -mx-2"
+            >
+                <div class="flex items-center justify-between gap-3 mb-0.5">
+                    <p class="text-xs text-gray-400 uppercase tracking-wide">{{ $input['unit'] }}</p>
+                    <span class="text-xs font-semibold text-gray-400 tabular-nums">
+                        Indikator
+                        <span class="text-gray-900">{{ $currentStepNumber }}</span>
+                        / {{ $totalIndicators }}
+                    </span>
+                </div>
+                <h2
+                    :class="highlight ? 'bg-amber-100' : ''"
+                    class="block rounded text-base font-semibold text-gray-900 leading-snug transition-colors duration-700 ease-out px-1 -mx-1"
+                >{{ $input['judul'] }}</h2>
             </div>
 
             {{-- Capaian card — PHP static, tampil setelah save --}}
@@ -576,7 +593,7 @@
                             <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Pembilang (N)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 id="input-n-{{ $selectedMappingId }}"
-                                wire:model="inputs.{{ $selectedMappingId }}.n"
+                                wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.n"
                                 data-draft-field="n_{{ $selectedMappingId }}"
                                 @if($input['error'] ?? '') aria-invalid="true" aria-describedby="input-error-{{ $selectedMappingId }}" @endif
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
@@ -588,7 +605,7 @@
                             <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Penyebut (D)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 id="input-d-{{ $selectedMappingId }}"
-                                wire:model="inputs.{{ $selectedMappingId }}.d"
+                                wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.d"
                                 data-draft-field="d_{{ $selectedMappingId }}"
                                 @if($input['error'] ?? '') aria-invalid="true" aria-describedby="input-error-{{ $selectedMappingId }}" @endif
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
@@ -597,20 +614,6 @@
                                 placeholder="—">
                         </div>
                     </div>
-                    {{-- Capaian preview (computed from current wire:model values) --}}
-                    @php
-                        $previewN = is_numeric($input['n']) ? (float) $input['n'] : null;
-                        $previewD = is_numeric($input['d']) ? (float) $input['d'] : null;
-                        $previewCapaian = ($previewN !== null && $previewD !== null && $previewD > 0)
-                            ? rtrim(rtrim(number_format(($previewN / $previewD) * 100, 2, '.', ''), '0'), '.') . '%'
-                            : null;
-                    @endphp
-                    @if($previewCapaian)
-                        <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-100">
-                            @svg('heroicon-o-calculator', 'w-4 h-4 text-blue-500 shrink-0', ['aria-hidden' => 'true'])
-                            <span class="text-sm text-blue-700">Perkiraan capaian: <strong>{{ $previewCapaian }}</strong></span>
-                        </div>
-                    @endif
                     @if ($input['error'] ?? '')
                         <div id="input-error-{{ $selectedMappingId }}" role="alert" class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-1">
                             <p class="text-xs text-red-700 font-semibold flex items-center gap-1">
@@ -679,6 +682,13 @@
                     ? ($piCapaian <= (float) $piTarget ? 'Tercapai' : 'Tidak Tercapai')
                     : ($piCapaian >= (float) $piTarget ? 'Tercapai' : 'Tidak Tercapai');
             }
+            $mappingIds = array_keys($inputs);
+            $currentMappingIndex = array_search($pendingMappingId, $mappingIds, true);
+            $hasNextMapping = $currentMappingIndex !== false && isset($mappingIds[$currentMappingIndex + 1]);
+            $nextMappingId = $hasNextMapping ? $mappingIds[$currentMappingIndex + 1] : null;
+            $nextJudul     = $nextMappingId !== null ? $inputs[$nextMappingId]['judul'] : null;
+            $nextStepNumber = $hasNextMapping ? $currentMappingIndex + 2 : null;
+            $totalSteps    = count($mappingIds);
         @endphp
         <div
             x-data="{ open: false }"
@@ -762,20 +772,37 @@
                 </div>
 
                 {{-- Sticky buttons --}}
-                <div class="flex gap-3 p-4 border-t border-gray-100">
+                <div class="grid grid-cols-2 gap-3 p-4 border-t border-gray-100">
                     <button type="button"
                         x-on:click="open = false; setTimeout(() => $wire.set('showConfirmModal', false), 100)"
-                        class="flex-1 rounded-xl border-2 border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition">
+                        class="rounded-xl border-2 border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition">
                         Batal
                     </button>
                     <button type="button"
                         x-on:click="open = false; $wire.call('saveOne')"
                         wire:loading.attr="disabled"
                         wire:target="saveOne"
-                        class="flex-1 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition shadow-sm">
-                        <span wire:loading.remove wire:target="saveOne">Ya, Simpan</span>
+                        class="rounded-xl border-2 border-primary-200 bg-white hover:bg-primary-50 disabled:opacity-60 py-2.5 text-sm font-semibold text-primary-700 transition">
+                        <span wire:loading.remove wire:target="saveOne">Simpan</span>
                         <span wire:loading wire:target="saveOne">Menyimpan...</span>
                     </button>
+                    @if ($hasNextMapping)
+                        <button type="button"
+                            x-on:click="open = false; $wire.call('saveOne', true)"
+                            wire:loading.attr="disabled"
+                            wire:target="saveOne"
+                            class="col-span-2 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition shadow-sm">
+                            <span wire:loading.remove wire:target="saveOne">
+                                <span class="block">Simpan & Lanjut</span>
+                                @if($nextJudul)
+                                    <span class="block text-[11px] font-normal text-primary-100 mt-0.5 leading-tight whitespace-normal">
+                                        Berikutnya ({{ $nextStepNumber }}/{{ $totalSteps }}): {{ $nextJudul }}
+                                    </span>
+                                @endif
+                            </span>
+                            <span wire:loading wire:target="saveOne">Menyimpan...</span>
+                        </button>
+                    @endif
                 </div>
             </div>
         </div>

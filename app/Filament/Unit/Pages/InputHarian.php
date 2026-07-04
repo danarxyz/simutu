@@ -121,6 +121,20 @@ class InputHarian extends Page
         $this->calendarDays = $this->buildCalendarDays();
     }
 
+    private const CALENDAR_CELL_BASE = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square transition ';
+
+    private function calendarCellClass(bool $isToday, string $status): string
+    {
+        return match (true) {
+            $isToday && $status === 'full' => self::CALENDAR_CELL_BASE.'bg-emerald-100 text-emerald-700 ring-2 ring-emerald-400 ring-offset-1 font-bold hover:bg-emerald-200',
+            $isToday && $status === 'partial' => self::CALENDAR_CELL_BASE.'bg-amber-100 text-amber-600 ring-2 ring-amber-400 ring-offset-1 font-bold hover:bg-amber-200',
+            $isToday => self::CALENDAR_CELL_BASE.'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold',
+            $status === 'full' => self::CALENDAR_CELL_BASE.'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
+            $status === 'partial' => self::CALENDAR_CELL_BASE.'bg-amber-100 text-amber-600 hover:bg-amber-200',
+            default => self::CALENDAR_CELL_BASE.'bg-white text-gray-500 border border-dashed border-gray-300 hover:bg-gray-50',
+        };
+    }
+
     private function refreshCalendarDot(): void
     {
         if ($this->selectedDate === null) {
@@ -143,16 +157,8 @@ class InputHarian extends Page
                 continue;
             }
             $isToday = $day['is_today'];
-            $base = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square transition ';
-            $cellClass = $isToday
-                ? $base.'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold'
-                : match ($status) {
-                    'full' => $base.'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
-                    'partial' => $base.'bg-amber-100 text-amber-600 hover:bg-amber-200',
-                    default => $base.'bg-white text-gray-500 border border-dashed border-gray-300 hover:bg-gray-50',
-                };
             $this->calendarDays[$i]['status'] = $status;
-            $this->calendarDays[$i]['cellClass'] = $cellClass;
+            $this->calendarDays[$i]['cellClass'] = $this->calendarCellClass($isToday, $status);
             break;
         }
     }
@@ -308,14 +314,10 @@ class InputHarian extends Page
 
             $disabled = ! $isCurrentMonth || $isFuture;
 
-            $base = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square transition ';
             $cellClass = match (true) {
-                ! $isCurrentMonth => $base.'text-transparent cursor-default',
-                $isFuture => $base.'text-gray-400 cursor-default',
-                $isToday => $base.'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold',
-                $status === 'full' => $base.'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
-                $status === 'partial' => $base.'bg-amber-100 text-amber-600 hover:bg-amber-200',
-                default => $base.'bg-white text-gray-500 border border-dashed border-gray-300 hover:bg-gray-50',
+                ! $isCurrentMonth => self::CALENDAR_CELL_BASE.'text-transparent cursor-default',
+                $isFuture => self::CALENDAR_CELL_BASE.'text-gray-400 cursor-default',
+                default => $this->calendarCellClass($isToday, $status),
             };
 
             $days[] = [
@@ -521,7 +523,7 @@ class InputHarian extends Page
         $this->showConfirmModal = true;
     }
 
-    public function saveOne(): void
+    public function saveOne(bool $continueToNext = false): void
     {
         $mappingId = $this->pendingMappingId;
         $this->showConfirmModal = false;
@@ -609,7 +611,30 @@ class InputHarian extends Page
             return;
         }
 
+        if ($continueToNext && $this->selectNextMapping($mappingId)) {
+            return;
+        }
+
         $this->selectedMappingId = null;
+    }
+
+    private function selectNextMapping(int $currentMappingId): bool
+    {
+        $mappingIds = array_keys($this->inputs);
+        $currentIndex = array_search($currentMappingId, $mappingIds, true);
+
+        if ($currentIndex === false) {
+            return false;
+        }
+
+        $nextMappingId = $mappingIds[$currentIndex + 1] ?? null;
+        if ($nextMappingId === null) {
+            return false;
+        }
+
+        $this->selectedMappingId = (int) $nextMappingId;
+
+        return true;
     }
 
     public function submitValidation(): void
