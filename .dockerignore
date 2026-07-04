@@ -12,6 +12,12 @@ storage/logs/*
 storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
+storage/framework/testing/*
+storage/app/private/*
+storage/app/public/*
+storage/app/backup-temp/*
+storage/app/backups/*
+storage/*.key
 tests
 *.tar.gz
 README.md

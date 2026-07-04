@@ -152,7 +152,10 @@ services:
   node:
     image: node:22-alpine
     container_name: simutu_node
-    restart: unless-stopped
+    user: "1000:1000"
+    restart: "no"
+    profiles:
+      - dev
     working_dir: /var/www
     volumes:
       - ./:/var/www

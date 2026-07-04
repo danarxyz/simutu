@@ -178,6 +178,21 @@ Sistem ini flat-by-default. Tidak ada shadow di card, table, atau komponen list.
 - **Normal:** latar putih, tanpa border-left. Hover → `background-secondary`.
 - Prinsip: mata mengikuti warna dulu, baru posisi: item paling urgent langsung terbaca tanpa membaca teks.
 
+### Validation State Tiers (mapping baku)
+Tabel di bawah adalah satu-satunya sumber kebenaran untuk pemetaan state periode → tier triage dan ikon. Layar baru **wajib** memakai mapping ini; jangan menciptakan warna ke-5 untuk state ke-5.
+
+| State periode | Tier | Ikon baku | Latar | Aksen |
+|---|---|---|---|---|
+| Approved / valid | normal | `heroicon-s-check-circle` (emerald) | putih / `emerald-50` | `success-500` |
+| Open / sedang diisi | normal | `heroicon-s-clock` (brand) | putih | `brand-500` |
+| Draft / sebagian terisi | attention | `heroicon-s-exclamation-triangle` (amber) | putih | `warning-500` |
+| Rejected / perlu perbaikan | urgent | `heroicon-s-x-circle` (danger) | `#FFF5F5` | `danger-500` |
+| Locked / terlambat | urgent | `heroicon-s-lock-closed` (danger) | `#FFF5F5` | `danger-500` |
+
+Catatan:
+- "Approved" dan "Open" sama-sama pakai tier `normal` karena keduanya bukan panggilan tindakan; pembedaanya lewat ikon dan label, bukan warna latar.
+- Stempel "✓ VALID / DIVERIFIKASI" (rotasi -6°, double border emerald) adalah dekorasi satu-satunya yang diizinkan menyimpang dari aturan flat, karena berfungsi sebagai cap fisik analog (lihat komponen `validation-stamp`).
+
 ### Cards / Containers (Section)
 - **Corner Style:** mewarisi radius induk.
 - **Background:** header section `#F1EDE4` (warm gray-cream, soft separator visual dari body).

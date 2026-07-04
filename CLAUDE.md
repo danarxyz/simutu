@@ -124,41 +124,41 @@ Detail lengkap: `docs/prd.md` | Panduan agent: `AI_AGENTS.md` | Roadmap: `DEVELO
 ### Panel Structure
 
 #### `/admin` Panel
-**Roles:** `admin`, `direktur`
+**Roles:** `admin`, `manajemen`
 
 | Role | Akses | Fitur |
 |------|-------|-------|
 | `admin` | Full CRUD | Kelola Unit, User, Indikator, Buku Tahunan, Pemetaan, Monitoring, Audit Log, Settings |
-| `direktur` | View-only | Baca laporan RS, dashboard RS, export PDF/Excel RS — **TIDAK bisa** create/update/delete apapun |
+| `manajemen` | View-only | Baca laporan RS, dashboard RS, export PDF/Excel RS — **TIDAK bisa** create/update/delete apapun |
 
 **Resources & Pages:** Unit, User, Indicator, Book (Buku Tahunan), MappingMatrix, MonitoringPengisian, BaseLaporanRs (INM / IMP-RS / IMP-Unit), ExportHistory, AntrianTtd, FiguraMutu, AuditLogResource, RevisionRequests, WaTemplate, WaNotificationRule, WaNotificationLog, SignatureRole, Settings
 
 **Authorization:**
-- `canAccessPanel()` → `hasAnyRole(['admin', 'direktur'])`
-- `canAccess()` per Resource → admin allow all, direktur deny create/update/delete/custom actions
+- `canAccessPanel()` → `hasAnyRole(['admin', 'manajemen'])`
+- `canAccess()` per Resource → admin allow all, manajemen deny create/update/delete/custom actions
 
 #### `/unit` Panel
-**Roles:** `unit_operator`, `unit_manager`
+**Roles:** `pengisi_data_unit`, `penanggungjawab_unit`
 
 | Role | Akses | Fitur |
 |------|-------|-------|
-| `unit_operator` | Input harian | Dashboard Unit, Input Data, Kalender, Backfill, Laporan Unit (read-only), Kamus Indikator (read) |
-| `unit_manager` | Unit + planning | Dashboard Unit, Laporan Unit, Kamus Indikator (read), PDSA (create/edit), Figura Mutu, Tren Unit |
+| `pengisi_data_unit` | Input harian | Dashboard Unit, Input Data, Kalender, Backfill, Laporan Unit (read-only), Kamus Indikator (read) |
+| `penanggungjawab_unit` | Unit + planning | Dashboard Unit, Laporan Unit, Kamus Indikator (read), PDSA (create/edit), Figura Mutu, Tren Unit |
 
 **Resources & Pages Shared:** Dashboard Unit, LaporanUnit, ExportHistory, AntrianTtd, AuditLogResource (read-only)  
 **Operator Only:** InputHarian (Filament Page custom dengan dirty state guard manual), RiwayatHarian, RevisionRequestResource  
 **Manager Only:** PdsaRecordResource, AtlRecordResource, FiguraMutu
 
 **Authorization:**
-- `canAccessPanel()` → `hasAnyRole(['unit_operator', 'unit_manager'])`
+- `canAccessPanel()` → `hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit'])`
 - `canAccess()` per Resource → conditional on role
 - **Global Scope:** Semua query otomatis filtered `WHERE unit_id IN (auth()->user()->units())` via `UnitScope`
 
 ### Login Flow
 
 **Single Login Page** (`/login`) → post-auth redirect berdasarkan role:
-- `admin` / `direktur` → `/admin`
-- `unit_operator` / `unit_manager` → `/unit`
+- `admin` / `manajemen` → `/admin`
+- `pengisi_data_unit` / `penanggungjawab_unit` → `/unit`
 
 **Implementation:** Custom `LoginResponse` class yang cek role dan redirect ke panel yang tepat.
 
@@ -207,7 +207,7 @@ Multi-panel live, Resources organized `Admin/Unit`, RBAC per role, `unsavedChang
   ```php
   Callout::make()->body('Grace period berakhir besok. Input akan dikunci.')->warning()
   ```
-- **Stacked Table Rows** — Aktifkan untuk tampilan mobile `unit_operator`
+- **Stacked Table Rows** — Aktifkan untuk tampilan mobile `pengisi_data_unit`
 - **Deferred Filters di Chart Widgets** — Filter tidak langsung trigger reload — gunakan untuk widget dashboard yang berat
 - **Unified Schema** — Form dan Infolist bisa dicampur dalam satu `Schema` object, method signature: `form(Schema $schema)` bukan `form(Form $form)`
 
@@ -286,9 +286,9 @@ Multi-panel live, Resources organized `Admin/Unit`, RBAC per role, `unsavedChang
 | Role Spatie | Persona | Akses |
 |-------------|---------|-------|
 | `admin` | Admin / Komite Mutu | God-mode — semua fitur |
-| `unit_operator` | Petugas Operasional (Mobile) | Input harian, kalender, backfill |
-| `unit_manager` | Manajer / Ka. Ruangan (Desktop) | Laporan, PDSA, Figura Mutu |
-| `direktur` | Direktur / Manajemen | Read-only + export RS |
+| `pengisi_data_unit` | Petugas Operasional (Mobile) | Input harian, kalender, backfill |
+| `penanggungjawab_unit` | Manajer / Ka. Ruangan (Desktop) | Laporan, PDSA, Figura Mutu |
+| `manajemen` | Direktur / Manajemen | Read-only + export RS |
 
 ---
 
@@ -328,7 +328,7 @@ Multi-panel live, Resources organized `Admin/Unit`, RBAC per role, `unsavedChang
 | Dokumen | Path |
 |---------|------|
 | PRD lengkap | `docs/prd.md` |
-| ERD v1.13 | `docs/erd/erd.md` + `docs/erd/schema.dbml` |
+| ERD v1.20 | `docs/erd/erd.md` + `docs/erd/schema.dbml` |
 | RBAC Matrix | `docs/ops/rbac.md` |
 | Operations & Docker | `docs/ops/operations.md` |
 | Tech Stack Detail | `docs/ops/tech-stack.md` |
@@ -586,3 +586,32 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Token & webhook secret pindah ke `settings` (`fonnte_token`, `fonnte_webhook_secret`), dibaca via `FonnteApiService::token()` / `::webhookSecret()` (Setting::get + fallback config). JANGAN baca `config('services.fonnte.*')` langsung di app code, dan JANGAN hydrate config saat boot (Horizon long-running akan beku).
 - Ganti token via `WaConnectionService::switchToken()` (aksi "Hubungkan WhatsApp" di SystemSettings): validasi token ke Fonnte, generate secret baru, daftar webhook, baru simpan settings. Atomic, tidak ada state setengah jadi. Rotasi secret membuat webhook akun lama otomatis 403.
 - Webhook `device()` menolak event dari nomor yang tidak cocok dengan nomor aktif (Redis `wa:device:number`), kecuali bootstrap.
+
+### 2026-07-01 — Docker Compose Asset Compilation Config
+- Mengatur `user: "1000:1000"`, `restart: "no"`, dan `profiles: [dev]` pada service `node` di `docker-compose.yml` agar kontainer node tidak otomatis start saat `docker compose up`, melacak build di level owner user host, dan mencegah hot module (`public/hot`) terbuat secara otomatis.
+
+### 2026-07-01 — app/Jobs Optimization & Fixes
+- **LockSubmissionPeriodsJob**: Memperbaiki bug kritis pergeseran offset dengan mengganti `chunk()` menjadi `chunkById()`, serta mengeliminasi N+1 database queries dengan memuat unit users sekaligus (bulk) dan melakukan grouping di memori PHP.
+- **GenerateAtlRecordsJob & GeneratePdsaRecordsJob**: Mengeliminasi inefisiensi N+1 query loop saat notifikasi unit manager dengan melakukan query bulk `whereIn` untuk manager dan melakukan grouping di PHP.
+- **ExportKamusPdfJob & ExportLaporanPdfJob**: Mencegah duplikasi pengiriman notifikasi ke manajer/penanda tangan saat job mengalami retry via queue worker, dengan mengecek attribute `wasRecentlyCreated` pada record slot tanda tangan.
+- **ExpireRevisionRequestsJob & ReleaseHeldWaMessages**: Meningkatkan efisiensi memori (mencegah OOM) dengan memproses record secara batch menggunakan `chunkById(100)` daripada `get()` sekaligus.
+- **RenderSignedPdfJob**: Memperbaiki penanganan lock collision menggunakan `$this->release(20)` dan menambahkan penanganan null safety untuk `$export->user` di callback `failed()`.
+- **PollFonnteDevice**: Memperbaiki silent connection failures dengan menangkap exceptions, memutus status device di Redis, dan memicu status open pada circuit breaker.
+
+
+### 2026-07-02 - UX Writing Skill dan Microcopy
+- Skill `ux-writing` terpasang di `.agents/skills/ux-writing` lewat `npx skills add github.com/slb2248/ai-ux-skills/tree/main/skills/ux-writing --skill ux-writing`.
+- Microcopy awal dirapikan pada auth, halaman error, input harian, PDSA, dan ATL: pesan dibuat lebih spesifik, tombol aksi memakai kata kerja, istilah UI unit memakai Pembilang/Penyebut.
+
+### 2026-07-02 - Bugfix: Undefined Variable $pdsaRecord in Admin Laporan Unit
+- Memperbaiki error `Undefined variable $pdsaRecord` pada Halaman Laporan Unit Admin (`filament/admin/pages/laporan-unit.blade.php`) di mana variabel yang benar dipass oleh controller adalah `$pdsaRecordId`.
+- Menambahkan test suite `tests/Feature/Admin/LaporanUnitAdminTest.php` untuk memvalidasi render halaman Laporan Unit di panel Admin pada periode triwulan dengan capaian "Tidak Tercapai" (yang sebelumnya lolos test karena tidak ada coverage pengujian render halaman Laporan Unit Admin dengan status capaian tidak terpenuhi).
+
+### 2026-07-03 - Dashboard Unit: Skip untuk Pengisi Data
+- `App\Filament\Unit\Pages\Dashboard`: role `pengisi_data_unit` di-redirect otomatis (`mount()`) ke Input Harian dan disembunyikan dari navigasi (`shouldRegisterNavigation()`), karena kalender/status periode/deadline hint di Dashboard duplikat dengan yang sudah ada di halaman Input Harian. Dashboard tetap tampil penuh untuk `penanggungjawab_unit` (summary capaian, PDSA, ATL, TTD via `DashboardHeroWidget::refreshManagerData()`).
+- Test `test_unit_operator_can_access_unit_panel` di `AuthTest.php` diupdate: assert redirect `/unit` → `/unit/input-harian`, bukan `assertOk()`.
+
+### 2026-07-03 - Prod Safety: Blokir Perintah Destruktif Database
+- `AppServiceProvider::boot()`: tambah `DB::prohibitDestructiveCommands()` di blok `if ($this->app->isProduction())`, sejajar dengan `KeyGenerateCommand::prohibit()` dan `CacheClearCommand::prohibit()` yang sudah ada.
+- Menutup celah: `migrate:fresh`, `migrate:reset`, `migrate:refresh`, `db:wipe` sebelumnya bisa jalan di production kalau dipanggil dengan `--force` (flag itu bypass prompt konfirmasi `ConfirmableTrait`, TAPI tidak bypass `isProhibited()` check yang baru ditambahkan ini — command langsung `Command::FAILURE` sebelum sempat menyentuh DB).
+- Tidak menyentuh `migrate` biasa (apply migration baru) atau `db:seed` tanpa `--class` khusus — hanya perintah yang schema-destructive.
