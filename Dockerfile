@@ -52,6 +52,7 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci
 COPY vite.config.* ./
+COPY --from=vendor /var/www/vendor ./vendor
 COPY resources ./resources
 COPY public ./public
 RUN npm run build
