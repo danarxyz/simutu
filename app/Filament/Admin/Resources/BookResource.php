@@ -353,7 +353,7 @@ class BookResource extends Resource
 
         $record->pendingActivityReason = $reason;
         $record->update(['status' => BookStatus::Active]);
-        Cache::forget('books.active_book_widget');
+        Cache::forget('books.active_book_widget.id');
         $record->pendingActivityReason = null;
 
         LogBatch::endBatch();
@@ -437,7 +437,7 @@ class BookResource extends Resource
 
         $record->pendingActivityReason = $reason;
         $record->update(['status' => BookStatus::Archived]);
-        Cache::forget('books.active_book_widget');
+        Cache::forget('books.active_book_widget.id');
         $record->pendingActivityReason = null;
 
         LogBatch::endBatch();

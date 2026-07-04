@@ -82,7 +82,7 @@ class UserResource extends Resource
                                         'maxlength' => 10,
                                         'inputmode' => 'numeric',
                                         'pattern' => '[0-9]*',
-                                        'x-on:input' => '$el.value = $el.value.replace(/[^0-9]/g, "").slice(0, 10)',
+                                        'x-on:input' => "\$el.value = \$el.value.replace(/[^0-9]/g, '').slice(0, 10)",
                                     ])
                                     ->validationAttribute('NIP')
                                     ->unique(User::class, 'nip', ignoreRecord: true),

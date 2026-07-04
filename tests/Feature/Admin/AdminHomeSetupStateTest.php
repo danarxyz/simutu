@@ -3,10 +3,12 @@
 namespace Tests\Feature\Admin;
 
 use App\Filament\Admin\Pages\AdminHome;
+use App\Models\AtlRecord;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
+use App\Models\PdsaRecord;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
@@ -99,5 +101,67 @@ class AdminHomeSetupStateTest extends TestCase
             ->assertDontSee('Sistem belum siap digunakan.')
             ->assertSee('Pengisian hari ini')
             ->assertSee('Status indikator');
+    }
+
+    public function test_dashboard_operasional_merender_triage_pdsa_dan_atl_overdue(): void
+    {
+        $this->travelTo('2026-07-04 08:00:00');
+
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $pic = User::factory()->create([
+            'is_active' => true,
+            'phone_number' => '081234567890',
+        ]);
+
+        $unit = Unit::factory()->create([
+            'is_active' => true,
+            'pic_user_id' => $pic->id,
+        ]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create(['judul_indikator' => 'Kepatuhan Identifikasi Pasien']);
+        $book = Book::factory()->active()->create(['year' => 2026]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        $mapping = IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        SubmissionPeriod::withoutGlobalScopes()->create([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => 7,
+            'period_year' => 2026,
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        PdsaRecord::withoutGlobalScopes()->create([
+            'mapping_id' => $mapping->id,
+            'trigger_quarter' => 1,
+            'trigger_year_start' => 2026,
+            'status' => 'pending',
+        ]);
+
+        AtlRecord::withoutGlobalScopes()->create([
+            'mapping_id' => $mapping->id,
+            'period_month' => 4,
+            'period_year' => 2026,
+            'status' => 'returned',
+        ]);
+
+        Livewire::test(AdminHome::class)
+            ->assertDontSee('Sistem belum siap digunakan.')
+            ->assertSee('belum selesaikan PDSA')
+            ->assertSee('belum selesaikan ATL')
+            ->assertSee('Kirim Teguran');
     }
 }

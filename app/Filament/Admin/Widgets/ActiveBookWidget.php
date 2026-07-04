@@ -16,13 +16,15 @@ class ActiveBookWidget extends Widget
 
     public function getViewData(): array
     {
-        $book = Cache::remember(
-            'books.active_book_widget',
+        $bookId = Cache::remember(
+            'books.active_book_widget.id',
             now()->addMinutes(30),
-            fn () => Book::where('status', BookStatus::Active)
-                ->withCount('bookIndicators')
-                ->first()
+            fn () => Book::where('status', BookStatus::Active)->value('id')
         );
+
+        $book = $bookId
+            ? Book::withCount('bookIndicators')->find($bookId)
+            : null;
 
         return [
             'book' => $book,

@@ -107,6 +107,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Login Rate Limit Override
+    |--------------------------------------------------------------------------
+    |
+    | When true (and only in local/testing environments), the per-session
+    | login rate limiter is bypassed. Use this only for automated tests
+    | or local development to avoid lockouts. NEVER enable in production.
+    |
+    */
+
+    'disable_login_rate_limit' => env('DISABLE_RATE_LIMIT', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
     |

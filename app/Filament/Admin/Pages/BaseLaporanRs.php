@@ -7,7 +7,6 @@ use App\Filament\Concerns\ValidatesReportFilters;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Book;
-use App\Models\BookIndicator;
 use App\Models\Export;
 use App\Services\LaporanService;
 use BackedEnum;
@@ -274,131 +273,8 @@ abstract class BaseLaporanRs extends Page implements HasForms
         $this->form->getState();
 
         $filters = $this->validateReportFilters();
-        $this->updateColumns();
-        $periodeType = $filters['tampilan_periode'];
-        $val         = (int)($filters['dinamis'] ?? 1);
-        $tahun       = (int)$filters['tahun'];
+        [$this->columns, $this->tableData] = $laporanService->buildRsData($filters, $this->layerFilter);
         $this->filtersDirty = false;
-
-        // Get all book indicators for this layer in the active book for the selected year
-        $bookIndicators = BookIndicator::whereHas('book', fn ($q) => $q->where('year', $tahun))
-            ->whereHas('indicator', fn ($q) => $q->where('layer', $this->layerFilter))
-            ->with(['indicator', 'mappings.unit'])
-            ->get();
-
-        $monthsToFetch = match ($periodeType) {
-            'bulanan'  => [$val],
-            'triwulan' => [($val - 1) * 3 + 1, ($val - 1) * 3 + 2, ($val - 1) * 3 + 3],
-            'semester' => range(($val - 1) * 6 + 1, ($val - 1) * 6 + 6),
-            'tahunan'  => range(1, 12),
-            default    => [],
-        };
-
-        $this->tableData = [];
-
-        foreach ($bookIndicators as $bi) {
-            $indicator = $bi->indicator;
-            $snapshot = $bi->snapshot_data ?? [];
-            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
-            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
-            $symbol = $targetType === 'maximize' ? '≥' : '≤';
-
-            $row = [
-                'book_indicator_id' => $bi->id,
-                'kode' => 'IND-' . str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
-                'judul' => $indicator->judul_indikator,
-                'kategori' => $indicator->layer,
-                'target_label' => $target !== null ? $symbol . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
-                'target_value' => $target,
-                'target_type' => $targetType,
-                'data_bulanan' => [],
-                'total_n' => 0,
-                'total_d' => 0,
-                'units' => []
-            ];
-
-            foreach ($monthsToFetch as $m) {
-                $row['data_bulanan'][$m] = ['total_n' => 0, 'total_d' => 0, 'capaian_persen' => null, 'status' => null];
-            }
-
-            // Unit breakdowns
-            foreach ($bi->mappings as $mapping) {
-                $unitRow = [
-                    'unit_name' => $mapping->unit->name,
-                    'data_bulanan' => [],
-                    'total_n' => 0,
-                    'total_d' => 0,
-                ];
-
-                foreach ($monthsToFetch as $m) {
-                    $capaian = $laporanService->getCapaianBulanan($mapping->id, $tahun, $m);
-                    $unitRow['data_bulanan'][$m] = $capaian;
-                    $unitRow['total_n'] += $capaian['total_n'];
-                    $unitRow['total_d'] += $capaian['total_d'];
-
-                    // Aggregate to RS level
-                    $row['data_bulanan'][$m]['total_n'] += $capaian['total_n'];
-                    $row['data_bulanan'][$m]['total_d'] += $capaian['total_d'];
-                }
-
-                // Calculate unit accumulation
-                if ($unitRow['total_d'] > 0) {
-                    $unitRow['akumulasi_capaian'] = round(($unitRow['total_n'] / $unitRow['total_d']) * 100, 2);
-                    $unitAchieved = false;
-                    if ($target !== null) {
-                        $unitAchieved = $targetType === 'maximize' ? $unitRow['akumulasi_capaian'] >= $target : $unitRow['akumulasi_capaian'] <= $target;
-                    }
-                    $unitRow['akumulasi_status'] = $unitAchieved ? 'Tercapai' : 'Tidak Tercapai';
-                } else {
-                    $unitRow['akumulasi_capaian'] = null;
-                    $unitRow['akumulasi_status'] = null;
-                }
-
-                $row['units'][] = $unitRow;
-            }
-
-            // Calculate RS monthly percentage
-            foreach ($monthsToFetch as $m) {
-                $n = $row['data_bulanan'][$m]['total_n'];
-                $d = $row['data_bulanan'][$m]['total_d'];
-                if ($d > 0) {
-                    $p = round(($n / $d) * 100, 2);
-                    $status = false;
-                    if ($target !== null) {
-                        $status = $targetType === 'maximize' ? $p >= $target : $p <= $target;
-                    }
-                    $row['data_bulanan'][$m]['capaian_persen'] = $p;
-                    $row['data_bulanan'][$m]['status'] = $status ? 'Tercapai' : 'Tidak Tercapai';
-                } else {
-                    $row['data_bulanan'][$m]['capaian_persen'] = null;
-                    $row['data_bulanan'][$m]['status'] = null;
-                }
-                
-                $row['total_n'] += $n;
-                $row['total_d'] += $d;
-            }
-            
-            // Calculate RS accumulation
-            if ($row['total_d'] > 0) {
-                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
-                
-                $isAchieved = false;
-                if ($target !== null) {
-                    if ($targetType === 'maximize') {
-                        $isAchieved = $row['akumulasi_capaian'] >= $target;
-                    } else {
-                        $isAchieved = $row['akumulasi_capaian'] <= $target;
-                    }
-                }
-                $row['akumulasi_status'] = $isAchieved ? 'Tercapai' : 'Tidak Tercapai';
-            } else {
-                $row['akumulasi_capaian'] = null;
-                $row['akumulasi_status'] = null;
-            }
-
-            $this->tableData[] = $row;
-        }
 
         $this->dispatch('laporan-loaded');
     }

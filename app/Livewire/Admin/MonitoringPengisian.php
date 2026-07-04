@@ -876,7 +876,7 @@ class MonitoringPengisian extends Component
 
         $this->validate(['unlockPassword' => ['required']], ['unlockPassword.required' => 'Password wajib diisi.']);
 
-        if (! Auth::validate(['email' => Auth::user()->email, 'password' => $this->unlockPassword])) {
+        if (! Auth::validate(['username' => Auth::user()->username, 'password' => $this->unlockPassword])) {
             RateLimiter::hit($key, 900);
             $remaining = max(0, 5 - RateLimiter::attempts($key));
             $hint = $remaining > 0 ? " Sisa {$remaining} percobaan." : ' Akun terkunci 15 menit.';
@@ -1009,7 +1009,7 @@ class MonitoringPengisian extends Component
             'unlockPassword.required' => 'Password wajib diisi.',
         ]);
 
-        if (! Auth::validate(['email' => Auth::user()->email, 'password' => $this->unlockPassword])) {
+        if (! Auth::validate(['username' => Auth::user()->username, 'password' => $this->unlockPassword])) {
             RateLimiter::hit($key, 900); // lock 15 menit setelah 5 percobaan
             $remaining = max(0, 5 - RateLimiter::attempts($key));
             $hint = $remaining > 0 ? " Sisa {$remaining} percobaan." : ' Akun terkunci 15 menit.';
@@ -1170,6 +1170,11 @@ class MonitoringPengisian extends Component
             $this->selectedMappingId = null;
             unset($this->indicatorList);
         }
+    }
+
+    public function backToIndicatorList(): void
+    {
+        $this->backToLevel(3);
     }
 
     public function render()

@@ -90,7 +90,12 @@ class ViewPdsaRecord extends ViewRecord
 
                     $unitManager = \App\Models\User::find($this->record->submitted_by);
                     if ($unitManager) {
-                        $periode = "Triwulan {$this->record->period_quarter} {$this->record->period_year}";
+                        $periode = "Triwulan {$this->record->trigger_quarter} {$this->record->trigger_year_start}";
+                        $unitEditUrl = \App\Filament\Unit\Resources\PdsaRecordResource::getUrl(
+                            'edit',
+                            ['record' => $this->record->id],
+                            panel: 'unit',
+                        );
                         if ($data['status'] === 'reviewed') {
                             \Filament\Notifications\Notification::make()
                                 ->title('PDSA Disetujui')
@@ -99,7 +104,7 @@ class ViewPdsaRecord extends ViewRecord
                                 ->actions([
                                     \Filament\Actions\Action::make('lihat')
                                         ->label('Lihat PDSA')
-                                        ->url(\App\Filament\Unit\Resources\PdsaRecordResource::getUrl('edit', ['record' => $this->record->id])),
+                                        ->url($unitEditUrl),
                                 ])
                                 ->sendToDatabase($unitManager);
                         } else {
@@ -110,7 +115,7 @@ class ViewPdsaRecord extends ViewRecord
                                 ->actions([
                                     \Filament\Actions\Action::make('lihat')
                                         ->label('Lihat PDSA')
-                                        ->url(\App\Filament\Unit\Resources\PdsaRecordResource::getUrl('edit', ['record' => $this->record->id])),
+                                        ->url($unitEditUrl),
                                 ])
                                 ->sendToDatabase($unitManager);
                         }

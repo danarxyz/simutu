@@ -7,9 +7,6 @@ use App\Filament\Concerns\ValidatesReportFilters;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Export;
-use App\Models\IndicatorUnitMapping;
-use App\Models\PdsaRecord;
-use App\Models\Scopes\UnitScope;
 use App\Models\Unit;
 use App\Services\LaporanService;
 use BackedEnum;
@@ -314,103 +311,8 @@ class LaporanUnit extends Page implements HasForms
         $this->form->getState();
 
         $filters = $this->validateReportFilters(requiresUnit: true);
-        $this->updateColumns();
-
-        $unitId      = (int) $filters['unit_id'];
-        $periodeType = $filters['tampilan_periode'];
-        $val         = (int)($filters['dinamis'] ?? 1);
-        $tahun       = (int)$filters['tahun'];
+        [$this->columns, $this->tableData] = $laporanService->buildUnitData($filters);
         $this->filtersDirty = false;
-
-        $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-            ->where('unit_id', $unitId)
-            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $tahun))
-            ->with(['bookIndicator.indicator'])
-            ->get();
-
-        $monthsToFetch = match ($periodeType) {
-            'bulanan'  => [$val],
-            'triwulan' => [($val - 1) * 3 + 1, ($val - 1) * 3 + 2, ($val - 1) * 3 + 3],
-            'semester' => range(($val - 1) * 6 + 1, ($val - 1) * 6 + 6),
-            'tahunan'  => range(1, 12),
-            default    => [],
-        };
-
-        $this->tableData = [];
-
-        foreach ($mappings as $mapping) {
-            $indicator = $mapping->bookIndicator->indicator;
-            $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
-            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
-            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
-            $symbol = $targetType === 'maximize' ? '≥' : '≤';
-
-            $row = [
-                'mapping_id' => $mapping->id,
-                'kode' => 'IND-' . str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
-                'judul' => $indicator->judul_indikator,
-                'target_label' => $target !== null ? $symbol . ' ' . $target . ($expectedFormat === 'persentase' ? '%' : '') : '-',
-                'target_value' => $target,
-                'target_type' => $targetType,
-                'data_bulanan' => [],
-                'total_n' => 0,
-                'total_d' => 0,
-            ];
-
-            foreach ($monthsToFetch as $m) {
-                $capaian = $laporanService->getCapaianBulanan($mapping->id, $tahun, $m);
-                $row['data_bulanan'][$m] = $capaian;
-                $row['total_n'] += $capaian['total_n'];
-                $row['total_d'] += $capaian['total_d'];
-            }
-            
-            if ($row['total_d'] > 0) {
-                // Konsep Capaian = SUM(N)/SUM(D)*100
-                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
-                
-                $isAchieved = false;
-                if ($target !== null) {
-                    if ($targetType === 'maximize') {
-                        $isAchieved = $row['akumulasi_capaian'] >= $target;
-                    } else {
-                        $isAchieved = $row['akumulasi_capaian'] <= $target;
-                    }
-                }
-                $row['akumulasi_status'] = $isAchieved ? 'Tercapai' : 'Tidak Tercapai';
-            } else {
-                $row['akumulasi_capaian'] = null;
-                $row['akumulasi_status'] = null;
-            }
-
-            $this->tableData[] = $row;
-        }
-
-        // Pre-load PDSA records for triwulan view to avoid N+1 in Blade
-        if ($periodeType === 'triwulan') {
-            $mappingIds = collect($this->tableData)
-                ->where('akumulasi_status', 'Tidak Tercapai')
-                ->pluck('mapping_id')
-                ->toArray();
-
-            if ($mappingIds) {
-                $pdsaRecords = PdsaRecord::withoutGlobalScopes()
-                    ->whereIn('mapping_id', $mappingIds)
-                    ->where('trigger_quarter', $val)
-                    ->where('trigger_year_start', $tahun)
-                    ->get()
-                    ->keyBy('mapping_id');
-
-                foreach ($this->tableData as &$row) {
-                    if ($row['akumulasi_status'] === 'Tidak Tercapai') {
-                        $pdsa = $pdsaRecords->get($row['mapping_id']);
-                        $row['pdsa_record_id'] = $pdsa?->id;
-                        $row['pdsa_status'] = $pdsa?->status;
-                    }
-                }
-                unset($row);
-            }
-        }
 
         $this->dispatch('laporan-loaded');
     }
