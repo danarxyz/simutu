@@ -27,10 +27,18 @@ class KamusDocumentController extends Controller
 
         $path = $request->query('path', '');
         abort_unless(str_starts_with($path, 'kamus/preview/'), 403);
+        abort_unless(! str_contains($path, '..'), 403);
 
-        $absPath = Storage::disk('local')->path($path);
-        abort_unless(file_exists($absPath), 404);
+        $disk    = Storage::disk('local');
+        $root    = realpath($disk->path(''));
+        $absPath = realpath($disk->path($path));
 
-        return response()->file($absPath, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline']);
+        abort_unless($absPath && str_starts_with($absPath, $root . DIRECTORY_SEPARATOR), 403);
+        abort_unless($disk->exists($path), 404);
+
+        return response()->file($absPath, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline',
+        ]);
     }
 }

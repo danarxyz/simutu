@@ -16,6 +16,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -365,7 +366,8 @@ class KamusUnitComposer extends Component
                 ['path' => $destPath],
             );
         } catch (\Throwable $e) {
-            Notification::make()->title('Preview gagal dibuat.')->body($e->getMessage())->danger()->send();
+            Log::warning('Kamus Unit preview gagal', ['exception' => $e, 'path' => $destPath ?? null]);
+            Notification::make()->title('Preview gagal dibuat.')->body('Terjadi kesalahan teknis. Log telah dicatat, silakan coba lagi.')->danger()->send();
         }
     }
 

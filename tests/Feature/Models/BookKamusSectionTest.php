@@ -40,6 +40,26 @@ class BookKamusSectionTest extends TestCase
         $this->assertDatabaseHas('book_kamus_sections', ['konten' => '<p>v2</p>']);
     }
 
+    public function test_content_is_sanitized_before_storage(): void
+    {
+        $book = Book::factory()->create();
+
+        $section = BookKamusSection::create([
+            'book_id' => $book->id,
+            'jenis_kamus' => 'rs',
+            'unit_id' => null,
+            'kunci_bab' => 'pengantar',
+            'konten' => '<h1 onclick="alert(1)">Judul</h1><p>Isi</p><img src=x onerror=alert(1)><script>alert(1)</script>',
+        ]);
+
+        $this->assertStringContainsString('<h1>Judul</h1>', $section->konten);
+        $this->assertStringContainsString('<p>Isi</p>', $section->konten);
+        $this->assertStringNotContainsString('<script', $section->konten);
+        $this->assertStringNotContainsString('onclick', $section->konten);
+        $this->assertStringNotContainsString('onerror', $section->konten);
+        $this->assertStringNotContainsString('<img', $section->konten);
+    }
+
     public function test_unique_constraint_prevents_duplicate(): void
     {
         $book = Book::factory()->create();
