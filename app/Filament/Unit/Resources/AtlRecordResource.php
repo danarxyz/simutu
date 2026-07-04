@@ -167,7 +167,7 @@ class AtlRecordResource extends Resource
                     ->icon(fn (AtlRecord $r) => $r->status === RecordStatus::Returned ? 'heroicon-m-exclamation-circle' : 'heroicon-m-pencil-square')
                     ->color(fn (AtlRecord $r) => $r->status === RecordStatus::Returned ? 'warning' : 'primary')
                     ->modalHeading(fn (AtlRecord $r) => $r->status === RecordStatus::Returned
-                        ? 'Perbaiki analisa — ada masukan dari admin'
+                        ? 'Perbaiki analisa, ada masukan dari admin'
                         : 'Isi analisa bulan ini')
                     ->visible(fn (AtlRecord $r) => in_array($r->status, [RecordStatus::Pending, RecordStatus::Returned]))
                     ->before(function (AtlRecord $record, array $data, \Filament\Actions\Action $action) {
@@ -192,8 +192,8 @@ class AtlRecordResource extends Resource
 
                         $admins = \App\Models\User::role('admin')->get();
                         \Filament\Notifications\Notification::make()
-                            ->title('ATL Baru Menunggu Review')
-                            ->body("Unit {$record->mapping->unit?->name} — {$record->period_month}/{$record->period_year}.")
+                            ->title('ATL baru menunggu tinjauan')
+                            ->body("Unit {$record->mapping->unit?->name}, {$record->period_month}/{$record->period_year}.")
                             ->actions([
                                 \Filament\Actions\Action::make('lihat')
                                     ->label('Buka ATL')

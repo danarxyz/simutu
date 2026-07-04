@@ -16,7 +16,7 @@
                     <div class="flex items-center justify-between gap-3 rounded-xl border border-amber-200 dark:border-amber-400/20 bg-amber-50 dark:bg-amber-500/5 px-4 py-4 shadow-sm">
                         <div class="min-w-0">
                             <p class="text-sm font-bold text-amber-900 dark:text-amber-300 capitalize">
-                                {{ $p['unit_name'] }} — {{ $p['month_year'] }}
+                                {{ $p['unit_name'] }}, {{ $p['month_year'] }}
                             </p>
                             <p class="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
                                 Diajukan: {{ $p['submitted_at'] }}
@@ -45,13 +45,13 @@
     {{-- Rejected — menunggu pengisi ajukan ulang --}}
     @if(count($rejectedPeriods) > 0)
     <div class="space-y-3">
-        <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Tidak Valid — Menunggu Perbaikan</h2>
+        <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Tidak Valid, Menunggu Perbaikan</h2>
         <div class="space-y-2">
             @foreach($rejectedPeriods as $p)
                 <div class="flex items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-400/20 bg-red-50 dark:bg-red-500/5 px-4 py-3.5 shadow-sm">
                     <div class="min-w-0">
                         <p class="text-sm font-semibold text-red-800 dark:text-red-300 capitalize">
-                            {{ $p['unit_name'] }} — {{ $p['month_year'] }}
+                            {{ $p['unit_name'] }}, {{ $p['month_year'] }}
                         </p>
                         <p class="text-xs text-red-500 dark:text-red-400 mt-0.5">
                             Dinyatakan tidak valid: {{ $p['validated_at'] }}
@@ -81,7 +81,7 @@
                 <div class="flex items-center justify-between gap-3 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-gray-900 px-4 py-3.5 shadow-sm">
                     <div class="min-w-0">
                         <p class="text-sm font-semibold text-gray-700 dark:text-gray-200 capitalize">
-                            {{ $p['unit_name'] }} — {{ $p['month_year'] }}
+                            {{ $p['unit_name'] }}, {{ $p['month_year'] }}
                         </p>
                         <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
                             Valid sejak: {{ $p['validated_at'] }}

@@ -74,7 +74,7 @@ class DashboardHeroWidget extends Widget
         if (! $unit) return;
 
         $this->unitId          = $unit->id;
-        $this->unitLabel       = "{$unit->code} — {$unit->name}";
+        $this->unitLabel       = "{$unit->code}, {$unit->name}";
         $this->currentMonth    = now()->format('Y-m');
         $this->todayStr        = today()->format('Y-m-d');
         $this->greeting        = $this->getGreeting();

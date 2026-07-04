@@ -6,6 +6,18 @@ use Illuminate\Support\Facades\Auth;
 
 class Dashboard extends \Filament\Pages\Dashboard
 {
+    public function mount(): void
+    {
+        if (Auth::user()->hasRole('pengisi_data_unit')) {
+            $this->redirect(InputHarian::getUrl());
+        }
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return ! (Auth::user()?->hasRole('pengisi_data_unit') ?? false);
+    }
+
     public function getColumns(): int | array
     {
         return 1;
@@ -25,6 +37,6 @@ class Dashboard extends \Filament\Pages\Dashboard
     {
         $user = Auth::user();
         $unit = $user->units()->orderBy('units.name')->first();
-        return $unit ? "{$unit->code} — {$unit->name}" : null;
+        return $unit ? "{$unit->code}, {$unit->name}" : null;
     }
 }

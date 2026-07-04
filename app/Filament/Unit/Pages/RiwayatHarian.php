@@ -88,7 +88,7 @@ class RiwayatHarian extends Page implements HasActions, HasForms
         $this->isPj = Auth::user()?->hasRole('penanggungjawab_unit') ?? false;
 
         $units = Auth::user()->units()->orderBy('units.name')->get(['units.id', 'units.name', 'units.code']);
-        $this->unitOptions = $units->map(fn ($u) => ['id' => $u->id, 'label' => "{$u->code} — {$u->name}"])->toArray();
+        $this->unitOptions = $units->map(fn ($u) => ['id' => $u->id, 'label' => "{$u->code}, {$u->name}"])->toArray();
 
         if ($this->urlUnitId && $units->contains('id', $this->urlUnitId)) {
             $this->selectedUnitId = $this->urlUnitId;
@@ -176,7 +176,7 @@ class RiwayatHarian extends Page implements HasActions, HasForms
             })
             ->modalHeading(function (array $arguments): string {
                 $row = collect($this->tableData)->firstWhere('mapping_id', $arguments['mapping_id']);
-                $heading = ($row['kode'] ?? '').' — '.($row['judul'] ?? 'Indikator');
+                $heading = ($row['kode'] ?? '').', '.($row['judul'] ?? 'Indikator');
 
                 $existing = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
                     ->where('mapping_id', $arguments['mapping_id'])
@@ -418,7 +418,7 @@ class RiwayatHarian extends Page implements HasActions, HasForms
                 && ($this->reviewSummary['all_reviewed'] ?? false)
             )
             ->requiresConfirmation()
-            ->modalHeading(fn () => 'Finalisasi Validasi — '.$this->monthLabel)
+            ->modalHeading(fn () => 'Finalisasi Validasi, '.$this->monthLabel)
             ->modalDescription(function (): string {
                 $summary = $this->reviewSummary;
 

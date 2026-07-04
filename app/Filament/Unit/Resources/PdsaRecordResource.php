@@ -208,7 +208,7 @@ class PdsaRecordResource extends Resource
                     ->color(fn (PdsaRecord $r) => $r->status === RecordStatus::Returned ? 'warning' : 'primary')
                     ->visible(fn (PdsaRecord $r) => in_array($r->status, [RecordStatus::Pending, RecordStatus::Returned])),
                 ViewAction::make()
-                    ->modalHeading(fn (PdsaRecord $r) => "{$r->mapping->bookIndicator->indicator->judul_indikator} — TW {$r->trigger_quarter} / {$r->trigger_year_start}")
+                    ->modalHeading(fn (PdsaRecord $r) => "{$r->mapping->bookIndicator->indicator->judul_indikator}, TW {$r->trigger_quarter} / {$r->trigger_year_start}")
                     ->slideOver(),
             ])
             ->filtersTriggerAction(
@@ -256,19 +256,19 @@ class PdsaRecordResource extends Resource
                     TextEntry::make('submittedBy.name')->label('Disubmit Oleh')->placeholder('—'),
                     TextEntry::make('submitted_at')->label('Waktu Submit')->dateTime('d/m/Y H:i')->placeholder('—'),
                 ])->columns(3)->columnSpanFull(),
-            Section::make('Plan — Perencanaan')
+            Section::make('Plan, Perencanaan')
                 ->schema([
                     TextEntry::make('plan')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ])->columnSpanFull(),
-            Section::make('Do — Pelaksanaan')
+            Section::make('Do, Pelaksanaan')
                 ->schema([
                     TextEntry::make('do_description')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ])->columnSpanFull(),
-            Section::make('Study — Evaluasi')
+            Section::make('Study, Evaluasi')
                 ->schema([
                     TextEntry::make('study')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ])->columnSpanFull(),
-            Section::make('Act — Tindakan Lanjutan')
+            Section::make('Act, Tindakan Lanjutan')
                 ->schema([
                     TextEntry::make('action_taken')->hiddenLabel()->columnSpanFull()->placeholder('—'),
                 ])->columnSpanFull(),

@@ -38,7 +38,7 @@
             'wrap'   => 'bg-red-50 border-red-200',
             'icon'   => 'heroicon-s-clock',
             'iconBg' => 'bg-red-100 text-red-700',
-            'title'  => 'Grace period hampir habis — ' . ($graceHint['label'] ?? ''),
+            'title'  => 'Grace period hampir habis, ' . ($graceHint['label'] ?? ''),
             'sub'    => 'Data ' . ($graceHint['prevMonthName'] ?? '') . ' terisi '
                 . ($graceHint['filledDays'] ?? 0) . ' dari ' . ($graceHint['totalDays'] ?? 0)
                 . ' hari. Segera lengkapi sebelum periode dikunci otomatis.',
@@ -97,6 +97,42 @@
         $progressPercent >= 50 => 'text-amber-500 font-semibold',
         default                => 'text-red-500 font-semibold',
     };
+
+    // Satu daftar triase gabungan (indikator, PDSA, ATL, TTD) menggantikan kartu-kartu
+    // terpisah yang setara bobot visual — DESIGN.md prinsip #1: dashboard adalah halaman
+    // keputusan, jadi satu titik fokus untuk "apa yang perlu ditindaklanjuti sekarang".
+    if ($isManager) {
+        $triageItems = collect();
+
+        foreach ($indicatorRows as $ind) {
+            if ($ind['dot'] === 'low') {
+                $triageItems->push(['tier' => 'urgent', 'label' => $ind['name'], 'meta' => ($ind['capaian'] !== null ? round($ind['capaian'], 1) . '% · di bawah target' : 'di bawah target'), 'url' => url('/unit/laporan-unit')]);
+            } elseif ($ind['dot'] === 'warn') {
+                $triageItems->push(['tier' => 'attention', 'label' => $ind['name'], 'meta' => 'mendekati batas target', 'url' => url('/unit/laporan-unit')]);
+            }
+        }
+        foreach ($pdsaRows as $pdsa) {
+            if ($pdsa['status'] === 'returned') {
+                $triageItems->push(['tier' => 'urgent', 'label' => "PDSA: {$pdsa['name']}", 'meta' => 'ada masukan, perlu direvisi', 'url' => url('/unit/pdsa-records')]);
+            } elseif ($pdsa['status'] !== 'submitted') {
+                $triageItems->push(['tier' => 'attention', 'label' => "PDSA: {$pdsa['name']}", 'meta' => 'perlu diisi', 'url' => url('/unit/pdsa-records')]);
+            }
+        }
+        foreach ($atlRows as $atl) {
+            if ($atl['status'] === 'returned') {
+                $triageItems->push(['tier' => 'urgent', 'label' => "ATL: {$atl['name']}", 'meta' => 'ada masukan, perlu direvisi', 'url' => url('/unit/atl-records')]);
+            } else {
+                $triageItems->push(['tier' => 'attention', 'label' => "ATL: {$atl['name']}", 'meta' => 'perlu diisi', 'url' => url('/unit/atl-records')]);
+            }
+        }
+        if ($ttdPendingCount > 0) {
+            $triageItems->push(['tier' => 'attention', 'label' => "{$ttdPendingCount} dokumen menunggu tanda tangan", 'meta' => 'tap untuk buka antrian TTD', 'url' => url('/unit/antrian-ttd')]);
+        }
+
+        $tierOrder = ['urgent' => 0, 'attention' => 1];
+        $triageItems = $triageItems->sortBy(fn ($i) => $tierOrder[$i['tier']])->take(6);
+        $triageOverflow = max(0, $indikatorBawahTarget + $pdsaActionCount + $atlActionCount + ($ttdPendingCount > 0 ? 1 : 0) - $triageItems->count());
+    }
 @endphp
 
 <div class="space-y-3" aria-live="polite" aria-atomic="true" aria-label="Status pengisian hari ini">
@@ -111,7 +147,7 @@
             <div class="space-y-3">
 
                 {{-- Hero Card --}}
-                <div class="rounded-2xl border px-4 py-4 shadow-sm {{ $heroConfig['wrap'] }}">
+                <div class="rounded-2xl border px-4 py-4 {{ $heroConfig['wrap'] }}">
                     <div class="flex items-start gap-3">
                         <div class="shrink-0 flex items-center justify-center w-10 h-10 rounded-xl {{ $heroConfig['iconBg'] }}">
                             @svg($heroConfig['icon'], 'w-5 h-5', ['aria-hidden' => 'true'])
@@ -154,36 +190,44 @@
                     </div>
                 @endif
 
-                {{-- Stat boxes 2x2 --}}
+                {{-- Perlu Tindak Lanjut — satu daftar triase gabungan, titik fokus utama dashboard --}}
+                <div class="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+                    <p class="px-4 pt-3 pb-2 text-[11px] font-semibold text-gray-500 uppercase tracking-wide">Perlu Tindak Lanjut</p>
+                    @forelse($triageItems as $item)
+                        <a href="{{ $item['url'] }}" wire:navigate
+                           class="flex items-center gap-2.5 px-4 py-2.5 {{ $item['tier'] === 'urgent' ? 'triage-urgent' : 'triage-attention' }}">
+                            <span class="text-xs text-gray-800 flex-1 truncate">{{ $item['label'] }}</span>
+                            <span class="text-[11px] {{ $item['tier'] === 'urgent' ? 'text-danger-600' : 'text-warning-700' }} shrink-0">{{ $item['meta'] }}</span>
+                        </a>
+                    @empty
+                        <div class="flex items-center gap-2.5 px-4 py-4 triage-normal">
+                            @svg('heroicon-s-check-circle', 'w-4 h-4 text-emerald-500 shrink-0', ['aria-hidden' => 'true'])
+                            <span class="text-xs text-gray-500">Semua terkendali, tidak ada yang perlu ditindaklanjuti sekarang.</span>
+                        </div>
+                    @endforelse
+                    @if($triageOverflow > 0)
+                        <p class="px-4 py-2 text-[10px] text-gray-400 border-t border-gray-50">+{{ $triageOverflow }} item lainnya</p>
+                    @endif
+                </div>
+
+                {{-- Ringkasan (referensi, bukan aksi — bobot visual lebih rendah dari daftar di atas) --}}
                 <div class="grid grid-cols-2 gap-2">
-                    <div class="rounded-2xl border border-gray-200 bg-white px-3 py-3 shadow-sm">
+                    <div class="rounded-2xl border border-gray-200 bg-white px-3 py-3">
                         <p class="text-[20px] font-semibold {{ $kelengkapanPersen >= 80 ? 'text-emerald-600' : ($kelengkapanPersen >= 50 ? 'text-amber-500' : 'text-red-500') }}">
                             {{ $kelengkapanPersen }}%
                         </p>
                         <p class="text-[10px] text-gray-500 mt-1 leading-tight">Kelengkapan unit bulan ini</p>
                     </div>
-                    <div class="rounded-2xl border border-gray-200 bg-white px-3 py-3 shadow-sm">
+                    <div class="rounded-2xl border border-gray-200 bg-white px-3 py-3">
                         <p class="text-[20px] font-semibold {{ $indikatorBawahTarget > 0 ? 'text-red-500' : 'text-emerald-600' }}">
                             {{ $indikatorBawahTarget }}
                         </p>
                         <p class="text-[10px] text-gray-500 mt-1 leading-tight">Indikator di bawah target</p>
                     </div>
-                    <div class="rounded-2xl border border-gray-200 bg-white px-3 py-3 shadow-sm">
-                        <p class="text-[20px] font-semibold {{ $pdsaActionCount > 0 ? 'text-amber-500' : 'text-emerald-600' }}">
-                            {{ $pdsaActionCount }}
-                        </p>
-                        <p class="text-[10px] text-gray-500 mt-1 leading-tight">PDSA perlu tindak lanjut</p>
-                    </div>
-                    <div class="rounded-2xl border border-gray-200 bg-white px-3 py-3 shadow-sm">
-                        <p class="text-[20px] font-semibold {{ $ttdPendingCount > 0 ? 'text-amber-500' : 'text-emerald-600' }}">
-                            {{ $ttdPendingCount }}
-                        </p>
-                        <p class="text-[10px] text-gray-500 mt-1 leading-tight">Dokumen menunggu TTD</p>
-                    </div>
                 </div>
 
-                {{-- Status indikator --}}
-                <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+                {{-- Status indikator (referensi lengkap) --}}
+                <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3">
                     <div class="flex items-center justify-between mb-2">
                         <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide">Status Indikator</p>
                         <a href="{{ url('/unit/laporan-unit') }}" wire:navigate
@@ -204,83 +248,11 @@
                     @endforelse
                 </div>
 
-                {{-- PDSA aktif — hanya tampil kalau ada item --}}
-                @if($pdsaActionCount > 0)
-                    <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
-                        <div class="flex items-center justify-between mb-2">
-                            <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide">PDSA Aktif</p>
-                            <a href="{{ url('/unit/pdsa-records') }}" wire:navigate
-                               class="text-[11px] text-blue-600 hover:text-blue-800 transition">Lihat semua →</a>
-                        </div>
-                        @foreach($pdsaRows as $pdsa)
-                            <div class="flex items-center gap-2.5 py-2 border-b border-gray-50 last:border-b-0">
-                                @if($pdsa['status'] === 'returned')
-                                    <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-700 shrink-0">Ada masukan</span>
-                                @elseif($pdsa['status'] === 'submitted')
-                                    <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 shrink-0">Menunggu review</span>
-                                @else
-                                    <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 shrink-0">Perlu diisi</span>
-                                @endif
-                                <span class="text-xs text-gray-700 flex-1 truncate">{{ $pdsa['name'] }}</span>
-                            </div>
-                        @endforeach
-                        @if($pdsaActionCount > count($pdsaRows))
-                            <p class="text-[10px] text-gray-400 pt-2">+{{ $pdsaActionCount - count($pdsaRows) }} indikator lainnya</p>
-                        @endif
-                    </div>
-                @endif
-
-                {{-- ATL aktif — hanya tampil kalau ada item --}}
-                @if($atlActionCount > 0)
-                    <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
-                        <div class="flex items-center justify-between mb-2">
-                            <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide">ATL Aktif</p>
-                            <a href="{{ url('/unit/atl-records') }}" wire:navigate
-                               class="text-[11px] text-blue-600 hover:text-blue-800 transition">Lihat semua →</a>
-                        </div>
-                        @foreach($atlRows as $atl)
-                            <div class="flex items-center gap-2.5 py-2 border-b border-gray-50 last:border-b-0">
-                                @if($atl['status'] === 'returned')
-                                    <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-700 shrink-0">Ada masukan</span>
-                                @else
-                                    <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 shrink-0">Perlu diisi</span>
-                                @endif
-                                <span class="text-xs text-gray-700 flex-1 truncate">{{ $atl['name'] }}</span>
-                            </div>
-                        @endforeach
-                        @if($atlActionCount > count($atlRows))
-                            <p class="text-[10px] text-gray-400 pt-2">+{{ $atlActionCount - count($atlRows) }} indikator lainnya</p>
-                        @endif
-                    </div>
-                @endif
-
-                {{-- Antrian TTD --}}
-                @php
-                    $ttdCardWrap  = $ttdPendingCount > 0 ? 'border-amber-200 bg-amber-50 hover:bg-amber-100' : 'border-gray-200 bg-white hover:bg-gray-50';
-                    $ttdIconColor = $ttdPendingCount > 0 ? 'text-amber-600' : 'text-gray-400';
-                    $ttdTitleCl   = $ttdPendingCount > 0 ? 'text-amber-800' : 'text-gray-600';
-                    $ttdSubCl     = $ttdPendingCount > 0 ? 'text-amber-600' : 'text-gray-400';
-                    $ttdArrowCl   = $ttdPendingCount > 0 ? 'text-amber-500' : 'text-gray-300';
-                    $ttdTitle     = $ttdPendingCount > 0 ? "{$ttdPendingCount} dokumen menunggu TTD" : 'Tidak ada dokumen menunggu TTD';
-                    $ttdSub       = $ttdPendingCount > 0 ? 'Tap untuk buka antrian tanda tangan' : 'Antrian TTD kosong';
-                @endphp
-                <a href="{{ url('/unit/antrian-ttd') }}" wire:navigate
-                   class="flex items-center justify-between rounded-2xl border px-4 py-3 transition shadow-sm {{ $ttdCardWrap }}">
-                    <div class="flex items-center gap-2">
-                        @svg('heroicon-s-pencil', "w-4 h-4 shrink-0 {$ttdIconColor}", ['aria-hidden' => 'true'])
-                        <div>
-                            <p class="text-xs font-semibold {{ $ttdTitleCl }}">{{ $ttdTitle }}</p>
-                            <p class="text-[10px] {{ $ttdSubCl }}">{{ $ttdSub }}</p>
-                        </div>
-                    </div>
-                    @svg('heroicon-s-arrow-right', "w-4 h-4 {$ttdArrowCl}", ['aria-hidden' => 'true'])
-                </a>
-
             </div>{{-- /kolom kiri --}}
 
             {{-- Kolom kanan --}}
             <div class="space-y-3">
-                <div class="rounded-2xl border border-gray-200 bg-white px-4 py-4 shadow-sm">
+                <div class="rounded-2xl border border-gray-200 bg-white px-4 py-4">
                     <div class="flex items-center justify-between mb-2">
                         <p class="text-sm font-semibold text-gray-800 capitalize">{{ $monthLabel }}</p>
                         <div>
@@ -303,7 +275,7 @@
                         </span>
                     </div>
                     <div class="grid grid-cols-7 mb-1">
-                        @foreach(['S','S','R','K','J','S','M'] as $h)
+                        @foreach(['Sn','Sl','Rb','Km','Jm','Sb','Mg'] as $h)
                             <div class="text-center text-[10px] text-gray-300">{{ $h }}</div>
                         @endforeach
                     </div>
@@ -328,7 +300,7 @@
                 </div>
                 {{-- Ringkasan bulan lalu --}}
                 @if(!empty($lastMonthSummary))
-                    <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+                    <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3">
                         <div class="flex items-center justify-between mb-2">
                             <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide">Bulan Lalu</p>
                             <span class="text-[11px] text-gray-400">{{ $lastMonthSummary['monthName'] }}</span>
@@ -356,7 +328,7 @@
                 @endif
 
                 {{-- Quick links --}}
-                <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+                <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3">
                     <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-2.5">Aksi Cepat</p>
                     <div class="grid grid-cols-3 gap-2">
                         @foreach([
@@ -386,7 +358,7 @@
         ══════════════════════════════════════════════════════════════ --}}
 
         {{-- Hero Card --}}
-        <div class="rounded-2xl border px-4 py-4 shadow-sm {{ $heroConfig['wrap'] }}">
+        <div class="rounded-2xl border px-4 py-4 {{ $heroConfig['wrap'] }}">
             <div class="flex items-start gap-3">
                 <div class="shrink-0 flex items-center justify-center w-10 h-10 rounded-xl {{ $heroConfig['iconBg'] }}">
                     @svg($heroConfig['icon'], 'w-5 h-5', ['aria-hidden' => 'true'])
@@ -425,7 +397,7 @@
         @endif
 
         {{-- Kalender — dot-only mini grid --}}
-        <div class="rounded-2xl border border-gray-200 bg-white px-4 py-4 shadow-sm">
+        <div class="rounded-2xl border border-gray-200 bg-white px-4 py-4">
 
             <div class="flex items-center justify-between mb-2">
                 <p class="text-sm font-semibold text-gray-800 capitalize">{{ $monthLabel }}</p>
@@ -440,7 +412,7 @@
 
             {{-- Progress bar --}}
             <div class="h-1 w-full rounded-full bg-gray-100 overflow-hidden mb-3">
-                <div class="h-full rounded-full transition-all duration-500 {{ $progressColor }}"
+                <div class="h-full rounded-full transition-[width] duration-300 ease-(--ease-out) {{ $progressColor }}"
                      style="width: {{ $progressPercent }}%"></div>
             </div>
 
@@ -459,7 +431,7 @@
 
             {{-- Day labels --}}
             <div class="grid grid-cols-7 mb-1">
-                @foreach(['S','S','R','K','J','S','M'] as $h)
+                @foreach(['Sn','Sl','Rb','Km','Jm','Sb','Mg'] as $h)
                     <div class="text-center text-[10px] text-gray-300">{{ $h }}</div>
                 @endforeach
             </div>

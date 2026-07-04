@@ -94,17 +94,8 @@
                         @endif
                     </p>
                 </div>
-                <div class="shrink-0 -rotate-6 select-none pointer-events-none
-                            border-[3px] border-double border-emerald-600 dark:border-emerald-500
-                            rounded-md px-3 py-1.5 opacity-80
-                            bg-white/70 dark:bg-gray-900/70
-                            shadow-sm shadow-emerald-200 dark:shadow-emerald-900/30">
-                    <p class="text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400 leading-none">
-                        ✓ VALID
-                    </p>
-                    <p class="text-[9px] text-emerald-500 dark:text-emerald-500 text-center mt-0.5 font-medium leading-none">
-                        DIVERIFIKASI
-                    </p>
+                <div class="shrink-0">
+                    <x-riwayat-harian.validation-stamp />
                 </div>
             </div>
 
@@ -155,8 +146,8 @@
 
     @else
 
-    {{-- ── Matrix table ─────────────────────────────────────────────────── --}}
-    <x-filament::section class="fi-section-table" wire:loading.remove wire:target="prevMonth,nextMonth,loadMatrix,selectedMonthNum,selectedYear,selectedUnitId">
+    {{-- ── Matrix table (desktop, md and up) ───────────────────────────── --}}
+    <x-filament::section class="fi-section-table hidden md:block" wire:loading.remove wire:target="prevMonth,nextMonth,loadMatrix,selectedMonthNum,selectedYear,selectedUnitId">
         <div class="overflow-x-auto -mx-6 -my-6" data-drag-scroll>
             <table class="w-full text-sm divide-y divide-gray-200 dark:divide-white/10">
 
@@ -258,52 +249,7 @@
                             @endphp
                             <td class="px-0.5 py-1.5 text-center border-r border-gray-200 dark:border-white/10 min-w-[72px]
                                 {{ $d === $todayDay ? 'bg-primary-50/20 dark:bg-primary-500/5' : '' }}">
-
-                                @if($cell['future'])
-                                    <div class="h-10"></div>
-
-                                @elseif($cell['empty'])
-                                    <a href="{{ $inputUrl }}"
-                                       wire:navigate
-                                       class="flex items-center justify-center h-10 group/link">
-                                        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium
-                                                     border border-dashed border-gray-300 dark:border-white/20
-                                                     text-gray-400 dark:text-gray-500
-                                                     group-hover/link:border-primary-400 group-hover/link:bg-primary-50 group-hover/link:text-primary-600
-                                                     dark:group-hover/link:border-primary-500 dark:group-hover/link:bg-primary-500/10 dark:group-hover/link:text-primary-400
-                                                     transition">
-                                            <x-heroicon-o-pencil-square class="w-3 h-3 shrink-0" />
-                                            Isi
-                                        </span>
-                                    </a>
-
-                                @elseif($cell['no_patient'])
-                                    <div class="flex flex-col items-center justify-center h-10"
-                                         title="Tidak ada pasien/kegiatan&#10;N: {{ $row['numerator_label'] }}&#10;D: {{ $row['denominator_label'] }}">
-                                        <span class="text-sm font-medium text-gray-400 dark:text-gray-500 tabular-nums leading-none">0/0</span>
-                                        <span class="text-[10px] text-gray-300 dark:text-gray-600 leading-none mt-0.5 uppercase tracking-wide">nihil</span>
-                                    </div>
-
-                                @else
-                                    @php
-                                        $pct  = rtrim(rtrim(number_format($cell['capaian'], 2, '.', ''), '0'), '.');
-                                        $nFmt = rtrim(rtrim(number_format($cell['n'], 2, '.', ''), '0'), '.');
-                                        $dFmt = rtrim(rtrim(number_format($cell['d'], 2, '.', ''), '0'), '.');
-                                        $color = match($cell['status']) {
-                                            'Tercapai'       => 'text-success-600 dark:text-success-400',
-                                            'Tidak Tercapai' => 'text-danger-600 dark:text-danger-400',
-                                            default          => 'text-gray-700 dark:text-gray-300',
-                                        };
-                                    @endphp
-                                    <a href="{{ $inputUrl }}"
-                                       wire:navigate
-                                       class="flex flex-col items-center justify-center h-10 group/link rounded hover:bg-primary-50 dark:hover:bg-primary-500/10 transition"
-                                       title="N: {{ $row['numerator_label'] }} = {{ $nFmt }}&#10;D: {{ $row['denominator_label'] }} = {{ $dFmt }}&#10;Capaian: {{ $pct }}%&#10;Klik untuk edit">
-                                        <span class="text-sm font-semibold leading-none {{ $color }} group-hover/link:underline">{{ $pct }}%</span>
-                                        <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
-                                    </a>
-                                @endif
-
+                                <x-riwayat-harian.day-cell :cell="$cell" :input-url="$inputUrl" :row="$row" :compact="true" />
                             </td>
                         @endfor
 
@@ -325,7 +271,7 @@
                                     </span>
                                 </div>
                             @else
-                                <span class="text-gray-300 dark:text-gray-700">—</span>
+                                <span class="text-gray-300 dark:text-gray-700">-</span>
                             @endif
                         </td>
 
@@ -344,84 +290,8 @@
                         {{-- Aksi / Catatan Validasi (PJ only) --}}
                         @if($isPj && in_array($periodValidationStatus, ['pending', 'approved', 'rejected']))
                         <td class="px-3 py-4 text-center align-middle">
-                            @php
-                                $mid = $row['mapping_id'];
-                                $noteText = $iv ? trim(strip_tags($iv['note'] ?? '')) : '';
-                            @endphp
-
-                            @if(in_array($periodValidationStatus, ['approved', 'rejected']))
-                                @if($iv && $iv['status'] === 'approved')
-                                    <div class="flex flex-col items-center gap-0.5">
-                                        <span class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                                            <x-heroicon-s-check-circle class="w-3.5 h-3.5 shrink-0" />
-                                            Valid
-                                        </span>
-                                        <span class="text-[10px] text-gray-400 dark:text-gray-500">{{ $iv['validated_at'] }}</span>
-                                        @if($noteText)
-                                            <span class="text-[10px] text-gray-400 dark:text-gray-500 max-w-[140px] truncate italic"
-                                                  title="{{ $noteText }}">
-                                                {{ \Illuminate\Support\Str::limit($noteText, 35) }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                @elseif($iv && $iv['status'] === 'rejected')
-                                    <div class="flex flex-col items-center gap-0.5">
-                                        <span class="inline-flex items-center gap-1 text-xs font-semibold text-danger-600 dark:text-danger-400">
-                                            <x-heroicon-s-x-circle class="w-3.5 h-3.5 shrink-0" />
-                                            Tidak Valid
-                                        </span>
-                                        <span class="text-[10px] text-gray-400 dark:text-gray-500">{{ $iv['validated_at'] }}</span>
-                                        @if($noteText)
-                                            <span class="text-[10px] text-danger-400/70 dark:text-danger-500/60 max-w-[140px] truncate italic"
-                                                  title="{{ $noteText }}">
-                                                {{ \Illuminate\Support\Str::limit($noteText, 35) }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                @else
-                                    <span class="text-gray-300 dark:text-gray-700 text-xs">—</span>
-                                @endif
-
-                            @else
-                                {{-- Normal pending: show action buttons --}}
-                                @if($iv && $iv['status'] === 'approved')
-                                    <button
-                                        x-data="{ pending: false }"
-                                        x-on:click="pending = true; $wire.mountAction('validateIndicator', { mapping_id: {{ $mid }} }).finally(() => pending = false)"
-                                        :disabled="pending"
-                                        :class="pending ? 'opacity-60 cursor-wait' : 'hover:bg-success-50 dark:hover:bg-success-500/10'"
-                                        class="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-white/5 border border-success-300 dark:border-success-500/40 px-2.5 py-1.5 text-xs font-semibold text-success-700 dark:text-success-400 shadow-sm transition">
-                                        <x-heroicon-s-check-circle x-show="!pending" class="w-3.5 h-3.5 shrink-0" />
-                                        <svg x-show="pending" class="w-3.5 h-3.5 shrink-0 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 22 6.477 22 12h-4z"/></svg>
-                                        <span x-text="pending ? 'Memuat...' : 'Valid'"></span>
-                                    </button>
-                                @elseif($iv && $iv['status'] === 'rejected')
-                                    <button
-                                        x-data="{ pending: false }"
-                                        x-on:click="pending = true; $wire.mountAction('validateIndicator', { mapping_id: {{ $mid }} }).finally(() => pending = false)"
-                                        :disabled="pending"
-                                        :class="pending ? 'opacity-60 cursor-wait' : 'hover:bg-danger-50 dark:hover:bg-danger-500/10'"
-                                        class="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-white/5 border border-danger-300 dark:border-danger-500/40 px-2.5 py-1.5 text-xs font-semibold text-danger-700 dark:text-danger-400 shadow-sm transition">
-                                        <x-heroicon-s-x-circle x-show="!pending" class="w-3.5 h-3.5 shrink-0" />
-                                        <svg x-show="pending" class="w-3.5 h-3.5 shrink-0 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 22 6.477 22 12h-4z"/></svg>
-                                        <span x-text="pending ? 'Memuat...' : 'Tidak Valid'"></span>
-                                    </button>
-                                @elseif($periodValidationStatus === 'pending')
-                                    <button
-                                        x-data="{ pending: false }"
-                                        x-on:click="pending = true; $wire.mountAction('validateIndicator', { mapping_id: {{ $mid }} }).finally(() => pending = false)"
-                                        :disabled="pending"
-                                        :class="pending ? 'opacity-60 cursor-wait' : 'hover:bg-gray-50 dark:hover:bg-white/10'"
-                                        class="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 px-2.5 py-1.5 text-xs font-semibold text-gray-600 dark:text-gray-400 transition shadow-sm">
-                                        <x-heroicon-o-clipboard-document-check x-show="!pending" class="w-3.5 h-3.5 shrink-0" />
-                                        <svg x-show="pending" class="w-3.5 h-3.5 shrink-0 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 22 6.477 22 12h-4z"/></svg>
-                                        <span x-text="pending ? 'Memuat...' : 'Validasi'"></span>
-                                    </button>
-                                @else
-                                    <span class="text-gray-300 dark:text-gray-700 text-xs">—</span>
-                                @endif
-                            @endif
-
+                            @php $mid = $row['mapping_id']; @endphp
+                            <x-riwayat-harian.pj-action :iv="$iv" :mid="$mid" :period-validation-status="$periodValidationStatus" />
                         </td>
                         @endif
 
@@ -432,6 +302,96 @@
             </table>
         </div>
     </x-filament::section>
+
+    {{-- ── Card list (mobile, below md) ─────────────────────────────────── --}}
+    <div class="md:hidden space-y-3" wire:loading.remove wire:target="prevMonth,nextMonth,loadMatrix,selectedMonthNum,selectedYear,selectedUnitId">
+        @foreach($tableData as $idx => $row)
+            @php
+                $iv  = $indicatorValidations[$row['mapping_id']] ?? null;
+                $mid = $row['mapping_id'];
+                $cardTone = $iv && $iv['status'] === 'approved' ? 'bg-emerald-50/30 dark:bg-emerald-500/3 border-emerald-100 dark:border-emerald-500/10'
+                    : ($iv && $iv['status'] === 'rejected' ? 'bg-red-50/30 dark:bg-red-500/3 border-red-100 dark:border-red-500/10'
+                    : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-white/10');
+            @endphp
+            <div class="rounded-xl border {{ $cardTone }} p-4">
+
+                {{-- Header: indicator + target --}}
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-900 dark:text-white leading-snug">{{ $row['judul'] }}</p>
+                        <div class="flex items-center gap-1.5 mt-1">
+                            <span class="text-[11px] text-gray-400 dark:text-gray-500 font-mono tracking-tight">{{ $row['kode'] }}</span>
+                            @if($row['target_type'] === 'minimize')
+                                <span class="shrink-0 text-[9px] text-gray-400 px-1 py-0.5 rounded border border-gray-200 bg-gray-50 dark:border-white/10 dark:bg-white/5 font-normal">↓ min</span>
+                            @endif
+                        </div>
+                    </div>
+                    <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
+                        {{ $row['target_label'] }}
+                    </span>
+                </div>
+
+                {{-- Akumulasi + status, the primary scannable numbers on mobile --}}
+                <div class="flex items-center justify-between mt-3 pt-3 border-t border-gray-100 dark:border-white/5">
+                    <div>
+                        @if($row['akumulasi_capaian'] !== null)
+                            @php
+                                $af = rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, '.', ''), '0'), '.');
+                                $ac = match($row['akumulasi_status']) {
+                                    'Tercapai'       => 'text-success-600 dark:text-success-400',
+                                    'Tidak Tercapai' => 'text-danger-600 dark:text-danger-400',
+                                    default          => 'text-gray-900 dark:text-white',
+                                };
+                            @endphp
+                            <p class="text-xl font-bold tabular-nums {{ $ac }}">{{ $af }}%</p>
+                            <p class="text-[11px] text-gray-400 dark:text-gray-500 tabular-nums">
+                                {{ number_format($row['total_n']) }}/{{ number_format($row['total_d']) }} akumulasi
+                            </p>
+                        @else
+                            <p class="text-xl font-bold text-gray-300 dark:text-gray-700">-</p>
+                        @endif
+                    </div>
+                    @if($row['akumulasi_status'] === 'Tercapai')
+                        <x-filament::badge color="success">Tercapai</x-filament::badge>
+                    @elseif($row['akumulasi_status'] === 'Tidak Tercapai')
+                        <x-filament::badge color="danger">Tidak Tercapai</x-filament::badge>
+                    @else
+                        <span class="text-gray-400 dark:text-gray-600 text-xs italic">Belum ada data</span>
+                    @endif
+                </div>
+
+                {{-- Day strip: horizontally scrollable, 44px touch targets, snaps to today on load --}}
+                <div class="mt-3 -mx-4 overflow-x-auto snap-x px-4 py-1" data-drag-scroll
+                     x-data
+                     x-init="$nextTick(() => $refs.todayChip?.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' }))">
+                    <div class="flex gap-1.5 pb-1">
+                        @for($d = 1; $d <= $daysInMonth; $d++)
+                            @php
+                                $cell    = $row['days'][$d];
+                                $dateStr = \Carbon\Carbon::create($selectedYear, $selectedMonthNum, $d)->format('Y-m-d');
+                                $inputUrl = \Filament\Facades\Filament::getPanel('unit')->getUrl() . '/input-harian?tanggal=' . $dateStr;
+                            @endphp
+                            <div @if($d === $todayDay) x-ref="todayChip" @endif
+                                 class="shrink-0 snap-center rounded-lg border border-gray-200 bg-white/80 px-1 py-1 dark:border-white/10 dark:bg-white/5 {{ $d === $todayDay ? 'border-primary-300 bg-primary-50/60 ring-1 ring-primary-400 dark:border-primary-500/50 dark:bg-primary-500/10 dark:ring-primary-500' : '' }}">
+                                <p class="text-center text-[10px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">{{ $d }}</p>
+                                <x-riwayat-harian.day-cell :cell="$cell" :input-url="$inputUrl" :row="$row" :compact="false" />
+                            </div>
+                        @endfor
+                    </div>
+                </div>
+
+                {{-- Aksi / Catatan Validasi (PJ only) --}}
+                @if($isPj && in_array($periodValidationStatus, ['pending', 'approved', 'rejected']))
+                    <div class="mt-3 pt-3 border-t border-gray-100 dark:border-white/5 flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                            {{ $periodValidationStatus === 'pending' ? 'Aksi' : 'Catatan Validasi' }}
+                        </span>
+                        <x-riwayat-harian.pj-action :iv="$iv" :mid="$mid" :period-validation-status="$periodValidationStatus" />
+                    </div>
+                @endif
+            </div>
+        @endforeach
+    </div>
 
     @endif
 
