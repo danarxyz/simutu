@@ -118,6 +118,28 @@ class WaNotificationServiceTest extends TestCase
         Redis::del($idempotencyKey);
     }
 
+    public function test_dispatch_does_not_skip_a_different_period_for_the_same_rule_unit_and_recipient_within_the_same_month(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::RevisionRequestSubmitted)->create(['body' => 'test']);
+        $rule = WaNotificationRule::factory()->create(['wa_template_id' => $template->id, 'recipients' => ['type' => 'pic']]);
+
+        Queue::fake();
+
+        // Two genuinely different periods requested by the same unit within the
+        // same calendar month must both be dispatched, not silently deduped.
+        $this->service->dispatchForUnit($rule->template->event_type, $unit, ['month_year' => 'Maret 2026']);
+        $this->service->dispatchForUnit($rule->template->event_type, $unit, ['month_year' => 'April 2026']);
+
+        Queue::assertPushed(SendWaMessageJob::class, 2);
+        $this->assertDatabaseCount('wa_send_logs', 2);
+        $this->assertDatabaseHas('wa_send_logs', ['period_key' => 'maret-2026:'.$unit->id]);
+        $this->assertDatabaseHas('wa_send_logs', ['period_key' => 'april-2026:'.$unit->id]);
+    }
+
     public function test_dispatch_skips_recipient_without_phone(): void
     {
         config(['services.fonnte.token' => 'test-token']);

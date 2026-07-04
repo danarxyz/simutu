@@ -36,7 +36,7 @@ class WaQuotaService
 
     private function fonnteQuota(): ?int
     {
-        return Cache::remember('fonnte_device_quota', self::DEVICE_CACHE_TTL, function () {
+        $quota = Cache::remember('fonnte_device_quota', self::DEVICE_CACHE_TTL, function () {
             try {
                 $profile = $this->fonnte->getDeviceProfile();
 
@@ -49,6 +49,8 @@ class WaQuotaService
 
             return null;
         });
+
+        return is_numeric($quota) ? (int) $quota : null;
     }
 
     public function redisKey(): string

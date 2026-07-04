@@ -45,6 +45,12 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
         return $this;
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['wa', "wa-log:{$this->logId}"];
+    }
+
     public function prepareForDispatch(): bool
     {
         if (empty($this->phone) || empty($this->message)) {
