@@ -210,6 +210,14 @@ class InputHarian extends Page
         }
 
         $prevMonth = $today->copy()->subMonth();
+        $targetMonth = $prevMonth->format('Y-m');
+
+        if (! in_array($this->currentMonth, [$today->format('Y-m'), $targetMonth], true)) {
+            $this->deadlineHints = [];
+
+            return;
+        }
+
         $prevYear = $prevMonth->year;
         $prevMonthNum = $prevMonth->month;
         $totalDays = $prevMonth->daysInMonth;
@@ -218,21 +226,36 @@ class InputHarian extends Page
             ->getActiveMappingQuery($this->selectedUnitId, $prevYear, $prevMonthNum)
             ->select('indicator_unit_mappings.id');
         $totalMappings = (clone $mappingSubquery)->count();
+
+        if ($totalMappings === 0) {
+            $this->deadlineHints = [];
+
+            return;
+        }
+
         $filledDays = 0;
 
-        if ($totalMappings > 0) {
-            $filledDays = DailyInput::selectRaw('input_date, COUNT(DISTINCT mapping_id) as cnt')
-                ->whereIn('mapping_id', $mappingSubquery)
-                ->where('input_date', '>=', Carbon::create($prevYear, $prevMonthNum, 1)->startOfMonth())
-                ->where('input_date', '<', Carbon::create($prevYear, $prevMonthNum, 1)->addMonth()->startOfMonth())
-                ->groupBy('input_date')
-                ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$totalMappings])
-                ->count();
+        $filledDays = DailyInput::selectRaw('input_date, COUNT(DISTINCT mapping_id) as cnt')
+            ->whereIn('mapping_id', $mappingSubquery)
+            ->where('input_date', '>=', Carbon::create($prevYear, $prevMonthNum, 1)->startOfMonth())
+            ->where('input_date', '<', Carbon::create($prevYear, $prevMonthNum, 1)->addMonth()->startOfMonth())
+            ->groupBy('input_date')
+            ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$totalMappings])
+            ->count();
+
+        if ($filledDays >= $totalDays) {
+            $this->deadlineHints = [];
+
+            return;
         }
 
         $this->deadlineHints = [[
             'type' => 'grace',
+            'context' => $this->currentMonth === $targetMonth ? 'target' : 'reminder',
+            'targetMonth' => $targetMonth,
             'prevMonthName' => $prevMonth->translatedFormat('F Y'),
+            'deadlineDate' => $deadline->translatedFormat('j F Y'),
+            'daysRemaining' => $daysRemaining,
             'label' => $daysRemaining === 0 ? 'HARI INI TERAKHIR!' : "Sisa {$daysRemaining} hari",
             'filledDays' => $filledDays,
             'totalDays' => $totalDays,
@@ -288,7 +311,7 @@ class InputHarian extends Page
             $base = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square transition ';
             $cellClass = match (true) {
                 ! $isCurrentMonth => $base.'text-transparent cursor-default',
-                $isFuture => $base.'text-gray-200 opacity-30 cursor-default',
+                $isFuture => $base.'text-gray-400 cursor-default',
                 $isToday => $base.'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold',
                 $status === 'full' => $base.'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
                 $status === 'partial' => $base.'bg-amber-100 text-amber-600 hover:bg-amber-200',
@@ -336,7 +359,17 @@ class InputHarian extends Page
         $this->pendingMappingId = null;
         $this->pendingNavUrl = null;
         $this->pendingNavMethod = null;
+
+        if ($this->selectedDate !== null) {
+            $this->loadInputs();
+        }
+
         $this->isDirty = false;
+    }
+
+    public function backToIndicatorList(): void
+    {
+        $this->backToIndicators();
     }
 
     public function selectMapping(int $mappingId): void
@@ -466,19 +499,19 @@ class InputHarian extends Page
             $d = $data['d'] ?? '';
 
             if ($n === '' || $d === '') {
-                $this->inputs[$mappingId]['error'] = 'Isi Numerator dan Denumerator terlebih dahulu.';
+                $this->inputs[$mappingId]['error'] = 'Isi pembilang dan penyebut terlebih dahulu.';
 
                 return;
             }
 
             if ((float) $n > 0 && (float) $d == 0) {
-                $this->inputs[$mappingId]['error'] = 'Denumerator tidak boleh 0 jika Numerator diisi.';
+                $this->inputs[$mappingId]['error'] = 'Penyebut tidak boleh 0 jika pembilang diisi. Gunakan 0 dan 0 bila tidak ada pasien atau tindakan.';
 
                 return;
             }
 
             if ((float) $d > 0 && (float) $n > (float) $d) {
-                $this->inputs[$mappingId]['error'] = 'Numerator tidak boleh melebihi Denumerator.';
+                $this->inputs[$mappingId]['error'] = 'Pembilang tidak boleh melebihi penyebut. Periksa kembali nilai N dan D.';
 
                 return;
             }
@@ -631,6 +664,24 @@ class InputHarian extends Page
     public function nextMonth(): void
     {
         $this->changeMonth(1);
+    }
+
+    public function goToDeadlineMonth(string $month): void
+    {
+        if (! preg_match('/^\d{4}-\d{2}$/', $month)) {
+            return;
+        }
+
+        $targetMonth = Carbon::parse($month.'-01');
+        if ($targetMonth->isFuture()) {
+            return;
+        }
+
+        $this->currentMonth = $targetMonth->format('Y-m');
+        $this->selectedDate = null;
+        $this->selectedMappingId = null;
+        $this->inputs = [];
+        $this->refreshCalendar();
     }
 
     private function changeMonth(int $delta): void
