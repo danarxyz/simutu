@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class AdminUserSeeder extends Seeder
 {
@@ -15,8 +16,8 @@ class AdminUserSeeder extends Seeder
                 'nip'          => '00000001',
                 'name'         => 'Administrator',
                 'email'        => 'admin@simutu.local',
-                'password'     => 'admin12345',
-                'phone_number' => '081234567890',
+                'password'     => config('auth.admin_default_password') ?: Str::password(32),
+                'phone_number' => null,
                 'signature_path' => 'signatures/admin.png',
                 'auth_provider'  => 'local',
                 'is_active'      => true,

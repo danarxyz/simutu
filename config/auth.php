@@ -120,6 +120,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Admin Seeder Default Password
+    |--------------------------------------------------------------------------
+    |
+    | Password assigned to the admin account created by AdminUserSeeder. If
+    | unset, a random 32-character password is generated instead so the
+    | seeder never ships a guessable default credential.
+    |
+    */
+
+    'admin_default_password' => env('ADMIN_DEFAULT_PASSWORD'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
     |
