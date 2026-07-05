@@ -14,7 +14,7 @@ Architecture Decision Records mendokumentasikan keputusan arsitektur penting bes
 | [ADR-003](003-ux-principles-decisions.md) | Keputusan UX Principles | 2026-03-13 | Accepted | UX, Form Behavior, Navigation, Wizard |
 | [ADR-004](004-input-data-harian-vs-bulanan.md) | Input Data Harian vs Bulanan | 2026-03-14 | Accepted | ERD, Business Logic, Locking Periode |
 | [ADR-005](005-no-rest-api-filament-server-side.md) | Tidak Ada REST API | 2026-03-15 | Accepted | Arsitektur, Filament, Livewire |
-| [ADR-006](006-file-storage-cloudflare-r2.md) | File Storage: Cloudflare R2 | 2026-03-15 | Accepted | Infrastruktur, Export, Storage |
+| [ADR-006](006-file-storage-local.md) | File Storage: Local | 2026-03-15 (revisi 2026-06-10) | Accepted | Infrastruktur, Export, Storage — [versi asli (R2)](006-file-storage-cloudflare-r2.md) superseded |
 | [ADR-007](007-mysql-vs-postgresql.md) | PostgreSQL 16 vs MySQL 8.4 | 2026-03-21 | Accepted | Database Engine, JSONB, Concurrency |
 | [ADR-008](008-software-engineering-principles.md) | Prinsip-Prinsip Software Engineering | 2026-03-21 | Accepted | SSOT, SoC, Service Layer, Cache, Validation |
 | [ADR-009](009-global-period-context-admin-analytics.md) | Global Period Context untuk Admin Analytics | 2026-03-24 | Accepted | UX Konteks Periode, Monitoring, Laporan, Trend |
@@ -38,7 +38,7 @@ ADR-007 (PostgreSQL)
     └── mempengaruhi → ADR-008 (Prinsip 9 — MVCC cukup, no export locking)
 
 ADR-002 (Queue)
-    ├── membutuhkan → ADR-006 (output job → disimpan di R2)
+    ├── membutuhkan → ADR-006 (output job → disimpan di local storage)
     └── membutuhkan → ADR-008 (Prinsip 9 — no export locking, Prinsip 6 — Fail Fast job)
 
 ADR-001 (Dashboard)

@@ -83,10 +83,10 @@ use Spatie\LaravelPdf\Facades\Pdf;
 // Chart.js di dalam Blade view akan dieksekusi penuh
 Pdf::view('exports.laporan-unit', $data)
     ->format('a4')
-    ->save($path); // Upload ke R2 via Storage::disk('r2')
+    ->save($path); // Simpan ke storage/app/private/ (local — R2 dibatalkan, lihat ADR-006)
 ```
 
-Queue integration menggunakan `saveQueued()` (built-in `spatie/laravel-pdf v2`) — konsisten dengan ADR-002 (export via queue `low`).
+Queue integration menggunakan `saveQueued()` (built-in `spatie/laravel-pdf v2`) — konsisten dengan ADR-002 (export via queue `exports`).
 
 ### Tanda tangan digital
 
@@ -115,7 +115,7 @@ Dengan Gotenberg (Chromium), CSS `mix-blend-mode: multiply` berjalan native di r
 | Aspek | Dampak |
 |---|---|
 | **Docker service tambahan** | +1 container (`gotenberg:8`) di docker-compose. Ringan — default image ~500MB, konsumsi RAM minimal saat idle. |
-| **Tidak ada perubahan kode aplikasi** | Semua logika export, Queue, R2 upload tetap sama. Hanya driver yang ganti. |
+| **Tidak ada perubahan kode aplikasi** | Semua logika export, Queue, penyimpanan file tetap sama. Hanya driver yang ganti. |
 | **Render time sedikit lebih lambat** | Headless Chromium lebih lambat dari dompdf murni PHP (~1–3 detik vs <1 detik untuk dokumen sederhana). Tidak masalah karena export sudah di-queue background. |
 | **Chart.js jalan penuh** | Bar chart, Line chart, semua chart PRD Section 10 bisa dirender. |
 | **Full CSS3 support** | Flexbox, Grid, mix-blend-mode, custom fonts — semua jalan. |
@@ -126,7 +126,7 @@ Dengan Gotenberg (Chromium), CSS `mix-blend-mode: multiply` berjalan native di r
 
 | Dokumen | Relevansi |
 |---|---|
-| [ADR-002](002-queue-vs-synchronous-operations.md) | Export via queue `low` — tidak berubah. `spatie/laravel-pdf` mendukung `saveQueued()` native. |
-| [ADR-006](006-file-storage-cloudflare-r2.md) | File PDF hasil export disimpan ke R2 — tidak berubah. |
+| [ADR-002](002-queue-vs-synchronous-operations.md) | Export via queue `exports` — tidak berubah. `spatie/laravel-pdf` mendukung `saveQueued()` native. |
+| [ADR-006](006-file-storage-local.md) | File PDF hasil export disimpan ke local storage — tidak berubah. |
 | [ADR-008](008-software-engineering-principles.md) | `ExportLaporanPdfJob` tetap dibungkus `DB::transaction()` — tidak berubah. |
 | [ADR-009](009-global-period-context-admin-analytics.md) | Konteks periode laporan dipass ke Blade view — tidak berubah. |

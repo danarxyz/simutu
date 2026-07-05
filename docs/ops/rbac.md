@@ -142,7 +142,7 @@ Versi: 1.0 | Tanggal: 2026-03-12
 | Unduh PDF | ✅ | ✅ (unit sendiri) | ❌ |
 | Cetak | ✅ | ✅ (unit sendiri) | ❌ |
 
-> **Background image:** Admin bisa upload gambar latar belakang figura mutu via UI (PRD section 11). Disimpan ke Cloudflare R2, path disimpan di tabel konfigurasi figura. Tidak ada kolom 'keterangan' — figura hanya menampilkan daftar indikator dan target untuk keperluan akreditasi KARS.
+> **Background image:** Admin bisa upload gambar latar belakang figura mutu via UI (PRD section 11). Disimpan ke local storage (bukan Cloudflare R2 — dibatalkan, lihat ADR-006), path disimpan di tabel konfigurasi figura. Tidak ada kolom 'keterangan' — figura hanya menampilkan daftar indikator dan target untuk keperluan akreditasi KARS.
 > **Catatan Cetak vs Unduh PDF:** 'Unduh PDF' = file download via spatie/laravel-pdf + Gotenberg (queue). 'Cetak' = `window.print()` via browser (client-side, tidak ada backend operation).
 
 ---

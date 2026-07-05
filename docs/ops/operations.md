@@ -143,9 +143,9 @@ Menggunakan **Laravel Scheduler** di container `scheduler` terpisah.
 | Auto-lock periode | Setiap hari 00:05 WIB | Kunci `submission_periods` yang sudah H+N (N dari tabel `settings`) |
 | Buat submission_periods | Setiap tanggal 1 pukul 00:01 WIB | Buat row periode baru untuk semua unit aktif |
 | Reminder WA otomatis | Setiap hari 08:00 WIB | Cek unit belum isi di H+5, push job ke queue |
-| Backup database | Setiap hari 02:00 WIB | `backup:run --only-db` → upload ke R2 |
-| Cleanup backup lama | Setiap hari 01:00 WIB | `backup:clean` → hapus backup > 30 hari |
-| Monitor backup | Setiap hari 03:00 WIB | `backup:monitor` → notif email jika backup gagal |
+| Backup database | Setiap hari 02:45 WIB | `backup:run` → simpan ke `storage/app/backups/` (local, bukan R2 — lihat ADR-006) |
+| Cleanup backup lama | Setiap hari 02:30 WIB | `backup:clean` → hapus backup sesuai retensi |
+| Monitor backup | — | `backup:monitor` belum dijadwalkan (tidak ada notifikasi email — SIMUTU tidak pakai email, cek manual via `backup:list`) |
 
 **Timezone:** `Asia/Jakarta` (WIB, UTC+7) — set di `config/app.php`
 
@@ -319,7 +319,7 @@ php artisan migrate
 - Daftar di uptimerobot.com
 - Monitor URL: `https://simutu.rsprimamedika.com/health`
 - Interval check: 5 menit
-- Alert via email ke: Admin SIMUTU + IT RS
+- Alert via channel non-email (WA/Telegram/webhook — SIMUTU tidak pakai email untuk notifikasi apapun, lihat ADR-006/ADR-010)
 
 **Health endpoint:**
 ```php
@@ -327,28 +327,20 @@ php artisan migrate
 Route::get('/health', fn() => response()->json(['status' => 'ok']))->name('health');
 ```
 
-**Alert:** Email otomatis jika SIMUTU tidak merespons dalam 5 menit.
+**Alert:** Otomatis via UptimeRobot jika SIMUTU tidak merespons dalam 5 menit (channel dikonfigurasi di UptimeRobot, bukan SMTP aplikasi).
 
 ---
 
 ## 8. Backup Strategy
 
-Lihat ADR-010 section 11 untuk detail lengkap. Ringkasan:
+Lihat ADR-010 section 11 untuk detail lengkap (update 2026-07-05: R2 dibatalkan, local-only). Ringkasan:
 
 - **Tool:** `spatie/laravel-backup`
-- **Jadwal:** Harian pukul 02:00 WIB
-- **Destination:** Cloudflare R2 (private bucket)
-- **Retensi:** 30 hari harian, 8 minggu mingguan, 4 bulan bulanan
-- **Notifikasi:** Email ke Admin jika backup gagal
-
-### R2 API Token — Dual Credential
-
-| Token | Permission | Lokasi Penyimpanan |
-|-------|-----------|-------------------|
-| `R2_BACKUP_KEY` | Write + List only | `.env` di server production |
-| `R2_RESTORE_KEY` | Read + List only | **Offline** — USB / dokumen fisik di RS |
-
-Token restore **tidak ada di server** — proteksi dari ransomware yang kompromi server.
+- **Jadwal:** Harian — `backup:clean` 02:30 WIB, `backup:run` 02:45 WIB
+- **Destination:** Local storage (`storage/app/backups/`) — **bukan** Cloudflare R2, lihat ADR-006
+- **Retensi:** 7 hari semua, 30 hari harian, 8 minggu mingguan, 4 bulan bulanan
+- **Notifikasi:** Tidak ada (SIMUTU tidak pakai email) — cek status manual via `php artisan backup:list`
+- **Risiko yang diterima:** Backup ada di server yang sama dengan data asli — tidak ada proteksi off-site dari ransomware/bencana fisik yang mengenai seluruh server. Mitigasi: RAID di level disk (SOP IT RS).
 
 ### Pre-deploy Backup
 
@@ -395,30 +387,20 @@ SESSION_SECURE_COOKIE=true        # WAJIB true di production (HTTPS)
 # ─── Queue ─────────────────────────────────────
 QUEUE_CONNECTION=redis
 
-# ─── Mail (SMTP server RS Prima Medika) ────────
-MAIL_MAILER=smtp
-MAIL_HOST=                        # koordinasi dengan IT RS untuk SMTP server internal
-MAIL_PORT=587
-MAIL_USERNAME=
-MAIL_PASSWORD=
-MAIL_ENCRYPTION=tls
-MAIL_FROM_ADDRESS=noreply@rsprimamedika.com
-MAIL_FROM_NAME=SIMUTU
+# ─── Mail ───────────────────────────────────────
+# SIMUTU tidak pakai email untuk notifikasi apapun — driver 'log' cukup,
+# request Mail:: (jika ada dari dependency) akan ditulis ke log, bukan dikirim.
+MAIL_MAILER=log
 
 # ─── WhatsApp (Fonnte) ─────────────────────────
 FONNTE_API_KEY=                   # RAHASIA — jangan commit ke git
 FONNTE_API_URL=https://api.fonnte.com/send
 
-# ─── File Storage (Cloudflare R2) ──────────────
-FILESYSTEM_DISK=r2
-CLOUDFLARE_R2_ACCESS_KEY_ID=      # write-only token (untuk backup & export upload)
-CLOUDFLARE_R2_SECRET_ACCESS_KEY=  # write-only secret
-CLOUDFLARE_R2_BUCKET=simutu-prod
-CLOUDFLARE_R2_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
-CLOUDFLARE_R2_REGION=auto
+# ─── File Storage (Local) ──────────────────────
+FILESYSTEM_DISK=local             # keputusan final — lihat ADR-006 (revisi 2026-06-10, R2 dibatalkan)
 
 # ─── Backup ────────────────────────────────────
-BACKUP_NOTIFICATION_EMAIL=        # email admin yang terima notif jika backup gagal
+BACKUP_ARCHIVE_PASSWORD=          # password enkripsi arsip backup
 
 # ─── Security ──────────────────────────────────
 LOGIN_MAX_ATTEMPTS=5
@@ -514,9 +496,7 @@ docker compose up -d
 |------|--------|
 | Source code + akses GitLab | Akses ke repo GitLab |
 | `.env` production | Diserahkan langsung (bukan via Git) |
-| R2 restore token (read-only) | USB / dokumen fisik — disimpan aman oleh IT RS |
 | APP_KEY | Diserahkan langsung, simpan aman |
-| Akun Cloudflare R2 | Transfer ownership atau buat akun atas nama RS |
 | Akun Fonnte API | Transfer ownership ke RS |
 | Akses GitLab CI/CD | Tambahkan IT RS sebagai maintainer |
 
@@ -562,8 +542,10 @@ docker compose -f docker-compose.prod.yml logs --tail=50 app
 ```
 
 **Verifikasi backup berjalan:**
-- Buka Cloudflare R2 dashboard → bucket `simutu-prod` → folder `simutu/`
-- Pastikan ada file backup hari ini (dibuat pukul 02:00 WIB)
+```bash
+docker compose -f docker-compose.prod.yml exec app php artisan backup:list
+```
+- Pastikan ada file backup hari ini (dibuat pukul 02:45 WIB) di `storage/app/backups/`
 
 ### Support Period
 

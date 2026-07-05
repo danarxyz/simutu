@@ -12,8 +12,6 @@ use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumAgeInDays;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumStorageInMegabytes;
 use Spatie\DbDumper\Compressors\GzipCompressor;
 
-$backupFailureChannels = env('BACKUP_NOTIFY_EMAIL') ? ['mail'] : [];
-
 return [
 
     'backup' => [
@@ -77,25 +75,17 @@ return [
     ],
 
     'notifications' => [
+        // Email tidak dipakai di SIMUTU — cek status backup manual via Horizon/log.
         'notifications' => [
-            BackupHasFailedNotification::class    => $backupFailureChannels,
-            UnhealthyBackupWasFoundNotification::class => $backupFailureChannels,
-            CleanupHasFailedNotification::class   => $backupFailureChannels,
+            BackupHasFailedNotification::class    => [],
+            UnhealthyBackupWasFoundNotification::class => [],
+            CleanupHasFailedNotification::class   => [],
             BackupWasSuccessfulNotification::class => [],
             HealthyBackupWasFoundNotification::class => [],
             CleanupWasSuccessfulNotification::class  => [],
         ],
 
         'notifiable' => Notifiable::class,
-
-        'mail' => [
-            'to' => env('BACKUP_NOTIFY_EMAIL', env('MAIL_FROM_ADDRESS')),
-
-            'from' => [
-                'address' => env('MAIL_FROM_ADDRESS', 'backup@simutu.local'),
-                'name'    => env('MAIL_FROM_NAME', 'SIMUTU Backup'),
-            ],
-        ],
 
         'slack' => [
             'webhook_url' => '',

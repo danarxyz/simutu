@@ -308,7 +308,7 @@ sequenceDiagram
 
 ---
 
-## Alur 8 — Export Laporan (via Queue & R2)
+## Alur 8 — Export Laporan (via Queue & Local Storage)
 
 ```mermaid
 sequenceDiagram
@@ -318,7 +318,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Queue as Redis Queue
     participant Worker as Horizon Worker
-    participant R2 as Cloudflare R2
+    participant Storage as Local Storage (storage/app/private/)
 
     User->>LW: Buka halaman Laporan, atur filter (unit, periode)
     LW->>App: Muat data laporan (auto-load)
@@ -331,7 +331,7 @@ sequenceDiagram
     User->>LW: Konfirmasi — "Ya, Export"
 
     LW->>App: POST export {type: pdf/excel, unit_id, period}
-    App->>Queue: Dispatch ExportLaporanJob (low priority) {type, filters, user_id}
+    App->>Queue: Dispatch ExportLaporanPdfJob/ExportLaporanExcelJob (queue: exports) {type, filters, user_id}
     App-->>LW: Response — "Export sedang diproses"
     LW-->>User: Toast info — "Laporan sedang diproses. Anda akan diberi tahu saat selesai."
     Note over LW: Tombol kembali normal — user bisa navigasi
@@ -347,18 +347,18 @@ sequenceDiagram
     end
 
     alt Export berhasil
-        Worker->>R2: PUT file ke private bucket
-        R2-->>Worker: success
+        Worker->>Storage: Simpan file ke storage/app/private/
+        Storage-->>Worker: success
         Worker->>LW: Trigger bell notification — "Laporan [Unit] [Periode] siap diunduh"
     else Export gagal (setelah 1x retry)
         Worker->>LW: Trigger bell notification — "Export laporan gagal — coba lagi"
     end
 
     User->>LW: Klik notifikasi [Unduh]
-    LW->>App: GET download-export/{file_id}
-    App->>R2: Generate temporaryUrl(5 min)
-    R2-->>App: Signed URL
-    App-->>User: Redirect ke Signed URL (Download dimulai)
+    LW->>App: GET /exports/{id}/download
+    App->>App: Cek auth + ownership (ADR-018)
+    App->>Storage: Stream file
+    Storage-->>User: Download dimulai
 ```
 
 ---
@@ -444,22 +444,23 @@ sequenceDiagram
 
 ---
 
-## Alur 11 — Daily Backup ke Cloudflare R2
+## Alur 11 — Daily Backup ke Local Storage
+
+**Update 2026-07-05:** Rencana R2 dibatalkan — lihat ADR-006 (revisi) dan ADR-010 section 11.
 
 ```mermaid
 sequenceDiagram
     participant Scheduler
     participant App as Laravel App
     participant DB as PostgreSQL
-    participant R2 as Cloudflare R2 (Private)
+    participant Storage as Local Storage (storage/app/backups/)
 
-    Note over Scheduler: Berjalan setiap hari pukul 02:00 WIB
+    Note over Scheduler: backup:clean 02:30 WIB, backup:run 02:45 WIB
 
-    Scheduler->>App: Trigger backup:run --only-db
+    Scheduler->>App: Trigger backup:run
     App->>DB: pg_dump database
-    DB-->>App: simutu_backup.sql.gz
-    App->>R2: PUT backup ke R2 bucket (Write-only Token)
-    R2-->>App: 200 OK
-    App->>App: Hapus file lokal temp
-    App-->>Scheduler: Done
+    DB-->>App: simutu_backup.sql.gz (terenkripsi, BACKUP_ARCHIVE_PASSWORD)
+    App->>Storage: Simpan ke storage/app/backups/
+    Storage-->>App: OK
+    App-->>Scheduler: Done (tidak ada notifikasi — cek manual via backup:list)
 ```

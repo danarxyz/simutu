@@ -14,7 +14,7 @@ Laporan adalah bagian paling berat. Gunakan cache secara agresif.
 
 ## 📁 3. Background Processing (Queue)
 - **Export Excel/PDF:** Wajib menggunakan Queue (`ExportLaporanJob`) agar UI tidak freeze.
-- **Signed URL:** File hasil export disimpan di Cloudflare R2 private bucket. User diberikan *Temporary URL* yang valid hanya selama 5 menit.
+- **Auth-gated Download:** File hasil export disimpan di local storage (`storage/app/private/`) — bukan lagi Cloudflare R2 (dibatalkan, lihat ADR-006). Download hanya via endpoint `/exports/{id}/download` yang cek auth + ownership (ADR-018), bukan signed URL.
 
 ## 🧪 4. Precision
 - Hasil capaian dibulatkan ke **maksimal 2 desimal**. Jika bulat atau 0, tampilkan tanpa desimal (Contoh: 87.55%, 100%, 0%). Sesuai PRD section 19.

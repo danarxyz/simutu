@@ -12,7 +12,7 @@ Gunakan pembagian ini sebagai panduan awal untuk membagi tugas backend agar tida
 2.  **Eloquent Models:** Menerapkan standar di `ELOQUENT_STANDARDS.md` (Soft deletes, Scopes).
 3.  **LaporanService:** Implementasi SSOT perhitungan capaian (Rumus N=0, D=0).
 4.  **Auth & RBAC:** Implementasi Spatie Permission (Role: admin, unit_operator, unit_manager, direktur — sesuai rbac.md).
-5.  **Infrastructure:** Setup Docker, Redis, dan integrasi Cloudflare R2 (S3 Client).
+5.  **Infrastructure:** Setup Docker, Redis, dan local file storage (Cloudflare R2 dibatalkan — lihat ADR-006).
 
 ---
 

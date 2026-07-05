@@ -355,12 +355,12 @@ monitoring:progress:{unitId}:{tahun}:{bulan} → progress pengisian harian
 
 ## File Storage
 
-### Cloudflare R2
+### Local Storage
 | | |
 |---|---|
-| **Peran** | Simpan file hasil export Excel & PDF |
-| **Alasan** | S3-compatible API, tidak perlu bayar egress fee, file tidak hilang saat container restart |
-| **Catatan** | Diakses via Laravel Filesystem dengan S3 driver — `Storage::disk('r2')->put(...)` |
+| **Peran** | Simpan file hasil export Excel & PDF (`storage/app/private/`) dan backup database (`storage/app/backups/`) |
+| **Alasan** | Skala satu RS tidak butuh off-site storage; file export ephemeral (auto-delete 24 jam). Rencana awal Cloudflare R2 dibatalkan — lihat `docs/adr/006-file-storage-local.md` |
+| **Catatan** | `FILESYSTEM_DISK=local` di semua environment. Akses download hanya via endpoint auth-gated (`/exports/{id}/download`), bukan URL storage langsung |
 
 ---
 

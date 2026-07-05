@@ -64,7 +64,7 @@ Hal berikut **sudah tersedia** — gunakan langsung, jangan implementasi dari no
 | Rate limit login | Override `rateLimit()` via Filament `WithRateLimiting` trait |
 | Session timeout | `SESSION_LIFETIME=120` di `.env` |
 | Argon2id password | `'driver' => 'argon2id'` di `config/hashing.php` |
-| Signed URL R2 | `Storage::disk('r2')->temporaryUrl($path, now()->addMinutes(5))` |
+| Download export (auth-gated, local storage) | `/exports/{id}/download` route — cek `auth()->id()` + ownership, stream dari `storage/app/private/`. **BUKAN** R2/signed URL (dibatalkan, lihat ADR-006) |
 | Wizard multi-step | `Wizard::make([Wizard\Step::make(...)])` — Filament built-in |
 | Soft delete + restore | `RestoreAction::make()` + `TrashedFilter::make()` — Filament built-in |
 | Confirmation + input | `Action::make()->requiresConfirmation()->form([...])` |
@@ -341,7 +341,7 @@ Multi-panel live, Resources organized `Admin/Unit`, RBAC per role, `unsavedChang
 | ADR-003: UX Principles | `docs/adr/003-ux-principles-decisions.md` |
 | ADR-004: Input Harian | `docs/adr/004-input-data-harian-vs-bulanan.md` |
 | ADR-005: No REST API | `docs/adr/005-no-rest-api-filament-server-side.md` |
-| ADR-006: File Storage R2 | `docs/adr/006-file-storage-cloudflare-r2.md` |
+| ADR-006: File Storage Local | `docs/adr/006-file-storage-local.md` (menggantikan R2, dibatalkan) |
 | ADR-007: PostgreSQL | `docs/adr/007-mysql-vs-postgresql.md` |
 | ADR-008: SE Principles ⚠️ BACA SEBELUM CODING | `docs/adr/008-software-engineering-principles.md` |
 | ADR-009: Period Context | `docs/adr/009-global-period-context-admin-analytics.md` |

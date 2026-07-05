@@ -1,7 +1,7 @@
 # ADR-006 — File Storage: Cloudflare R2
 
 **Tanggal:** 2026-03-15
-**Status:** Accepted
+**Status:** ⚠️ SUPERSEDED 2026-06-10 oleh [`006-file-storage-local.md`](006-file-storage-local.md) — SIMUTU tetap pakai local storage, R2 tidak pernah diimplementasi. Dokumen ini disimpan untuk catatan historis (alasan keputusan awal), bukan panduan aktif.
 **Decider:** Danar
 
 ---

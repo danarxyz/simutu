@@ -22,24 +22,24 @@ graph TB
         Scheduler["Laravel Scheduler\n(Cron Jobs)"]
     end
 
-    subgraph Storage["☁️ Cloud Storage"]
-        R2_Export["Cloudflare R2 (Private Bucket)\n(File Export PDF/Excel)"]
-        R2_Backup["Cloudflare R2 (Private Bucket)\n(Daily DB Backups)"]
+    subgraph Storage["💾 Local Storage (storage/app/)"]
+        Local_Export["private/ (File Export PDF/Excel)"]
+        Local_Backup["backups/ (Daily DB Backups)"]
     end
 
     subgraph External["☁️ External Services"]
         Fonnte["Fonnte API\napi.fonnte.com\n(WhatsApp Gateway)"]
     end
 
-    BrowserMobile -->|"HTTPS (Signed URL for Exports)"| Nginx
+    BrowserMobile -->|"HTTPS (Auth-gated download endpoint)"| Nginx
     BrowserDesktop -->|"HTTPS"| Nginx
     Nginx -->|"FastCGI"| App
     App -->|"Query / Write"| PostgreSQL
     App -->|"Cache R/W\nQueue Push"| Redis
     Redis -->|"Job Dispatch"| Horizon
     Horizon -->|"HTTP POST"| Fonnte
-    Horizon -->|"PUT (Backup/Export)"| R2_Backup
-    App -->|"TemporaryUrl (5 min)"| R2_Export
+    Horizon -->|"Write (Backup/Export)"| Local_Backup
+    App -->|"Stream via /exports/{id}/download"| Local_Export
     Scheduler -->|"Trigger Commands"| App
 
     style PostgreSQL fill:#dcfce7,stroke:#16a34a
@@ -53,7 +53,7 @@ graph TB
 
 1. **Password Hashing:** Menggunakan **Argon2id** (bukan bcrypt).
 2. **Database:** PostgreSQL hanya accessible dalam Docker network (tidak ada port binding ke host di production).
-3. **Storage:** Cloudflare R2 bucket bersifat **private**. Akses file export via **Signed URL (TTL 5 menit)**.
+3. **Storage:** Local storage (`storage/app/private/`) — bukan lagi Cloudflare R2 (dibatalkan, lihat ADR-006 revisi 2026-06-10). Akses file export hanya via endpoint auth-gated `/exports/{id}/download` (cek ownership), bukan URL statis.
 4. **App User:** Container berjalan sebagai **non-root user**.
 5. **Nginx:** Dilengkapi security headers (CSP, HSTS, X-Frame-Options).
 
@@ -98,29 +98,28 @@ flowchart TD
     end
 
     subgraph Queue["Redis Queue"]
-        QHigh["Queue: high\n(WA manual)"]
-        QDefault["Queue: default\n(WA otomatis, Backup)"]
-        QLow["Queue: low\n(Export, Audit Log)"]
+        QWa["Queue: wa\n(WA manual + otomatis)"]
+        QScheduled["Queue: scheduled\n(Generate/Lock jobs)"]
+        QExports["Queue: exports\n(Export PDF/Excel)"]
+        QDefault["Queue: default\n(sisanya)"]
     end
 
     subgraph Worker["Horizon Worker"]
-        WA["SendWhatsAppJob"]
-        Backup["DailyBackupJob"]
-        Export["ExportLaporanJob"]
+        WA["SendWaMessageJob"]
+        Backup["backup:run (Scheduler, bukan queue job)"]
+        Export["ExportLaporanPdfJob / ExportLaporanExcelJob"]
     end
 
-    subgraph Dest["Cloudflare R2"]
-        R2_B["Backup Bucket"]
-        R2_E["Export Bucket"]
+    subgraph Dest["Local Storage"]
+        Local_B["storage/app/backups/"]
+        Local_E["storage/app/private/"]
     end
 
-    Backup -->|"PUT (Write-only Token)"| R2_B
-    Export -->|"PUT"| R2_E
+    Backup -->|"Write"| Local_B
+    Export -->|"Write"| Local_E
 ```
 
-**R2 Token Strategy:**
-- **Write-only Token:** Disimpan di server untuk backup otomatis.
-- **Read-only Token:** Disimpan **offline** untuk prosedur disaster recovery.
+**Catatan 2026-07-05:** Diagram di atas diupdate — nama queue sesuai `config/horizon.php` saat ini (`default`/`exports`/`scheduled`/`wa`, lihat ADR-021 Q3/Q6), dan destinasi backup/export sudah local storage (bukan R2, lihat ADR-006).
 
 
     AdminClick -->|"Dispatch"| QHigh

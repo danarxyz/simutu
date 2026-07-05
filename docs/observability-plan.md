@@ -370,10 +370,10 @@ log_format json escape=json '{"time":"$time_iso8601","request_id":"$request_id",
 - Response payload disimpan (truncated 1KB)
 - Daily aggregate: success rate per template/unit
 
-### 9.8 File Storage (R2)
-- Upload duration tracked sebagai `export.stage.completed` stage=`upload`
+### 9.8 File Storage (Local — R2 dibatalkan, lihat ADR-006)
+- Write duration tracked sebagai `export.stage.completed` stage=`save`
 - Download dicatat security event `export.downloaded` (audit-relevant)
-- R2 access via signed URL — log generation
+- Akses download via endpoint auth-gated (`/exports/{id}/download`) — log generation di sisi Laravel, bukan signed URL cloud
 
 ### 9.9 Scheduler
 - Laravel scheduler `withoutOverlapping()` + `onSuccess`/`onFailure` hook → log

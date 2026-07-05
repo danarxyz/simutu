@@ -100,7 +100,7 @@ Dua path berdasarkan role bukan over-engineering — ini mencerminkan perbedaan 
 |-----|-----------|
 | [ADR-003](003-ux-principles-decisions.md) | Nielsen Heuristic #1 (Visibility of System Status) yang mendasari keputusan feedback synchronous |
 | [ADR-005](005-no-rest-api-filament-server-side.md) | Arsitektur Filament server-side menjadi alasan mengapa feedback synchronous bisa dijamin tanpa REST API |
-| [ADR-006](006-file-storage-cloudflare-r2.md) | Output dari Excel queue job (Admin/Direktur) disimpan sementara di Cloudflare R2 sebelum didownload |
+| [ADR-006](006-file-storage-local.md) | Output dari Excel queue job (Admin/Direktur) disimpan sementara di local storage sebelum didownload |
 | [ADR-007](007-mysql-vs-postgresql.md) | PostgreSQL MVCC + `DB::transaction()` menjamin konsistensi snapshot saat Excel job berjalan — tanpa perlu export locking |
 | [ADR-008](008-software-engineering-principles.md) | Prinsip 6 (Fail Fast) — job har
 

@@ -40,24 +40,15 @@ Dokumen ini menetapkan security baseline yang wajib dipenuhi sebelum go-live v1,
 
 ---
 
-### 2. Cloudflare R2 — Private Bucket + Signed URL
+### 2. Local Storage — Auth-Gated Download (bukan lagi R2)
 
-**Keputusan:** R2 bucket **private**. File export (PDF, Excel) diakses via **signed URL dengan TTL 5 menit**.
+**Update 2026-07-05:** Rencana awal (R2 private bucket + signed URL) dibatalkan — lihat `006-file-storage-local.md`. File export sekarang di `storage/app/private/`, diakses hanya via endpoint Laravel `/exports/{id}/download` yang cek auth + ownership (ADR-018), bukan signed URL S3-style.
 
-**Alasan:** File laporan berisi data indikator mutu unit RS — tidak boleh diakses oleh siapapun yang kebetulan punya URL. Public bucket berarti URL = akses tanpa auth.
+**Keputusan:** File export (PDF, Excel) tidak pernah diakses via URL statis. Semua download hit endpoint Laravel yang verifikasi sesi login + kepemilikan record export terlebih dahulu.
 
-**Implementasi:**
-```php
-// Saat generate download link
-$url = Storage::disk('r2')->temporaryUrl(
-    $path,
-    now()->addMinutes(5),
-);
+**Alasan:** File laporan berisi data indikator mutu unit RS — tidak boleh diakses oleh siapapun yang kebetulan punya URL. Karena disk local tidak punya bucket policy seperti S3/R2, proteksi sepenuhnya bergantung pada auth check di level aplikasi (bukan storage layer) — ini yang membuat endpoint `/exports/{id}/download` (bukan link langsung ke file) menjadi wajib, bukan opsional.
 
-return redirect($url);
-```
-
-**Implikasi:** Tombol "Download" di UI tidak langsung link ke R2 — tapi hit endpoint Laravel dulu yang generate signed URL, lalu redirect. Download hanya bisa dilakukan user yang sudah login dan punya hak akses.
+**Implikasi:** Tombol "Download" di UI hit endpoint Laravel dulu (cek `auth()->id() === $export->user_id` atau role yang berwenang), baru stream file dari `storage/app/private/`. Tidak ada TTL seperti signed URL R2 — kontrol akses murni per-request.
 
 ---
 
@@ -196,8 +187,7 @@ Pipeline gagal jika ada vulnerability kritis — tidak bisa merge ke main.
 # .env.example — key ada, nilai kosong
 FONNTE_API_KEY=
 DB_PASSWORD=
-R2_SECRET_ACCESS_KEY=
-BACKUP_NOTIFICATION_EMAIL=
+BACKUP_ARCHIVE_PASSWORD=
 ```
 
 Di production: `.env` di-set manual di server atau via GitLab CI/CD protected variables.
@@ -218,6 +208,8 @@ Di production: `.env` di-set manual di server atau via GitLab CI/CD protected va
 
 ### 11. Backup & Disaster Recovery
 
+**Update 2026-07-05:** Keputusan awal (backup ke Cloudflare R2, off-site) **dibatalkan**. SIMUTU pakai backup **local-only** ke `storage/app/backups/` di server yang sama — lihat [`006-file-storage-local.md`](006-file-storage-local.md). Ini keputusan sadar, bukan kelalaian: skala RS Prima Medika (satu fasilitas) dinilai belum butuh kompleksitas off-site storage. Konsekuensinya didokumentasikan eksplisit di bawah, bukan disembunyikan.
+
 **Konteks:** Server on-premise RS Prima Medika rentan terhadap berbagai skenario kegagalan — dari hardware failure biasa hingga ransomware yang menjadi ancaman utama fasilitas kesehatan secara global.
 
 ---
@@ -227,62 +219,33 @@ Di production: `.env` di-set manual di server atau via GitLab CI/CD protected va
 | Skenario | Dampak | Respons |
 |----------|--------|---------|
 | Server mati sementara (listrik, restart) | ✅ Aman — Docker volume tetap di disk | `docker compose up` → kembali normal |
-| Disk server rusak total | ❌ Data hilang | Restore dari backup R2 terbaru |
+| Disk server rusak total | ❌ Data **dan backup** hilang bersamaan (co-located) | Tidak ada — mitigasi: RAID di level disk (lihat di bawah) |
 | Disk penuh saat PostgreSQL write | ❌ Database bisa corrupt | Monitor disk, alert > 80% |
-| Docker volume corrupt | ❌ Data tidak terbaca | Restore dari backup R2 terbaru |
-| Bencana fisik (kebakaran, banjir) | ❌ Server dan disk hilang | Restore dari backup R2 ke server baru |
-| Human error (salah hapus data) | ❌ Data terhapus | Restore dari backup R2 sebelum kejadian |
-| **Ransomware** | ❌ Semua data di server terenkripsi | Restore dari backup R2 — aman karena R2 terpisah dari server |
+| Docker volume corrupt | ❌ Data tidak terbaca, backup di volume yang sama ikut berisiko | Restore dari backup terakhir jika volume backup masih utuh |
+| Bencana fisik (kebakaran, banjir) | ❌ Server, disk, **dan backup** hilang bersamaan | Tidak ada mitigasi otomatis — **risiko yang diterima** per keputusan 2026-07-05 |
+| Human error (salah hapus data) | ❌ Data terhapus | Restore dari backup local terbaru (kalau belum ikut terhapus) |
+| **Ransomware** | ❌ Data dan backup di server yang sama berisiko ikut terenkripsi | **Tidak ada proteksi off-site** — risiko yang diterima per keputusan 2026-07-05 |
 
-**Catatan Ransomware:** RS adalah target utama ransomware secara global — sistem operasional kritikal + tekanan untuk bayar tebusan agar cepat pulih. Backup ke R2 (cloud terpisah dari server) adalah proteksi utama. Selama backup R2 aman, sistem bisa dipulihkan ke server baru tanpa harus bayar tebusan.
-
----
-
-#### R2 API Token — Proteksi dari Ransomware
-
-**Masalah:** Jika credentials R2 yang ada di `.env` server ikut dikompromis, ransomware bisa pakai credentials itu untuk hapus semua backup di R2.
-
-**Keputusan:** Gunakan **dua API token R2 terpisah** dengan permission berbeda:
-
-| Token | Permission | Lokasi |
-|-------|-----------|--------|
-| `R2_BACKUP_KEY` (write-only) | PUT, LIST — tidak bisa DELETE | `.env` di server |
-| `R2_RESTORE_KEY` (read-only) | GET, LIST — tidak bisa DELETE/PUT | Disimpan **offline** (USB/dokumen fisik di RS) |
-
-```bash
-# .env server — hanya token write untuk upload backup
-R2_ACCESS_KEY_ID=backup_write_only_key
-R2_SECRET_ACCESS_KEY=backup_write_only_secret
-
-# Token restore TIDAK ada di server — disimpan offline
-# Dipakai hanya saat proses recovery
-```
-
-Dengan setup ini: ransomware yang kompromi server hanya punya akses write — tidak bisa hapus backup yang sudah ada di R2.
+**Catatan Ransomware & Risiko yang Diterima:** RS adalah target utama ransomware secara global. Sebelumnya, mitigasi utamanya adalah backup ke cloud terpisah (R2). Setelah keputusan pindah ke local-only, backup **tidak lagi terlindungi dari skenario yang mengenai seluruh server** (ransomware yang mengenkripsi seluruh disk, kebakaran, dsb). Mitigasi yang tersisa: RAID di level disk (lihat rekomendasi IT RS di bawah), dan opsional IT RS bisa menyalin `storage/app/backups/` secara manual ke media lain jika risk appetite berubah di kemudian hari.
 
 ---
 
-#### Strategi Backup — Spatie Laravel Backup ke R2
+#### Strategi Backup — Spatie Laravel Backup ke Local Storage
 
-**Package:** `spatie/laravel-backup` — battle-tested, handle pg_dump secara aman, support notifikasi jika gagal.
+**Package:** `spatie/laravel-backup` — battle-tested, handle pg_dump secara aman. Sudah terinstall dan dikonfigurasi (lihat `config/backup.php` — implementasi aktual, bukan draft).
 
-```bash
-composer require spatie/laravel-backup
-php artisan vendor:publish --provider="Spatie\Backup\BackupServiceProvider"
-```
-
-**Konfigurasi `config/backup.php`:**
+**Konfigurasi `config/backup.php` (ringkas):**
 ```php
 return [
     'backup' => [
         'name' => 'simutu',
         'source' => [
             'databases' => ['pgsql'],
-            'files' => ['include' => []],
         ],
         'destination' => [
-            'disks' => ['r2'],
+            'disks' => ['local'],
         ],
+        'password' => env('BACKUP_ARCHIVE_PASSWORD'),
     ],
 
     'cleanup' => [
@@ -295,21 +258,17 @@ return [
     ],
 
     'notifications' => [
-        'notifications' => [
-            \Spatie\Backup\Notifications\Notifications\BackupHasFailed::class => ['mail'],
-        ],
-        'mail' => [
-            'to' => env('BACKUP_NOTIFICATION_EMAIL'),
-        ],
+        // Email tidak dipakai di SIMUTU — semua channel notifikasi kosong.
+        // Cek status backup manual via `php artisan backup:list` atau Horizon log.
     ],
 ];
 ```
 
-**Jadwal Scheduler:**
+**Jadwal Scheduler (`routes/console.php`):**
 ```php
-Schedule::command('backup:run --only-db')->dailyAt('02:00');
-Schedule::command('backup:clean')->dailyAt('01:00');
-Schedule::command('backup:monitor')->dailyAt('03:00');
+Schedule::command('backup:clean')->dailyAt('02:30')->withoutOverlapping();
+Schedule::command('backup:run')->dailyAt('02:45')->withoutOverlapping();
+// TODO: Schedule::command('backup:monitor')->dailyAt('03:00'); — belum dijadwalkan
 ```
 
 ---
@@ -317,14 +276,14 @@ Schedule::command('backup:monitor')->dailyAt('03:00');
 #### Prosedur Recovery
 
 ```bash
-# 1. Siapkan server baru, install Docker, clone repo
+# 1. Siapkan server baru (atau server yang sama setelah insiden non-total), install Docker, clone repo
 git clone <repo> && cd simutu
 
 # 2. Jalankan container database
 docker compose up -d db
 
-# 3. Download backup terbaru dari R2 (gunakan R2_RESTORE_KEY yang disimpan offline)
-# Pilih file backup terbaru dari bucket
+# 3. Ambil file backup terbaru dari storage/app/backups/
+#    (kalau server/disk hilang total, backup ini ikut hilang — lihat catatan risiko di atas)
 
 # 4. Restore database
 gunzip -c simutu_YYYY-MM-DD.sql.gz | \
@@ -336,7 +295,7 @@ docker compose up -d
 # 6. Verifikasi data di aplikasi
 ```
 
-**Estimasi downtime:** 30 menit – 2 jam.
+**Estimasi downtime:** 30 menit – 2 jam (asumsi backup masih ada dan bisa diakses).
 
 ---
 
@@ -345,10 +304,11 @@ docker compose up -d
 | Rekomendasi | Alasan |
 |-------------|--------|
 | UPS (Uninterruptible Power Supply) | Cegah mati mendadak → PostgreSQL corrupt |
-| RAID 1 atau RAID 5 | Satu disk rusak → data tetap ada di disk lain |
+| RAID 1 atau RAID 5 | Satu disk rusak → data **dan backup** tetap ada di disk lain (mitigasi utama sejak backup local-only) |
 | Monitor disk usage, alert > 80% | Disk penuh → PostgreSQL bisa corrupt saat write |
 | Patch OS dan software rutin | Ransomware sering masuk via vulnerability yang sudah ada patch-nya |
 | Segmentasi jaringan server | Server SIMUTU tidak dalam satu jaringan dengan workstation umum RS |
+| (Opsional) Salin `storage/app/backups/` ke media lain secara berkala | Satu-satunya cara mendapat proteksi off-site tanpa R2, kalau risk appetite RS berubah |
 
 ---
 
@@ -358,9 +318,8 @@ docker compose up -d
 2. **Stop sistem:** `docker compose stop`
 3. **Restart:** `docker compose restart`
 4. **Sebelum restart server:** `docker compose stop` → restart → `docker compose up -d`
-5. **Backup otomatis** tiap pukul 02:00 — verifikasi di R2 bucket jika perlu
-6. **Jika backup gagal** — sistem kirim email notifikasi otomatis ke admin
-7. **Token restore R2** disimpan offline (USB / dokumen fisik) — jangan simpan di server yang sama
+5. **Backup otomatis** tiap pukul 02:45 — verifikasi keberadaan file di `storage/app/backups/` secara berkala (tidak ada alert otomatis sampai `backup:monitor` dijadwalkan)
+6. **Jika curiga backup gagal** — cek manual via `php artisan backup:list`, tidak ada notifikasi email/otomatis
 
 ---
 
@@ -579,11 +538,13 @@ redis:
 
 ## Ringkasan — Security Checklist
 
+> **Catatan 2026-07-05:** Tabel ini belum di-reverifikasi menyeluruh sesi ini (fokus sesi ini adalah menghapus referensi R2 & email). Beberapa item di bawah kemungkinan sudah ✅ di kode saat ini tapi masih tertulis ❌/⏳ (misal: item 3 security headers dan item 19 `server_tokens` — sudah ✅ dikonfirmasi ada di `docker/nginx/default.conf`, lihat `docs/ops/production-checklist.md` Layer 3). Item 2 dan 12 sudah diupdate (R2 dibatalkan). Rekomendasi: audit ulang tabel ini secara menyeluruh di sesi terpisah.
+
 | # | Item | Layer | Prioritas | Status |
 |---|------|-------|-----------|--------|
 | 1 | Argon2id password hashing | Aplikasi | 🔴 Wajib | ✅ Done |
-| 2 | R2 private bucket + signed URL | Infrastruktur | 🔴 Wajib | ⏳ Pending (R2 creds belum ada) |
-| 3 | Security headers Nginx | Infrastruktur | 🔴 Wajib | ❌ Belum diimplementasi |
+| 2 | ~~R2 private bucket + signed URL~~ Auth-gated download (local storage) | Infrastruktur | 🔴 Wajib | ✅ Done — `/exports/{id}/download` (ownership check, ADR-018) |
+| 3 | Security headers Nginx | Infrastruktur | 🔴 Wajib | ⚠️ Belum diverifikasi ulang sesi ini — kemungkinan sudah ✅, cek `docs/ops/production-checklist.md` Layer 3 |
 | 4 | Docker non-root user | Infrastruktur | 🔴 Wajib | ⏳ Belum diverifikasi |
 | 5 | PostgreSQL tidak exposed ke host | Infrastruktur | 🔴 Wajib | ✅ Done |
 | 6 | Session secure + http_only + samesite | Aplikasi | 🔴 Wajib | ⚠️ Partial (secure cookie belum di-.env) |
@@ -591,8 +552,8 @@ redis:
 | 8 | `composer audit` di CI/CD | CI/CD | 🔴 Wajib | ⏳ Belum diverifikasi |
 | 9 | `.env` tidak di-commit | Ops | 🔴 Wajib | ✅ Done |
 | 10 | Rate limiting export + WA | Aplikasi | 🟡 Penting | ❌ Belum (ADR-018) |
-| 11 | Backup harian ke R2 | Ops | 🔴 Wajib | ⏳ Pending (R2 creds belum ada) |
-| 12 | R2 token terpisah (write/read) | Ops | 🔴 Wajib | ⏳ Pending (R2 creds belum ada) |
+| 11 | Backup harian (local storage, bukan R2 — lihat section 11) | Ops | 🔴 Wajib | ✅ Terjadwal (`backup:run` dailyAt 02:45) |
+| 12 | ~~R2 token terpisah (write/read)~~ | Ops | — | **N/A** — R2 dibatalkan 2026-07-05, tidak relevan lagi |
 | 13 | SOP operator IT RS | Ops | 🟡 Penting | ✅ Documented |
 | 14 | `APP_DEBUG=false` di production | Aplikasi | 🔴 Wajib | ❌ Saat ini `true` |
 | 15 | Download route auth check | Aplikasi | 🔴 Wajib | ❌ ADR-018 |

@@ -6,7 +6,9 @@ Versi: 1.0 | Tanggal: 2026-05-08
 Checklist ini mencakup semua layer dari browser user hingga server.
 Setiap item harus ✅ sebelum go-live.
 
-> **Catatan re-verifikasi:** Item yang bisa dicek dari isi repo (nginx config, `docker-compose.yml`, migration, `config/*.php`, `routes/console.php`) sudah diverifikasi ulang dan statusnya diupdate. Item yang butuh akses live server (DNS, sertifikat TLS aktual, isi `.env` production/staging, bucket R2, UptimeRobot) **tidak bisa diverifikasi dari sesi ini** — statusnya dibiarkan apa adanya sampai ada yang mengecek langsung di server. Gunakan `docker/check-env-security.sh <path-.env>` untuk mengecek Layer 5 di server manapun.
+> **Catatan re-verifikasi:** Item yang bisa dicek dari isi repo (nginx config, `docker-compose.yml`, migration, `config/*.php`, `routes/console.php`) sudah diverifikasi ulang dan statusnya diupdate. Item yang butuh akses live server (DNS, sertifikat TLS aktual, isi `.env` production/staging, UptimeRobot) **tidak bisa diverifikasi dari sesi ini** — statusnya dibiarkan apa adanya sampai ada yang mengecek langsung di server. Gunakan `docker/check-env-security.sh <path-.env>` untuk mengecek Layer 5 di server manapun.
+>
+> **Keputusan 2026-07-05:** Cloudflare R2 (file storage) dan email/SMTP (semua notifikasi) resmi tidak dipakai di SIMUTU. Backup database local-only diterima sebagai risiko yang sesuai skala RS Prima Medika saat ini — lihat `docs/adr/006-file-storage-local.md`.
 
 ---
 
@@ -111,11 +113,9 @@ server {
 | 5.9 | `REDIS_PASSWORD` di-set (bukan `null`) | String acak kuat | ❌ Saat ini `null` |
 | 5.10 | `POSTGRES_PASSWORD` kuat (min 24 char, random) | Generate: `openssl rand -base64 32` | ⏳ |
 | 5.11 | `FONNTE_API_KEY` di-isi | Koordinasi dengan RS | ⏳ |
-| 5.12 | `MAIL_*` dikonfigurasi (SMTP RS) | Test kirim email | ⏳ |
-| 5.13 | `BACKUP_NOTIFICATION_EMAIL` di-set | Email IT RS | ⏳ |
-| 5.14 | `CLOUDFLARE_R2_ACCESS_KEY_ID` + `SECRET` di-set (write-only token) | Test `backup:run` | ❌ Belum ada creds |
-| 5.15 | `CLOUDFLARE_R2_BUCKET` + `ENDPOINT` di-set | | ❌ Belum ada creds |
-| 5.16 | `SESSION_SAME_SITE=lax` | Default sudah lax | ✅ Default |
+| 5.12 | `SESSION_SAME_SITE=lax` | Default sudah lax | ✅ Default |
+
+**Dihapus 2026-07-05:** Item MAIL/email notifikasi dan Cloudflare R2 credentials — email tidak dipakai di SIMUTU (`config('backup.notifications')` sekarang semua channel kosong, cek status backup manual), dan storage sudah final di local per `docs/adr/006-file-storage-local.md` (menggantikan rencana R2 di `docs/adr/006-file-storage-cloudflare-r2.md`, superseded).
 
 ---
 
@@ -194,42 +194,38 @@ server {
 
 ---
 
-## Layer 11 — File Storage & Export (Cloudflare R2)
+## Layer 11 — File Storage & Export (Local Storage)
+
+**Update 2026-07-05:** Rencana Cloudflare R2 dibatalkan — lihat `docs/adr/006-file-storage-local.md` (menggantikan `006-file-storage-cloudflare-r2.md`). Semua file export disimpan `storage/app/private/`, auto-delete 24 jam via `CleanupExpiredExportsJob`.
 
 | # | Item | Cara Verifikasi | Status |
 |---|------|----------------|--------|
-| 11.1 | R2 bucket dibuat (private, bukan public) | Cloudflare dashboard | ❌ Belum setup |
-| 11.2 | API token write-only (`R2_BACKUP_KEY`) — hanya PUT + LIST, tidak bisa DELETE | Test: coba DELETE via API token ini → 403 | ❌ Belum setup |
-| 11.3 | API token read-only (`R2_RESTORE_KEY`) disimpan offline (USB/dokumen fisik) | Verifikasi fisik dengan IT RS | ❌ Belum setup |
-| 11.4 | Download export via signed URL + auth (bukan public URL) | Test download → perlu login | ✅ Sudah (ownership check + local storage saat ini) |
-| 11.5 | `FILESYSTEM_DISK=r2` di `.env` production | Bukan `local` | ⏳ Set saat deploy |
-| 11.6 | Test upload export ke R2 berhasil | Export laporan → cek file muncul di R2 bucket | ⏳ |
+| 11.1 | `FILESYSTEM_DISK=local` di semua environment | `grep FILESYSTEM_DISK .env` | ✅ Sudah |
+| 11.2 | Download export via signed URL + auth (bukan public URL) | Test download → perlu login | ✅ Sudah (ownership check di `/exports/{id}/download`) |
+| 11.3 | `CleanupExpiredExportsJob` menghapus file expired otomatis | Cek `routes/console.php` / job schedule | ✅ Sudah (dailyAt 02:00, lihat ADR-008 Prinsip 10) |
+| 11.4 | Volume Docker `storage/` di-backup rutin (agar file export tidak hilang saat redeploy) | SOP IT RS — opsional, file export ephemeral by design | ⏳ Kebijakan IT RS |
 
 ---
 
 ## Layer 12 — Backup & Disaster Recovery
 
-> **Update 2026-07-05:** `spatie/laravel-backup` sudah terinstall dan sebagian besar terkonfigurasi. Sisa blocker: destinasi backup masih disk `local` (bukan R2 — lihat Layer 11), dan `backup:monitor` belum dijadwalkan.
+> **Update 2026-07-05:** `spatie/laravel-backup` sudah terinstall dan terkonfigurasi ke disk `local` (keputusan final, bukan sementara — lihat `docs/adr/006-file-storage-local.md`). Notifikasi email dihapus sepenuhnya (tidak dipakai di SIMUTU) — cek status backup manual via `php artisan backup:list` atau log. Sisa kerja: jadwalkan `backup:monitor`.
 
 | # | Item | Cara Verifikasi | Status |
 |---|------|----------------|--------|
 | 12.1 | `composer require spatie/laravel-backup` | `composer show spatie/laravel-backup` | ✅ Terinstall (`^10.2` di `composer.json`) |
-| 12.2 | `config/backup.php` dikonfigurasi (bucket R2, retensi, email notif) | `php artisan vendor:publish --provider="..."` | ⚠️ File ada dan sebagian dikonfigurasi (`BACKUP_ARCHIVE_PASSWORD`, `BACKUP_NOTIFY_EMAIL`), tapi `'disks' => ['local']` — belum diarahkan ke R2 sesuai ADR-006 |
-| 12.3 | `backup:run`, `backup:clean`, `backup:monitor` terjadwal di console.php | `grep backup routes/console.php` | ⚠️ `backup:run` (dailyAt 02:45) dan `backup:clean` (dailyAt 02:30) sudah terjadwal. `backup:monitor` **belum** dijadwalkan — tanpa ini tidak ada alert otomatis kalau backup gagal/basi |
-| 12.4 | `backup:run --only-db` berhasil upload ke R2 | Cek bucket R2 setelah jalankan command | ❌ Masih upload ke disk local, bukan R2 (menunggu Layer 11 selesai) |
-| 12.5 | Email notifikasi dikirim jika backup gagal | Test: matikan R2 sementara → cek email | ⏳ |
+| 12.2 | `config/backup.php` dikonfigurasi (disk local, retensi, password arsip) | `php artisan config:show backup` | ✅ Sudah — `'disks' => ['local']`, `BACKUP_ARCHIVE_PASSWORD` di-set, notifikasi email dihapus |
+| 12.3 | `backup:run`, `backup:clean` terjadwal di console.php | `grep backup routes/console.php` | ✅ `backup:run` (dailyAt 02:45), `backup:clean` (dailyAt 02:30) |
+| 12.4 | `backup:monitor` terjadwal untuk deteksi backup gagal/basi | `grep backup:monitor routes/console.php` | ❌ Belum dijadwalkan |
+| 12.5 | `backup:run --only-db` berhasil, file muncul di `storage/app/backups/` | Jalankan manual, cek direktori | ⏳ |
 | 12.6 | Restore dari backup berhasil | Test restore ke container DB baru | ⏳ |
 | 12.7 | Pre-deploy backup dijalankan manual sebelum setiap deploy | SOP: `php artisan backup:run --only-db` | ⏳ Jadikan kebiasaan |
 | 12.8 | Retensi backup: 7 hari semua, 30 hari daily, 8 minggu weekly, 4 bulan monthly | `config/backup.php` | ⏳ |
+| 12.9 | Volume Docker `storage/app/backups/` di-backup ke luar server (opsional, sesuai risk appetite RS) | SOP IT RS | ⏳ Diterima sebagai risiko (local-only, keputusan 2026-07-05) |
 
 **Yang perlu dilakukan:**
 ```bash
-composer require spatie/laravel-backup
-php artisan vendor:publish --provider="Spatie\Backup\BackupServiceProvider"
-# Konfigurasi config/backup.php (sesuai ADR-010 section 11)
 # Tambahkan schedule di routes/console.php:
-# Schedule::command('backup:run --only-db')->dailyAt('02:00');
-# Schedule::command('backup:clean')->dailyAt('01:00');
 # Schedule::command('backup:monitor')->dailyAt('03:00');
 ```
 
@@ -240,11 +236,13 @@ php artisan vendor:publish --provider="Spatie\Backup\BackupServiceProvider"
 | # | Item | Cara Verifikasi | Status |
 |---|------|----------------|--------|
 | 13.1 | UptimeRobot monitor aktif untuk `https://simutu.rsprimamedika.com/health` | Dashboard UptimeRobot → status hijau | ⏳ Belum setup |
-| 13.2 | Alert email ke IT RS jika down > 5 menit | Matikan server sementara → cek email | ⏳ |
+| 13.2 | Alert ke IT RS jika down > 5 menit | UptimeRobot built-in alert (WA/Telegram/webhook — bukan email, lihat catatan di bawah) | ⏳ |
 | 13.3 | Laravel Pulse bisa diakses di `/pulse` (admin only) | Login admin → `/pulse` | ⏳ Cek akses |
 | 13.4 | Horizon dashboard di `/horizon` (admin only) | Login admin → `/horizon` → active | ✅ |
-| 13.5 | Disk usage monitoring — alert jika > 80% | Setup di server (cron + email) atau UptimeRobot disk check | ⏳ |
-| 13.6 | Email notifikasi failed job aktif | Dispatch job yang pasti gagal → cek email | ⏳ |
+| 13.5 | Disk usage monitoring — alert jika > 80% | Setup di server (cron + UptimeRobot disk check) | ⏳ |
+| 13.6 | Failed job terlihat di Horizon dashboard | `/horizon/failed` | ✅ Sudah (Horizon default) — notifikasi aktif (email/WA) belum ada |
+
+**Catatan 2026-07-05:** SIMUTU tidak pakai email untuk notifikasi apapun (lihat ADR-021 DEP-terkait). Untuk alerting di layer ini, gunakan channel non-email yang didukung UptimeRobot (WA/Telegram/Slack/webhook) — bukan `MAIL_*`/SMTP.
 
 ---
 
@@ -318,23 +316,23 @@ curl -f https://simutu.rsprimamedika.com/health
 | TLS / HTTPS | 5 | 2 | 3 (arsitektur TLS-termination perlu dipastikan di server) |
 | Nginx Web Server | 11 | 11 | 0 — **selesai di level kode** |
 | Docker & Infra | 10 | 8 | 2 |
-| Environment & Secrets | 16 | 4 | 12 (gunakan `docker/check-env-security.sh` untuk cek ulang di server) |
+| Environment & Secrets | 12 | 4 | 8 (gunakan `docker/check-env-security.sh` untuk cek ulang di server; item MAIL/R2 dihapus 2026-07-05, tidak relevan lagi) |
 | Laravel App | 8 | 0 | 8 |
 | Autentikasi | 9 | 8 | 1 |
 | Otorisasi RBAC | 8 | 8 | 0 |
 | Database | 9 | 5 | 4 |
 | Cache & Queue | 7 | 4 | 3 (nama queue di 10.5 perlu di-reword, bukan gagal) |
-| File Storage R2 | 6 | 1 | 5 (ADR-006 belum diimplementasi — `config/filesystems.php` belum ada disk `r2`, `FILESYSTEM_DISK=local` di semua env) |
-| Backup & DR | 8 | 1 | 7 (package + schedule sudah ada, destinasi masih local bukan R2) |
-| Monitoring | 6 | 1 | 5 |
+| File Storage (Local) | 4 | 3 | 1 — **keputusan final, bukan lagi R2** (ADR-006) |
+| Backup & DR | 9 | 3 | 6 (email notif dihapus 2026-07-05; sisa: jadwalkan `backup:monitor`, test restore) |
+| Monitoring | 6 | 2 | 4 (alerting non-email — lihat catatan Layer 13) |
 | Audit & Compliance | 6 | 5 | 1 |
 | Seeder & Data Awal | 4 | 0 | 4 |
-| **Total** | **116** | **58** | **58** |
+| **Total** | **111** | **63** | **48** |
 
-**50% siap di level kode.** Sisa 58 item mayoritas butuh aksi di server (DNS, TLS live check, `.env` production, kredensial R2, UptimeRobot) atau keputusan produk yang belum final (migrasi ke R2).
+**57% siap di level kode.** Sisa 48 item mayoritas butuh aksi di server (DNS, TLS live check, `.env` production, UptimeRobot) — bukan lagi diblokir oleh keputusan produk yang menggantung (R2 dan email sudah diputuskan tidak dipakai, 2026-07-05).
 
 Item paling kritis yang masih membutuhkan perubahan kode (commit ke repo):
 1. ~~`docker/nginx/default.conf` — HTTPS + security headers~~ ✅ **Selesai**
-2. ~~`composer require spatie/laravel-backup` + konfigurasi dasar~~ ✅ **Selesai** — sisa: arahkan `config/backup.php` disk ke R2, jadwalkan `backup:monitor`
-3. Implementasi `config/filesystems.php` disk `r2` sesuai ADR-006 (belum ada sama sekali)
+2. ~~`composer require spatie/laravel-backup` + konfigurasi dasar~~ ✅ **Selesai** — sisa: jadwalkan `backup:monitor`
+3. ~~Implementasi `config/filesystems.php` disk `r2`~~ **Dibatalkan** — SIMUTU tetap local storage (ADR-006 revisi)
 4. `docs/adr/021-performance-audit.md` DEP2 — koreksi CLAUDE.md soal versi spatie/laravel-permission
