@@ -26,8 +26,6 @@ class ExportHistory extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Riwayat Ekspor';
 
-    protected static ?string $title = 'Riwayat Ekspor';
-
     protected static \UnitEnum|string|null $navigationGroup = 'Pelaporan & Dokumen';
 
     protected static ?int $navigationSort = 21;

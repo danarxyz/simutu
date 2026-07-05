@@ -46,6 +46,12 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
         return Export::where('id', $this->exportId)->exists();
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['export', 'pdf', "export:{$this->exportId}", "user:{$this->userId}"];
+    }
+
     public function backoff(): array
     {
         return [30, 60, 120];
@@ -67,7 +73,7 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
         \Log::info('[ExportJob] hash computed', ['export_id' => $this->exportId, 'hash' => $dataHash]);
 
         $laporanService->renderLaporanPdf($export, $export->getSignersForPdf(), $tmpPath);
-        \Log::info('[ExportJob] pdf rendered, export->data_hash now=' . var_export($export->data_hash, true));
+        \Log::info('[ExportJob] pdf rendered, export->data_hash now='.var_export($export->data_hash, true));
 
         $periodeType = $this->filters['tampilan_periode'] ?? 'bulanan';
         $filename = sprintf('laporan-%s-%s-%s.pdf', $this->type, $periodeType, now()->format('YmdHis'));
@@ -136,7 +142,7 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
         $exportType = $this->type === 'unit' ? 'unit' : 'rs';
 
         foreach (SignatureRole::forExportType($exportType) as $role) {
-            ExportSignature::firstOrCreate(
+            $signature = ExportSignature::firstOrCreate(
                 ['export_id' => $this->exportId, 'slot' => $role->slot],
                 [
                     'user_id' => $role->user_id,
@@ -147,7 +153,7 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
                 ],
             );
 
-            if ($role->user) {
+            if ($signature->wasRecentlyCreated && $role->user) {
                 Notification::make()
                     ->title('Anda Ditunjuk sebagai Penanda Tangan')
                     ->body("Dokumen laporan perlu tanda tangan Anda sebagai {$role->label_jabatan}.")

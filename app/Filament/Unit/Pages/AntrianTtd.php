@@ -19,7 +19,6 @@ class AntrianTtd extends Page
     use HasSignModalPreview;
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-pencil-square';
     protected static ?string $navigationLabel = 'Antrian TTD';
-    protected static ?string $title = 'Antrian TTD';
     protected static \UnitEnum|string|null $navigationGroup = 'Pelaporan & Dokumen';
     protected static ?int $navigationSort = 22;
     protected string $view = 'filament.unit.pages.antrian-ttd';

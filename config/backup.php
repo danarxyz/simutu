@@ -12,6 +12,8 @@ use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumAgeInDays;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumStorageInMegabytes;
 use Spatie\DbDumper\Compressors\GzipCompressor;
 
+$backupFailureChannels = env('BACKUP_NOTIFY_EMAIL') ? ['mail'] : [];
+
 return [
 
     'backup' => [
@@ -56,7 +58,6 @@ return [
 
             'disks' => [
                 'local',
-                // 'r2',  -- aktifkan setelah R2 migration
             ],
 
             'continue_on_failure' => false,
@@ -77,9 +78,9 @@ return [
 
     'notifications' => [
         'notifications' => [
-            BackupHasFailedNotification::class    => ['mail'],
-            UnhealthyBackupWasFoundNotification::class => ['mail'],
-            CleanupHasFailedNotification::class   => ['mail'],
+            BackupHasFailedNotification::class    => $backupFailureChannels,
+            UnhealthyBackupWasFoundNotification::class => $backupFailureChannels,
+            CleanupHasFailedNotification::class   => $backupFailureChannels,
             BackupWasSuccessfulNotification::class => [],
             HealthyBackupWasFoundNotification::class => [],
             CleanupWasSuccessfulNotification::class  => [],

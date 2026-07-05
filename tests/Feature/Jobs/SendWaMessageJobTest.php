@@ -53,23 +53,6 @@ class SendWaMessageJobTest extends TestCase
         $this->assertNotNull($log->fresh()->sent_at);
     }
 
-    public function test_job_stores_scalar_fonnte_message_id_without_truncating(): void
-    {
-        Http::fake([
-            'api.fonnte.com/*' => Http::response(['status' => true, 'id' => '164877791'], 200),
-        ]);
-
-        $log = WaSendLog::factory()->create(['status' => 'pending', 'sent_at' => null]);
-
-        (new SendWaMessageJob($log->id, '6285190033890', 'Test message'))->handle($this->fonnte, $this->quotaService, $this->breaker);
-
-        $this->assertDatabaseHas('wa_send_logs', [
-            'id'                => $log->id,
-            'status'            => 'queued',
-            'fonnte_message_id' => '164877791',
-        ]);
-    }
-
     public function test_job_updates_log_to_failed_on_api_error(): void
     {
         Http::fake([

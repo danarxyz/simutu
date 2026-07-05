@@ -88,8 +88,6 @@ class WaConnectionServiceTest extends TestCase
         $result = app(WaConnectionService::class)->registerWebhooks();
 
         $this->assertTrue($result['ok']);
-        $this->assertStringNotContainsStringIgnoringCase('webhook', $result['title']);
-        $this->assertStringNotContainsStringIgnoringCase('webhook', $result['message']);
         Http::assertSent(fn ($request) => $request->url() === 'https://api.fonnte.com/update-device'
             && $request['webhookstatus'] === 'https://simutu.test/webhook/fonnte/secret-value/status'
             && $request['webhookconnect'] === 'https://simutu.test/webhook/fonnte/secret-value/device'

@@ -36,7 +36,7 @@ class EditPdsaRecord extends EditRecord
         $indicator = $this->record->mapping->bookIndicator->indicator->judul_indikator ?? 'Indikator Tidak Diketahui';
         $period = "Triwulan {$this->record->trigger_quarter} Tahun {$this->record->trigger_year_start}";
         
-        return "{$indicator} — {$period}";
+        return "{$indicator}, {$period}";
     }
 
     protected function getSteps(): array
@@ -114,7 +114,7 @@ class EditPdsaRecord extends EditRecord
         if ($this->record->status === RecordStatus::Submitted) {
             Notification::make()
                 ->title('Dokumen tidak dapat diubah')
-                ->body('PDSA sudah disubmit. Hubungi admin jika perlu revisi.')
+                ->body('PDSA sudah dikirim untuk ditinjau. Hubungi admin jika perlu revisi.')
                 ->persistent()->danger()->send();
             $this->halt();
         }
@@ -125,13 +125,13 @@ class EditPdsaRecord extends EditRecord
         return [
             $this->getCancelFormAction(),
             Action::make('submit_pdsa')
-                ->label('Submit PDSA')
+                ->label('Kirim PDSA')
                 ->color('success')
                 ->icon('heroicon-o-paper-airplane')
-                ->modalHeading('Submit Dokumen PDSA?')
-                ->modalDescription('Setelah disubmit, dokumen tidak dapat diedit kembali. Pastikan seluruh isian sudah benar sebelum melanjutkan.')
+                ->modalHeading('Kirim Dokumen PDSA?')
+                ->modalDescription('Setelah dikirim, dokumen tidak dapat diedit sampai admin memberi masukan. Periksa seluruh isian sebelum mengirim.')
                 ->modalWidth('2xl')
-                ->modalSubmitActionLabel('Ya, Submit PDSA')
+                ->modalSubmitActionLabel('Kirim PDSA')
                 ->modalCancelActionLabel('Tidak, Periksa Lagi')
                 ->schema(function () {
                     $state = $this->form->getState();
@@ -160,7 +160,7 @@ class EditPdsaRecord extends EditRecord
                     ) {
                         Notification::make()
                             ->title('Belum ada perubahan')
-                            ->body('Perbaiki dokumen sesuai catatan admin sebelum submit ulang.')
+                            ->body('Perbaiki dokumen sesuai catatan admin sebelum mengirim ulang.')
                             ->duration(5000)->warning()
                             ->send();
                         return;
@@ -178,8 +178,8 @@ class EditPdsaRecord extends EditRecord
 
                     $admins = \App\Models\User::role('admin')->get();
                     \Filament\Notifications\Notification::make()
-                        ->title('PDSA Baru Menunggu Review')
-                        ->body("Unit {$this->record->mapping->unit?->name} — Triwulan {$this->record->period_quarter} {$this->record->period_year}.")
+                        ->title('PDSA baru menunggu tinjauan')
+                        ->body("Unit {$this->record->mapping->unit?->name}, Triwulan {$this->record->trigger_quarter} {$this->record->trigger_year_start}.")
                         ->actions([
                             \Filament\Actions\Action::make('lihat')
                                 ->label('Buka PDSA')
@@ -187,7 +187,7 @@ class EditPdsaRecord extends EditRecord
                         ])
                         ->sendToDatabase($admins);
 
-                    Notification::make()->title('PDSA berhasil disubmit')->duration(3000)->success()->send();
+                    Notification::make()->title('PDSA dikirim ke admin untuk ditinjau')->duration(3000)->success()->send();
                     $this->redirect(PdsaRecordResource::getUrl('index'));
                 }),
         ];

@@ -394,34 +394,62 @@
                                                 @endif
 
                                             @elseif ($cell['no_patient'])
-                                                <div class="flex flex-col items-center justify-center h-10 cursor-default"
-                                                     title="Tidak ada pasien/kegiatan"
-                                                     @if($editModeUnlocked) wire:click="openEditFromMatrix({{ $row['mapping_id'] }}, '{{ $cell['date'] }}')" role="button" @endif>
-                                                    <span class="text-sm font-medium text-gray-400 tabular-nums leading-none">0/0</span>
-                                                    <span class="text-[10px] text-gray-300 leading-none mt-0.5 uppercase tracking-wide">nihil</span>
-                                                </div>
+                                                @php
+                                                    $noPatientLabel = 'Tidak ada pasien atau kegiatan pada ' . \Carbon\Carbon::parse($cell['date'])->isoFormat('D MMMM YYYY');
+                                                @endphp
+                                                @if($editModeUnlocked)
+                                                    <button type="button"
+                                                            wire:click="openEditFromMatrix({{ $row['mapping_id'] }}, '{{ $cell['date'] }}')"
+                                                            class="flex h-10 w-full flex-col items-center justify-center rounded transition hover:bg-primary-50 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1"
+                                                            aria-label="{{ $noPatientLabel }}. Tekan untuk mengubah data.">
+                                                        <span class="text-sm font-medium text-gray-400 tabular-nums leading-none">0/0</span>
+                                                        <span class="text-[10px] text-gray-300 leading-none mt-0.5 uppercase tracking-wide">nihil</span>
+                                                    </button>
+                                                @else
+                                                    <div class="flex flex-col items-center justify-center h-10 cursor-default"
+                                                         title="Tidak ada pasien/kegiatan"
+                                                         aria-label="{{ $noPatientLabel }}">
+                                                        <span class="text-sm font-medium text-gray-400 tabular-nums leading-none">0/0</span>
+                                                        <span class="text-[10px] text-gray-300 leading-none mt-0.5 uppercase tracking-wide">nihil</span>
+                                                    </div>
+                                                @endif
 
                                             @else
                                                 @php
                                                     $pct = rtrim(rtrim(number_format($cell['capaian'], 2, '.', ''), '0'), '.');
                                                     $nFmt = rtrim(rtrim(number_format($cell['n'], 2, '.', ''), '0'), '.');
                                                     $dFmt = rtrim(rtrim(number_format($cell['d'], 2, '.', ''), '0'), '.');
+                                                    $adminEditedLabel = $cell['admin_edited'] ? ' Data diubah admin.' : '';
+                                                    $capaianLabel = "Capaian {$pct} persen. N {$nFmt}, D {$dFmt}.{$adminEditedLabel}";
                                                     $color = match($cell['status']) {
                                                         'Tercapai'       => 'text-success-600',
                                                         'Tidak Tercapai' => 'text-danger-600',
                                                         default          => 'text-gray-700',
                                                     };
                                                 @endphp
-                                                <div class="flex flex-col items-center justify-center h-10 rounded transition
-                                                            {{ $editModeUnlocked ? 'hover:bg-primary-50 cursor-pointer' : '' }}"
-                                                     title="N={{ $nFmt }}, D={{ $dFmt }}&#10;Capaian: {{ $pct }}%{{ $cell['admin_edited'] ? '&#10;✎ Diubah admin' : '' }}"
-                                                     @if($editModeUnlocked) wire:click="openEditFromMatrix({{ $row['mapping_id'] }}, '{{ $cell['date'] }}')" role="button" @endif>
-                                                    <span class="text-sm font-semibold leading-none {{ $color }}">{{ $pct }}%</span>
-                                                    <span class="text-[10px] text-gray-400 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
-                                                    @if ($cell['admin_edited'])
-                                                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mt-0.5"></span>
-                                                    @endif
-                                                </div>
+                                                @if($editModeUnlocked)
+                                                    <button type="button"
+                                                            wire:click="openEditFromMatrix({{ $row['mapping_id'] }}, '{{ $cell['date'] }}')"
+                                                            class="flex h-10 w-full flex-col items-center justify-center rounded transition hover:bg-primary-50 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1"
+                                                            title="N={{ $nFmt }}, D={{ $dFmt }}&#10;Capaian: {{ $pct }}%{{ $cell['admin_edited'] ? '&#10;Diubah admin' : '' }}"
+                                                            aria-label="{{ $capaianLabel }} Tekan untuk mengubah data.">
+                                                        <span class="text-sm font-semibold leading-none {{ $color }}">{{ $pct }}%</span>
+                                                        <span class="text-[10px] text-gray-400 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
+                                                        @if ($cell['admin_edited'])
+                                                            <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mt-0.5" aria-label="Diubah admin"></span>
+                                                        @endif
+                                                    </button>
+                                                @else
+                                                    <div class="flex flex-col items-center justify-center h-10 rounded transition"
+                                                         title="N={{ $nFmt }}, D={{ $dFmt }}&#10;Capaian: {{ $pct }}%{{ $cell['admin_edited'] ? '&#10;Diubah admin' : '' }}"
+                                                         aria-label="{{ $capaianLabel }}">
+                                                        <span class="text-sm font-semibold leading-none {{ $color }}">{{ $pct }}%</span>
+                                                        <span class="text-[10px] text-gray-400 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
+                                                        @if ($cell['admin_edited'])
+                                                            <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mt-0.5" aria-label="Diubah admin"></span>
+                                                        @endif
+                                                    </div>
+                                                @endif
                                             @endif
 
                                         </td>
@@ -697,9 +725,9 @@
     @if ($showWaModal)
         @php $wad = $this->waModalData; @endphp
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+            <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6" role="dialog" aria-modal="true" aria-labelledby="wa-reminder-title">
                 {{-- Header --}}
-                <h3 class="font-semibold text-gray-900 text-base mb-1">Kirim WA Reminder</h3>
+                <h3 id="wa-reminder-title" class="font-semibold text-gray-900 text-base mb-1">Kirim WA Reminder</h3>
                 <p class="text-sm text-gray-500 mb-4">
                     ke <span class="font-medium text-gray-700">{{ $wad['unit']->name ?? '—' }}</span>
                 </p>
@@ -735,7 +763,7 @@
                                 <a href="{{ \App\Filament\Admin\Resources\WaTemplateResource::getUrl('create') }}"
                                    target="_blank"
                                    class="inline-flex items-center gap-1 text-xs text-amber-600 hover:text-amber-800 font-medium">
-                                    @svg('heroicon-o-plus-circle', 'w-3.5 h-3.5')
+                                    @svg('heroicon-o-plus-circle', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
                                     Buat template
                                 </a>
                             @endif
@@ -757,6 +785,7 @@
                                             ta.dispatchEvent(new Event('change', { bubbles: true }));
                                         "
                                         x-tooltip="@js($ctx['value'])"
+                                        aria-label="Sisipkan {{ $ctx['label'] }} ke pesan"
                                         class="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 hover:bg-primary-50 hover:border-primary-300 hover:text-primary-700 px-2.5 py-1 text-xs font-medium text-gray-600 transition">
                                     <span class="text-gray-400">+</span>{{ $ctx['label'] }}
                                 </button>
@@ -785,6 +814,7 @@
                                 @include('filament.schemas.wa-format-toolbar', ['targetId' => 'wa-message-input'])
                                 <textarea id="wa-message-input"
                                           wire:model="waMessage"
+                                          @error('waMessage') aria-invalid="true" aria-describedby="wa-message-error" @enderror
                                           @input="count = $event.target.value.length"
                                           rows="7"
                                           placeholder="Ketik pesan WA di sini..."
@@ -792,7 +822,7 @@
                             </div>
                             <div class="flex items-center justify-between mt-1">
                                 @error('waMessage')
-                                    <p class="text-xs text-red-500">{{ $message }}</p>
+                                    <p id="wa-message-error" role="alert" class="text-xs text-red-500">{{ $message }}</p>
                                 @else
                                     <p class="text-xs text-gray-400">
                                         @if ($wad['template'])
@@ -810,21 +840,21 @@
 
                 {{-- Footer --}}
                 <div class="flex justify-end gap-2 mt-6">
-                    <button wire:click="$set('showWaModal', false)"
+                    <button type="button" wire:click="$set('showWaModal', false)"
                             class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 transition">
                         Batal
                     </button>
-                    <button wire:click="sendWaReminder"
+                    <button type="button" wire:click="sendWaReminder"
                             wire:loading.attr="disabled"
                             wire:loading.class="opacity-60 cursor-wait"
                             @disabled(blank($wad['pic']?->phone_number))
                             class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-primary-600">
                         <span wire:loading.remove wire:target="sendWaReminder" class="inline-flex items-center gap-1.5">
-                            @svg('heroicon-o-paper-airplane', 'w-4 h-4')
+                            @svg('heroicon-o-paper-airplane', 'w-4 h-4', ['aria-hidden' => 'true'])
                             Kirim Sekarang
                         </span>
                         <span wire:loading wire:target="sendWaReminder" class="inline-flex items-center gap-1.5">
-                            <svg class="animate-spin w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <svg class="animate-spin w-4 h-4" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                             </svg>
@@ -839,26 +869,27 @@
     {{-- ─── Unlock Modal ───────────────────────────────────────────────────── --}}
     @if ($showUnlockModal)
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div class="bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-6">
-                <h3 class="font-semibold text-gray-900 text-base mb-1">Mode Lanjutan</h3>
+            <div class="bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-6" role="dialog" aria-modal="true" aria-labelledby="unlock-modal-title">
+                <h3 id="unlock-modal-title" class="font-semibold text-gray-900 text-base mb-1">Mode Lanjutan</h3>
                 <p class="text-sm text-gray-500 mb-4">Masukkan password Anda untuk melanjutkan.</p>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                    <input type="password"
+                    <label for="unlock-password" class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                    <input id="unlock-password" type="password"
                            wire:model="unlockPassword"
                            wire:keydown.enter="submitUnlock"
                            placeholder="Password Anda"
+                           @error('unlockPassword') aria-invalid="true" aria-describedby="unlock-password-error" @enderror
                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none">
-                    @error('unlockPassword') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                    @error('unlockPassword') <p id="unlock-password-error" role="alert" class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
 
                 <div class="flex justify-end gap-2 mt-6">
-                    <button wire:click="$set('showUnlockModal', false)"
+                    <button type="button" wire:click="$set('showUnlockModal', false)"
                             class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 transition">
                         Batal
                     </button>
-                    <button wire:click="submitUnlock"
+                    <button type="button" wire:click="submitUnlock"
                             class="px-4 py-2 text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition">
                         Aktifkan
                     </button>
@@ -870,15 +901,15 @@
     {{-- ─── Edit Modal ─────────────────────────────────────────────────────── --}}
     @if ($showEditModal)
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div class="bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-6">
-                <h3 class="font-semibold text-gray-900 text-base mb-1">Edit Data Harian</h3>
+            <div class="bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-6" role="dialog" aria-modal="true" aria-labelledby="edit-daily-input-title">
+                <h3 id="edit-daily-input-title" class="font-semibold text-gray-900 text-base mb-1">Edit Data Harian</h3>
                 <p class="text-sm text-gray-500 mb-4">
                     {{ \Carbon\Carbon::parse($editingDate)->isoFormat('dddd, D MMMM YYYY') }}
                 </p>
 
                 @if ($this->isMonthLocked)
                     <div class="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 mb-4">
-                        @svg('heroicon-o-exclamation-triangle', 'w-4 h-4 text-amber-500 shrink-0 mt-0.5')
+                        @svg('heroicon-o-exclamation-triangle', 'w-4 h-4 text-amber-500 shrink-0 mt-0.5', ['aria-hidden' => 'true'])
                         <p class="text-xs text-amber-700">Periode ini sudah terkunci. Perubahan akan menimpa data yang ada.</p>
                     </div>
                 @endif
@@ -888,38 +919,38 @@
                         <p class="text-sm text-red-500">{{ $message }}</p>
                     @enderror
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Numerator (N)</label>
-                        <input type="number" min="0" step="any"
+                        <label for="edit-n" class="block text-sm font-medium text-gray-700 mb-1">Pembilang (N)</label>
+                        <input id="edit-n" type="number" min="0" step="any"
                                wire:model="editN"
                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none">
-                        @error('editN') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                        @error('editN') <p id="edit-n-error" role="alert" class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Denumerator (D)</label>
-                        <input type="number" min="0" step="any"
+                        <label for="edit-d" class="block text-sm font-medium text-gray-700 mb-1">Penyebut (D)</label>
+                        <input id="edit-d" type="number" min="0" step="any"
                                wire:model="editD"
                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none">
-                        @error('editD') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                        @error('editD') <p id="edit-d-error" role="alert" class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     @if ($this->isMonthLocked)
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Alasan Perubahan</label>
-                            <textarea wire:model="editReason" rows="2"
+                            <label for="edit-reason" class="block text-sm font-medium text-gray-700 mb-1">Alasan Perubahan</label>
+                            <textarea id="edit-reason" wire:model="editReason" rows="2"
                                       placeholder="Contoh: Data tanggal 5 salah input oleh petugas, seharusnya N=3 D=10"
                                       class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none resize-none"></textarea>
-                            @error('editReason') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                            @error('editReason') <p id="edit-reason-error" role="alert" class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                         </div>
                     @endif
 
                 </div>
 
                 <div class="flex justify-end gap-2 mt-6">
-                    <button wire:click="closeEdit"
+                    <button type="button" wire:click="closeEdit"
                             class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 transition">
                         Batal
                     </button>
-                    <button wire:click="saveEdit"
+                    <button type="button" wire:click="saveEdit"
                             class="px-4 py-2 text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition">
                         Simpan
                     </button>
@@ -931,11 +962,11 @@
     @if($showTimelineModal && $timelinePeriodId)
         <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center"
              wire:click.self="closeTimeline">
-            <div class="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[80vh] overflow-y-auto">
+            <div class="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[80vh] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="timeline-modal-title">
                 <div class="flex items-center justify-between mb-4">
-                    <h3 class="text-base font-semibold text-gray-800 dark:text-gray-200">Timeline Periode</h3>
-                    <button wire:click="closeTimeline" class="text-gray-400 hover:text-gray-600 transition">
-                        <x-heroicon-m-x-mark class="w-5 h-5" />
+                    <h3 id="timeline-modal-title" class="text-base font-semibold text-gray-800 dark:text-gray-200">Timeline Periode</h3>
+                    <button type="button" wire:click="closeTimeline" aria-label="Tutup timeline periode" class="text-gray-400 hover:text-gray-600 transition">
+                        <x-heroicon-m-x-mark class="w-5 h-5" aria-hidden="true" />
                     </button>
                 </div>
                 <livewire:admin.period-timeline :submissionPeriodId="$timelinePeriodId"
@@ -947,36 +978,36 @@
     @if($showReopenModal)
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
              wire:click.self="$set('showReopenModal', false)">
-            <div class="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-sm mx-4 p-6">
-                <h3 class="font-semibold text-gray-900 dark:text-gray-100 text-base mb-1">Buka Kembali Periode</h3>
+            <div class="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-sm mx-4 p-6" role="dialog" aria-modal="true" aria-labelledby="reopen-period-title">
+                <h3 id="reopen-period-title" class="font-semibold text-gray-900 dark:text-gray-100 text-base mb-1">Buka Kembali Periode</h3>
                 <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Periode terkunci akan dibuka selama 48 jam. Wajib isi alasan.</p>
 
                 <div class="space-y-4">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        <label for="reopen-reason" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Alasan pembukaan periode <span class="text-red-500">*</span>
                         </label>
-                        <textarea wire:model="reopenReason" rows="3"
+                        <textarea id="reopen-reason" wire:model="reopenReason" rows="3"
                             placeholder="Contoh: Koreksi data BOR minggu kedua karena ada entry ganda yang baru diketahui"
                             class="w-full rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm focus:ring-primary-500 focus:border-primary-500 px-3 py-2"></textarea>
-                        @error('reopenReason') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                        @error('reopenReason') <p id="reopen-reason-error" role="alert" class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
-                        <input type="password" wire:model="unlockPassword"
+                        <label for="reopen-password" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
+                        <input id="reopen-password" type="password" wire:model="unlockPassword"
                                wire:keydown.enter="confirmUnlock"
                                placeholder="Password Anda"
                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none">
-                        @error('unlockPassword') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                        @error('unlockPassword') <p id="reopen-password-error" role="alert" class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
                 <div class="flex justify-end gap-2 mt-6">
-                    <button wire:click="$set('showReopenModal', false)"
+                    <button type="button" wire:click="$set('showReopenModal', false)"
                             class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 transition">
                         Batal
                     </button>
-                    <button wire:click="confirmUnlock"
+                    <button type="button" wire:click="confirmUnlock"
                             class="px-4 py-2 text-sm font-medium bg-amber-600 hover:bg-amber-700 text-white rounded-lg transition">
                         Buka Periode
                     </button>

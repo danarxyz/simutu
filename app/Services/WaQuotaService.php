@@ -50,7 +50,7 @@ class WaQuotaService
             return null;
         });
 
-        return $quota !== null ? (int) $quota : null;
+        return is_numeric($quota) ? (int) $quota : null;
     }
 
     public function redisKey(): string

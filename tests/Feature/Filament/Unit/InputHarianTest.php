@@ -76,6 +76,49 @@ class InputHarianTest extends TestCase
             ->assertSet('selectedMappingId', null);
     }
 
+    public function test_submit_button_is_disabled_when_required_input_is_missing_and_empty_input_is_validated_on_submit(): void
+    {
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
+
+        SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_month' => $month,
+            'period_year' => $year,
+            'is_open' => true,
+            'validation_status' => 'pending',
+        ]);
+
+        $periodStart = Carbon::create($year, $month, 1);
+        $mapping = $this->createMappingWithYear($unit->id, $year, [
+            'created_at' => $periodStart->copy()->subDay(),
+        ]);
+
+        $this->actingAs($pengisi);
+
+        $monthParam = $year.'-'.str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+        $dateParam = $monthParam.'-15';
+        $component = Livewire::withQueryParams(['month' => $monthParam])
+            ->test(InputHarian::class)
+            ->call('selectDate', $dateParam)
+            ->call('selectMapping', $mapping->id);
+
+        $html = $component->html();
+        preg_match('/<button[^>]*wire:click="requestConfirm\('.$mapping->id.'\)"[^>]*>/s', $html, $matches);
+
+        $this->assertNotEmpty($matches, 'Submit button not found in rendered output.');
+        $this->assertMatchesRegularExpression('/(^|\s)disabled(\s|>)/', $matches[0]);
+
+        $component
+            ->call('requestConfirm', $mapping->id)
+            ->assertSet("inputs.{$mapping->id}.error", 'Isi pembilang dan penyebut terlebih dahulu.')
+            ->assertSet('showConfirmModal', false);
+    }
+
     public function test_period_progress_reflects_snapshot_mapping_count(): void
     {
         $unit = Unit::factory()->create();
@@ -113,5 +156,288 @@ class InputHarianTest extends TestCase
         $progress = $component->get('periodProgress');
         $this->assertTrue($progress['is_complete']);
         $this->assertSame($daysInMonth, $progress['filled_days']);
+    }
+
+    public function test_deadline_hint_shows_on_current_and_grace_target_month(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $this->createMappingWithYear($unit->id, 2026, [
+            'created_at' => Carbon::create(2026, 5, 31),
+        ]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->assertSet('deadlineHints.0.context', 'reminder')
+            ->assertSet('deadlineHints.0.targetMonth', '2026-06');
+
+        Livewire::withQueryParams(['month' => '2026-06'])
+            ->test(InputHarian::class)
+            ->assertSet('deadlineHints.0.context', 'target')
+            ->assertSet('deadlineHints.0.targetMonth', '2026-06');
+
+        Livewire::withQueryParams(['month' => '2026-05'])
+            ->test(InputHarian::class)
+            ->assertSet('deadlineHints', []);
+    }
+
+    public function test_primary_input_action_and_calendar_render_before_completion_reminders(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 4, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        $indicator = Indicator::factory()->create();
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+        $mapping = IndicatorUnitMapping::factory()->create([
+            'unit_id' => $unit->id,
+            'book_indicator_id' => $bookIndicator->id,
+            'created_at' => Carbon::create(2026, 5, 31),
+        ]);
+
+        SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'book_id' => $book->id,
+            'period_month' => 7,
+            'period_year' => 2026,
+            'is_open' => true,
+            'validation_status' => null,
+        ]);
+
+        DailyInput::factory()->create([
+            'mapping_id' => $mapping->id,
+            'input_date' => Carbon::create(2026, 7, 4),
+            'numerator_value' => 1,
+            'denominator_value' => 2,
+        ]);
+
+        $this->actingAs($pengisi);
+
+        $html = Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->html();
+
+        $ctaPosition = strpos($html, 'Catat data mutu hari ini');
+        $calendarPosition = strpos($html, '<span class="font-semibold text-gray-800 capitalize">Juli 2026</span>');
+        $yesterdayReminderPosition = strpos($html, '3 Juli</span> kemarin masih kosong');
+        $graceReminderPosition = strpos($html, 'Juni 2026:</span>');
+
+        $this->assertNotFalse($ctaPosition, 'Primary CTA was not rendered.');
+        $this->assertNotFalse($calendarPosition, 'Calendar heading was not rendered.');
+        $this->assertNotFalse($yesterdayReminderPosition, 'Yesterday reminder was not rendered.');
+        $this->assertNotFalse($graceReminderPosition, 'Grace reminder was not rendered.');
+        $this->assertLessThan($calendarPosition, $ctaPosition, 'Primary CTA must render before the calendar.');
+        $this->assertLessThan($yesterdayReminderPosition, $calendarPosition, 'Calendar must render before the yesterday reminder.');
+        $this->assertLessThan($graceReminderPosition, $calendarPosition, 'Calendar must render before the grace reminder.');
+    }
+
+    public function test_deadline_button_navigates_to_target_month(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $this->createMappingWithYear($unit->id, 2026, [
+            'created_at' => Carbon::create(2026, 5, 31),
+        ]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->call('goToDeadlineMonth', '2026-06')
+            ->assertSet('currentMonth', '2026-06')
+            ->assertSet('deadlineHints.0.context', 'target')
+            ->assertSet('deadlineHints.0.targetMonth', '2026-06');
+    }
+
+    public function test_operator_can_save_daily_input_from_input_harian_page(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        $indicator = Indicator::factory()->create([
+            'target_pencapaian' => 80,
+            'target_type' => 'maximize',
+        ]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+        $mapping = IndicatorUnitMapping::factory()->create([
+            'unit_id' => $unit->id,
+            'book_indicator_id' => $bookIndicator->id,
+            'created_at' => Carbon::create(2026, 6, 30),
+        ]);
+
+        SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'book_id' => $book->id,
+            'period_month' => 7,
+            'period_year' => 2026,
+            'is_open' => true,
+            'validation_status' => null,
+        ]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->call('selectDate', '2026-07-01')
+            ->call('selectMapping', $mapping->id)
+            ->set("inputs.{$mapping->id}.n", '7')
+            ->set("inputs.{$mapping->id}.d", '10')
+            ->call('requestConfirm', $mapping->id)
+            ->assertSet('showConfirmModal', true)
+            ->call('saveOne')
+            ->assertSet('showConfirmModal', false);
+
+        $this->assertDatabaseHas('daily_inputs', [
+            'mapping_id' => $mapping->id,
+            'input_date' => '2026-07-01 00:00:00',
+            'numerator_value' => 7,
+            'denominator_value' => 10,
+            'entered_by' => $pengisi->id,
+        ]);
+    }
+
+    public function test_operator_can_save_and_continue_to_next_indicator(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        $firstIndicator = Indicator::factory()->create(['judul_indikator' => 'Indikator Pertama']);
+        $secondIndicator = Indicator::factory()->create(['judul_indikator' => 'Indikator Kedua']);
+
+        $firstBookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $firstIndicator->id,
+            'snapshot_data' => $firstIndicator->toArray(),
+        ]);
+        $secondBookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $secondIndicator->id,
+            'snapshot_data' => $secondIndicator->toArray(),
+        ]);
+
+        $firstMapping = IndicatorUnitMapping::factory()->create([
+            'unit_id' => $unit->id,
+            'book_indicator_id' => $firstBookIndicator->id,
+            'created_at' => Carbon::create(2026, 6, 30),
+        ]);
+        $secondMapping = IndicatorUnitMapping::factory()->create([
+            'unit_id' => $unit->id,
+            'book_indicator_id' => $secondBookIndicator->id,
+            'created_at' => Carbon::create(2026, 6, 30),
+        ]);
+
+        SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'book_id' => $book->id,
+            'period_month' => 7,
+            'period_year' => 2026,
+            'is_open' => true,
+            'validation_status' => null,
+        ]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->call('selectDate', '2026-07-01')
+            ->call('selectMapping', $firstMapping->id)
+            ->set("inputs.{$firstMapping->id}.n", '7')
+            ->set("inputs.{$firstMapping->id}.d", '10')
+            ->call('requestConfirm', $firstMapping->id)
+            ->call('saveOne', true)
+            ->assertSet('selectedMappingId', $secondMapping->id)
+            ->assertSet('isDirty', false);
+
+        $this->assertDatabaseHas('daily_inputs', [
+            'mapping_id' => $firstMapping->id,
+            'input_date' => '2026-07-01 00:00:00',
+            'numerator_value' => 7,
+            'denominator_value' => 10,
+            'entered_by' => $pengisi->id,
+        ]);
+    }
+
+    public function test_unsaved_input_is_discarded_when_returning_to_indicator_list(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        $indicator = Indicator::factory()->create();
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+        $mapping = IndicatorUnitMapping::factory()->create([
+            'unit_id' => $unit->id,
+            'book_indicator_id' => $bookIndicator->id,
+            'created_at' => Carbon::create(2026, 6, 30),
+        ]);
+
+        SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'book_id' => $book->id,
+            'period_month' => 7,
+            'period_year' => 2026,
+            'is_open' => true,
+            'validation_status' => null,
+        ]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->call('selectDate', '2026-07-01')
+            ->call('selectMapping', $mapping->id)
+            ->set("inputs.{$mapping->id}.n", '7')
+            ->set("inputs.{$mapping->id}.d", '10')
+            ->call('backToIndicatorList')
+            ->assertSet("inputs.{$mapping->id}.n", '')
+            ->assertSet("inputs.{$mapping->id}.d", '')
+            ->assertSet('selectedMappingId', null);
+
+        $this->assertDatabaseMissing('daily_inputs', [
+            'mapping_id' => $mapping->id,
+            'input_date' => '2026-07-01 00:00:00',
+        ]);
     }
 }

@@ -744,12 +744,12 @@ class MonitoringPengisian extends Component
             : 0;
 
         $context = [
+            'app_url' => WaEventType::ManualReminder->appUrl(),
             'unit_name' => $unit->name,
             'pic_name' => $unit->picUser?->name ?? '-',
             'month_year' => $targetMonth->translatedFormat('F Y'),
             'deadline' => today()->copy()->startOfMonth()->addDays($graceDays - 1)->translatedFormat('d F Y'),
             'incomplete_count' => $targetMonth->daysInMonth - $filledDays,
-            'app_url' => WaEventType::ManualReminder->appUrl(),
         ];
 
         $body = $template->body;
@@ -810,7 +810,7 @@ class MonitoringPengisian extends Component
             message: $this->waMessage,
             unitId: $data['unit']->id,
             triggerLabel: 'manual_reminder_livewire',
-            triggeredByUserId: auth()->id(),
+            triggeredByUserId: Auth::id(),
         );
 
         if (! $log) {
@@ -878,7 +878,7 @@ class MonitoringPengisian extends Component
 
         $this->validate(['unlockPassword' => ['required']], ['unlockPassword.required' => 'Password wajib diisi.']);
 
-        if (! Auth::validate(['email' => Auth::user()->email, 'password' => $this->unlockPassword])) {
+        if (! Auth::validate(['username' => Auth::user()->username, 'password' => $this->unlockPassword])) {
             RateLimiter::hit($key, 900);
             $remaining = max(0, 5 - RateLimiter::attempts($key));
             $hint = $remaining > 0 ? " Sisa {$remaining} percobaan." : ' Akun terkunci 15 menit.';
@@ -1011,7 +1011,7 @@ class MonitoringPengisian extends Component
             'unlockPassword.required' => 'Password wajib diisi.',
         ]);
 
-        if (! Auth::validate(['email' => Auth::user()->email, 'password' => $this->unlockPassword])) {
+        if (! Auth::validate(['username' => Auth::user()->username, 'password' => $this->unlockPassword])) {
             RateLimiter::hit($key, 900); // lock 15 menit setelah 5 percobaan
             $remaining = max(0, 5 - RateLimiter::attempts($key));
             $hint = $remaining > 0 ? " Sisa {$remaining} percobaan." : ' Akun terkunci 15 menit.';
@@ -1172,6 +1172,11 @@ class MonitoringPengisian extends Component
             $this->selectedMappingId = null;
             unset($this->indicatorList);
         }
+    }
+
+    public function backToIndicatorList(): void
+    {
+        $this->backToLevel(3);
     }
 
     public function render()

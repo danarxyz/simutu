@@ -32,6 +32,12 @@ class CheckWaScheduleJob implements ShouldQueue
         $this->onQueue('wa');
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['scheduler', 'wa', 'grace-period-reminder'];
+    }
+
     public function handle(WaNotificationService $service): void
     {
         $graceDays = (int) Setting::get(SettingKey::GracePeriodDays);
@@ -78,7 +84,7 @@ class CheckWaScheduleJob implements ShouldQueue
                                 'incomplete_count' => '',
                             ];
 
-                            $service->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, $context);
+                            $service->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, $context, ruleId: $rule->id);
                         }
                     }
                 }

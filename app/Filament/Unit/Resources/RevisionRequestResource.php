@@ -150,7 +150,7 @@ class RevisionRequestResource extends Resource
                 TextColumn::make('admin_note')
                     ->label('Catatan Admin')
                     ->limit(50)
-                    ->placeholder('—'),
+                    ->placeholder('-'),
 
                 TextColumn::make('created_at')
                     ->label('Diajukan')

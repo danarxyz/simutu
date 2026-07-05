@@ -22,7 +22,7 @@ class ExportPreview extends Component
     public ?int $signingSlotId   = null;
     public string $password      = '';
     public string $errorMsg      = '';
-    public string $lastStatus    = '';
+    public ?ExportStatus $lastStatus = null;
     public bool $waitingForRender = false;
 
     public function mount(Export $export): void
@@ -136,7 +136,7 @@ class ExportPreview extends Component
         unset($this->export);
         $current = Export::find($this->exportId)?->status;
 
-        if ($this->waitingForRender && in_array($current, ['signed', 'ready'])) {
+        if ($this->waitingForRender && in_array($current, [ExportStatus::Signed, ExportStatus::Ready], true)) {
             $this->waitingForRender = false;
             unset($this->export);
             $this->js("window.dispatchEvent(new CustomEvent('pdf-ready'))");

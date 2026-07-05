@@ -161,30 +161,41 @@
                                 </span>
                             </td>
                             @foreach($this->units as $unit)
-                                <td
-                                    class="px-2 py-2 text-center border-r border-gray-100 dark:border-gray-700 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors"
-                                    wire:click="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})"
-                                    wire:loading.class="opacity-50 pointer-events-none"
-                                    wire:target="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})"
-                                    title="{{ $this->isMapped($bookIndicator->id, $unit->id) ? 'Dipetakan — klik untuk hapus' : 'Belum dipetakan — klik untuk tambah' }}"
-                                >
-                                    <div wire:loading wire:target="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})" class="flex justify-center">
-                                        <svg class="animate-spin h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24">
-                                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                                        </svg>
-                                    </div>
-                                    <div wire:loading.remove wire:target="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})">
-                                        @if($this->isMapped($bookIndicator->id, $unit->id))
-                                            <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-green-500 text-white">
-                                                <x-heroicon-s-check class="w-4 h-4" />
-                                            </span>
-                                        @else
-                                            <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gray-200 dark:bg-gray-600 text-gray-400 dark:text-gray-300">
-                                                <x-heroicon-s-minus class="w-3 h-3" />
-                                            </span>
-                                        @endif
-                                    </div>
+                                @php
+                                    $isMapped = $this->isMapped($bookIndicator->id, $unit->id);
+                                    $mappingLabel = $isMapped
+                                        ? 'Dipetakan ke ' . $unit->name . '. Tekan untuk menghapus pemetaan.'
+                                        : 'Belum dipetakan ke ' . $unit->name . '. Tekan untuk menambah pemetaan.';
+                                @endphp
+                                <td class="px-2 py-2 text-center border-r border-gray-100 dark:border-gray-700">
+                                    <button
+                                        type="button"
+                                        class="flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-gray-600 dark:focus:ring-offset-gray-800"
+                                        wire:click="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})"
+                                        wire:loading.attr="disabled"
+                                        wire:target="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})"
+                                        aria-pressed="{{ $isMapped ? 'true' : 'false' }}"
+                                        aria-label="{{ $mappingLabel }}"
+                                        title="{{ $mappingLabel }}"
+                                    >
+                                        <span wire:loading wire:target="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})" class="flex justify-center">
+                                            <svg class="animate-spin h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24">
+                                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                            </svg>
+                                        </span>
+                                        <span wire:loading.remove wire:target="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})">
+                                            @if($isMapped)
+                                                <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-green-500 text-white">
+                                                    <x-heroicon-s-check class="w-4 h-4" />
+                                                </span>
+                                            @else
+                                                <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gray-200 dark:bg-gray-600 text-gray-400 dark:text-gray-300">
+                                                    <x-heroicon-s-minus class="w-3 h-3" />
+                                                </span>
+                                            @endif
+                                        </span>
+                                    </button>
                                 </td>
                             @endforeach
                         </tr>

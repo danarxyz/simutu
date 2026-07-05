@@ -98,6 +98,9 @@ return [
 
     'waits' => [
         'redis:default' => 60,
+        'redis:exports' => 120,
+        'redis:scheduled' => 60,
+        'redis:wa' => 30,
     ],
 
     /*
@@ -218,7 +221,7 @@ return [
             'maxTime' => 0,
             'maxJobs' => 0,
             'memory' => 256,
-            'timeout' => 180,
+            'timeout' => 660,
             'nice' => 10,
         ],
         'supervisor-scheduled' => [

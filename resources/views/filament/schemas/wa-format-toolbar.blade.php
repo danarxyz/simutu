@@ -19,17 +19,21 @@
      class="flex items-center justify-between px-2 py-1.5 bg-gray-50 border-b border-gray-200">
     <div class="flex gap-1">
         <button type="button" @click="wrapWa('*')"
+                aria-label="Tebalkan teks"
                 x-tooltip="'Tebal — *teks*'"
                 class="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-200 text-gray-600 font-bold text-sm transition">B</button>
         <button type="button" @click="wrapWa('_')"
+                aria-label="Miringkan teks"
                 x-tooltip="'Miring — _teks_'"
                 class="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-200 text-gray-500 italic text-sm transition">I</button>
         <button type="button" @click="wrapWa('~')"
+                aria-label="Coret teks"
                 x-tooltip="'Coret — ~teks~'"
                 class="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-200 text-gray-500 text-sm transition line-through">S</button>
     </div>
     <span x-tooltip="'Blok teks dulu, lalu klik tombol format'"
+          aria-hidden="true"
           class="text-gray-400 cursor-default">
-        @svg('heroicon-o-question-mark-circle', 'w-4 h-4')
+        @svg('heroicon-o-question-mark-circle', 'w-4 h-4', ['aria-hidden' => 'true'])
     </span>
 </div>

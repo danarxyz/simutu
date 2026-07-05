@@ -47,12 +47,30 @@ class PdsaRecordResourceTest extends TestCase
 
     private function createPdsa(IndicatorUnitMapping $mapping, string $status = 'pending'): PdsaRecord
     {
+        [$quarter, $year] = $this->defaultFilterPeriod();
+
         return PdsaRecord::create([
             'mapping_id' => $mapping->id,
-            'trigger_quarter' => 1,
-            'trigger_year_start' => now()->year,
+            'trigger_quarter' => $quarter,
+            'trigger_year_start' => $year,
             'status' => $status,
         ]);
+    }
+
+    /**
+     * Mirrors PdsaRecordResource's default table filter (previous quarter),
+     * so fixture records always match the default-filtered list regardless
+     * of the date the test suite is run.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function defaultFilterPeriod(): array
+    {
+        $currentQuarter = (int) ceil(now()->month / 3);
+
+        return $currentQuarter === 1
+            ? [4, now()->year - 1]
+            : [$currentQuarter - 1, now()->year];
     }
 
     public function test_unit_manager_dapat_list_pdsa_unitnya(): void

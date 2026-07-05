@@ -30,7 +30,14 @@ class WaNotificationService
         private readonly WaCircuitBreaker $circuitBreaker,
     ) {}
 
-    public function dispatchForUnit(WaEventType $event, Unit $unit, array $context, int $baseIndex = 0, ?int $triggeredByUserId = null): void
+    public function dispatchForUnit(
+        WaEventType $event,
+        Unit $unit,
+        array $context,
+        int $baseIndex = 0,
+        ?int $triggeredByUserId = null,
+        ?int $ruleId = null,
+    ): void
     {
         // Pastikan URL selalu terisi — caller boleh override, tapi jangan sampai {{app_url}} terkirim literal
         $context = array_merge([
@@ -46,6 +53,7 @@ class WaNotificationService
 
         $rules = WaNotificationRule::query()
             ->where('is_active', true)
+            ->when($ruleId, fn ($query) => $query->whereKey($ruleId))
             ->whereHas('template', fn ($q) => $q->where('event_type', $event->value)->where('is_active', true))
             ->with('template')
             ->get();
@@ -241,10 +249,6 @@ class WaNotificationService
             return null;
         }
 
-        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
-        $delaySeconds = $cancelWindow + random_int(0, 30);
-        $scheduledAt = now()->addSeconds($delaySeconds);
-
         $log = WaSendLog::create([
             'wa_notification_rule_id' => null,
             'unit_id' => $unitId,
@@ -254,12 +258,13 @@ class WaNotificationService
             'recipient_name' => $resolvedUser?->name,
             'message_sent' => $message,
             'status' => 'pending',
-            'scheduled_send_at' => $scheduledAt,
             'forced_send' => $force,
         ]);
 
+        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
+
         SendWaMessageJob::dispatch($log->id, $normalizedPhone, $message)
-            ->delay($scheduledAt);
+            ->delay(now()->addSeconds($cancelWindow + random_int(0, 30)));
 
         return $log;
     }
@@ -458,12 +463,30 @@ class WaNotificationService
 
         $renderedMessage = $this->renderTemplate($rule->template->body, $context);
 
+        if ($this->hasRecentDispatchLog($rule, $unit, $phone, $periodKey)) {
+            WaSendLog::create([
+                'wa_notification_rule_id' => $rule->id,
+                'unit_id' => $unit->id,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $rule->template->event_type->value,
+                'period_key' => $periodKey,
+                'recipient_phone' => $phone,
+                'recipient_name' => $user->name,
+                'message_sent' => $renderedMessage,
+                'status' => 'skipped',
+                'error_message' => 'Idempotency: notifikasi terjadwal sudah memiliki log aktif untuk rule, unit, penerima, dan periode ini.',
+            ]);
+
+            return;
+        }
+
         if (Redis::exists($idempotencyKey)) {
             WaSendLog::create([
                 'wa_notification_rule_id' => $rule->id,
                 'unit_id' => $unit->id,
                 'triggered_by_user_id' => $triggeredByUserId,
                 'trigger_label' => $rule->template->event_type->value,
+                'period_key' => $periodKey,
                 'recipient_phone' => $phone,
                 'recipient_name' => $user->name,
                 'message_sent' => $renderedMessage,
@@ -480,6 +503,7 @@ class WaNotificationService
                 'unit_id' => $unit->id,
                 'triggered_by_user_id' => $triggeredByUserId,
                 'trigger_label' => $rule->template->event_type->value,
+                'period_key' => $periodKey,
                 'recipient_phone' => $phone,
                 'recipient_name' => $user->name,
                 'message_sent' => $renderedMessage,
@@ -492,26 +516,37 @@ class WaNotificationService
 
         Redis::setex($idempotencyKey, 86400, '1');
 
-        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
-        $staggerBase = $isTier1Event ? 0 : $index * (int) Setting::get(SettingKey::WaStaggerSeconds);
-        $jitter = $isTier1Event ? 0 : random_int(0, 30);
-        $scheduledAt = now()->addSeconds($cancelWindow + $staggerBase + $jitter);
-
         $log = WaSendLog::create([
             'wa_notification_rule_id' => $rule->id,
             'unit_id' => $unit->id,
             'triggered_by_user_id' => $triggeredByUserId,
             'trigger_label' => $rule->template->event_type->value,
+            'period_key' => $periodKey,
             'recipient_phone' => $phone,
             'recipient_name' => $user->name,
             'message_sent' => $renderedMessage,
             'status' => 'pending',
-            'scheduled_send_at' => $scheduledAt,
         ]);
+
+        $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
+        $staggerBase = $isTier1Event ? 0 : $index * (int) Setting::get(SettingKey::WaStaggerSeconds);
+        $jitter = $isTier1Event ? 0 : random_int(0, 30);
 
         SendWaMessageJob::dispatch($log->id, $phone, $renderedMessage)
             ->allowWhenCircuitOpen($isTier1Event)
-            ->delay($scheduledAt);
+            ->delay(now()->addSeconds($cancelWindow + $staggerBase + $jitter));
+    }
+
+    private function hasRecentDispatchLog(WaNotificationRule $rule, Unit $unit, string $phone, string $periodKey): bool
+    {
+        return WaSendLog::query()
+            ->where('wa_notification_rule_id', $rule->id)
+            ->where('unit_id', $unit->id)
+            ->where('recipient_phone', $phone)
+            ->where('trigger_label', $rule->template->event_type->value)
+            ->where('period_key', $periodKey)
+            ->whereIn('status', ['pending', 'sending', 'queued', 'sent', 'held'])
+            ->exists();
     }
 
     private function renderTemplate(string $body, array $context): string

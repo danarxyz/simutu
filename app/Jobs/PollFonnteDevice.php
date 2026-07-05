@@ -18,11 +18,21 @@ class PollFonnteDevice implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['wa', 'fonnte', 'device-poll'];
+    }
+
     public function handle(FonnteApiService $fonnte, WaCircuitBreaker $breaker, WaConnectionService $connection): void
     {
         try {
             $profile = $fonnte->getDeviceProfile();
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            Redis::set('wa:device:status', 'disconnected');
+            $breaker->open('poll:device_connection_failed');
+            \Log::warning('Fonnte device poll failed: '.$e->getMessage());
+
             return;
         }
 

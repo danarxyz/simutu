@@ -21,8 +21,8 @@ class FonnteWebhookController extends Controller
             return response()->json(['ok' => false], 403);
         }
 
-        $messageId = $this->messageIdFromRequest($request);
-        $status    = $this->statusFromRequest($request);
+        $messageId = $request->input('id');
+        $status    = $request->input('status');
 
         Log::info('Fonnte status webhook received', [
             'message_id' => $messageId,
@@ -41,7 +41,7 @@ class FonnteWebhookController extends Controller
         }
 
         $mapped = match ($status) {
-            'sent', '2'                        => 'sent',
+            'sent'                             => 'sent',
             'failed', 'invalid', 'expired',
             'url unreachable'                  => 'failed',
             'pending', 'processing', 'waiting' => 'queued',
@@ -73,48 +73,6 @@ class FonnteWebhookController extends Controller
         Redis::set('wa_log_last_updated', now()->toISOString());
 
         return response()->json(['ok' => true]);
-    }
-
-    private function messageIdFromRequest(Request $request): ?string
-    {
-        $id = null;
-
-        foreach (['id', 'message_id', 'messageId'] as $key) {
-            $id = $request->input($key);
-
-            if (filled($id)) {
-                break;
-            }
-        }
-
-        if (is_array($id)) {
-            $id = $id[0] ?? null;
-        }
-
-        if (is_scalar($id) && (string) $id !== '') {
-            return (string) $id;
-        }
-
-        return null;
-    }
-
-    private function statusFromRequest(Request $request): ?string
-    {
-        $status = null;
-
-        foreach (['status', 'state'] as $key) {
-            $status = $request->input($key);
-
-            if (filled($status)) {
-                break;
-            }
-        }
-
-        if (! is_scalar($status)) {
-            return null;
-        }
-
-        return strtolower(trim((string) $status));
     }
 
     public function device(Request $request, string $secret): JsonResponse

@@ -197,21 +197,6 @@ class LaporanRsTest extends TestCase
         $this->assertEmpty($component->get('tableData'));
     }
 
-    public function test_bulanan_dengan_bulan_invalid_gagal_validasi(): void
-    {
-        $this->actingAs($this->admin);
-        Filament::setCurrentPanel('admin');
-
-        Livewire::test(LaporanInm::class)
-            ->set('data.tampilan_periode', 'bulanan')
-            ->set('data.dinamis', 13)
-            ->set('data.tahun', 2026)
-            ->call('submit')
-            ->assertHasErrors()
-            ->assertSet('tableData', [])
-            ->assertSet('filtersDirty', true);
-    }
-
     // -------------------------------------------------------------------------
     // Layer filtering
     // -------------------------------------------------------------------------

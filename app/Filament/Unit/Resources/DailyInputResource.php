@@ -6,6 +6,7 @@ use App\Filament\Unit\Resources\DailyInputResource\Pages;
 use App\Filament\Unit\Resources\RevisionRequestResource;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
+use App\Enums\BookStatus;
 use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
@@ -47,7 +48,7 @@ class DailyInputResource extends Resource
     private static function getOpenPeriodsWithDeadline(): \Illuminate\Support\Collection
     {
         $unitIds = Auth::user()->units->pluck('id');
-        $graceDays = Setting::get(SettingKey::GracePeriodDays);
+        $graceDays = (int) Setting::get(SettingKey::GracePeriodDays);
 
         return SubmissionPeriod::whereIn('unit_id', $unitIds)
             ->effectivelyOpen()
@@ -79,11 +80,11 @@ class DailyInputResource extends Resource
                         ->limit(3)
                         ->get();
 
-                    $lines = ['Semua periode sudah terkunci. Ajukan permintaan ke admin untuk membuka kembali.'];
+                    $lines = ['Semua periode sudah terkunci. Ajukan permintaan buka periode agar admin dapat meninjau.'];
 
                     foreach ($locked as $p) {
                         $bulan   = Carbon::create($p->period_year, $p->period_month, 1)->translatedFormat('F Y');
-                        $lines[] = "• {$bulan} — {$p->unit->name} (terkunci)";
+                        $lines[] = "• {$bulan}, {$p->unit->name} (terkunci)";
                     }
 
                     return new HtmlString(implode('<br>', $lines));
@@ -104,7 +105,7 @@ class DailyInputResource extends Resource
                 }),
 
             // Period closing within 2 days
-            Callout::make('Periode segera terkunci!')
+            Callout::make('Periode segera terkunci')
                 ->description(function () {
                     $periods = self::getOpenPeriodsWithDeadline();
                     $today   = today();
@@ -141,7 +142,7 @@ class DailyInputResource extends Resource
                         $daysLeft = (int) $today->diffInDays($deadline, false);
                         $bulan    = Carbon::create($p->period_year, $p->period_month, 1)
                             ->translatedFormat('F Y');
-                        $lines[]  = "Periode {$bulan} terbuka — tutup {$daysLeft} hari lagi "
+                        $lines[]  = "Periode {$bulan} terbuka, tutup {$daysLeft} hari lagi "
                             . "({$deadline->translatedFormat('d F Y')}).";
                     }
 
@@ -164,6 +165,7 @@ class DailyInputResource extends Resource
 
                     return IndicatorUnitMapping::with('bookIndicator.indicator', 'unit')
                         ->whereIn('unit_id', $unitIds)
+                        ->whereHas('bookIndicator.book', fn (Builder $q) => $q->where('status', BookStatus::Active))
                         ->get()
                         ->mapWithKeys(fn ($m) => [
                             $m->id => $m->bookIndicator->indicator->judul_indikator
@@ -231,17 +233,17 @@ class DailyInputResource extends Resource
                     return $disabled;
                 })
                 ->displayFormat('d/m/Y')
-                ->helperText('Hanya tanggal dalam periode yang terbuka yang bisa dipilih. Tanggal abu-abu = periode sudah terkunci.'),
+                ->helperText('Pilih tanggal dari periode yang terbuka. Tanggal abu-abu berarti periode sudah terkunci.'),
 
             TextInput::make('numerator_value')
-                ->label('Numerator (N)')
+                ->label('Pembilang (N)')
                 ->numeric()
                 ->required()
                 ->minValue(0)
                 ->live(onBlur: true),
 
             TextInput::make('denominator_value')
-                ->label('Denumerator (D)')
+                ->label('Penyebut (D)')
                 ->numeric()
                 ->required()
                 ->minValue(0)

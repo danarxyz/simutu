@@ -21,13 +21,13 @@ use App\Models\Unit;
 use App\Models\User;
 use Carbon\Carbon;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Computed;
 
 class AdminHome extends Page
 {
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-home';
     protected static ?string $navigationLabel = 'Beranda';
-    protected static ?string $title = 'Beranda';
     protected static ?int    $navigationSort  = -10;
     protected string $view = 'filament.admin.pages.admin-home';
 
@@ -412,7 +412,7 @@ class AdminHome extends Page
             ->whereIn('status', ['pending', 'returned'])
             ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
             ->get()
-            ->each(function ($pdsa) use (&$items, $expiryMonths) {
+            ->each(function ($pdsa) use (&$items, $buildWaUrl, $expiryMonths) {
                 $endOfQuarter  = Carbon::create($pdsa->trigger_year_start, $pdsa->trigger_quarter * 3, 1)->endOfMonth();
                 $monthsOverdue = (int) $endOfQuarter->diffInMonths(now(), false);
                 if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) return;
@@ -443,7 +443,7 @@ class AdminHome extends Page
             ->whereIn('status', ['pending', 'returned'])
             ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
             ->get()
-            ->each(function ($atl) use (&$items, $expiryMonths) {
+            ->each(function ($atl) use (&$items, $buildWaUrl, $expiryMonths) {
                 $endOfPeriod   = Carbon::create($atl->period_year, $atl->period_month, 1)->endOfMonth();
                 $monthsOverdue = (int) $endOfPeriod->diffInMonths(now(), false);
                 if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) return;

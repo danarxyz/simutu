@@ -47,107 +47,6 @@
 
     {{-- STATE 1: Kalender --}}
     @if(! $selectedDate)
-        {{-- Locked action strip --}}
-        @if (! $currentPeriodOpen)
-            <div class="px-4 py-3 {{ $currentPeriodPendingRequestId ? 'bg-blue-50 border-blue-200' : 'bg-amber-50 border-amber-200' }} border rounded-xl flex items-center justify-between gap-3 shadow-sm">
-                <div class="flex items-start gap-3">
-                    <div class="shrink-0 mt-0.5 {{ $currentPeriodPendingRequestId ? 'text-blue-500' : 'text-amber-600' }}">
-                        @svg($currentPeriodPendingRequestId ? 'heroicon-s-clock' : 'heroicon-s-exclamation-triangle', 'w-5 h-5', ['aria-hidden' => 'true'])
-                    </div>
-                    <p class="text-sm {{ $currentPeriodPendingRequestId ? 'text-blue-800' : 'text-amber-800' }} leading-snug font-medium">
-                        @if ($currentPeriodPendingRequestId)
-                            Pengajuan buka periode sedang menunggu keputusan admin.<br>
-                            <span class="text-xs text-blue-600 font-normal">Lihat status pengajuan di halaman Pengajuan Buka Periode.</span>
-                        @else
-                            Periode ini terkunci. Perlu input atau koreksi data?<br>
-                            <span class="text-xs text-amber-600 font-normal">Silakan ajukan permintaan ke admin untuk membuka kembali akses input.</span>
-                        @endif
-                    </p>
-                </div>
-                @if ($currentPeriodPendingRequestId)
-                    <a href="{{ \App\Filament\Unit\Resources\RevisionRequestResource::getUrl('index') }}"
-                       class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 px-4 py-2 text-xs font-bold text-white transition shadow-sm">
-                        @svg('heroicon-s-clock', 'w-4 h-4', ['aria-hidden' => 'true'])
-                        Lihat Status
-                    </a>
-                @else
-                    <a href="{{ \App\Filament\Unit\Resources\RevisionRequestResource::getUrl('create') . ($currentPeriodId ? '?period_id=' . $currentPeriodId : '') }}"
-                       class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 px-4 py-2 text-xs font-bold text-white transition shadow-sm">
-                        @svg('heroicon-s-lock-open', 'w-4 h-4', ['aria-hidden' => 'true'])
-                        Ajukan Buka
-                    </a>
-                @endif
-            </div>
-        @endif
-
-        {{-- VALID BANNER --}}
-        @if($currentPeriodValidationStatus === 'approved')
-            <div class="rounded-xl border border-emerald-200 dark:border-emerald-400/20 bg-emerald-50 dark:bg-emerald-500/5 px-4 py-4 flex items-center gap-4">
-                <div class="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-500/15 flex items-center justify-center shrink-0">
-                    <x-heroicon-s-check-circle class="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
-                </div>
-                <div class="flex-1 min-w-0">
-                    <p class="text-sm font-semibold text-emerald-900 dark:text-emerald-300">
-                        Pengisian {{ $monthLabel }} telah dinyatakan valid
-                    </p>
-                    <p class="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
-                        Ajukan permintaan buka periode ke admin jika perlu koreksi.
-                    </p>
-                </div>
-                <div class="shrink-0 -rotate-6 select-none pointer-events-none
-                            border-[3px] border-double border-emerald-600 dark:border-emerald-500
-                            rounded-md px-3 py-1.5 opacity-80
-                            bg-white/70 dark:bg-gray-900/70
-                            shadow-sm shadow-emerald-200 dark:shadow-emerald-900/30">
-                    <p class="text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400 leading-none">
-                        ✓ VALID
-                    </p>
-                    <p class="text-[9px] text-emerald-500 dark:text-emerald-500 text-center mt-0.5 font-medium leading-none">
-                        DIVERIFIKASI
-                    </p>
-                </div>
-            </div>
-        @endif
-
-        {{-- REJECTION BANNER --}}
-        @if($currentPeriodValidationStatus === 'rejected')
-            <div class="rounded-xl border border-red-200 bg-red-50 dark:border-red-400/20 dark:bg-red-500/5 p-4 shadow-sm space-y-3">
-                <div class="flex items-start gap-3">
-                    <div class="shrink-0 mt-0.5 text-red-500">
-                        @svg('heroicon-s-x-circle', 'w-5 h-5', ['aria-hidden' => 'true'])
-                    </div>
-                    <div>
-                        <p class="text-sm font-bold text-red-800 dark:text-red-300">
-                            Pengisian {{ $monthLabel }} Ditolak
-                        </p>
-                        <p class="text-xs mt-0.5 text-red-600 dark:text-red-400">Ketuk item di bawah untuk langsung memperbaiki data.</p>
-                    </div>
-                </div>
-
-                @if(count($rejectedIndicators) > 0)
-                    <div class="space-y-2 pl-8">
-                        @foreach($rejectedIndicators as $ri)
-                            <button
-                                type="button"
-                                wire:click="navigateToRejected({{ $ri['mapping_id'] ?? 'null' }}, '{{ $ri['date'] ?? '' }}')"
-                                class="w-full text-left rounded-lg border border-red-200 dark:border-red-400/20 bg-white dark:bg-red-500/5 px-3 py-2 hover:bg-red-100 active:bg-red-150 transition group">
-                                <div class="flex items-center justify-between">
-                                    <p class="text-xs font-semibold text-red-800 dark:text-red-300 leading-snug">{{ $ri['judul'] }}</p>
-                                    @svg('heroicon-o-arrow-right', 'w-3.5 h-3.5 text-red-400 group-hover:text-red-600 transition shrink-0', ['aria-hidden' => 'true'])
-                                </div>
-                                <p class="text-xs text-red-600 dark:text-red-400 mt-0.5 leading-relaxed">{{ strip_tags($ri['note']) }}</p>
-                            </button>
-                        @endforeach
-                    </div>
-                @elseif($currentPeriodRejectionNote)
-                    <p class="text-xs pl-8 text-red-700 dark:text-red-400 leading-relaxed">
-                        Catatan: {{ strip_tags($currentPeriodRejectionNote) }}
-                    </p>
-                @endif
-            </div>
-        @endif
-
-        {{-- VALIDATION PROGRESS + BUTTON --}}
         @php
             $isPastMonth   = \Carbon\Carbon::parse($currentMonth . '-01')->isPast()
                           && ! \Carbon\Carbon::parse($currentMonth . '-01')->isCurrentMonth();
@@ -156,90 +55,13 @@
             $filledDays    = $periodProgress['filled_days'] ?? 0;
             $totalDays     = $periodProgress['total_days'] ?? 0;
             $missingDates  = $periodProgress['missing_dates'] ?? [];
+            $deadlineHint  = $deadlineHints[0] ?? null;
+            $isTargetGraceMonth = (($deadlineHint['context'] ?? null) === 'target');
+            $reminderHint = $deadlineHints[0] ?? null;
+            $showGraceReminder = $reminderHint && (($reminderHint['context'] ?? 'reminder') === 'reminder');
+            $emptyGraceDays = $reminderHint ? ($reminderHint['totalDays'] - $reminderHint['filledDays']) : 0;
+            $showUrgentTone = $reminderHint['urgent'] ?? false;
         @endphp
-
-        @if($isPastMonth && $currentPeriodId && $validStatus !== 'approved')
-            <div class="rounded-xl border {{ $progressDone ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-gray-50' }} p-4 shadow-sm space-y-2">
-                <div class="flex items-center justify-between">
-                    <p class="text-sm font-semibold {{ $progressDone ? 'text-emerald-800' : 'text-gray-700' }}">
-                        Pengisian {{ $monthLabel }} — {{ $filledDays }} / {{ $totalDays }} hari lengkap
-                        @if($progressDone) ✓ @endif
-                    </p>
-
-                    @if($validStatus === null && $progressDone)
-                        <button
-                            wire:click="submitValidation"
-                            wire:loading.attr="disabled"
-                            wire:target="submitValidation"
-                            wire:confirm="Mengajukan validasi akan mengirim notifikasi WhatsApp ke penanggung jawab unit. Lanjutkan?"
-                            class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 active:bg-primary-800 px-4 py-2 text-xs font-bold text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                            @svg('heroicon-s-paper-airplane', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
-                            Ajukan Validasi
-                        </button>
-                    @elseif($validStatus === 'pending')
-                        <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-800">
-                            @svg('heroicon-s-clock', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
-                            Menunggu Validasi
-                        </span>
-                    @elseif($validStatus === 'approved')
-                        {{-- stempel sudah ditampilkan di banner di atas --}}
-                    @elseif($validStatus === 'rejected')
-                        <button
-                            wire:click="submitValidation"
-                            wire:loading.attr="disabled"
-                            wire:target="submitValidation"
-                            wire:confirm="Mengajukan ulang validasi akan mengirim notifikasi WhatsApp ke penanggung jawab unit. Lanjutkan?"
-                            class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 px-4 py-2 text-xs font-bold text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                            @svg('heroicon-s-arrow-path', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
-                            Ajukan Ulang Validasi
-                        </button>
-                    @endif
-                </div>
-
-                @if(! $progressDone && count($missingDates) > 0 && count($missingDates) <= 5)
-                    <p class="text-xs text-gray-500">
-                        Hari yang belum diisi:
-                        {{ collect($missingDates)->map(fn ($d) => \Carbon\Carbon::parse($d)->translatedFormat('j M'))->implode(', ') }}
-                    </p>
-                @elseif(! $progressDone && count($missingDates) > 5)
-                    <p class="text-xs text-gray-500">
-                        {{ count($missingDates) }} hari belum terisi.
-                    </p>
-                @endif
-            </div>
-        @endif
-
-        {{-- GRACE PERIOD BANNER --}}
-        @if($deadlineHints)
-            @php
-                $hint = $deadlineHints[0];
-                $emptyDays = $hint['totalDays'] - $hint['filledDays'];
-            @endphp
-            <div class="rounded-xl border p-4 shadow-sm
-                {{ $hint['urgent'] ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200' }}">
-                <div class="flex flex-col gap-3">
-                    <div class="flex items-start gap-3">
-                        <div class="shrink-0 mt-0.5 {{ $hint['urgent'] ? 'text-red-500' : 'text-amber-500' }}">
-                            @svg('heroicon-s-clock', 'w-5 h-5', ['aria-hidden' => 'true'])
-                        </div>
-                        <p class="text-sm font-bold {{ $hint['urgent'] ? 'text-red-800' : 'text-amber-800' }}">
-                            {{ $hint['label'] }} — data {{ $hint['prevMonthName'] }} akan dikunci.
-                            @if($emptyDays > 0)
-                                Masih ada {{ $emptyDays }} hari kosong.
-                            @endif
-                        </p>
-                    </div>
-                    <button wire:click="prevMonth"
-                        wire:loading.attr="disabled"
-                        wire:target="prevMonth,nextMonth"
-                        class="w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed
-                            {{ $hint['urgent'] ? 'bg-red-500 hover:bg-red-600 active:bg-red-700' : 'bg-amber-500 hover:bg-amber-600 active:bg-amber-700' }}">
-                        Lengkapi Sekarang
-                        @svg('heroicon-s-arrow-right', 'w-4 h-4', ['aria-hidden' => 'true'])
-                    </button>
-                </div>
-            </div>
-        @endif
 
         {{-- Quick actions --}}
         @php
@@ -254,35 +76,69 @@
             $yesterdayEmpty     = $yesterdayInMonth && ($yesterdayCalDay['status'] ?? '') === 'empty' && $currentPeriodOpen;
         @endphp
 
-        @if($currentPeriodOpen && $todayInMonth)
+        @if($currentPeriodOpen && $todayInMonth && $todayStatus !== 'full')
             <button wire:click="selectDate('{{ $todayStr }}')"
                 wire:loading.attr="disabled"
                 wire:target="selectDate"
-                class="w-full flex items-center justify-between gap-3 px-4 py-4 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 transition mb-2 disabled:opacity-60 disabled:cursor-not-allowed">
+                class="w-full flex items-center justify-between gap-3 px-4 py-4 rounded-2xl bg-primary-600 hover:bg-primary-700 active:bg-primary-800 transition mb-2 disabled:opacity-60 disabled:cursor-not-allowed">
                 <div class="text-left">
-                    <p class="text-base font-bold text-white mb-0.5">Catat data mutu hari ini</p>
-                    <p class="text-xs font-medium text-amber-100 capitalize leading-tight">{{ today()->isoFormat('dddd, D MMMM YYYY') }}</p>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    @if($todayStatus === 'full')
-                        <span class="text-xs font-semibold bg-white/25 text-white rounded-full px-2.5 py-1">Lengkap ✓</span>
-                    @endif
+                    <p class="text-base font-bold text-white mb-0.5">{{ $todayStatus === 'partial' ? 'Lengkapi data mutu hari ini' : 'Catat data mutu hari ini' }}</p>
+                    <p class="text-xs font-medium text-primary-100 capitalize leading-tight">{{ today()->isoFormat('dddd, D MMMM YYYY') }}</p>
                 </div>
                 @svg('heroicon-s-arrow-right', 'w-6 h-6 text-white shrink-0', ['aria-hidden' => 'true'])
             </button>
         @endif
 
-        @if($yesterdayEmpty)
-            <button wire:click="selectDate('{{ $yesterdayStr }}')"
-                wire:loading.attr="disabled"
-                wire:target="selectDate"
-                class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 active:bg-amber-200 transition mb-2 disabled:opacity-60 disabled:cursor-not-allowed">
-                <div class="flex items-center gap-2.5 text-amber-800">
-                    @svg('heroicon-s-exclamation-circle', 'w-4 h-4 text-amber-500 shrink-0', ['aria-hidden' => 'true'])
-                    <span class="text-sm font-medium">Data <span class="capitalize">{{ today()->subDay()->isoFormat('D MMMM') }}</span> kemarin masih kosong</span>
+        @if(! $currentPeriodOpen)
+            @if ($currentPeriodPendingRequestId)
+                {{-- Informational only, no action required from user right now: stays low-key, blue hue keeps it visually distinct from the urgent/warning family --}}
+                <div class="rounded-lg bg-white border border-info-100 px-3 py-2.5">
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex min-w-0 items-center gap-2.5">
+                            <div class="shrink-0 text-info-500">
+                                @svg('heroicon-s-clock', 'w-4 h-4', ['aria-hidden' => 'true'])
+                            </div>
+                            <p class="min-w-0 truncate text-xs font-semibold text-gray-700">
+                                Pengajuan buka periode sedang diproses
+                            </p>
+                        </div>
+                        <a href="{{ \App\Filament\Unit\Resources\RevisionRequestResource::getUrl('index') }}"
+                            class="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-info-700 transition hover:bg-info-100 focus:outline-none focus:ring-2 focus:ring-info-500">
+                            Lihat Status
+                            @svg('heroicon-s-arrow-right', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
+                        </a>
+                    </div>
                 </div>
-                @svg('heroicon-s-arrow-right', 'w-6 h-6 text-amber-600 shrink-0', ['aria-hidden' => 'true'])
-            </button>
+            @else
+                {{-- Locked/terlambat = urgent tier per DESIGN.md Validation State Tiers table --}}
+                <div class="triage-urgent rounded-lg overflow-hidden px-3 py-2.5">
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex min-w-0 items-center gap-2.5">
+                            <div class="shrink-0 text-danger-600">
+                                @svg('heroicon-s-lock-closed', 'w-4 h-4', ['aria-hidden' => 'true'])
+                            </div>
+                            <p class="min-w-0 truncate text-xs font-semibold text-danger-700">
+                                {{ $monthLabel }} terkunci
+                            </p>
+                        </div>
+                        <a href="{{ \App\Filament\Unit\Resources\RevisionRequestResource::getUrl('create') . ($currentPeriodId ? '?period_id=' . $currentPeriodId : '') }}"
+                            class="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-danger-700 transition hover:bg-danger-100 focus:outline-none focus:ring-2 focus:ring-danger-500">
+                            Ajukan Buka
+                            @svg('heroicon-s-arrow-right', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
+                        </a>
+                    </div>
+                </div>
+            @endif
+        @elseif($currentPeriodValidationStatus === 'rejected')
+            {{-- Rejected/perlu perbaikan = urgent tier per DESIGN.md Validation State Tiers table --}}
+            <div class="triage-urgent rounded-lg overflow-hidden px-3 py-2.5">
+                <div class="flex items-center gap-2.5">
+                    @svg('heroicon-s-x-circle', 'w-4 h-4 shrink-0 text-danger-600', ['aria-hidden' => 'true'])
+                    <p class="min-w-0 truncate text-xs font-semibold text-danger-700">
+                        {{ $monthLabel }} ditolak. Pilih tanggal untuk memperbaiki input.
+                    </p>
+                </div>
+            </div>
         @endif
 
         <div
@@ -310,7 +166,7 @@
                             TERKUNCI
                         </span>
                     @else
-                        <span class="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-700">
+                        <span class="inline-flex items-center gap-1 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">
                             @svg('heroicon-s-lock-open', 'w-3 h-3', ['aria-hidden' => 'true'])
                             Terbuka
                         </span>
@@ -363,7 +219,7 @@
 
             {{-- Legend + progress --}}
             @php
-                $filledDays      = collect($calendarDays)->filter(fn($d) => $d['is_current_month'] && ! $d['disabled'] && in_array($d['status'], ['full', 'partial']))->count();
+                $calendarFilledDays = collect($calendarDays)->filter(fn($d) => $d['is_current_month'] && ! $d['disabled'] && in_array($d['status'], ['full', 'partial']))->count();
                 $totalActiveDays = collect($calendarDays)->filter(fn($d) => $d['is_current_month'] && ! $d['disabled'])->count();
             @endphp
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
@@ -373,16 +229,142 @@
                     <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-gray-200 border border-gray-300 inline-block"></span> Belum</span>
                 </div>
                 @if($totalActiveDays > 0)
-                    <span class="font-medium text-gray-600">{{ $filledDays }} / {{ $totalActiveDays }} hari terisi</span>
+                    <span class="font-medium text-gray-600">{{ $calendarFilledDays }} / {{ $totalActiveDays }} hari terisi</span>
                 @endif
             </div>
         </div>{{-- end swipe wrapper --}}
+
+        @if($currentPeriodValidationStatus === 'approved')
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs shadow-xs dark:border-emerald-400/20 dark:bg-emerald-500/5">
+                <div class="flex min-w-0 items-center gap-2.5 text-emerald-800 dark:text-emerald-300">
+                    <x-heroicon-s-check-circle class="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <span class="min-w-0 truncate font-semibold">{{ $monthLabel }} sudah valid</span>
+                </div>
+                <span class="shrink-0 rounded-full bg-white px-2 py-1 font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/20">Diverifikasi</span>
+            </div>
+        @endif
+
+        @if($yesterdayEmpty)
+            <button wire:click="selectDate('{{ $yesterdayStr }}')"
+                wire:loading.attr="disabled"
+                wire:target="selectDate"
+                class="triage-attention w-full flex items-center justify-between gap-3 rounded-lg overflow-hidden px-3 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-60">
+                <div class="flex min-w-0 items-center gap-2.5 text-gray-700">
+                    @svg('heroicon-s-exclamation-circle', 'w-4 h-4 shrink-0 text-warning-700', ['aria-hidden' => 'true'])
+                    <span class="min-w-0 truncate text-xs font-semibold"><span class="capitalize">{{ today()->subDay()->isoFormat('D MMMM') }}</span> kemarin masih kosong</span>
+                </div>
+                @svg('heroicon-s-arrow-right', 'w-4 h-4 shrink-0 text-gray-400', ['aria-hidden' => 'true'])
+            </button>
+        @endif
+
+        @if($showGraceReminder)
+            <div class="{{ $showUrgentTone ? 'triage-urgent' : 'triage-attention' }} rounded-lg overflow-hidden px-3 py-2.5">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                        <div class="shrink-0 {{ $showUrgentTone ? 'text-danger-600' : 'text-warning-700' }}">
+                            @svg($showUrgentTone ? 'heroicon-s-exclamation-triangle' : 'heroicon-s-clock', 'w-4 h-4', ['aria-hidden' => 'true'])
+                        </div>
+                        <p class="min-w-0 truncate text-xs {{ $showUrgentTone ? 'text-danger-700' : 'text-gray-600' }}">
+                            <span class="font-semibold {{ $showUrgentTone ? 'text-danger-700' : 'text-gray-800' }}">{{ $reminderHint['prevMonthName'] }}:</span>
+                            {{ $emptyGraceDays }} tanggal kosong.
+                            @if($reminderHint['daysRemaining'] > 0)
+                                Deadline {{ $reminderHint['deadlineDate'] }}.
+                            @else
+                                Ditutup setelah hari ini.
+                            @endif
+                        </p>
+                    </div>
+                    <button wire:click="goToDeadlineMonth('{{ $reminderHint['targetMonth'] }}')"
+                        wire:loading.attr="disabled"
+                        wire:target="goToDeadlineMonth"
+                        class="inline-flex min-h-[36px] shrink-0 items-center rounded-lg px-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 {{ $showUrgentTone ? 'text-danger-700 hover:bg-danger-100' : 'text-primary-600 hover:bg-primary-50' }} focus:outline-none focus:ring-2 focus:ring-primary-500">
+                        Lihat
+                    </button>
+                </div>
+            </div>
+        @endif
+
+        @if($isPastMonth && $currentPeriodId && $validStatus !== 'approved')
+            <div class="rounded-lg border {{ $progressDone ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-gray-50' }} px-3 py-2.5 shadow-xs">
+                <div class="flex items-center justify-between gap-3">
+                    <p class="min-w-0 truncate text-xs font-semibold {{ $progressDone ? 'text-emerald-800' : 'text-gray-700' }}">
+                        {{ $monthLabel }}: {{ $filledDays }} / {{ $totalDays }} hari lengkap
+                    </p>
+
+                    @if($validStatus === null && $progressDone)
+                        <button
+                            wire:click="submitValidation"
+                            wire:loading.attr="disabled"
+                            wire:target="submitValidation"
+                            wire:confirm="Mengajukan validasi akan mengirim notifikasi WhatsApp ke penanggung jawab unit. Lanjutkan?"
+                            class="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-primary-600 px-2.5 text-xs font-semibold text-white transition hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50">
+                            @svg('heroicon-s-paper-airplane', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
+                            Ajukan
+                        </button>
+                    @elseif($validStatus === 'pending')
+                        <span class="inline-flex min-h-[28px] shrink-0 items-center gap-1.5 rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-800">
+                            @svg('heroicon-s-clock', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
+                            Menunggu
+                        </span>
+                    @elseif($validStatus === 'rejected')
+                        <button
+                            wire:click="submitValidation"
+                            wire:loading.attr="disabled"
+                            wire:target="submitValidation"
+                            wire:confirm="Mengajukan ulang validasi akan mengirim notifikasi WhatsApp ke penanggung jawab unit. Lanjutkan?"
+                            class="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-primary-600 px-2.5 text-xs font-semibold text-white transition hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50">
+                            @svg('heroicon-s-arrow-path', 'w-3.5 h-3.5', ['aria-hidden' => 'true'])
+                            Ajukan Ulang
+                        </button>
+                    @endif
+                </div>
+
+                @if(! $progressDone && count($missingDates) > 0)
+                    <p class="mt-1.5 truncate text-xs text-gray-500">
+                        @if(count($missingDates) <= 5)
+                            Kosong: {{ collect($missingDates)->map(fn ($d) => \Carbon\Carbon::parse($d)->translatedFormat('j M'))->implode(', ') }}
+                        @else
+                            Masih ada {{ count($missingDates) }} hari yang bisa dilengkapi.
+                        @endif
+                    </p>
+                @endif
+
+                @if($isTargetGraceMonth)
+                    <p class="mt-1.5 truncate text-xs text-primary-600">
+                        Bisa dilengkapi sampai {{ $deadlineHint['deadlineDate'] }}.
+                    </p>
+                @endif
+            </div>
+        @endif
+
+        @if($currentPeriodValidationStatus === 'rejected')
+            @if(count($rejectedIndicators) > 0)
+                <div class="space-y-2">
+                    @foreach($rejectedIndicators as $ri)
+                        <button
+                            type="button"
+                            wire:click="navigateToRejected({{ $ri['mapping_id'] ?? 'null' }}, '{{ $ri['date'] ?? '' }}')"
+                            class="triage-urgent w-full rounded-lg overflow-hidden px-3 py-2.5 text-left transition">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="min-w-0 truncate text-xs font-semibold text-danger-700">{{ $ri['judul'] }}</p>
+                                @svg('heroicon-o-arrow-right', 'w-3.5 h-3.5 shrink-0 text-danger-600', ['aria-hidden' => 'true'])
+                            </div>
+                            <p class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-gray-600">{{ strip_tags($ri['note']) }}</p>
+                        </button>
+                    @endforeach
+                </div>
+            @elseif($currentPeriodRejectionNote)
+                <p class="triage-urgent rounded-lg overflow-hidden px-3 py-2.5 text-xs leading-relaxed text-danger-700">
+                    {{ strip_tags($currentPeriodRejectionNote) }}
+                </p>
+            @endif
+        @endif
 
         {{-- Swipe hint with animated indicator --}}
         <div class="flex items-center justify-center gap-2 mt-4 px-4 text-sm text-gray-400"
             x-data="{ dismissed: localStorage.getItem('simutu_swipe_hint_seen') === '1' }"
             x-show="!dismissed"
-            x-transition:leave="transition ease-in duration-200"
+            x-transition:leave="transition ease-out duration-200"
             x-transition:leave-start="opacity-100"
             x-transition:leave-end="opacity-0"
             x-init="setTimeout(() => { dismissed = true; localStorage.setItem('simutu_swipe_hint_seen', '1') }, 8000)">
@@ -390,11 +372,12 @@
             <span>Geser kiri/kanan untuk ganti bulan</span>
             @svg('heroicon-o-chevron-right', 'w-4 h-4 animate-pulse', ['aria-hidden' => 'true'])
         </div>
-        <p class="text-center text-xs text-gray-300 mt-2 px-4"
+        <div class="flex items-center justify-center gap-1.5 mt-4 px-4 text-sm font-medium text-gray-600"
             x-data="{ dismissed: localStorage.getItem('simutu_swipe_hint_seen') === '1' }"
             x-show="dismissed">
-            Ketuk tanggal untuk isi data · geser kiri/kanan ganti bulan
-        </p>
+            @svg('heroicon-o-hand-raised', 'w-4 h-4 shrink-0 text-gray-400', ['aria-hidden' => 'true'])
+            <span>Ketuk tanggal untuk isi data · geser kiri/kanan ganti bulan</span>
+        </div>
 
     {{-- STATE 2: List indikator --}}
     @elseif(! $selectedMappingId)
@@ -416,7 +399,7 @@
             @if(! $currentPeriodOpen)
                 <div class="px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-sm text-amber-800">
                     @svg('heroicon-s-lock-closed', 'w-4 h-4 shrink-0 text-amber-600', ['aria-hidden' => 'true'])
-                    <span>Periode ini terkunci — input tidak tersedia. Ajukan buka periode dari halaman kalender bila perlu koreksi.</span>
+                    <span>Periode ini terkunci, input tidak tersedia. Ajukan buka periode dari halaman kalender bila perlu koreksi.</span>
                 </div>
             @endif
 
@@ -437,49 +420,53 @@
                     $isNoPatient = $input['no_patient'] ?? false;
                     $capaianFmt  = $input['capaian'] !== null
                         ? rtrim(rtrim(number_format($input['capaian'], 2, '.', ''), '0'), '.') . '%'
-                        : ($isNoPatient ? 'Tdk Ada Pasien' : '—');
+                        : ($isNoPatient ? '0 / 0' : '—');
                     $targetFmt  = $input['target'] !== null
                         ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
                         : null;
                     $filledAttr = ($hasEntry || $isNoPatient) ? 'true' : 'false';
+                    $statusLabel = match (true) {
+                        $isNoPatient => 'Tidak ada pasien',
+                        $hasEntry => 'Sudah diisi',
+                        default => 'Belum diisi',
+                    };
+                    $statusClass = match (true) {
+                        $isNoPatient => 'bg-amber-50 text-amber-700 border-amber-200',
+                        $hasEntry => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                        default => 'bg-gray-50 text-gray-600 border-gray-200',
+                    };
                 @endphp
                 <button
                     x-show="filter === 'semua' || (filter === 'sudah' && {{ $filledAttr }}) || (filter === 'belum' && !{{ $filledAttr }})"
                     x-cloak
                     @if($currentPeriodOpen) wire:click="selectMapping({{ $mappingId }})" @else disabled @endif
-                    class="w-full text-left bg-white rounded-xl border border-gray-200 px-4 py-3 flex items-center justify-between transition shadow-sm {{ $currentPeriodOpen ? 'hover:bg-gray-50' : 'opacity-60 cursor-not-allowed' }}">>
-                    <div class="flex-1 min-w-0">
-                        <p class="text-xs text-gray-400 uppercase tracking-wide mb-0.5">{{ $input['unit'] }}</p>
-                        <p class="text-sm font-medium text-gray-800 leading-snug truncate">{{ $input['judul'] }}</p>
-                        {{-- Target row --}}
-                        <div class="flex items-center gap-2 mt-1.5 flex-wrap">
+                    class="w-full text-left bg-white rounded-xl border border-gray-200 px-4 py-3 transition shadow-sm {{ $currentPeriodOpen ? 'hover:border-primary-200 hover:bg-gray-50' : 'opacity-60 cursor-not-allowed' }}">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="mb-1 flex items-center gap-2">
+                                <span class="text-xs font-semibold text-gray-400 uppercase tracking-wide">{{ $input['unit'] }}</span>
+                                <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold {{ $statusClass }}">
+                                    {{ $statusLabel }}
+                                </span>
+                            </div>
+                            <p class="text-sm font-semibold text-gray-800 leading-snug">{{ $input['judul'] }}</p>
                             @if ($targetFmt)
-                                <span class="text-xs text-gray-500">Target: <span class="font-semibold text-gray-700">{{ $targetFmt }}</span></span>
+                                <p class="mt-1 text-xs text-gray-500">Target: <span class="font-semibold text-gray-700">{{ $targetFmt }}</span></p>
                             @endif
                         </div>
-                    </div>
-                    <div class="flex items-center gap-3 shrink-0 ml-3">
-                        <div class="text-right">
-                            <p class="text-lg font-semibold leading-none {{ $isNoPatient ? 'text-amber-500' : ($input['status'] === 'Tercapai' ? 'text-emerald-600' : ($input['status'] === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-700')) }}">
-                                {{ $capaianFmt }}
-                            </p>
-                            @if($hasEntry && ! $isNoPatient)
-                                <p class="text-[10px] text-gray-400 mt-1 font-medium">{{ $input['n'] ?: '0' }} / {{ $input['d'] ?: '0' }}</p>
+                        <div class="flex shrink-0 items-center gap-2">
+                            <div class="text-right">
+                                <p class="text-base font-bold leading-none {{ $isNoPatient ? 'text-amber-600' : ($input['status'] === 'Tercapai' ? 'text-emerald-600' : ($input['status'] === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-700')) }}">
+                                    {{ $capaianFmt }}
+                                </p>
+                                @if($hasEntry && ! $isNoPatient)
+                                    <p class="mt-1 text-[10px] font-medium text-gray-400">{{ $input['n'] ?: '0' }} / {{ $input['d'] ?: '0' }}</p>
+                                @endif
+                            </div>
+                            @if($currentPeriodOpen)
+                                @svg('heroicon-o-chevron-right', 'w-5 h-5 text-gray-400', ['aria-hidden' => 'true'])
                             @endif
                         </div>
-                        @php
-                            $dotColor = match(true) {
-                                ! $hasEntry  => 'bg-gray-300',
-                                $isNoPatient => 'bg-amber-400',
-                                $input['status'] === 'Tercapai'       => 'bg-emerald-500',
-                                $input['status'] === 'Tidak Tercapai' => 'bg-red-500',
-                                default      => 'bg-gray-300',
-                            };
-                        @endphp
-                        <span class="w-3 h-3 rounded-full {{ $dotColor }} shadow-sm"></span>
-                        @if($currentPeriodOpen)
-                            @svg('heroicon-o-chevron-right', 'w-5 h-5 text-gray-400', ['aria-hidden' => 'true'])
-                        @endif
                     </div>
                 </button>
             @empty
@@ -495,13 +482,20 @@
             $isNoPatient = (bool)($input['no_patient'] ?? false);
             $hasN        = ($input['n'] ?? '') !== '';
             $hasD        = ($input['d'] ?? '') !== '';
-            $canSubmit   = $isNoPatient || ($hasN && $hasD);
+            $hasRequiredInput = $isNoPatient || ($hasN && $hasD);
+            $canSubmit   = $hasRequiredInput && $currentPeriodOpen && $currentPeriodValidationStatus !== 'approved';
             $capaianFmt  = $input['capaian'] !== null
                 ? rtrim(rtrim(number_format($input['capaian'], 2, '.', ''), '0'), '.') . '%'
                 : null;
             $targetFmt   = $input['target'] !== null
                 ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
                 : null;
+
+            // Orientation awareness: posisi indikator saat ini dalam urutan input
+            $mappingIds        = array_keys($inputs);
+            $currentIndex      = array_search($selectedMappingId, $mappingIds, true);
+            $currentStepNumber = $currentIndex !== false ? $currentIndex + 1 : 1;
+            $totalIndicators   = count($mappingIds);
         @endphp
         <div class="space-y-4">
             {{-- Breadcrumb --}}
@@ -521,10 +515,25 @@
                 </nav>
             </div>
 
-            {{-- Indicator title --}}
-            <div>
-                <p class="text-xs text-gray-400 uppercase tracking-wide mb-0.5">{{ $input['unit'] }}</p>
-                <h2 class="text-base font-semibold text-gray-900 leading-snug">{{ $input['judul'] }}</h2>
+            {{-- Indicator title dengan progress indicator --}}
+            <div
+                x-data="{ highlight: false }"
+                x-init="$watch(() => $wire.selectedMappingId, (next, prev) => { if (next && next !== prev) { highlight = true; setTimeout(() => highlight = false, 1200) } })"
+                :class="highlight && 'transition-colors duration-700 ease-out'"
+                class="rounded-lg px-2 py-1 -mx-2"
+            >
+                <div class="flex items-center justify-between gap-3 mb-0.5">
+                    <p class="text-xs text-gray-400 uppercase tracking-wide">{{ $input['unit'] }}</p>
+                    <span class="text-xs font-semibold text-gray-400 tabular-nums">
+                        Indikator
+                        <span class="text-gray-900">{{ $currentStepNumber }}</span>
+                        / {{ $totalIndicators }}
+                    </span>
+                </div>
+                <h2
+                    :class="highlight ? 'bg-amber-100' : ''"
+                    class="block rounded text-base font-semibold text-gray-900 leading-snug transition-colors duration-700 ease-out px-1 -mx-1"
+                >{{ $input['judul'] }}</h2>
             </div>
 
             {{-- Capaian card — PHP static, tampil setelah save --}}
@@ -581,51 +590,41 @@
                 <div class="bg-white rounded-xl border border-gray-200 p-4 space-y-3 shadow-sm">
                     <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-sm font-semibold text-gray-600 mb-2">Numerator (N)</label>
+                            <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Pembilang (N)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
-                                wire:model="inputs.{{ $selectedMappingId }}.n"
+                                id="input-n-{{ $selectedMappingId }}"
+                                wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.n"
                                 data-draft-field="n_{{ $selectedMappingId }}"
+                                @if($input['error'] ?? '') aria-invalid="true" aria-describedby="input-error-{{ $selectedMappingId }}" @endif
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-4 focus:ring-primary-100 transition shadow-sm
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
                                 placeholder="—">
                         </div>
                         <div>
-                            <label class="block text-sm font-semibold text-gray-600 mb-2">Denumerator (D)</label>
+                            <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Penyebut (D)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
-                                wire:model="inputs.{{ $selectedMappingId }}.d"
+                                id="input-d-{{ $selectedMappingId }}"
+                                wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.d"
                                 data-draft-field="d_{{ $selectedMappingId }}"
+                                @if($input['error'] ?? '') aria-invalid="true" aria-describedby="input-error-{{ $selectedMappingId }}" @endif
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-4 focus:ring-primary-100 transition shadow-sm
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
                                 placeholder="—">
                         </div>
                     </div>
-                    {{-- Capaian preview (computed from current wire:model values) --}}
-                    @php
-                        $previewN = is_numeric($input['n']) ? (float) $input['n'] : null;
-                        $previewD = is_numeric($input['d']) ? (float) $input['d'] : null;
-                        $previewCapaian = ($previewN !== null && $previewD !== null && $previewD > 0)
-                            ? rtrim(rtrim(number_format(($previewN / $previewD) * 100, 2, '.', ''), '0'), '.') . '%'
-                            : null;
-                    @endphp
-                    @if($previewCapaian)
-                        <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-100">
-                            @svg('heroicon-o-calculator', 'w-4 h-4 text-blue-500 shrink-0', ['aria-hidden' => 'true'])
-                            <span class="text-sm text-blue-700">Perkiraan capaian: <strong>{{ $previewCapaian }}</strong></span>
-                        </div>
-                    @endif
                     @if ($input['error'] ?? '')
-                        <div class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-1">
+                        <div id="input-error-{{ $selectedMappingId }}" role="alert" class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-1">
                             <p class="text-xs text-red-700 font-semibold flex items-center gap-1">
                                 @svg('heroicon-s-exclamation-circle', 'w-3.5 h-3.5 shrink-0', ['aria-hidden' => 'true'])
                                 {{ $input['error'] }}
                             </p>
                             <p class="text-xs text-red-600 pl-[18px]">
                                 @if(str_contains($input['error'], 'Denominator') || str_contains($input['error'], 'denominator'))
-                                    Isi angka positif di kolom Denominator (D), atau aktifkan "Tidak Ada Pasien" jika memang tidak ada kasus.
+                                    Isi angka positif di kolom Penyebut (D), atau aktifkan "Tidak Ada Pasien" jika memang tidak ada kasus.
                                 @elseif(str_contains($input['error'], 'Numerator') || str_contains($input['error'], 'numerator'))
-                                    Pastikan Numerator (N) tidak melebihi Denominator (D) dan berupa angka valid.
+                                    Pastikan Pembilang (N) tidak melebihi Penyebut (D) dan berupa angka valid.
                                 @else
                                     Periksa kembali angka yang dimasukkan, atau aktifkan "Tidak Ada Pasien" jika hari ini tidak ada kasus.
                                 @endif
@@ -633,8 +632,8 @@
                         </div>
                     @endif
                     <div>
-                        <label class="block text-sm font-semibold text-gray-600 mb-2">Catatan (opsional)</label>
-                        <textarea wire:model="inputs.{{ $selectedMappingId }}.notes" rows="2"
+                        <label for="input-notes-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Catatan (opsional)</label>
+                        <textarea id="input-notes-{{ $selectedMappingId }}" wire:model="inputs.{{ $selectedMappingId }}.notes" rows="2"
                             class="w-full rounded-xl border-2 border-gray-200 p-4 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-100 transition shadow-sm"
                             placeholder="Tambahkan keterangan jika diperlukan..."></textarea>
                     </div>
@@ -652,8 +651,8 @@
                 </span>
                 <span wire:loading wire:target="requestConfirm({{ $selectedMappingId }})">Memproses...</span>
             </button>
-            @unless($canSubmit)
-                <p class="text-center text-xs text-gray-400 -mt-2">Isi Numerator dan Denominator dulu, atau aktifkan "Tidak Ada Pasien".</p>
+            @unless($hasRequiredInput)
+                <p class="text-center text-xs text-gray-500 -mt-2">Isi Pembilang dan Penyebut dulu, atau aktifkan "Tidak Ada Pasien".</p>
             @endunless
         </div>
     @endif
@@ -683,6 +682,13 @@
                     ? ($piCapaian <= (float) $piTarget ? 'Tercapai' : 'Tidak Tercapai')
                     : ($piCapaian >= (float) $piTarget ? 'Tercapai' : 'Tidak Tercapai');
             }
+            $mappingIds = array_keys($inputs);
+            $currentMappingIndex = array_search($pendingMappingId, $mappingIds, true);
+            $hasNextMapping = $currentMappingIndex !== false && isset($mappingIds[$currentMappingIndex + 1]);
+            $nextMappingId = $hasNextMapping ? $mappingIds[$currentMappingIndex + 1] : null;
+            $nextJudul     = $nextMappingId !== null ? $inputs[$nextMappingId]['judul'] : null;
+            $nextStepNumber = $hasNextMapping ? $currentMappingIndex + 2 : null;
+            $totalSteps    = count($mappingIds);
         @endphp
         <div
             x-data="{ open: false }"
@@ -691,7 +697,7 @@
             x-transition:enter="transition ease-out duration-150"
             x-transition:enter-start="opacity-0"
             x-transition:enter-end="opacity-100"
-            x-transition:leave="transition ease-in duration-100"
+            x-transition:leave="transition ease-out duration-100"
             x-transition:leave-start="opacity-100"
             x-transition:leave-end="opacity-0"
             x-on:keydown.escape.window="open = false; setTimeout(() => $wire.set('showConfirmModal', false), 100)"
@@ -699,10 +705,13 @@
             class="fixed inset-0 z-50 flex items-end sm:items-center justify-center px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/40 backdrop-blur-sm">
             <div
                 x-show="open"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="confirm-input-title-{{ $pendingMappingId }}"
                 x-transition:enter="transition ease-out duration-200"
                 x-transition:enter-start="opacity-0 translate-y-3"
                 x-transition:enter-end="opacity-100 translate-y-0"
-                x-transition:leave="transition ease-in duration-100"
+                x-transition:leave="transition ease-out duration-100"
                 x-transition:leave-start="opacity-100 translate-y-0"
                 x-transition:leave-end="opacity-0 translate-y-2"
                 class="relative bg-white rounded-2xl shadow-2xl w-full sm:max-w-sm flex flex-col max-h-[85dvh]">
@@ -711,7 +720,7 @@
                 <div class="overflow-y-auto flex-1 p-6 space-y-4">
                     {{-- Header --}}
                     <div>
-                        <p class="text-sm font-semibold text-gray-900 leading-snug">{{ $pi['judul'] }}</p>
+                        <p id="confirm-input-title-{{ $pendingMappingId }}" class="text-sm font-semibold text-gray-900 leading-snug">{{ $pi['judul'] }}</p>
                         <p class="text-xs text-gray-400 mt-1">{{ $pi['unit'] }} · {{ $piDate }}</p>
                     </div>
 
@@ -723,12 +732,12 @@
                         @else
                             <div class="flex items-center gap-4">
                                 <div>
-                                    <p class="text-xs text-gray-400">Numerator</p>
+                                    <p class="text-xs text-gray-500">Pembilang</p>
                                     <p class="text-2xl font-bold text-gray-800">{{ $piN }}</p>
                                 </div>
                                 <div class="text-gray-300 text-2xl font-light">/</div>
                                 <div>
-                                    <p class="text-xs text-gray-400">Denumerator</p>
+                                    <p class="text-xs text-gray-500">Penyebut</p>
                                     <p class="text-2xl font-bold text-gray-800">{{ $piD }}</p>
                                 </div>
                                 @if ($piCapaianFmt)
@@ -763,20 +772,37 @@
                 </div>
 
                 {{-- Sticky buttons --}}
-                <div class="flex gap-3 p-4 border-t border-gray-100">
+                <div class="grid grid-cols-2 gap-3 p-4 border-t border-gray-100">
                     <button type="button"
                         x-on:click="open = false; setTimeout(() => $wire.set('showConfirmModal', false), 100)"
-                        class="flex-1 rounded-xl border-2 border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition">
+                        class="rounded-xl border-2 border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition">
                         Batal
                     </button>
                     <button type="button"
                         x-on:click="open = false; $wire.call('saveOne')"
                         wire:loading.attr="disabled"
                         wire:target="saveOne"
-                        class="flex-1 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition shadow-sm">
-                        <span wire:loading.remove wire:target="saveOne">Ya, Simpan</span>
+                        class="rounded-xl border-2 border-primary-200 bg-white hover:bg-primary-50 disabled:opacity-60 py-2.5 text-sm font-semibold text-primary-700 transition">
+                        <span wire:loading.remove wire:target="saveOne">Simpan</span>
                         <span wire:loading wire:target="saveOne">Menyimpan...</span>
                     </button>
+                    @if ($hasNextMapping)
+                        <button type="button"
+                            x-on:click="open = false; $wire.call('saveOne', true)"
+                            wire:loading.attr="disabled"
+                            wire:target="saveOne"
+                            class="col-span-2 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition shadow-sm">
+                            <span wire:loading.remove wire:target="saveOne">
+                                <span class="block">Simpan & Lanjut</span>
+                                @if($nextJudul)
+                                    <span class="block text-[11px] font-normal text-primary-100 mt-0.5 leading-tight whitespace-normal">
+                                        Berikutnya ({{ $nextStepNumber }}/{{ $totalSteps }}): {{ $nextJudul }}
+                                    </span>
+                                @endif
+                            </span>
+                            <span wire:loading wire:target="saveOne">Menyimpan...</span>
+                        </button>
+                    @endif
                 </div>
             </div>
         </div>
@@ -791,15 +817,18 @@
             x-transition:enter="transition ease-out duration-150"
             x-transition:enter-start="opacity-0"
             x-transition:enter-end="opacity-100"
-            x-transition:leave="transition ease-in duration-100"
+            x-transition:leave="transition ease-out duration-100"
             x-transition:leave-start="opacity-100"
             x-transition:leave-end="opacity-0">
             <div
                 x-show="leaveModal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="leave-guard-title"
                 x-transition:enter="transition ease-out duration-200"
                 x-transition:enter-start="opacity-0 translate-y-4"
                 x-transition:enter-end="opacity-100 translate-y-0"
-                x-transition:leave="transition ease-in duration-100"
+                x-transition:leave="transition ease-out duration-100"
                 x-transition:leave-start="opacity-100 translate-y-0"
                 x-transition:leave-end="opacity-0 translate-y-2"
                 class="w-full sm:max-w-sm bg-white rounded-2xl shadow-xl p-6 space-y-4">
@@ -808,7 +837,7 @@
                         @svg('heroicon-s-exclamation-triangle', 'w-5 h-5 text-red-500', ['aria-hidden' => 'true'])
                     </div>
                     <div>
-                        <p class="font-semibold text-gray-900">Data belum disimpan</p>
+                        <p id="leave-guard-title" class="font-semibold text-gray-900">Data belum disimpan</p>
                         <p class="text-sm text-gray-500 mt-1">Yakin ingin meninggalkan halaman? Data yang sudah diketik akan hilang.</p>
                     </div>
                 </div>
@@ -836,7 +865,7 @@
     </template>
 </div>
 
-{{-- Draft Restore Modal --}}
+{{-- Unsaved input restore modal --}}
 <template x-teleport="body">
     <div
         x-data="{ show: false, draftTime: '', onRestore: null, onDiscard: null }"
@@ -847,15 +876,18 @@
         x-transition:enter="transition ease-out duration-150"
         x-transition:enter-start="opacity-0"
         x-transition:enter-end="opacity-100"
-        x-transition:leave="transition ease-in duration-100"
+        x-transition:leave="transition ease-out duration-100"
         x-transition:leave-start="opacity-100"
         x-transition:leave-end="opacity-0">
         <div
             x-show="show"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="draft-restore-title"
             x-transition:enter="transition ease-out duration-200"
             x-transition:enter-start="opacity-0 translate-y-4"
             x-transition:enter-end="opacity-100 translate-y-0"
-            x-transition:leave="transition ease-in duration-100"
+            x-transition:leave="transition ease-out duration-100"
             x-transition:leave-start="opacity-100 translate-y-0"
             x-transition:leave-end="opacity-0 translate-y-2"
             class="w-full sm:max-w-sm bg-white rounded-2xl shadow-xl p-6 space-y-4">
@@ -864,30 +896,28 @@
                     @svg('heroicon-s-document-text', 'w-5 h-5 text-amber-600', ['aria-hidden' => 'true'])
                 </div>
                 <div>
-                    <p class="font-semibold text-gray-900">Draft tersimpan</p>
-                    <p class="text-sm text-gray-500 mt-1">Ada draft yang belum disimpan (<span x-text="draftTime"></span>). Pulihkan data ini?</p>
+                    <p id="draft-restore-title" class="font-semibold text-gray-900">Perubahan belum disimpan</p>
+                    <p class="text-sm text-gray-500 mt-1">Ada isian yang belum disimpan (<span x-text="draftTime"></span>). Pulihkan isian ini?</p>
                 </div>
             </div>
             <div class="flex flex-col gap-2">
                 <button
                     x-on:click="show = false; if (onRestore) onRestore()"
                     class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-sm font-semibold transition">
-                    Pulihkan Draft
+                    Pulihkan Isian
                 </button>
                 <button
                     x-on:click="show = false; if (onDiscard) onDiscard()"
                     class="w-full py-2.5 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50 active:bg-gray-100 transition">
-                    Buang Draft
+                    Buang Isian
                 </button>
             </div>
         </div>
     </div>
 </template>
 
-{{-- Draft Autosave --}}
-<div x-data="inputHarianDraft()" x-init="init()" class="hidden"></div>
-
-@script
+{{-- Plain (non-@script) tag: Alpine evaluates x-data="inputHarianDraft()" synchronously
+     during its initial DOM walk, before Livewire's @script blocks are guaranteed to have run. --}}
 <script>
     function inputHarianDraft() {
         return {
@@ -998,14 +1028,20 @@
             },
         };
     }
+</script>
 
+<div x-data="inputHarianDraft()" x-init="init()" class="hidden"></div>
+
+<script>
     document.addEventListener('livewire:navigate', (event) => {
-        if (!$wire.selectedMappingId) return;
-        if (!$wire.isDirty && !$wire.$dirty('inputs') && !$wire.showConfirmModal) return;
+        if (!window.Livewire) return;
+        const component = Livewire.find(document.querySelector('[wire\:id]')?.getAttribute('wire:id'));
+        if (!component) return;
+        if (!component.get('selectedMappingId')) return;
+        if (!component.get('isDirty') && !component.get('showConfirmModal')) return;
         event.preventDefault();
         const url = event.detail.url?.href ?? String(event.detail.url);
         window.dispatchEvent(new CustomEvent('show-leave-guard', { detail: { url } }));
     });
 </script>
-@endscript
 </x-filament-panels::page>

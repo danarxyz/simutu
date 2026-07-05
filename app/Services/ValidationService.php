@@ -12,6 +12,7 @@ use App\Models\SubmissionPeriod;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class ValidationService
@@ -43,46 +44,50 @@ class ValidationService
      */
     public function getPeriodProgress(int $unitId, int $year, int $month): array
     {
-        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        $cacheKey = "monitoring:progress:detail:{$unitId}:{$year}:{$month}";
 
-        $mappingIds = $this->getActiveMappingQuery($unitId, $year, $month)
-            ->select('indicator_unit_mappings.id')
-            ->pluck('indicator_unit_mappings.id');
+        return Cache::remember($cacheKey, now()->addMinutes(15), function () use ($unitId, $year, $month) {
+            $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
 
-        if ($mappingIds->isEmpty()) {
+            $mappingIds = $this->getActiveMappingQuery($unitId, $year, $month)
+                ->select('indicator_unit_mappings.id')
+                ->pluck('indicator_unit_mappings.id');
+
+            if ($mappingIds->isEmpty()) {
+                return [
+                    'filled_days' => 0,
+                    'total_days' => $daysInMonth,
+                    'is_complete' => false,
+                    'missing_dates' => [],
+                ];
+            }
+
+            $totalMappings = $mappingIds->count();
+            $periodStart = Carbon::create($year, $month, 1)->startOfDay();
+            $periodEnd = Carbon::create($year, $month, 1)->endOfMonth();
+
+            $filledDates = DailyInput::selectRaw('DATE(input_date) as d')
+                ->whereIn('mapping_id', $mappingIds)
+                ->whereBetween('input_date', [$periodStart, $periodEnd])
+                ->groupByRaw('DATE(input_date)')
+                ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$totalMappings])
+                ->pluck('d')
+                ->map(fn ($d) => Carbon::parse($d)->format('Y-m-d'))
+                ->all();
+
+            $allDates = collect(range(1, $daysInMonth))
+                ->map(fn ($d) => Carbon::create($year, $month, $d)->format('Y-m-d'))
+                ->all();
+
+            $missingDates = array_values(array_diff($allDates, $filledDates));
+
             return [
-                'filled_days' => 0,
+                'filled_days' => count($filledDates),
                 'total_days' => $daysInMonth,
-                'is_complete' => false,
-                'missing_dates' => [],
+                'is_complete' => empty($missingDates),
+                'missing_dates' => $missingDates,
             ];
-        }
-
-        $totalMappings = $mappingIds->count();
-        $periodStart = Carbon::create($year, $month, 1)->startOfDay();
-        $periodEnd = Carbon::create($year, $month, 1)->endOfMonth();
-
-        $filledDates = DailyInput::selectRaw('DATE(input_date) as d')
-            ->whereIn('mapping_id', $mappingIds)
-            ->whereBetween('input_date', [$periodStart, $periodEnd])
-            ->groupByRaw('DATE(input_date)')
-            ->havingRaw('COUNT(DISTINCT mapping_id) >= ?', [$totalMappings])
-            ->pluck('d')
-            ->map(fn ($d) => Carbon::parse($d)->format('Y-m-d'))
-            ->all();
-
-        $allDates = collect(range(1, $daysInMonth))
-            ->map(fn ($d) => Carbon::create($year, $month, $d)->format('Y-m-d'))
-            ->all();
-
-        $missingDates = array_values(array_diff($allDates, $filledDates));
-
-        return [
-            'filled_days' => count($filledDates),
-            'total_days' => $daysInMonth,
-            'is_complete' => empty($missingDates),
-            'missing_dates' => $missingDates,
-        ];
+        });
     }
 
     public function canSubmit(SubmissionPeriod $period): bool

@@ -52,12 +52,15 @@
          class="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-2 py-1.5 dark:border-white/10 dark:bg-white/5">
         <div class="flex gap-1">
             <button type="button" @click="wrapWa('*')"
+                    aria-label="Tebalkan teks"
                     x-tooltip="'Tebal — *teks*'"
                     class="flex h-7 w-7 items-center justify-center rounded text-sm font-bold text-gray-600 transition hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-white/10">B</button>
             <button type="button" @click="wrapWa('_')"
+                    aria-label="Miringkan teks"
                     x-tooltip="'Miring — _teks_'"
                     class="flex h-7 w-7 items-center justify-center rounded text-sm italic text-gray-500 transition hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-white/10">I</button>
             <button type="button" @click="wrapWa('~')"
+                    aria-label="Coret teks"
                     x-tooltip="'Coret — ~teks~'"
                     class="flex h-7 w-7 items-center justify-center rounded text-sm text-gray-500 line-through transition hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-white/10">S</button>
         </div>
@@ -68,6 +71,7 @@
         x-ref="bodyTextarea"
         wire:model.live.debounce.400ms="data.body"
         id="wa-body-textarea"
+        aria-label="Isi pesan WhatsApp"
         rows="7"
         placeholder="Tulis pesan di sini..."
         class="block w-full resize-none border-0 bg-white px-3 py-2.5 text-sm text-gray-950 placeholder-gray-400 focus:outline-none focus:ring-0 dark:bg-gray-900 dark:text-white dark:placeholder-gray-500"

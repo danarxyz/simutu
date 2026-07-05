@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Halaman Tidak Ditemukan — SIMUTU</title>
+    <title>Halaman Tidak Ditemukan: SIMUTU</title>
     @vite(['resources/css/app.css'])
 </head>
 <body class="font-sans antialiased">
@@ -18,14 +18,14 @@
 
             <div class="mb-8 space-y-2 text-center">
                 <h1 class="text-xl font-bold text-gray-900">Halaman tidak ditemukan</h1>
-                <p class="text-sm text-gray-500">Alamat yang Anda tuju tidak tersedia atau telah dipindahkan.</p>
+                <p class="text-sm text-gray-500">Alamat yang Anda tuju tidak tersedia. Periksa tautan atau kembali ke beranda.</p>
             </div>
 
             <a
                 href="{{ url('/') }}"
                 class="block w-full rounded-lg bg-amber-600 py-3 text-center text-sm font-bold text-white shadow-md transition hover:bg-amber-500"
             >
-                Kembali ke Beranda
+                Buka Beranda SIMUTU
             </a>
         </div>
     </div>

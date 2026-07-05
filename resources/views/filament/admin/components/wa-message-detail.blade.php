@@ -11,19 +11,8 @@
             <p class="mt-1 text-gray-900 dark:text-gray-100">{{ $record->created_at->format('d/m/Y H:i:s') }}</p>
         </div>
         <div>
-            @if($record->sent_at)
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Waktu Terkirim</p>
-                <p class="mt-1 text-gray-900 dark:text-gray-100">{{ $record->sent_at->format('d/m/Y H:i:s') }}</p>
-            @elseif($record->scheduled_send_at && in_array($record->status, ['pending', 'queued']))
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Perkiraan Kirim</p>
-                <p class="mt-1 text-gray-900 dark:text-gray-100">
-                    {{ $record->scheduled_send_at->format('d/m/Y H:i:s') }}
-                    <span class="text-gray-500 dark:text-gray-400">({{ $record->scheduled_send_at->isFuture() ? $record->scheduled_send_at->diffForHumans() : 'sedang diproses' }})</span>
-                </p>
-            @else
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Waktu Terkirim</p>
-                <p class="mt-1 text-gray-900 dark:text-gray-100">-</p>
-            @endif
+            <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Waktu Terkirim</p>
+            <p class="mt-1 text-gray-900 dark:text-gray-100">{{ $record->sent_at?->format('d/m/Y H:i:s') ?? '-' }}</p>
         </div>
     </div>
 

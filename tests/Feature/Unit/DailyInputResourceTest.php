@@ -131,4 +131,46 @@ class DailyInputResourceTest extends TestCase
             'denominator_value' => 10,
         ]);
     }
+
+    public function test_mapping_dari_buku_arsip_tidak_bisa_dipilih(): void
+    {
+        [$unit, $operator, $activeMapping, $activeBook] = $this->scaffoldOperator();
+
+        // Buku tahun lalu yang sudah diarsipkan, indikator & mapping sama-sama masih ada di DB
+        // (dipertahankan untuk laporan historis), tapi tidak boleh bisa dipilih untuk input baru.
+        $archivedIndicator = Indicator::factory()->create();
+        $archivedBook = Book::factory()->create(['year' => $activeBook->year - 1, 'status' => 'archived']);
+        $archivedBookIndicator = BookIndicator::create([
+            'book_id' => $archivedBook->id,
+            'indicator_id' => $archivedIndicator->id,
+            'snapshot_data' => $archivedIndicator->toArray(),
+        ]);
+        $archivedMapping = IndicatorUnitMapping::create([
+            'book_indicator_id' => $archivedBookIndicator->id,
+            'unit_id' => $unit->id,
+        ]);
+
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('unit');
+
+        Livewire::test(CreateDailyInput::class)
+            ->set('data.mapping_id', $archivedMapping->id)
+            ->set('data.input_date', now()->toDateString())
+            ->set('data.numerator_value', 5)
+            ->set('data.denominator_value', 10)
+            ->call('create')
+            ->assertHasFormErrors(['mapping_id']);
+
+        $this->assertDatabaseMissing('daily_inputs', [
+            'mapping_id' => $archivedMapping->id,
+        ]);
+
+        Livewire::test(CreateDailyInput::class)
+            ->set('data.mapping_id', $activeMapping->id)
+            ->set('data.input_date', now()->toDateString())
+            ->set('data.numerator_value', 5)
+            ->set('data.denominator_value', 10)
+            ->call('create')
+            ->assertHasNoFormErrors();
+    }
 }

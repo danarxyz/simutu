@@ -27,6 +27,7 @@ use Illuminate\Cache\Console\ClearCommand as CacheClearCommand;
 use Illuminate\Foundation\Console\KeyGenerateCommand;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Worker;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -87,6 +88,9 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction()) {
             KeyGenerateCommand::prohibit();
             CacheClearCommand::prohibit();
+            // Blokir migrate:fresh, migrate:reset, migrate:refresh, db:wipe di production
+            // meski dijalankan dengan --force — mencegah wipe data tidak sengaja.
+            DB::prohibitDestructiveCommands();
             // Worker tetap alive saat Redis putus sesaat — Docker restart Redis otomatis.
             // BAHAYA: jika Redis mati permanen, queue stuck tanpa alert. Pasang external monitoring.
             Worker::$stopOnLostConnection = false;

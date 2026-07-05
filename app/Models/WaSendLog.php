@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['fonnte_message_id', 'wa_notification_rule_id', 'unit_id', 'triggered_by_user_id', 'trigger_label', 'recipient_phone', 'recipient_name', 'message_sent', 'status', 'error_message', 'sent_at', 'scheduled_send_at',
+#[Fillable(['fonnte_message_id', 'wa_notification_rule_id', 'unit_id', 'triggered_by_user_id', 'trigger_label', 'period_key', 'recipient_phone', 'recipient_name', 'message_sent', 'status', 'error_message', 'sent_at',
     'is_test', 'forced_send', 'retried_from_log_id'])]
 class WaSendLog extends Model
 {
@@ -19,7 +19,6 @@ class WaSendLog extends Model
     {
         return [
             'sent_at' => 'datetime',
-            'scheduled_send_at' => 'datetime',
             'is_test' => 'boolean',
             'forced_send' => 'boolean',
         ];

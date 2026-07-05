@@ -38,13 +38,13 @@ class CreateDailyInput extends CreateRecord
 
         if ($d === 0.0 && $n > 0.0) {
             throw ValidationException::withMessages([
-                'data.numerator_value' => 'Numerator harus 0 jika Denumerator 0.',
+                'data.numerator_value' => 'Pembilang harus 0 jika penyebut 0. Isi 0 dan 0 bila tidak ada pasien atau tindakan.',
             ]);
         }
 
         if ($d > 0 && $n > $d) {
             throw ValidationException::withMessages([
-                'data.numerator_value' => 'Numerator tidak boleh melebihi denominator.',
+                'data.numerator_value' => 'Pembilang tidak boleh melebihi penyebut. Periksa kembali nilai N dan D.',
             ]);
         }
 
@@ -54,7 +54,7 @@ class CreateDailyInput extends CreateRecord
 
         if (! $mapping) {
             throw ValidationException::withMessages([
-                'data.mapping_id' => 'Mapping tidak ditemukan.',
+                'data.mapping_id' => 'Indikator tidak ditemukan. Pilih indikator dari daftar yang tersedia.',
             ]);
         }
 
@@ -69,7 +69,7 @@ class CreateDailyInput extends CreateRecord
 
         if (! $periodOpen) {
             throw ValidationException::withMessages([
-                'data.input_date' => 'Periode untuk tanggal ini sudah ditutup atau belum dibuka.',
+                'data.input_date' => 'Periode untuk tanggal ini belum dibuka atau sudah terkunci. Pilih tanggal dari periode terbuka.',
             ]);
         }
 

@@ -104,7 +104,32 @@ return [
     'soft_lock_threshold'       => env('AUTH_SOFT_LOCK_THRESHOLD', 6),
     'alert_after_soft_cycles'   => env('AUTH_ALERT_AFTER_SOFT_CYCLES', 3),
     'soft_lock_minutes'         => env('AUTH_SOFT_LOCK_MINUTES', 15),
-    'admin_default_password'    => env('ADMIN_DEFAULT_PASSWORD'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Login Rate Limit Override
+    |--------------------------------------------------------------------------
+    |
+    | When true (and only in local/testing environments), the per-session
+    | login rate limiter is bypassed. Use this only for automated tests
+    | or local development to avoid lockouts. NEVER enable in production.
+    |
+    */
+
+    'disable_login_rate_limit' => env('DISABLE_RATE_LIMIT', false),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Admin Seeder Default Password
+    |--------------------------------------------------------------------------
+    |
+    | Password assigned to the admin account created by AdminUserSeeder. If
+    | unset, a random 32-character password is generated instead so the
+    | seeder never ships a guessable default credential.
+    |
+    */
+
+    'admin_default_password' => env('ADMIN_DEFAULT_PASSWORD'),
 
     /*
     |--------------------------------------------------------------------------

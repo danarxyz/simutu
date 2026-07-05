@@ -15,8 +15,8 @@
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Tipe Banner</label>
-                    <select wire:model.live="banner_type" class="fi-select-input block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200">
+                    <label for="banner-type" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Tipe Banner</label>
+                    <select id="banner-type" wire:model.live="banner_type" class="fi-select-input block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200">
                         <option value="info">Info (biru)</option>
                         <option value="warning">Peringatan (kuning)</option>
                         <option value="danger">Bahaya (merah)</option>
@@ -24,15 +24,16 @@
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Pesan Banner</label>
+                    <label for="banner-message" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Pesan Banner</label>
                     <textarea
+                        id="banner-message"
                         wire:model.blur="banner_message"
                         rows="3"
                         placeholder="Contoh: Sistem akan menjalani maintenance pada Sabtu 24 Mei 2026 pukul 22:00–00:00 WIB."
                         class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
                     ></textarea>
                     @error('banner_message')
-                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                        <p id="banner-message-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
                 </div>
 
@@ -51,33 +52,33 @@
 
             <div class="space-y-4">
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Grace Period (hari)</label>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Jumlah hari setelah akhir bulan sebelum periode input dikunci otomatis.</p>
-                    <input type="number" inputmode="numeric" wire:model.blur="grace_period_days" min="0" max="30"
+                    <label for="grace-period-days" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Grace Period (hari)</label>
+                    <p id="grace-period-days-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Jumlah hari setelah akhir bulan sebelum periode input dikunci otomatis.</p>
+                    <input id="grace-period-days" type="number" inputmode="numeric" wire:model.blur="grace_period_days" aria-describedby="grace-period-days-help" min="0" max="30"
                         oninput="this.value = this.value.slice(0, 2)"
                         class="block w-16 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                     @error('grace_period_days')
-                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                        <p id="grace-period-days-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Nomor WhatsApp Admin</label>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Awalan 0 atau +62 otomatis dikonversi ke 62. Contoh: 628123456789. Digunakan untuk deep link wa.me.</p>
-                    <input type="text" inputmode="numeric" wire:model.blur="admin_wa_number" placeholder="628123456789" maxlength="15"
+                    <label for="admin-wa-number" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Nomor WhatsApp Admin</label>
+                    <p id="admin-wa-number-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Awalan 0 atau +62 otomatis dikonversi ke 62. Contoh: 628123456789. Digunakan untuk deep link wa.me.</p>
+                    <input id="admin-wa-number" type="text" inputmode="numeric" wire:model.blur="admin_wa_number" aria-describedby="admin-wa-number-help" placeholder="628123456789" maxlength="15"
                         class="block w-52 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                     @error('admin_wa_number')
-                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                        <p id="admin-wa-number-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Prefiks Nomor Form Laporan</label>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Nomor urut form pada header PDF laporan. Contoh: 02 → 02/IGD/2025.</p>
-                    <input type="text" wire:model.blur="laporan_form_prefix" placeholder="02" maxlength="10"
+                    <label for="laporan-form-prefix" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Prefiks Nomor Form Laporan</label>
+                    <p id="laporan-form-prefix-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Nomor urut form pada header PDF laporan. Contoh: 02 → 02/IGD/2025.</p>
+                    <input id="laporan-form-prefix" type="text" wire:model.blur="laporan_form_prefix" aria-describedby="laporan-form-prefix-help" placeholder="02" maxlength="10"
                         class="block w-24 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                     @error('laporan_form_prefix')
-                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                        <p id="laporan-form-prefix-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
                 </div>
             </div>
@@ -89,58 +90,58 @@
 
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Batas Pesan per Bulan</label>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Berapa pesan maksimal yang boleh dikirim bulan ini. Batas Fonnte 1.000, tapi disarankan pakai angka lebih rendah untuk berjaga-jaga.</p>
+                    <label for="wa-monthly-cap" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Batas Pesan per Bulan</label>
+                    <p id="wa-monthly-cap-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Berapa pesan maksimal yang boleh dikirim bulan ini. Batas Fonnte 1.000, tapi disarankan pakai angka lebih rendah untuk berjaga-jaga.</p>
                     <div class="flex items-center gap-2">
-                        <input type="number" inputmode="numeric" wire:model.blur="wa_monthly_cap" min="100" max="1000"
+                        <input id="wa-monthly-cap" type="number" inputmode="numeric" wire:model.blur="wa_monthly_cap" aria-describedby="wa-monthly-cap-help" min="100" max="1000"
                             oninput="this.value = this.value.slice(0, 4)"
                             class="block w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                         <span class="text-sm text-gray-500">pesan</span>
                     </div>
                     @error('wa_monthly_cap')
-                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                        <p id="wa-monthly-cap-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Ingatkan saya ketika sisa pesan tinggal...</label>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Sistem akan menampilkan peringatan ketika sisa pesan bulan ini di bawah angka ini.</p>
+                    <label for="wa-quota-warning-threshold" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Ingatkan saya ketika sisa pesan tinggal...</label>
+                    <p id="wa-quota-warning-threshold-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Sistem akan menampilkan peringatan ketika sisa pesan bulan ini di bawah angka ini.</p>
                     <div class="flex items-center gap-2">
-                        <input type="number" inputmode="numeric" wire:model.blur="wa_quota_warning_threshold" min="50" max="1000"
+                        <input id="wa-quota-warning-threshold" type="number" inputmode="numeric" wire:model.blur="wa_quota_warning_threshold" aria-describedby="wa-quota-warning-threshold-help" min="50" max="1000"
                             oninput="this.value = this.value.slice(0, 4)"
                             class="block w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                         <span class="text-sm text-gray-500">pesan lagi</span>
                     </div>
                     @error('wa_quota_warning_threshold')
-                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                        <p id="wa-quota-warning-threshold-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Antar Pengiriman</label>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Waktu tunggu antara satu pesan dan berikutnya saat mengirim ke banyak unit sekaligus. Membantu agar akun WhatsApp tidak diblokir.</p>
+                    <label for="wa-stagger-seconds" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Antar Pengiriman</label>
+                    <p id="wa-stagger-seconds-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Waktu tunggu antara satu pesan dan berikutnya saat mengirim ke banyak unit sekaligus. Membantu agar akun WhatsApp tidak diblokir.</p>
                     <div class="flex items-center gap-2">
-                        <input type="number" inputmode="numeric" wire:model.blur="wa_stagger_seconds" min="1" max="300"
+                        <input id="wa-stagger-seconds" type="number" inputmode="numeric" wire:model.blur="wa_stagger_seconds" aria-describedby="wa-stagger-seconds-help" min="1" max="300"
                             oninput="this.value = this.value.slice(0, 3)"
                             class="block w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                         <span class="text-sm text-gray-500">detik</span>
                     </div>
                     @error('wa_stagger_seconds')
-                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                        <p id="wa-stagger-seconds-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Notifikasi ke Nomor Sama</label>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Satu nomor tidak akan menerima lebih dari satu notifikasi dalam jangka waktu ini, meskipun ada event berbeda.</p>
+                    <label for="wa-cooldown-hours" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jeda Notifikasi ke Nomor Sama</label>
+                    <p id="wa-cooldown-hours-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Satu nomor tidak akan menerima lebih dari satu notifikasi dalam jangka waktu ini, meskipun ada event berbeda.</p>
                     <div class="flex items-center gap-2">
-                        <input type="number" inputmode="numeric" wire:model.blur="wa_cooldown_hours" min="1" max="24"
+                        <input id="wa-cooldown-hours" type="number" inputmode="numeric" wire:model.blur="wa_cooldown_hours" aria-describedby="wa-cooldown-hours-help" min="1" max="24"
                             oninput="this.value = this.value.slice(0, 2)"
                             class="block w-16 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
                         <span class="text-sm text-gray-500">jam</span>
                     </div>
                     @error('wa_cooldown_hours')
-                        <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                        <p id="wa-cooldown-hours-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
                     @enderror
                 </div>
             </div>

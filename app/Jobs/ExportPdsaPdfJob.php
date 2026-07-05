@@ -42,6 +42,12 @@ class ExportPdsaPdfJob implements ShouldQueue
         return [30, 60, 120];
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['export', 'pdsa', 'pdf', "export:{$this->exportId}", "user:{$this->userId}"];
+    }
+
     public function handle(): void
     {
         $user = User::find($this->userId);

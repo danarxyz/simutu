@@ -180,12 +180,16 @@ class Login extends BaseLogin
      */
     public function authenticate(): ?LoginResponse
     {
-        try {
-            $this->rateLimit(5, 600);
-        } catch (TooManyRequestsException $exception) {
-            $this->getRateLimitedNotification($exception)?->send();
+        $rateLimitDisabled = app()->environment('local', 'testing') && (bool) config('auth.disable_login_rate_limit', false);
 
-            return null;
+        if (! $rateLimitDisabled) {
+            try {
+                $this->rateLimit(5, 600);
+            } catch (TooManyRequestsException $exception) {
+                $this->getRateLimitedNotification($exception)?->send();
+
+                return null;
+            }
         }
 
         $data = $this->form->getState();

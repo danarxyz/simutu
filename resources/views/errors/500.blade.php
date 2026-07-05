@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sistem Gangguan — SIMUTU</title>
+    <title>Sistem Gangguan: SIMUTU</title>
     @vite(['resources/css/app.css'])
 </head>
 <body class="font-sans antialiased">
@@ -18,7 +18,7 @@
 
             <div class="mb-8 space-y-2 text-center">
                 <h1 class="text-xl font-bold text-gray-900">Sistem sedang mengalami gangguan</h1>
-                <p class="text-sm text-gray-500">Permintaan Anda tidak dapat diproses saat ini.</p>
+                <p class="text-sm text-gray-500">Permintaan belum bisa diproses. Muat ulang halaman atau kembali ke beranda.</p>
             </div>
 
             <div class="space-y-3">
@@ -26,13 +26,13 @@
                     onclick="window.location.reload()"
                     class="w-full cursor-pointer rounded-lg bg-amber-600 py-3 text-sm font-bold text-white shadow-md transition hover:bg-amber-500"
                 >
-                    Coba Lagi
+                    Muat Ulang Halaman
                 </button>
                 <a
                     href="{{ url('/') }}"
                     class="block w-full rounded-lg border border-gray-200 py-3 text-center text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
                 >
-                    Kembali ke Beranda
+                    Buka Beranda SIMUTU
                 </a>
             </div>
         </div>

@@ -45,6 +45,12 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
         return $this;
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['wa', "wa-log:{$this->logId}"];
+    }
+
     public function prepareForDispatch(): bool
     {
         if (empty($this->phone) || empty($this->message)) {
@@ -105,7 +111,7 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
                 $quotaService->incrementRecipient($this->phone);
             }
 
-            $fonnteId = $this->extractFonnteMessageId($result);
+            $fonnteId = $result['id'][0] ?? null;
 
             $log->update([
                 'status' => 'queued',
@@ -128,20 +134,5 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
 
             throw new \RuntimeException("Fonnte error: {$errorMsg}");
         }
-    }
-
-    private function extractFonnteMessageId(array $result): ?string
-    {
-        $id = $result['id'] ?? $result['message_id'] ?? null;
-
-        if (is_array($id)) {
-            $id = $id[0] ?? null;
-        }
-
-        if (is_scalar($id) && (string) $id !== '') {
-            return (string) $id;
-        }
-
-        return null;
     }
 }

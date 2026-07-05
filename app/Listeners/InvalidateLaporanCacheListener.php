@@ -35,6 +35,8 @@ class InvalidateLaporanCacheListener
         Cache::forget("{$appKey}:capaian:triwulan:{$mappingId}:{$tahun}:{$triwulan}");
         Cache::forget("{$appKey}:mapping:snapshot:{$mappingId}");
         Cache::forget("monitoring:progress:{$unitId}:{$tahun}:{$bulan}");
+        Cache::forget("monitoring:progress:count:{$unitId}:{$tahun}:{$bulan}");
+        Cache::forget("monitoring:progress:detail:{$unitId}:{$tahun}:{$bulan}");
 
         if ($bookId) {
             Cache::forget("{$appKey}:capaian:rs:{$bookId}:{$tahun}:{$bulan}");

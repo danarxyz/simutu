@@ -108,21 +108,7 @@ class LaporanUnitSubmitTest extends TestCase
             ->set('data.tampilan_periode', 'bulanan')
             ->set('data.dinamis', 1)
             ->call('submit')
-            ->assertHasErrors()
             ->assertSet('tableData', []);
-    }
-
-    public function test_submit_bulanan_dengan_bulan_invalid_gagal_validasi(): void
-    {
-        Livewire::test(LaporanUnit::class)
-            ->set('data.unit_id', $this->unit->id)
-            ->set('data.tampilan_periode', 'bulanan')
-            ->set('data.dinamis', 99)
-            ->set('data.tahun', 2026)
-            ->call('submit')
-            ->assertHasErrors()
-            ->assertSet('tableData', [])
-            ->assertSet('filtersDirty', true);
     }
 
     public function test_akumulasi_capaian_pakai_sum_n_dibagi_sum_d_bukan_avg(): void

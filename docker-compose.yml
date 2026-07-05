@@ -111,7 +111,7 @@ services:
     working_dir: /var/www
     volumes:
       - ./:/var/www
-    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && php artisan horizon"
+    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && exec su-exec www-data php artisan horizon"
     networks:
       - simutu_network
     depends_on:
@@ -131,7 +131,7 @@ services:
     working_dir: /var/www
     volumes:
       - ./:/var/www
-    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && while true; do php artisan schedule:run --verbose --no-interaction; sleep 60; done"
+    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && exec su-exec www-data sh -c 'while true; do php artisan schedule:run --verbose --no-interaction; sleep 60; done'"
     networks:
       - simutu_network
     depends_on:
@@ -152,7 +152,10 @@ services:
   node:
     image: node:22-alpine
     container_name: simutu_node
-    restart: unless-stopped
+    user: "1000:1000"
+    restart: "no"
+    profiles:
+      - dev
     working_dir: /var/www
     volumes:
       - ./:/var/www

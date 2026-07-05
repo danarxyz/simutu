@@ -53,6 +53,12 @@ class ExportKamusPdfJob implements ShouldQueue
         return [30, 60, 120];
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['export', 'kamus', 'pdf', "book:{$this->bookId}", "export:{$this->exportId}", "user:{$this->userId}"];
+    }
+
     public function handle(KamusService $kamusService, KamusUnitPdfService $kamusUnitPdfService): void
     {
         $user = User::find($this->userId);
@@ -134,7 +140,7 @@ class ExportKamusPdfJob implements ShouldQueue
         $exportType = $this->type === 'rs' ? 'kamus_rs' : 'kamus_unit';
 
         foreach (SignatureRole::forExportType($exportType) as $role) {
-            ExportSignature::firstOrCreate(
+            $signature = ExportSignature::firstOrCreate(
                 ['export_id' => $this->exportId, 'slot' => $role->slot],
                 [
                     'user_id' => $role->user_id,
@@ -145,7 +151,7 @@ class ExportKamusPdfJob implements ShouldQueue
                 ],
             );
 
-            if ($role->user) {
+            if ($signature->wasRecentlyCreated && $role->user) {
                 Notification::make()
                     ->title('Anda Ditunjuk sebagai Penanda Tangan')
                     ->body("Dokumen Kamus Profil Mutu perlu tanda tangan Anda sebagai {$role->label_jabatan}.")

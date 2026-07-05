@@ -36,13 +36,20 @@ class RenderSignedPdfJob implements ShouldQueue
         return [30, 60, 120];
     }
 
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['export', 'signed-pdf', "export:{$this->exportId}"];
+    }
+
     public function handle(LaporanService $laporanService): void
     {
         $lock = Cache::lock("render_signed_pdf_{$this->exportId}", 180);
 
         if (! $lock->get()) {
             // Another render in progress — re-queue so we pick up latest signatures after it finishes
-            static::dispatch($this->exportId)->delay(now()->addSeconds(20));
+            $this->release(20);
+
             return;
         }
 
@@ -59,11 +66,11 @@ class RenderSignedPdfJob implements ShouldQueue
 
         $export->update(['status' => ExportStatus::Rendering]);
 
-        $signers    = $export->getSignersForPdf();
-        $tmpPath    = storage_path('app/private/exports/tmp_signed_' . uniqid() . '.pdf');
+        $signers = $export->getSignersForPdf();
+        $tmpPath = storage_path('app/private/exports/tmp_signed_'.uniqid().'.pdf');
         $laporanService->renderLaporanPdf($export, $signers, $tmpPath);
 
-        $signedPath = 'exports/signed_' . basename($export->file_path ?? 'laporan.pdf');
+        $signedPath = 'exports/signed_'.basename($export->file_path ?? 'laporan.pdf');
         Storage::disk('local')->put($signedPath, file_get_contents($tmpPath));
         @unlink($tmpPath);
 
@@ -71,7 +78,7 @@ class RenderSignedPdfJob implements ShouldQueue
 
         $export->update([
             'signed_file_path' => $signedPath,
-            'status'           => $allAssignedSigned ? ExportStatus::Signed : ExportStatus::Ready,
+            'status' => $allAssignedSigned ? ExportStatus::Signed : ExportStatus::Ready,
         ]);
     }
 
@@ -86,10 +93,12 @@ class RenderSignedPdfJob implements ShouldQueue
             $export->update(['status' => ExportStatus::Ready]);
         }
 
-        Notification::make()
-            ->title('Render TTD Gagal')
-            ->body('Gagal memperbarui PDF setelah tanda tangan. Silakan coba tanda tangani ulang.')
-            ->danger()
-            ->sendToDatabase($export->user);
+        if ($export->user) {
+            Notification::make()
+                ->title('Render TTD Gagal')
+                ->body('Gagal memperbarui PDF setelah tanda tangan. Silakan coba tanda tangani ulang.')
+                ->danger()
+                ->sendToDatabase($export->user);
+        }
     }
 }

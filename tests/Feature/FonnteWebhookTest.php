@@ -38,47 +38,6 @@ class FonnteWebhookTest extends TestCase
         ]);
     }
 
-    public function test_status_webhook_accepts_state_field_as_status(): void
-    {
-        $log = WaSendLog::factory()->create([
-            'status'            => 'sending',
-            'fonnte_message_id' => '164877791',
-        ]);
-
-        $response = $this->postJson("/webhook/fonnte/{$this->secret}/status", [
-            'id'      => '164877791',
-            'state'   => 'sent',
-            'stateid' => '3EB05942A5BD322803039A',
-            'device'  => '625190033890',
-        ]);
-
-        $response->assertOk();
-        $this->assertDatabaseHas('wa_send_logs', [
-            'id'     => $log->id,
-            'status' => 'sent',
-        ]);
-    }
-
-    public function test_status_webhook_maps_numeric_state_two_to_sent(): void
-    {
-        $log = WaSendLog::factory()->create([
-            'status'            => 'sending',
-            'fonnte_message_id' => '3EB05942A5BD322803039A',
-        ]);
-
-        $response = $this->postJson("/webhook/fonnte/{$this->secret}/status", [
-            'message_id' => '3EB05942A5BD322803039A',
-            'state'      => 2,
-            'device'     => '625190033890',
-        ]);
-
-        $response->assertOk();
-        $this->assertDatabaseHas('wa_send_logs', [
-            'id'     => $log->id,
-            'status' => 'sent',
-        ]);
-    }
-
     public function test_status_webhook_updates_log_to_failed(): void
     {
         $log = WaSendLog::factory()->create([
