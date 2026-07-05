@@ -8,6 +8,7 @@ use App\Jobs\ExpireRevisionRequestsJob;
 use App\Jobs\GeneratePdsaRecordsJob;
 use App\Jobs\GenerateAtlRecordsJob;
 use App\Jobs\LockSubmissionPeriodsJob;
+use App\Jobs\ReconcileStuckWaSending;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Artisan;
@@ -27,6 +28,7 @@ Schedule::command('activitylog:clean --days=365')->monthly()->withoutOverlapping
 Schedule::command('model:prune', ['--model' => [DatabaseNotification::class]])->weekly()->withoutOverlapping();
 Schedule::job(new CleanupExpiredExportsJob())->dailyAt('02:00')->withoutOverlapping();
 Schedule::job(new PollFonnteDevice())->everyMinute()->withoutOverlapping();
+Schedule::job(new ReconcileStuckWaSending())->everyFiveMinutes()->withoutOverlapping();
 Schedule::job(new ExpireRevisionRequestsJob())->dailyAt('01:00')->withoutOverlapping();
 Schedule::command('backup:clean')->dailyAt('02:30')->withoutOverlapping();
 Schedule::command('backup:run')->dailyAt('02:45')->withoutOverlapping();

@@ -744,6 +744,7 @@ class MonitoringPengisian extends Component
             : 0;
 
         $context = [
+            'app_url' => WaEventType::ManualReminder->appUrl(),
             'unit_name' => $unit->name,
             'pic_name' => $unit->picUser?->name ?? '-',
             'month_year' => $targetMonth->translatedFormat('F Y'),
@@ -809,6 +810,7 @@ class MonitoringPengisian extends Component
             message: $this->waMessage,
             unitId: $data['unit']->id,
             triggerLabel: 'manual_reminder_livewire',
+            triggeredByUserId: Auth::id(),
         );
 
         if (! $log) {
