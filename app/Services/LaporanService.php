@@ -228,8 +228,8 @@ class LaporanService
 
         $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
             ->whereIn('mapping_id', $mappings->pluck('id'))
-            ->whereYear('input_date', $year)
-            ->whereMonth('input_date', $month)
+            ->where('input_date', '>=', $startOfMonth)
+            ->where('input_date', '<', $startOfMonth->copy()->addMonth())
             ->get()
             ->groupBy('mapping_id')
             ->map(fn ($inputs) => $inputs->keyBy(fn ($i) => $i->input_date->timezone(config('app.timezone'))->day));

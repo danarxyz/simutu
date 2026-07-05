@@ -479,14 +479,15 @@ class AdminHome extends Page
     {
         $year  = today()->year;
         $month = today()->month;
+        $startOfMonth = Carbon::create($year, $month, 1)->startOfMonth();
 
         $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
             ->with([
                 'bookIndicator',
                 'dailyInputs' => fn ($q) => $q
-                    ->whereYear('input_date', $year)
-                    ->whereMonth('input_date', $month),
+                    ->where('input_date', '>=', $startOfMonth)
+                    ->where('input_date', '<', $startOfMonth->copy()->addMonth()),
             ])
             ->get();
 

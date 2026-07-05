@@ -6,6 +6,7 @@ use App\Filament\Admin\Pages\AdminHome;
 use App\Models\AtlRecord;
 use App\Models\Book;
 use App\Models\BookIndicator;
+use App\Models\DailyInput;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
@@ -163,5 +164,67 @@ class AdminHomeSetupStateTest extends TestCase
             ->assertSee('belum selesaikan PDSA')
             ->assertSee('belum selesaikan ATL')
             ->assertSee('Kirim Teguran');
+    }
+
+    public function test_indicator_summary_hanya_hitung_input_pada_bulan_berjalan(): void
+    {
+        $this->travelTo('2026-07-15 08:00:00');
+
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => 2026]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => array_merge($indicator->toArray(), [
+                'target_pencapaian' => 75,
+                'target_type' => 'maximize',
+            ]),
+        ]);
+
+        $mapping = IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        SubmissionPeriod::withoutGlobalScopes()->create([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => 7,
+            'period_year' => 2026,
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        // Di luar bulan berjalan — harus DIABAIKAN meski achievement-nya "tercapai".
+        DailyInput::withoutGlobalScopes()->create([
+            'mapping_id' => $mapping->id,
+            'input_date' => '2026-06-30',
+            'numerator_value' => 10,
+            'denominator_value' => 10,
+            'entered_by' => $operator->id,
+        ]);
+
+        // Awal bulan berjalan — harus IKUT terhitung.
+        DailyInput::withoutGlobalScopes()->create([
+            'mapping_id' => $mapping->id,
+            'input_date' => '2026-07-01',
+            'numerator_value' => 8,
+            'denominator_value' => 10,
+            'entered_by' => $operator->id,
+        ]);
+
+        Livewire::test(AdminHome::class)
+            ->assertSet('indicatorSummary', [
+                'tercapai' => 1,
+                'tidakTercapai' => 0,
+                'belumAda' => 0,
+            ]);
     }
 }
