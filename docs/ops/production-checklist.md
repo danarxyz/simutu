@@ -1,9 +1,12 @@
 # Production Readiness Checklist — SIMUTU
 **Rumah Sakit Prima Medika**
 Versi: 1.0 | Tanggal: 2026-05-08
+**Re-verifikasi kode: 2026-07-05**
 
 Checklist ini mencakup semua layer dari browser user hingga server.
 Setiap item harus ✅ sebelum go-live.
+
+> **Catatan re-verifikasi:** Item yang bisa dicek dari isi repo (nginx config, `docker-compose.yml`, migration, `config/*.php`, `routes/console.php`) sudah diverifikasi ulang dan statusnya diupdate. Item yang butuh akses live server (DNS, sertifikat TLS aktual, isi `.env` production/staging, bucket R2, UptimeRobot) **tidak bisa diverifikasi dari sesi ini** — statusnya dibiarkan apa adanya sampai ada yang mengecek langsung di server. Gunakan `docker/check-env-security.sh <path-.env>` untuk mengecek Layer 5 di server manapun.
 
 ---
 
@@ -23,11 +26,11 @@ Setiap item harus ✅ sebelum go-live.
 
 | # | Item | Cara Verifikasi | Status |
 |---|------|----------------|--------|
-| 2.1 | Nginx listen port 443 + SSL certificate terpasang | `curl -I https://simutu.rsprimamedika.com` | ❌ Belum di nginx conf |
-| 2.2 | HTTP (port 80) redirect ke HTTPS otomatis | `curl -I http://simutu.rsprimamedika.com` → 301 | ❌ Belum di nginx conf |
+| 2.1 | Nginx listen port 443 + SSL certificate terpasang | `curl -I https://simutu.rsprimamedika.com` | ⚠️ Arsitektur berubah — nginx sekarang `listen 80` saja dan redirect berdasarkan `X-Forwarded-Proto` (asumsi TLS di-terminate di reverse proxy/Tailscale di depan nginx, bukan di nginx langsung). Perlu dipastikan proxy tersebut benar-benar ada & terkonfigurasi di server production. |
+| 2.2 | HTTP (port 80) redirect ke HTTPS otomatis | `curl -I http://simutu.rsprimamedika.com` → 301 | ✅ Ada di `docker/nginx/default.conf` via `X-Forwarded-Proto` check (verifikasi kode, belum dicek live) |
 | 2.3 | SSL certificate valid (Let's Encrypt atau sertifikat RS) | `openssl s_client -connect simutu.rsprimamedika.com:443` | ⏳ |
 | 2.4 | TLS 1.2+ only — TLS 1.0/1.1 disabled | `nmap --script ssl-enum-ciphers` | ⏳ |
-| 2.5 | HSTS header di response: `Strict-Transport-Security: max-age=31536000` | `curl -I https://...` | ❌ Belum (bagian security headers) |
+| 2.5 | HSTS header di response: `Strict-Transport-Security: max-age=31536000` | `curl -I https://...` | ✅ Ada di `docker/nginx/default.conf` (verifikasi kode, belum dicek live) |
 
 **Perubahan yang diperlukan di `docker/nginx/default.conf`:**
 ```nginx
@@ -60,30 +63,19 @@ server {
 
 | # | Item | Cara Verifikasi | Status |
 |---|------|----------------|--------|
-| 3.1 | `server_tokens off` — Nginx version tidak di-expose | `curl -I https://...` → tidak ada `Server: nginx/x.x.x` | ❌ Missing |
-| 3.2 | `X-Frame-Options: SAMEORIGIN` | `curl -I https://...` | ❌ Missing |
-| 3.3 | `X-Content-Type-Options: nosniff` | `curl -I https://...` | ❌ Missing |
-| 3.4 | `X-XSS-Protection: 1; mode=block` | `curl -I https://...` | ❌ Missing |
-| 3.5 | `Referrer-Policy: strict-origin-when-cross-origin` | `curl -I https://...` | ❌ Missing |
-| 3.6 | `Permissions-Policy: geolocation=(), microphone=(), camera=()` | `curl -I https://...` | ❌ Missing |
-| 3.7 | `Content-Security-Policy` header | `curl -I https://...` | ❌ Missing |
-| 3.8 | `Strict-Transport-Security` header | `curl -I https://...` | ❌ Missing |
+| 3.1 | `server_tokens off` — Nginx version tidak di-expose | `curl -I https://...` → tidak ada `Server: nginx/x.x.x` | ✅ Ada di kode (verifikasi 2026-07-05, belum dicek live) |
+| 3.2 | `X-Frame-Options: SAMEORIGIN` | `curl -I https://...` | ✅ Ada di kode |
+| 3.3 | `X-Content-Type-Options: nosniff` | `curl -I https://...` | ✅ Ada di kode |
+| 3.4 | `X-XSS-Protection: 1; mode=block` | `curl -I https://...` | ✅ Ada di kode |
+| 3.5 | `Referrer-Policy: strict-origin-when-cross-origin` | `curl -I https://...` | ✅ Ada di kode |
+| 3.6 | `Permissions-Policy: geolocation=(), microphone=(), camera=()` | `curl -I https://...` | ✅ Ada di kode |
+| 3.7 | `Content-Security-Policy` header | `curl -I https://...` | ✅ Ada di kode (lebih lengkap dari draft awal — sudah termasuk `fonts.bunny.net`, `ui-avatars.com`, `worker-src`, dll sesuai kebutuhan asset) |
+| 3.8 | `Strict-Transport-Security` header | `curl -I https://...` | ✅ Ada di kode |
 | 3.9 | `fastcgi_read_timeout 120` sudah ada | `cat docker/nginx/default.conf` | ✅ Ada |
 | 3.10 | `location ~ /\.ht { deny all; }` — dot files blocked | `curl https://.../. env` → 403 | ✅ Ada |
 | 3.11 | `gzip_static on` sudah ada | `cat docker/nginx/default.conf` | ✅ Ada |
 
-**Perubahan yang diperlukan — tambahkan ke server block:**
-```nginx
-server_tokens off;
-
-add_header X-Frame-Options "SAMEORIGIN" always;
-add_header X-Content-Type-Options "nosniff" always;
-add_header X-XSS-Protection "1; mode=block" always;
-add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
-add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:;" always;
-```
+**✅ Sudah diterapkan** di `docker/nginx/default.conf` (verifikasi 2026-07-05) — draft di bawah ini historis, implementasi aktual sedikit lebih lengkap (CSP menambah domain font/avatar yang dipakai app).
 
 ---
 
@@ -95,12 +87,12 @@ add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsaf
 | 4.2 | Health check ada di `db` dan `redis` container | `grep healthcheck docker-compose.yml` | ✅ Sudah |
 | 4.3 | `postgres_data` volume di-mount — data tidak hilang saat container restart | `docker volume inspect simutu_postgres_data` | ✅ Sudah |
 | 4.4 | `redis_data` volume di-mount | `docker volume inspect simutu_redis_data` | ✅ Sudah |
-| 4.5 | PHP-FPM container berjalan sebagai non-root user | `docker compose exec app whoami` → bukan `root` | ⏳ Belum diverifikasi |
+| 4.5 | PHP-FPM container berjalan sebagai non-root user | `docker compose exec app whoami` → bukan `root` | ✅ `Dockerfile` punya `USER www-data` (verifikasi kode, belum dicek live) |
 | 4.6 | `POSTGRES_PASSWORD` di-set via env var (bukan hardcoded) | Sudah pakai `${POSTGRES_PASSWORD}` | ✅ Sudah |
-| 4.7 | `APP_ENV=production` di-set di server (bukan default `local`) | `docker compose exec app php artisan env` | ⚠️ Default `local` jika tidak di-set |
+| 4.7 | `APP_ENV=production` di-set di server (bukan default `local`) | `docker compose exec app php artisan env` | ✅ `docker-compose.staging.yml` set eksplisit `APP_ENV=staging` di app/horizon/scheduler (pola sama diasumsikan berlaku untuk compose production, tidak ada di repo ini) |
 | 4.8 | `.env` production tidak di-commit ke Git | `git log -- .env` → tidak ada | ✅ `.gitignore` |
-| 4.9 | Port database (5432) tidak expose ke luar Docker network | `docker-compose.yml` — tidak ada `ports: 5432:5432` | ⏳ Cek |
-| 4.10 | Port Redis (6379) tidak expose ke luar Docker network | `docker-compose.yml` — tidak ada `ports: 6379:6379` | ⏳ Cek |
+| 4.9 | Port database (5432) tidak expose ke luar Docker network | `docker-compose.yml` — tidak ada `ports: 5432:5432` | ⚠️ Dev compose expose `5433:5432` (wajar, dev-only). `docker-compose.staging.yml` override `ports: []` untuk `db` — sudah benar untuk staging. |
+| 4.10 | Port Redis (6379) tidak expose ke luar Docker network | `docker-compose.yml` — tidak ada `ports: 6379:6379` | ✅ Tidak ada mapping port redis di compose manapun |
 
 ---
 
@@ -196,7 +188,7 @@ add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsaf
 | 10.2 | `REDIS_PASSWORD` di `.env` sesuai | Laravel bisa connect Redis | ❌ Saat ini `null` |
 | 10.3 | Horizon running | `/horizon` → status `active` | ✅ Container ada |
 | 10.4 | `horizon:snapshot` terjadwal setiap 5 menit | Cek console.php | ✅ Sudah |
-| 10.5 | Queue `high`, `default`, `low` semua ada di Horizon config | `/horizon` → queues tab | ⏳ |
+| 10.5 | Queue `high`, `default`, `low` semua ada di Horizon config | `/horizon` → queues tab | ⚠️ Nama queue sudah berubah (ADR-021 Q3/Q6): sekarang `default`, `exports`, `scheduled`, `wa` — bukan `high`/`low`. Item ini perlu di-reword, bukan gagal. |
 | 10.6 | Failed jobs tabel ada | `php artisan migrate:status` | ✅ Laravel default |
 | 10.7 | Cache invalidation berjalan — edit DailyInput → cache clear | Input data → cek `capaian:*` key hilang | ✅ Observer pattern |
 
@@ -217,14 +209,14 @@ add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsaf
 
 ## Layer 12 — Backup & Disaster Recovery
 
-> **`spatie/laravel-backup` belum diinstall** — ini blocking go-live.
+> **Update 2026-07-05:** `spatie/laravel-backup` sudah terinstall dan sebagian besar terkonfigurasi. Sisa blocker: destinasi backup masih disk `local` (bukan R2 — lihat Layer 11), dan `backup:monitor` belum dijadwalkan.
 
 | # | Item | Cara Verifikasi | Status |
 |---|------|----------------|--------|
-| 12.1 | `composer require spatie/laravel-backup` | `composer show spatie/laravel-backup` | ❌ Belum install |
-| 12.2 | `config/backup.php` dikonfigurasi (bucket R2, retensi, email notif) | `php artisan vendor:publish --provider="..."` | ❌ Config tidak ada |
-| 12.3 | `backup:run`, `backup:clean`, `backup:monitor` terjadwal di console.php | `grep backup routes/console.php` | ❌ Belum terjadwal |
-| 12.4 | `backup:run --only-db` berhasil upload ke R2 | Cek bucket R2 setelah jalankan command | ❌ Belum ada R2 creds |
+| 12.1 | `composer require spatie/laravel-backup` | `composer show spatie/laravel-backup` | ✅ Terinstall (`^10.2` di `composer.json`) |
+| 12.2 | `config/backup.php` dikonfigurasi (bucket R2, retensi, email notif) | `php artisan vendor:publish --provider="..."` | ⚠️ File ada dan sebagian dikonfigurasi (`BACKUP_ARCHIVE_PASSWORD`, `BACKUP_NOTIFY_EMAIL`), tapi `'disks' => ['local']` — belum diarahkan ke R2 sesuai ADR-006 |
+| 12.3 | `backup:run`, `backup:clean`, `backup:monitor` terjadwal di console.php | `grep backup routes/console.php` | ⚠️ `backup:run` (dailyAt 02:45) dan `backup:clean` (dailyAt 02:30) sudah terjadwal. `backup:monitor` **belum** dijadwalkan — tanpa ini tidak ada alert otomatis kalau backup gagal/basi |
+| 12.4 | `backup:run --only-db` berhasil upload ke R2 | Cek bucket R2 setelah jalankan command | ❌ Masih upload ke disk local, bukan R2 (menunggu Layer 11 selesai) |
 | 12.5 | Email notifikasi dikirim jika backup gagal | Test: matikan R2 sementara → cek email | ⏳ |
 | 12.6 | Restore dari backup berhasil | Test restore ke container DB baru | ⏳ |
 | 12.7 | Pre-deploy backup dijalankan manual sebelum setiap deploy | SOP: `php artisan backup:run --only-db` | ⏳ Jadikan kebiasaan |
@@ -318,27 +310,31 @@ curl -f https://simutu.rsprimamedika.com/health
 
 ## Summary Status
 
-| Layer | Items | ✅ Siap | ❌ Perlu Kerja |
+**Update 2026-07-05:** Angka di bawah ini direvisi untuk layer yang bisa diverifikasi dari kode (TLS, Nginx, Docker, Cache & Queue, Backup). Layer lain (DNS, Environment/Secrets aktual di server, Laravel App deploy steps, Database live, File Storage R2, Monitoring, Seeder) belum direverifikasi ulang — masih perlu pengecekan langsung di server.
+
+| Layer | Items | ✅ Siap | ❌/⚠️ Perlu Kerja |
 |-------|-------|---------|---------------|
 | DNS & Domain | 3 | 0 | 3 |
-| TLS / HTTPS | 5 | 0 | 5 |
-| Nginx Web Server | 11 | 3 | 8 |
-| Docker & Infra | 10 | 5 | 5 |
-| Environment & Secrets | 16 | 4 | 12 |
+| TLS / HTTPS | 5 | 2 | 3 (arsitektur TLS-termination perlu dipastikan di server) |
+| Nginx Web Server | 11 | 11 | 0 — **selesai di level kode** |
+| Docker & Infra | 10 | 8 | 2 |
+| Environment & Secrets | 16 | 4 | 12 (gunakan `docker/check-env-security.sh` untuk cek ulang di server) |
 | Laravel App | 8 | 0 | 8 |
 | Autentikasi | 9 | 8 | 1 |
 | Otorisasi RBAC | 8 | 8 | 0 |
 | Database | 9 | 5 | 4 |
-| Cache & Queue | 7 | 4 | 3 |
-| File Storage R2 | 6 | 1 | 5 |
-| Backup & DR | 8 | 0 | 8 |
+| Cache & Queue | 7 | 4 | 3 (nama queue di 10.5 perlu di-reword, bukan gagal) |
+| File Storage R2 | 6 | 1 | 5 (ADR-006 belum diimplementasi — `config/filesystems.php` belum ada disk `r2`, `FILESYSTEM_DISK=local` di semua env) |
+| Backup & DR | 8 | 1 | 7 (package + schedule sudah ada, destinasi masih local bukan R2) |
 | Monitoring | 6 | 1 | 5 |
 | Audit & Compliance | 6 | 5 | 1 |
 | Seeder & Data Awal | 4 | 0 | 4 |
-| **Total** | **116** | **44** | **72** |
+| **Total** | **116** | **58** | **58** |
 
-**38% siap. 72 item perlu diselesaikan sebelum go-live.**
+**50% siap di level kode.** Sisa 58 item mayoritas butuh aksi di server (DNS, TLS live check, `.env` production, kredensial R2, UptimeRobot) atau keputusan produk yang belum final (migrasi ke R2).
 
-Item paling kritis yang membutuhkan perubahan kode (commit ke repo):
-1. `docker/nginx/default.conf` — HTTPS + security headers (I2, 3.1–3.10)
-2. `composer require spatie/laravel-backup` + konfigurasi (12.1–12.3)
+Item paling kritis yang masih membutuhkan perubahan kode (commit ke repo):
+1. ~~`docker/nginx/default.conf` — HTTPS + security headers~~ ✅ **Selesai**
+2. ~~`composer require spatie/laravel-backup` + konfigurasi dasar~~ ✅ **Selesai** — sisa: arahkan `config/backup.php` disk ke R2, jadwalkan `backup:monitor`
+3. Implementasi `config/filesystems.php` disk `r2` sesuai ADR-006 (belum ada sama sekali)
+4. `docs/adr/021-performance-audit.md` DEP2 — koreksi CLAUDE.md soal versi spatie/laravel-permission

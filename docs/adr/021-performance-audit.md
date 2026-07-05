@@ -1,6 +1,7 @@
 # ADR-021 — Performance Audit
 **Tanggal:** 2026-05-01
 **Status:** Accepted
+**Re-verifikasi:** 2026-07-05 — 20 dari 24 temuan sudah diperbaiki (lihat status per item). Sisa: M3, M4, L3, DEP2.
 
 ---
 
@@ -17,6 +18,8 @@ Scope audit: `LaporanService`, `BaseLaporanRs`, `LaporanUnit` (unit panel), `Mon
 ### 🔴 CRITICAL
 
 #### C1 — MonitoringPengisian L1: N+1 per unit (2N + 2 queries)
+
+**✅ Status: FIXED (verified 2026-07-05)** — `unitStats()` sekarang batch semua mapping dan input jadi 4 query total, persis sesuai fix yang diusulkan.
 
 **File:** `app/Livewire/Admin/MonitoringPengisian.php:55–131`
 
@@ -60,6 +63,8 @@ Total: **4 queries** (units + picUser + mappings + inputs) dari 42.
 
 #### C2 — `whereMonth`/`whereYear` tidak sargable — full scan tiap bulan
 
+**✅ Status: FIXED (2026-07-05)** — Diganti ke date range di `LaporanService::getDailyMatrix()` dan `AdminHome::indicatorSummary()` (dua lokasi terakhir yang masih pakai pattern ini). Dibuktikan lewat `EXPLAIN` di Postgres: query lama pakai `Bitmap Heap Scan` + `Filter` (scan semua histori mapping), query baru pakai `Index Scan` dengan kondisi penuh. Regression test ditambahkan di `AdminHomeSetupStateTest::test_indicator_summary_hanya_hitung_input_pada_bulan_berjalan`.
+
 **File:** `app/Services/LaporanService.php:33–37`, `app/Livewire/Admin/MonitoringPengisian.php:159–162`, `app/Livewire/Admin/MonitoringPengisian.php:341–346`
 
 ```php
@@ -85,6 +90,8 @@ Berlaku juga di seluruh file yang menggunakan `whereMonth`/`whereYear` pada `inp
 ### 🟠 HIGH
 
 #### H1 — `getCapaianBulanan()` loads mapping inside cache closure (redundant with caller)
+
+**✅ Status: FIXED (verified 2026-07-05)** — Snapshot mapping sekarang dicache terpisah via `getMappingSnapshot()`, dan ada `getCapaianBulananBulk()` untuk load banyak mapping sekaligus (fix jangka panjang yang diusulkan sudah diimplementasi).
 
 **File:** `app/Services/LaporanService.php:28–31`
 
@@ -122,6 +129,8 @@ $snapshot = Cache::remember("mapping:snapshot:{$mappingId}", now()->addHours(1),
 
 #### H2 — `getAgregatTriwulan()` double-load mapping
 
+**✅ Status: FIXED (verified 2026-07-05)** — Sekarang pakai `getMappingSnapshot($mappingId)` (cached), tidak ada `IndicatorUnitMapping::findOrFail()` kedua lagi. Ada juga `getAgregatTriwulanBulk()`.
+
 **File:** `app/Services/LaporanService.php:141–144`
 
 ```php
@@ -145,6 +154,8 @@ Mapping sudah dimuat di dalam `getCapaianBulanan()` (dalam closure-nya atau cach
 
 #### M1 — Missing index: `submission_periods (unit_id, period_month, period_year)`
 
+**✅ Status: FIXED** — Index `submission_periods_unit_month_year_idx` ditambahkan via migration `2026_05_03_110343_add_missing_indexes_to_submission_periods_and_indicator_unit_mappings.php`.
+
 **File:** `database/migrations/2026_04_18_100008_create_submission_periods_table.php`
 
 Unique index yang ada: `(book_id, unit_id, period_month, period_year)`.
@@ -164,6 +175,8 @@ $table->index(['unit_id', 'period_month', 'period_year']);
 
 #### M2 — Missing index: `indicator_unit_mappings (unit_id)`
 
+**✅ Status: FIXED** — Index `indicator_unit_mappings_unit_id_idx` ditambahkan di migration yang sama dengan M1.
+
 **File:** `database/migrations/2026_04_18_100006_create_indicator_unit_mappings_table.php`
 
 Unique index yang ada: `(book_indicator_id, unit_id)`.
@@ -181,6 +194,8 @@ $table->index('unit_id');
 
 #### M3 — `DailyInputForm` per-component period + input query (2 queries × N indicators)
 
+**❌ Status: BELUM DIPERBAIKI (verified 2026-07-05)** — `DailyInputForm::loadData()` masih query `SubmissionPeriod::where(...)->first()` dan `DailyInput::where(...)->first()` langsung per instance komponen. Fix (lifted state ke parent) belum diimplementasi.
+
 **File:** `app/Livewire/Unit/DailyInputForm.php:37–56`
 
 Jika halaman input harian menampilkan 15 indikator → 15 instance `DailyInputForm` → masing-masing `mount()` memanggil `loadData()`:
@@ -194,6 +209,8 @@ Jika halaman input harian menampilkan 15 indikator → 15 instance `DailyInputFo
 ---
 
 #### M4 — `InvalidateLaporanCacheListener` loads mapping on every save
+
+**❌ Status: BELUM DIPERBAIKI (verified 2026-07-05)** — Listener masih `IndicatorUnitMapping::withoutGlobalScope(...)->with('bookIndicator')->find($mappingId)` setiap `DailyInputChanged` event. Denormalisasi `unit_id`/`book_indicator_id` ke `DailyInput` belum dilakukan.
 
 **File:** `app/Listeners/InvalidateLaporanCacheListener.php:14–21`
 
@@ -210,6 +227,8 @@ Setiap kali `DailyInput::saved()` terpicu (termasuk mass-import), listener ini q
 ---
 
 #### M5 — Cache key tidak ada namespace (collision risk)
+
+**✅ Status: FIXED (verified 2026-07-05)** — Semua cache key di `LaporanService` dan `InvalidateLaporanCacheListener` sekarang prefix `{$appKey}:...` via `config('app.name')`.
 
 **File:** `app/Services/LaporanService.php:25`, `app/Listeners/InvalidateLaporanCacheListener.php`
 
@@ -237,6 +256,8 @@ Tags juga memudahkan bulk invalidation: `Cache::tags(['laporan'])->flush()` dari
 ### 🔴 CRITICAL
 
 #### Q1 — Generate & Lock jobs di-KILL sebelum selesai (timeout mismatch)
+
+**✅ Status: FIXED (verified 2026-07-05)** — Ketiga job punya `public int $timeout` eksplisit dan `onQueue('scheduled')`; `config/horizon.php` punya `supervisor-scheduled` dengan `timeout: 360`.
 
 **File:** `config/horizon.php`, `app/Jobs/GenerateAtlRecordsJob.php`, `app/Jobs/GeneratePdsaRecordsJob.php`, `app/Jobs/LockSubmissionPeriodsJob.php`
 
@@ -267,6 +288,8 @@ public function __construct()
 
 #### Q2 — Tidak ada export spam guard di application layer
 
+**✅ Status: FIXED (verified 2026-07-05)** — Guard `Export::where('user_id', ...)->where('status', 'processing')->exists()` ada di `BaseLaporanRs.php` dan `LaporanUnit.php`.
+
 **File:** `app/Filament/Admin/Pages/BaseLaporanRs.php:98–104`, `app/Filament/Unit/Pages/LaporanUnit.php:75–79`
 
 Tidak ada cek sebelum dispatch export job. User bisa klik Export berkali-kali → multiple jobs antri di `low` queue → `maxProcesses: 3` berarti 3 Gotenberg calls sekaligus per user.
@@ -295,6 +318,8 @@ Tidak ada cek sebelum dispatch export job. User bisa klik Export berkali-kali �
 ### 🟠 HIGH
 
 #### Q3 — Tidak ada queue isolation: WA, Generate, Lock bersaing di default
+
+**✅ Status: FIXED (verified 2026-07-05)** — `config/horizon.php` sudah punya `supervisor-exports`, `supervisor-scheduled`, `supervisor-wa` terpisah dari `default`.
 
 **File:** `config/horizon.php`
 
@@ -357,6 +382,8 @@ $this->onQueue('wa');
 
 #### Q7 — `GenerateAtlRecordsJob` dan `GeneratePdsaRecordsJob`: exact-day check = single point of failure
 
+**✅ Status: FIXED (verified 2026-07-05)** — Diganti jadi `$now->gte($cutoffDate) && !isset($completed[...])` — window terbuka (bukan cuma 3 hari) dengan idempotency tracking, lebih robust dari fix yang diusulkan.
+
 **File:** `app/Jobs/GenerateAtlRecordsJob.php:49–51`, `app/Jobs/GeneratePdsaRecordsJob.php`
 
 Kedua job cek apakah hari ini persis sama dengan cutoff date:
@@ -395,6 +422,8 @@ if ($now->lt($cutoffDate) || $now->gt($windowEnd)) {
 
 #### Q4 — `supervisor-1.tries: 1` tidak berpengaruh tapi misleading
 
+**✅ Status: FIXED (verified 2026-07-05)** — Tidak ada key `tries` lagi di `config/horizon.php` supervisor config.
+
 **File:** `config/horizon.php`
 
 Supervisor `tries: 1` di `defaults` terlihat seperti override global, padahal job-level `$tries`/`#[Tries]` mengoverride supervisor `tries` di Laravel. Saat ini hanya `SendWaMessageJob` yang set `$tries = 3` — job lain tidak set, jadi memang dapat `tries: 1` dari supervisor (sesuai ADR-020 untuk Generate/Lock jobs). Tapi ini implisit dan tidak terdokumentasi.
@@ -404,6 +433,8 @@ Supervisor `tries: 1` di `defaults` terlihat seperti override global, padahal jo
 ---
 
 #### Q5 — `memory_limit: 64` terlalu kecil untuk Horizon master
+
+**✅ Status: FIXED** — `config/horizon.php` sudah `'memory_limit' => 128`.
 
 **File:** `config/horizon.php:98`
 
@@ -420,9 +451,13 @@ Supervisor `tries: 1` di `defaults` terlihat seperti override global, padahal jo
 
 #### Q6 — `exports` queue saat ini bernama `low` — semantik tidak jelas
 
+**✅ Status: FIXED** — Tidak ada job yang pakai `onQueue('low')` lagi; semua sudah `exports`/`scheduled`/`wa` (lihat Q3).
+
 ---
 
 #### Q8 — `horizon:snapshot` tidak dijadwalkan
+
+**✅ Status: FIXED** — `Schedule::command('horizon:snapshot')->everyFiveMinutes()` ada di `routes/console.php`.
 
 **File:** `routes/console.php`
 
@@ -460,6 +495,8 @@ Nama `low` mengimplikasikan prioritas rendah, padahal export jobs adalah user-fa
 
 #### L1 — `graceDays` query tanpa cache
 
+**✅ Status: FIXED (verified 2026-07-05)** — `graceDays()` sekarang `Cache::remember('setting:grace_period_days', now()->addHour(), ...)`.
+
 **File:** `app/Livewire/Admin/MonitoringPengisian.php:42–44`
 
 ```php
@@ -483,6 +520,8 @@ return (int) Cache::remember('setting:grace_period_days', now()->addHour(), fn()
 
 #### L2 — `selectedUnitName` fires separate query
 
+**✅ Status: FIXED (verified 2026-07-05)** — Sekarang `$this->unitStats->firstWhere(fn ($s) => $s['unit']->id === $this->selectedUnitId)['unit']->name`, tidak query ulang.
+
 **File:** `app/Livewire/Admin/MonitoringPengisian.php:232–235`
 
 ```php
@@ -500,6 +539,8 @@ Saat di L2/L3/L4, ini query `units` padahal unit sudah termuat di `unitStats` co
 ---
 
 #### L3 — `getCapaianBulananUnit` outer cache wraps inner caches (redundant)
+
+**❌ Status: BELUM DIPERBAIKI (verified 2026-07-05)** — Masih ada double-cache layer. Fungsional benar, tidak ada bug, tapi tetap kosmetik/redundan sesuai temuan asli.
 
 **File:** `app/Services/LaporanService.php:70–83`
 
@@ -525,9 +566,13 @@ CLAUDE.md section "Spatie Laravel Permission v7" menyatakan sudah upgrade ke v7,
 
 **Fix:** Verifikasi versi aktual di `composer.lock`. Sinkronkan `composer.json` dan CLAUDE.md.
 
+**❌ Status: BELUM DIPERBAIKI (verified 2026-07-05)** — `composer.lock` konfirmasi versi terinstall aktual adalah **6.25.0**. `composer.json` akurat (`^6.0`). CLAUDE.md yang salah — masih klaim "sudah upgrade ke v7" padahal tidak. Perlu dikoreksi di CLAUDE.md (root cause: dokumen ditulis mendahului rencana upgrade yang belum pernah dieksekusi).
+
 ---
 
 ### 🟠 OPS1 — `activity_log` tidak di-prune → disk + query bottleneck jangka panjang
+
+**✅ Status: FIXED** — `Schedule::command('activitylog:clean --days=365')->monthly()->withoutOverlapping()` ada di `routes/console.php`.
 
 **File:** `routes/console.php`
 
@@ -545,6 +590,8 @@ Schedule::command('activitylog:clean --days=365')->monthly();
 
 ### 🟡 OPS2 — `notifications` table tidak di-prune
 
+**✅ Status: FIXED** — `Schedule::command('model:prune', ['--model' => [DatabaseNotification::class]])->weekly()->withoutOverlapping()` ada di `routes/console.php`.
+
 **File:** `routes/console.php`
 
 Filament database notifications (`sendToDatabase()`) tidak pernah dihapus. Setiap bell notification = 1 row. Tidak se-kritis activity_log, tapi perlu cleanup rutin.
@@ -557,6 +604,8 @@ Schedule::command('model:prune', ['--model' => [DatabaseNotification::class]])->
 ---
 
 ### 🟠 OPS3 — `LOG_LEVEL=debug` + `LOG_STACK=single` default di `.env.example`
+
+**⚠️ Status: SEBAGIAN FIXED (verified 2026-07-05)** — `.env.example` sudah `LOG_STACK=daily` + `LOG_DAILY_DAYS=30`. `LOG_LEVEL` masih `debug` (bukan `warning` seperti diusulkan) — dianggap dapat diterima untuk template dev, tapi belum sesuai rekomendasi asli. `.env` server dev sempat drift ke `LOG_STACK=single` (ketinggalan dari template) — sudah dikoreksi 2026-07-05, log lama diarsipkan. **Staging/production `.env` belum diverifikasi** — gunakan `docker/check-env-security.sh` untuk audit di server tersebut.
 
 **File:** `.env.example:19,21`
 
@@ -573,54 +622,37 @@ LOG_DAILY_DAYS=30
 
 ## Ringkasan Severity & Estimasi Dampak
 
-| ID | Severity | File | Dampak Query |
-|----|----------|------|-------------|
-| C1 | Critical | MonitoringPengisian.php:55–131 | 42 → 4 queries (L1 render) |
-| C2 | Critical | LaporanService.php:33–37, MonitoringPengisian.php:159,341 | Index miss → seq scan semua baris |
-| H1 | High | LaporanService.php:28–31 | 2400 → ~1200 queries (cold, Tahunan RS) |
-| H2 | High | LaporanService.php:141–144 | -1 query per `getAgregatTriwulan()` cold call |
-| M1 | Medium | migration:submission_periods | Seq scan → index scan per DailyInput save |
-| M2 | Medium | migration:indicator_unit_mappings | Seq scan → index scan per unit filter |
-| M3 | Medium | DailyInputForm.php:37–56 | 30 → 2 queries per input harian page |
-| M4 | Medium | InvalidateLaporanCacheListener.php:14 | -1 query per DailyInput save |
-| M5 | Medium | LaporanService.php:25 | Cache namespace / bulk invalidation |
-| L1 | Low | MonitoringPengisian.php:42 | -1 query per monitoring render |
-| L2 | Low | MonitoringPengisian.php:232 | -1 query per L2/L3/L4 transition |
-| L3 | Low | LaporanService.php:70 | Code clarity, no perf impact |
+| ID | Severity | File | Dampak Query | Status (2026-07-05) |
+|----|----------|------|-------------|------|
+| C1 | Critical | MonitoringPengisian.php:55–131 | 42 → 4 queries (L1 render) | ✅ Fixed |
+| C2 | Critical | LaporanService.php, AdminHome.php | Index miss → seq scan semua baris | ✅ Fixed |
+| H1 | High | LaporanService.php | 2400 → ~1200 queries (cold, Tahunan RS) | ✅ Fixed |
+| H2 | High | LaporanService.php | -1 query per `getAgregatTriwulan()` cold call | ✅ Fixed |
+| M1 | Medium | migration:submission_periods | Seq scan → index scan per DailyInput save | ✅ Fixed |
+| M2 | Medium | migration:indicator_unit_mappings | Seq scan → index scan per unit filter | ✅ Fixed |
+| M3 | Medium | DailyInputForm.php:37–56 | 30 → 2 queries per input harian page | ❌ Belum |
+| M4 | Medium | InvalidateLaporanCacheListener.php:14 | -1 query per DailyInput save | ❌ Belum |
+| M5 | Medium | LaporanService.php | Cache namespace / bulk invalidation | ✅ Fixed |
+| L1 | Low | MonitoringPengisian.php | -1 query per monitoring render | ✅ Fixed |
+| L2 | Low | MonitoringPengisian.php | -1 query per L2/L3/L4 transition | ✅ Fixed |
+| L3 | Low | LaporanService.php | Code clarity, no perf impact | ❌ Belum |
 
 ---
 
 ## Keputusan Implementasi
 
-### Prioritas Tinggi — Eksekusi Segera
+**Status per 2026-07-05: 20/24 item selesai.** Sisa 4 item di bawah ini.
 
-1. **Q7** — Ubah exact-day check ke window 3 hari di GenerateAtl/PdsaRecordsJob
-2. **Q1** — Pindahkan Generate/Lock jobs ke `low` queue (fix sementara sambil tunggu ADR-020)
-3. **C2** — Ganti `whereMonth`/`whereYear` ke date range di seluruh codebase
-4. **M1, M2** — Tambah migration untuk missing indexes
-5. **C1** — Batch queries di `unitStats()`
-6. **OPS3** — Fix `LOG_LEVEL` dan `LOG_STACK` di `.env.example`
-7. **OPS1** — Schedule `activitylog:clean` + `horizon:snapshot` (Q8) di `routes/console.php`
+### Belum Dikerjakan
 
-### Prioritas Menengah
+1. **M3** — Lifted state untuk period check di `DailyInputForm` (30 → 2 queries per halaman input harian)
+2. **M4** — Denormalisasi `unit_id`/`book_indicator_id` ke `daily_inputs` untuk skip query mapping di `InvalidateLaporanCacheListener`
+3. **L3** — Hapus outer cache `getCapaianBulananUnit` yang redundan dengan inner cache (opsional, kosmetik)
+4. **DEP2** — Koreksi CLAUDE.md: masih klaim "sudah upgrade ke v7" padahal `composer.lock` konfirmasi versi aktual 6.25.0
 
-8. **Q2** — Export spam guard (natural setelah ADR-018 `exports` table)
-9. **Q3** — Queue isolation: pisah `exports`, `scheduled`, `wa` queue
-10. **H1** — Cache mapping snapshot terpisah (TTL 1 jam)
-11. **H2** — Hilangkan redundant mapping load di `getAgregatTriwulan()`
-12. **M3** — Lifted state untuk period check di DailyInputForm
-13. **M5** — Namespace cache keys
-14. **Q5** — Naikkan `memory_limit` ke 128
-15. ~~**DEP1**~~ — DIBATALKAN (v4 tidak ada sebagai stable release)
-16. **OPS2** — Schedule `notifications` prune weekly
+### Selesai (verifikasi 2026-07-05)
 
-### Prioritas Rendah
-
-17. **L1, L2** — Cache `graceDays`, pakai `unitStats` untuk unit name
-18. **L3** — Hapus outer cache `getCapaianBulananUnit` (opsional)
-19. **M4** — Denormalisasi `unit_id` ke `daily_inputs` untuk skip listener query
-20. **Q4, Q6** — Cleanup Horizon config semantik
-21. **DEP2** — Sinkronkan versi spatie-permission di composer.json dan CLAUDE.md
+Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8 (semua Horizon queue issues), C1, C2, H1, H2, M1, M2, M5, L1, L2, OPS1, OPS2 (sebagian OPS3 — lihat detail di masing-masing item). ~~DEP1~~ dibatalkan (tidak valid sejak awal).
 
 ---
 
@@ -639,21 +671,11 @@ LOG_DAILY_DAYS=30
 
 ## Komponen yang Perlu Diubah
 
-| Komponen | Perubahan |
+Semua item di tabel asli sudah dieksekusi (`config/horizon.php`, job queue assignments, export guard, `MonitoringPengisian.php`, `LaporanService.php` date range/cache, migration index) **kecuali** yang masih tersisa:
+
+| Komponen | Perubahan tersisa |
 |----------|-----------|
-| `config/horizon.php` | Q1 fix sementara → pindah ke low; Q3: tambah supervisor-exports/scheduled/wa; Q5: memory_limit 128 |
-| `app/Jobs/GenerateAtlRecordsJob.php` | Q1: `$this->onQueue('low')` sementara, lalu 'scheduled' setelah Q3 |
-| `app/Jobs/GeneratePdsaRecordsJob.php` | Q1: sama |
-| `app/Jobs/LockSubmissionPeriodsJob.php` | Q1: sama |
-| `app/Jobs/ExportLaporanPdfJob.php` | Q3: ganti `onQueue('low')` → `onQueue('exports')` |
-| `app/Jobs/ExportLaporanExcelJob.php` | Q3: sama |
-| `app/Jobs/ExportPdsaPdfJob.php` | Q3: sama |
-| `app/Jobs/SendWaMessageJob.php` | Q3: `$this->onQueue('wa')` |
-| `app/Jobs/CheckWaScheduleJob.php` | Q3: `$this->onQueue('wa')` |
-| Action export di `BaseLaporanRs.php` dan `LaporanUnit.php` | Q2: guard cek `exports.status = processing` sebelum dispatch |
-| `app/Livewire/Admin/MonitoringPengisian.php` | C1: batch unitStats queries; L1: cache graceDays; L2: unit name dari collection |
-| `app/Services/LaporanService.php` | C2: date range; H1: cache snapshot; H2: hapus redundant load; M5: namespace key; L3: hapus outer cache |
-| `app/Livewire/Unit/DailyInputForm.php` | M3: lifted period check ke parent |
-| `app/Listeners/InvalidateLaporanCacheListener.php` | M4: skip mapping load jika data tersedia di event |
-| Migration baru | M1: index submission_periods; M2: index indicator_unit_mappings |
-| Semua file yang pakai `whereMonth`/`whereYear` pada `input_date` | C2: date range query |
+| `app/Livewire/Unit/DailyInputForm.php` | M3: lifted period check ke parent — belum dikerjakan |
+| `app/Listeners/InvalidateLaporanCacheListener.php` | M4: skip mapping load jika data tersedia di event — belum dikerjakan |
+| `app/Services/LaporanService.php` | L3: hapus outer cache `getCapaianBulananUnit` — belum dikerjakan (opsional) |
+| `CLAUDE.md` | DEP2: koreksi klaim versi spatie/laravel-permission (aktual 6.25.0, bukan v7) |
