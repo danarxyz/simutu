@@ -61,18 +61,6 @@ docker compose exec app php artisan migrate --seed
 
 ---
 
-## 🌐 Akses Layanan Lokal
-
-Setelah container menyala, Anda dapat mengakses layanan berikut di peramban Anda:
-
-| Layanan | URL | Kredensial Bawaan |
-| :--- | :--- | :--- |
-| **SIMUTU Panel** | [http://localhost:8000/admin](http://localhost:8000/admin) | **Username:** `admin` <br> **Password:** *Sesuai nilai `ADMIN_DEFAULT_PASSWORD` di `.env`* |
-| **Laravel Horizon** | [http://localhost:8000/horizon](http://localhost:8000/horizon) | Akses khusus Administrator |
-| **Mailpit Console** | [http://localhost:8025](http://localhost:8025) | Tidak memerlukan login |
-
----
-
 ## 📂 Struktur Repositori & Kontribusi
 
 - `/app` — Logika inti aplikasi (Models, Controllers, Livewire, Services).
