@@ -125,7 +125,8 @@ class AuditLogResourceTest extends TestCase
 
         $this->actingAs($this->manager);
         Livewire::test(ListAuditLogs::class)
-            ->assertCountTableRecords(1);
+            // +1 for the SubmissionPeriod created by IndicatorUnitMappingObserver (ADR-022)
+            ->assertCountTableRecords(2);
     }
 
     public function test_tidak_tampilkan_log_dari_unit_lain(): void
@@ -154,6 +155,9 @@ class AuditLogResourceTest extends TestCase
 
         $this->actingAs($this->manager);
         Livewire::test(ListAuditLogs::class)
-            ->assertCountTableRecords(2);
+            // +1 for the SubmissionPeriod created by IndicatorUnitMappingObserver (ADR-022);
+            // only mapping1's period is created because ensureForUnit() resolves to the
+            // first active book, and mapping2's book isn't that one in this fixture.
+            ->assertCountTableRecords(3);
     }
 }
