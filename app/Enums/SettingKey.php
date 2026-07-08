@@ -26,6 +26,12 @@ enum SettingKey: string
     case WaCancelWindowSeconds = 'wa_cancel_window_seconds';
     case FonnteToken = 'fonnte_token';
     case FonnteWebhookSecret = 'fonnte_webhook_secret';
+    case DiskUsageWarnPercent = 'disk_usage_warn_percent';
+    case DiskUsageDangerPercent = 'disk_usage_danger_percent';
+    case LogFileSizeAlertMb = 'log_file_size_alert_mb';
+    case FailedJobAlertThreshold = 'failed_job_alert_threshold';
+    case FailedJobAlertWindowMinutes = 'failed_job_alert_window_minutes';
+    case MonitorAlertCooldownMinutes = 'monitor_alert_cooldown_minutes';
 
     public function default(): mixed
     {
@@ -52,6 +58,12 @@ enum SettingKey: string
             self::WaCancelWindowSeconds => 120,
             self::FonnteToken => '',
             self::FonnteWebhookSecret => '',
+            self::DiskUsageWarnPercent => 80,
+            self::DiskUsageDangerPercent => 90,
+            self::LogFileSizeAlertMb => 1024,
+            self::FailedJobAlertThreshold => 10,
+            self::FailedJobAlertWindowMinutes => 15,
+            self::MonitorAlertCooldownMinutes => 60,
         };
     }
 

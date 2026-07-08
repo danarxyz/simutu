@@ -7,6 +7,8 @@ use App\Jobs\ExpireRevisionRequestsJob;
 use App\Jobs\GeneratePdsaRecordsJob;
 use App\Jobs\GenerateAtlRecordsJob;
 use App\Jobs\LockSubmissionPeriodsJob;
+use App\Jobs\MonitorDiskSpaceJob;
+use App\Jobs\MonitorQueueHealthJob;
 use App\Jobs\ReconcileStuckWaSending;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Notifications\DatabaseNotification;
@@ -38,3 +40,5 @@ Schedule::job(new ReconcileStuckWaSending())->everyFiveMinutes()->withoutOverlap
 Schedule::job(new ExpireRevisionRequestsJob())->dailyAt('01:00')->withoutOverlapping();
 Schedule::exec("timeout 300 {$phpBinary} {$artisan} backup:clean")->dailyAt('02:30')->withoutOverlapping();
 Schedule::exec("timeout 1800 {$phpBinary} {$artisan} backup:run")->dailyAt('02:45')->withoutOverlapping();
+Schedule::job(new MonitorDiskSpaceJob())->everyFiveMinutes()->withoutOverlapping();
+Schedule::job(new MonitorQueueHealthJob())->everyFiveMinutes()->withoutOverlapping();
