@@ -29,13 +29,12 @@ class SyncSubmissionPeriodsTest extends TestCase
             'snapshot_data' => ['target' => 100], // minimal valid JSON
         ]);
 
+        // IndicatorUnitMappingObserver (ADR-022) already creates the period on save,
+        // so this command's job is to be a safe, idempotent no-op re-run, not a first creation.
         IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
             'unit_id' => $unit->id,
         ]);
-
-        // Assert before
-        $this->assertDatabaseCount('submission_periods', 0);
 
         // Act
         $this->artisan('app:sync-submission-periods')->assertSuccessful();
