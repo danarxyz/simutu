@@ -6,14 +6,32 @@ namespace App\Jobs;
 
 use App\Enums\RevisionStatus;
 use App\Models\RevisionRequest;
+use App\Models\User;
 use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 
+#[Tries(1)]
+#[FailOnTimeout]
 class ExpireRevisionRequestsJob implements ShouldQueue
 {
     use Queueable;
+
+    public int $timeout = 120;
+
+    public function __construct()
+    {
+        $this->onQueue('scheduled');
+    }
+
+    /** @return array<int, string> */
+    public function tags(): array
+    {
+        return ['scheduler', 'revision-requests'];
+    }
 
     public function handle(): void
     {
@@ -37,5 +55,16 @@ class ExpireRevisionRequestsJob implements ShouldQueue
                     }
                 }
             });
+    }
+
+    public function failed(?\Throwable $exception): void
+    {
+        $admins = User::role('admin')->get();
+
+        Notification::make()
+            ->title('Kadaluarsa Pengajuan Buka Periode Gagal')
+            ->body('Proses otomatis kadaluarsa pengajuan buka periode gagal. Periksa dan proses manual jika perlu.')
+            ->danger()
+            ->sendToDatabase($admins);
     }
 }

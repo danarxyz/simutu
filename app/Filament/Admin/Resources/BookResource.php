@@ -9,6 +9,7 @@ use App\Filament\Admin\Resources\BookResource\RelationManagers\BookIndicatorsRel
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\IndicatorUnitMapping;
+use App\Services\SubmissionPeriodService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -355,6 +356,8 @@ class BookResource extends Resource
         $record->update(['status' => BookStatus::Active]);
         Cache::forget('books.active_book_widget.id');
         $record->pendingActivityReason = null;
+
+        app(SubmissionPeriodService::class)->ensureForBook($record);
 
         LogBatch::endBatch();
 

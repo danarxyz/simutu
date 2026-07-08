@@ -12,6 +12,8 @@ class DatabaseSeeder extends Seeder
             RolesAndPermissionsSeeder::class,
             SettingsSeeder::class,
             AdminUserSeeder::class,
+            WaDefaultTemplatesSeeder::class,
+            WaDefaultRulesSeeder::class,
         ]);
 
         if (app()->isLocal()) {

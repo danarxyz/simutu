@@ -4,17 +4,30 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Models\User;
 use App\Models\WaSendLog;
+use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Redis;
 
+#[Tries(1)]
+#[FailOnTimeout]
 class ReleaseHeldWaMessages implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $timeout = 120;
+
+    public function __construct()
+    {
+        $this->onQueue('wa');
+    }
 
     public function handle(): void
     {
@@ -34,5 +47,16 @@ class ReleaseHeldWaMessages implements ShouldQueue
             });
 
         Redis::set('wa:breaker:held_count', 0);
+    }
+
+    public function failed(?\Throwable $exception): void
+    {
+        $admins = User::role('admin')->get();
+
+        Notification::make()
+            ->title('Rilis Pesan WA Tertahan Gagal')
+            ->body('Proses otomatis merilis pesan WA yang tertahan gagal. Periksa dan proses manual jika perlu.')
+            ->danger()
+            ->sendToDatabase($admins);
     }
 }

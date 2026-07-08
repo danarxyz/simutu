@@ -47,12 +47,14 @@ class DailyInputFormTest extends TestCase
             'unit_id' => $this->unit->id,
         ]);
         
-        // Create open period
-        SubmissionPeriod::create([
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan;
+        // updateOrCreate hanya memastikan is_open sesuai kebutuhan test.
+        SubmissionPeriod::updateOrCreate([
             'book_id' => $book->id,
             'unit_id' => $this->unit->id,
             'period_month' => now()->month,
             'period_year' => now()->year,
+        ], [
             'is_open' => true,
         ]);
     }

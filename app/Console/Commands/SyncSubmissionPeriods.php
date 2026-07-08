@@ -4,8 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\BookStatus;
 use App\Models\Book;
-use App\Models\SubmissionPeriod;
-use App\Models\Unit;
+use App\Services\SubmissionPeriodService;
 use Illuminate\Console\Command;
 
 class SyncSubmissionPeriods extends Command
@@ -26,39 +25,27 @@ class SyncSubmissionPeriods extends Command
 
     /**
      * Execute the console command.
+     *
+     * Daily safety net for SubmissionPeriodService::ensureForBook(): catches month
+     * rollover and any mapping created outside the observer (seeders, raw SQL).
      */
-    public function handle()
+    public function handle(SubmissionPeriodService $service)
     {
         $book = Book::where('status', BookStatus::Active)->first();
-        if (!$book) {
+        if (! $book) {
             $this->warn('No active book found.');
+
             return;
         }
 
-        $month = now()->month;
-        $year = now()->year;
+        $unitsProcessed = $service->ensureForBook($book);
 
-        // Find units that have mappings in this book
-        $units = Unit::whereHas('mappings.bookIndicator', function ($query) use ($book) {
-            $query->where('book_id', $book->id);
-        })->get();
-
-        if ($units->isEmpty()) {
+        if ($unitsProcessed === 0) {
             $this->info('No units found with active mappings for the current book.');
+
             return;
         }
 
-        foreach ($units as $unit) {
-            SubmissionPeriod::firstOrCreate([
-                'book_id' => $book->id,
-                'unit_id' => $unit->id,
-                'period_month' => $month,
-                'period_year' => $year,
-            ], [
-                'is_open' => true,
-            ]);
-        }
-
-        $this->info("Submission periods synced for {$month}/{$year}.");
+        $this->info("Submission periods synced for {$unitsProcessed} unit(s), ".now()->format('n/Y').'.');
     }
 }

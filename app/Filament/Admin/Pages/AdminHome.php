@@ -19,6 +19,7 @@ use App\Models\Setting;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
+use App\Models\WaSendLog;
 use Carbon\Carbon;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Cache;
@@ -298,11 +299,14 @@ class AdminHome extends Page
         /*
          * Priority order (lower = more urgent):
          * 1 = TTD pending (personal, blocking dokumen)
-         * 2 = Unit belum isi, deadline ≤ 2 hari (critical)
-         * 3 = Revision request pending (unit menunggu admin)
-         * 4 = Unit belum isi, deadline 3–7 hari (attention)
-         * 5 = PDSA/ATL overdue > 2 bulan
-         * 6 = PDSA/ATL overdue 1–2 bulan
+         * 2 = Backlog notifikasi WA (held/stuck/gagal aman-retry)
+         * 3 = Unit aktif tanpa indikator ATAU tanpa PIC (konfigurasi rusak: Input
+         *     Harian tidak bisa dipakai, atau 12 jenis notifikasi WA gagal senyap)
+         * 4 = Unit belum isi, deadline ≤ 2 hari (critical)
+         * 5 = Revision request pending (unit menunggu admin)
+         * 6 = Unit belum isi, deadline 3–7 hari (attention)
+         * 7 = PDSA/ATL overdue > 2 bulan
+         * 8 = PDSA/ATL overdue 1–2 bulan
          */
         $items        = [];
         $daysLeft     = $this->monthProgress['days_remaining'];
@@ -363,15 +367,75 @@ class AdminHome extends Page
             ];
         }
 
-        // Priority 2 — Unit belum isi, deadline ≤ 2 hari
-        // Priority 4 — Unit belum isi, deadline 3–7 hari
+        // Priority 2 — Backlog notifikasi WA (held/stuck/gagal aman-retry)
+        if (WaSendLog::hasBacklogWork()) {
+            $held      = WaSendLog::heldCount();
+            $stuck     = WaSendLog::stuckCount();
+            $breakdown = WaSendLog::failedLast24hBreakdown();
+
+            $parts = [];
+            if ($held > 0) $parts[] = "{$held} pesan tertahan";
+            if ($stuck > 0) $parts[] = "{$stuck} pesan macet di antrian";
+            if ($breakdown['retryable'] > 0) $parts[] = "{$breakdown['retryable']} pesan gagal bisa dikirim ulang";
+
+            $items[] = [
+                'priority'     => 2,
+                'group'        => 'segera',
+                'type'         => 'urgent',
+                'title'        => 'Notifikasi WA butuh tindakan',
+                'subtitle'     => implode(' · ', $parts),
+                'label'        => 'Segera',
+                'action_type'  => 'link',
+                'action_label' => 'Lihat status WA →',
+                'action_url'   => WaNotificationLog::getUrl(),
+            ];
+        }
+
+        // Priority 3 — Unit aktif tanpa indikator
+        Unit::activeWithoutIndicators()
+            ->get(['id', 'name'])
+            ->each(function (Unit $unit) use (&$items) {
+                $items[] = [
+                    'priority'     => 3,
+                    'group'        => 'segera',
+                    'type'         => 'urgent',
+                    'title'        => $unit->name . ' aktif tanpa indikator',
+                    'subtitle'     => 'Operator tidak bisa input data sampai indikator dipetakan.',
+                    'label'        => 'Segera',
+                    'action_type'  => 'link',
+                    'action_label' => 'Petakan Indikator →',
+                    'action_url'   => MappingMatrixPage::getUrl(),
+                    'unit_id'      => $unit->id,
+                ];
+            });
+
+        // Priority 3 — Unit aktif tanpa PIC
+        Unit::activeWithoutPic()
+            ->get(['id', 'name'])
+            ->each(function (Unit $unit) use (&$items) {
+                $items[] = [
+                    'priority'     => 3,
+                    'group'        => 'segera',
+                    'type'         => 'urgent',
+                    'title'        => $unit->name . ' aktif tanpa PIC',
+                    'subtitle'     => 'Notifikasi WA otomatis (pengingat, PDSA, ATL, dll) tidak terkirim untuk unit ini.',
+                    'label'        => 'Segera',
+                    'action_type'  => 'link',
+                    'action_label' => 'Tetapkan PIC →',
+                    'action_url'   => UnitResource::getUrl('edit', ['record' => $unit]),
+                    'unit_id'      => $unit->id,
+                ];
+            });
+
+        // Priority 4 — Unit belum isi, deadline ≤ 2 hari
+        // Priority 6 — Unit belum isi, deadline 3–7 hari
         foreach ($this->todayUnitStatus as $unit) {
             if ($unit['status'] !== 'empty' || $unit['total'] === 0) continue;
             if ($daysLeft > 7) continue;
 
             $isUrgent = $daysLeft <= 2;
             $items[]  = [
-                'priority'     => $isUrgent ? 2 : 4,
+                'priority'     => $isUrgent ? 4 : 6,
                 'group'        => $isUrgent ? 'segera' : 'hari_ini',
                 'type'         => $isUrgent ? 'urgent' : 'attention',
                 'title'        => $unit['name'] . ' belum mengisi',
@@ -384,7 +448,7 @@ class AdminHome extends Page
             ];
         }
 
-        // Priority 3 — Revision request pending
+        // Priority 5 — Revision request pending
         RevisionRequest::where('status', 'pending')
             ->with(['submissionPeriod.unit', 'user'])
             ->get()
@@ -395,7 +459,7 @@ class AdminHome extends Page
                         ->translatedFormat('M Y')
                     : '-';
                 $items[] = [
-                    'priority'     => 3,
+                    'priority'     => 5,
                     'group'        => 'segera',
                     'type'         => 'urgent',
                     'title'        => $unitName . ' mengajukan unlock periode',
@@ -407,7 +471,7 @@ class AdminHome extends Page
                 ];
             });
 
-        // Priority 5 & 6 — PDSA overdue (expired bila >= triage_overdue_expiry_months)
+        // Priority 7 & 8 — PDSA overdue (expired bila >= triage_overdue_expiry_months)
         PdsaRecord::withoutGlobalScope(UnitScope::class)
             ->whereIn('status', ['pending', 'returned'])
             ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
@@ -424,7 +488,7 @@ class AdminHome extends Page
                 $quarter       = 'TW ' . $pdsa->trigger_quarter . '/' . $pdsa->trigger_year_start;
 
                 $items[] = [
-                    'priority'     => $monthsOverdue > 2 ? 5 : 6,
+                    'priority'     => $monthsOverdue > 2 ? 7 : 8,
                     'group'        => $monthsOverdue > 2 ? 'hari_ini' : 'lainnya',
                     'type'         => 'attention',
                     'title'        => $unitName . ' belum selesaikan PDSA',
@@ -438,7 +502,7 @@ class AdminHome extends Page
                 ];
             });
 
-        // Priority 5 & 6 — ATL overdue (expired bila >= triage_overdue_expiry_months)
+        // Priority 7 & 8 — ATL overdue (expired bila >= triage_overdue_expiry_months)
         AtlRecord::withoutGlobalScope(UnitScope::class)
             ->whereIn('status', ['pending', 'returned'])
             ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
@@ -455,7 +519,7 @@ class AdminHome extends Page
                 $period        = Carbon::create($atl->period_year, $atl->period_month, 1)->translatedFormat('M Y');
 
                 $items[] = [
-                    'priority'     => $monthsOverdue > 2 ? 5 : 6,
+                    'priority'     => $monthsOverdue > 2 ? 7 : 8,
                     'group'        => $monthsOverdue > 2 ? 'hari_ini' : 'lainnya',
                     'type'         => 'attention',
                     'title'        => $unitName . ' belum selesaikan ATL',

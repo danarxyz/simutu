@@ -73,16 +73,18 @@ class EditUser extends EditRecord
 
                     $message = "Halo {$this->record->name}, akun SIMUTU Anda telah dinonaktifkan.\n\nAlasan: {$data['reason']}\n\nHubungi admin jika ada pertanyaan.";
 
-                    app(WaNotificationService::class)->dispatchDirect(
+                    $service = app(WaNotificationService::class);
+                    $log = $service->dispatchDirect(
                         phone: $this->record->phone_number ?? '',
                         message: $message,
                         unitId: $this->record->units->first()?->id,
                         triggerLabel: 'user_deactivated',
                     );
+                    $outcome = $service->describeOutcome($log);
 
                     Notification::make()
                         ->title('Pengguna dinonaktifkan')
-                        ->body('Notifikasi WA dikirim ke nomor terdaftar.')
+                        ->body($outcome['color'] === 'success' ? 'Notifikasi WA diantrikan ke nomor terdaftar.' : $outcome['title'])
                         ->duration(3000)->success()
                         ->send();
 

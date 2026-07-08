@@ -70,9 +70,12 @@ Legenda: ✅ selesai · ⚠️ perlu aksi/verifikasi sebelum go-live · ❌ bloc
 - ⚠️ Blokir N>D di 3 layer
 - ⚠️ Kalkulasi capaian bulanan `SUM(N)/SUM(D)` dengan N=0,D=0 dikecualikan
 - ⚠️ Flow export → tanda tangan sekuensial
+- ✅ Onboarding unit baru (ADR-022): aktivasi unit terblok tanpa indikator; setelah
+  mapping, periode input langsung tersedia (event-based, bukan menunggu job harian);
+  Input Harian membedakan pesan "belum dikonfigurasi" vs "terkunci sah"
 
 ### 3.7 Handover / Dokumentasi
-- ✅ ADR 001-021, PRD, ERD, RBAC matrix tersedia
+- ✅ ADR 001-022, PRD, ERD, RBAC matrix tersedia
 - ⚠️ README "cara menjalankan" untuk reviewer/penilai magang
 - ⚠️ Ringkasan kontribusi + bukti (jumlah tes, fitur) untuk laporan
 

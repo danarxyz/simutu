@@ -13,6 +13,7 @@ use App\Models\PdsaRecord;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
+use App\Models\WaSendLog;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -89,11 +90,15 @@ class AdminHomeSetupStateTest extends TestCase
             'is_active' => true,
         ]);
 
-        SubmissionPeriod::withoutGlobalScopes()->create([
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan
+        // (SubmissionPeriodService via IndicatorUnitMappingObserver); updateOrCreate
+        // di sini hanya melengkapi opened_at, bukan membuat baris baru.
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
             'book_id' => $book->id,
             'unit_id' => $unit->id,
             'period_month' => today()->month,
             'period_year' => today()->year,
+        ], [
             'is_open' => true,
             'opened_at' => now(),
         ]);
@@ -102,6 +107,246 @@ class AdminHomeSetupStateTest extends TestCase
             ->assertDontSee('Sistem belum siap digunakan.')
             ->assertSee('Pengisian hari ini')
             ->assertSee('Status indikator');
+    }
+
+    public function test_dashboard_menampilkan_triage_backlog_wa(): void
+    {
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => today()->year]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan
+        // (SubmissionPeriodService via IndicatorUnitMappingObserver); updateOrCreate
+        // di sini hanya melengkapi opened_at, bukan membuat baris baru.
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => today()->month,
+            'period_year' => today()->year,
+        ], [
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        WaSendLog::factory()->create(['status' => 'held']);
+
+        Livewire::test(AdminHome::class)
+            ->assertSee('Notifikasi WA butuh tindakan')
+            ->assertSee('Lihat status WA');
+    }
+
+    public function test_dashboard_menampilkan_triage_unit_aktif_tanpa_indikator(): void
+    {
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => today()->year]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan
+        // (SubmissionPeriodService via IndicatorUnitMappingObserver); updateOrCreate
+        // di sini hanya melengkapi opened_at, bukan membuat baris baru.
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => today()->month,
+            'period_year' => today()->year,
+        ], [
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        $brokenUnit = Unit::factory()->create(['is_active' => true, 'name' => 'Rawat Jalan Rusak']);
+
+        Livewire::test(AdminHome::class)
+            ->assertSee('Rawat Jalan Rusak aktif tanpa indikator')
+            ->assertSee('Petakan Indikator');
+    }
+
+    public function test_dashboard_tidak_menampilkan_triage_unit_setelah_dipetakan(): void
+    {
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => today()->year]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan
+        // (SubmissionPeriodService via IndicatorUnitMappingObserver); updateOrCreate
+        // di sini hanya melengkapi opened_at, bukan membuat baris baru.
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => today()->month,
+            'period_year' => today()->year,
+        ], [
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        Livewire::test(AdminHome::class)
+            ->assertDontSee('aktif tanpa indikator');
+    }
+
+    public function test_dashboard_menampilkan_triage_unit_aktif_tanpa_pic(): void
+    {
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => today()->year]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => today()->month,
+            'period_year' => today()->year,
+        ], [
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        Unit::factory()->create(['is_active' => true, 'name' => 'Rawat Jalan Tanpa PIC']);
+
+        Livewire::test(AdminHome::class)
+            ->assertSee('Rawat Jalan Tanpa PIC aktif tanpa PIC')
+            ->assertSee('Tetapkan PIC');
+    }
+
+    public function test_dashboard_tidak_menampilkan_triage_unit_tanpa_pic_setelah_pic_ditetapkan(): void
+    {
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $pic = User::factory()->create(['is_active' => true]);
+        $pic->assignRole('penanggungjawab_unit');
+
+        $unit = Unit::factory()->create(['is_active' => true, 'pic_user_id' => $pic->id]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => today()->year]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => today()->month,
+            'period_year' => today()->year,
+        ], [
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        Livewire::test(AdminHome::class)
+            ->assertDontSee('aktif tanpa PIC');
+    }
+
+    public function test_dashboard_tidak_menampilkan_triage_wa_jika_tidak_ada_backlog(): void
+    {
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => today()->year]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan
+        // (SubmissionPeriodService via IndicatorUnitMappingObserver); updateOrCreate
+        // di sini hanya melengkapi opened_at, bukan membuat baris baru.
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => today()->month,
+            'period_year' => today()->year,
+        ], [
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        Livewire::test(AdminHome::class)
+            ->assertDontSee('Notifikasi WA butuh tindakan');
     }
 
     public function test_dashboard_operasional_merender_triage_pdsa_dan_atl_overdue(): void
@@ -136,11 +381,12 @@ class AdminHomeSetupStateTest extends TestCase
             'is_active' => true,
         ]);
 
-        SubmissionPeriod::withoutGlobalScopes()->create([
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
             'book_id' => $book->id,
             'unit_id' => $unit->id,
             'period_month' => 7,
             'period_year' => 2026,
+        ], [
             'is_open' => true,
             'opened_at' => now(),
         ]);
@@ -193,11 +439,12 @@ class AdminHomeSetupStateTest extends TestCase
             'is_active' => true,
         ]);
 
-        SubmissionPeriod::withoutGlobalScopes()->create([
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
             'book_id' => $book->id,
             'unit_id' => $unit->id,
             'period_month' => 7,
             'period_year' => 2026,
+        ], [
             'is_open' => true,
             'opened_at' => now(),
         ]);

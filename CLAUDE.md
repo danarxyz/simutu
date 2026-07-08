@@ -78,6 +78,8 @@ Hal berikut **sudah tersedia** — gunakan langsung, jangan implementasi dari no
 | Audit log subject label | Implement `tapActivity()` di Model — `$activity->properties->put('subject_label', ...)` untuk display di AuditLogResource |
 | Seed data demo lengkap (semua fitur) | `php artisan db:seed --class="Database\Seeders\DemoDataSeeder"` — orkestrator idempotent, tidak terikat `isLocal()`, aman di VPS staging. Memanggil foundation + DevSeeder + FullDataSeeder + 5 seeder gap (SignatureRole, ExportHistory, WaSendLog, ActivityLog, Notification) |
 | Form admin panjang | Sectioned single-page (`Section` collapsible mirror infolist) + helper domain + `->live()` smart defaults + sticky action bar (theme.css). Pola di `IndicatorResource::form()`. Hindari Wizard untuk form admin yang butuh cross-check antar bagian. |
+| Buat/pastikan SubmissionPeriod bulan berjalan untuk unit | `SubmissionPeriodService::ensureForUnit($unit)` / `::ensureForBook($book)` — SSOT, dipanggil dari observer mapping + aktivasi buku + job harian. JANGAN `SubmissionPeriod::firstOrCreate()` langsung di tempat lain (lihat ADR-022) |
+| Cek unit siap diaktifkan | `Unit::hasActiveIndicators()` + `Unit::hasPic()` — unit tidak bisa diaktifkan lewat `EditUnit::toggleActive` tanpa keduanya. PIC wajib karena 12 dari 18 event WA (`resolvePicRecipient()`) gagal senyap tanpa `pic_user_id` (lihat ADR-022 §5) |
 
 ---
 
@@ -357,6 +359,7 @@ Multi-panel live, Resources organized `Admin/Unit`, RBAC per role, `unsavedChang
 | ADR-019: Notification Bell Strategy ⚠️ BACA SEBELUM CODING NOTIFIKASI | `docs/adr/019-notification-bell-strategy.md` |
 | ADR-020: Error Handling Strategy ⚠️ BACA SEBELUM CODING JOB/EXCEPTION | `docs/adr/020-error-handling-strategy.md` |
 | ADR-021: Performance Audit ⚠️ BACA SEBELUM OPTIMASI QUERY/CACHE | `docs/adr/021-performance-audit.md` |
+| ADR-022: Submission Period Lifecycle Integrity ⚠️ BACA SEBELUM UBAH LOGIKA PERIODE/ONBOARDING UNIT | `docs/adr/022-submission-period-lifecycle-integrity.md` |
 
 ---
 
@@ -615,3 +618,15 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - `AppServiceProvider::boot()`: tambah `DB::prohibitDestructiveCommands()` di blok `if ($this->app->isProduction())`, sejajar dengan `KeyGenerateCommand::prohibit()` dan `CacheClearCommand::prohibit()` yang sudah ada.
 - Menutup celah: `migrate:fresh`, `migrate:reset`, `migrate:refresh`, `db:wipe` sebelumnya bisa jalan di production kalau dipanggil dengan `--force` (flag itu bypass prompt konfirmasi `ConfirmableTrait`, TAPI tidak bypass `isProhibited()` check yang baru ditambahkan ini — command langsung `Command::FAILURE` sebelum sempat menyentuh DB).
 - Tidak menyentuh `migrate` biasa (apply migration baru) atau `db:seed` tanpa `--class` khusus — hanya perintah yang schema-destructive.
+
+### 2026-07-06 - Submission Period Lifecycle Integrity (ADR-022)
+- `SubmissionPeriodService::ensureForUnit()`/`::ensureForBook()` jadi SSOT pembuatan `SubmissionPeriod` bulan berjalan. `SyncSubmissionPeriods` (job harian 00:01) di-refactor untuk memanggil service ini, bukan duplikasi `firstOrCreate`.
+- Trigger event-based: `IndicatorUnitMappingObserver::saved()` memanggil `ensureForUnit()` saat mapping dibuat (menutup jeda ~24 jam sebelum job harian jalan); `BookResource::activateBook()` memanggil `ensureForBook()` saat buku diaktifkan. Job harian tetap jadi safety net untuk pergantian bulan dan mapping via seeder/raw SQL.
+- Hard-block: `CreateUnit` membuat unit baru `is_active=false` secara default; `EditUnit::toggleActive` menolak mengaktifkan unit yang belum punya indikator (`Unit::hasActiveIndicators()`), arahkan ke Pemetaan Matrix. Unit aktif tanpa indikator (mis. mapping diarsipkan belakangan) tertangkap di `AdminHome::triageItems()` prioritas 3 (`Unit::scopeActiveWithoutIndicators()`).
+- `InputHarian` membedakan pesan "unit belum punya indikator" (netral, tanpa tombol) vs "periode terkunci sah" (tombol "Ajukan Buka Periode" tetap ada) — sebelumnya keduanya fail-closed ke pesan "terkunci" yang sama dan tombol reopen jadi dead-end untuk periode yang tidak pernah ada.
+- Dampak ke test: mapping ke buku aktif kini otomatis membuat `SubmissionPeriod`, jadi test yang butuh state periode spesifik pakai `SubmissionPeriod::updateOrCreate()` pada kunci alami (`book_id`, `unit_id`, `period_month`, `period_year`), bukan `create()` langsung.
+
+### 2026-07-07 - Fix: Deeplink WA Input Harian Abaikan Konteks Unit
+- `InputHarian::mount()` (`app/Filament/Unit/Pages/InputHarian.php`) sebelumnya selalu default ke unit pertama milik user secara alfabetis, tanpa cara menargetkan unit tertentu dari URL. User yang punya lebih dari satu unit (fitur nyata via `User::units()` BelongsToMany + admin bisa assign multi-unit) yang klik deeplink WA soal unit tertentu bisa diam-diam mendarat di unit yang salah.
+- Fix: tambah `#[Url(as: 'unit_id', except: '')] public ?int $urlUnitId` di `InputHarian`, meniru pola yang sudah ada di `RiwayatHarian`. `mount()` pakai `urlUnitId` kalau valid milik user, fallback ke default alfabetis kalau tidak ada/tidak valid (mencegah user pilih unit yang bukan miliknya lewat URL yang dimanipulasi).
+- Semua pembangun deeplink Input Harian sekarang sertakan `unit_id`: `ValidationService::finalizeValidation()`, `RevisionRequestObserver::handleApproved()`, `RevisionRequestResource` action "Buka Periode".

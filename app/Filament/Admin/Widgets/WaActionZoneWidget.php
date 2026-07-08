@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Widgets;
 
+use App\Enums\WaEventType;
 use App\Jobs\ReleaseHeldWaMessages;
 use App\Jobs\RetryWaMessages;
 use App\Models\WaSendLog;
@@ -28,34 +29,43 @@ class WaActionZoneWidget extends Widget implements HasActions, HasSchemas
 
     public function getViewData(): array
     {
-        $stuckAfter = (int) config('wa.stuck_after_minutes', 15);
-        $heldCount = WaSendLog::where('status', 'held')->count();
-        $stuckCount = WaSendLog::whereIn('status', ['queued', 'pending'])
-            ->where('created_at', '<', now()->subMinutes($stuckAfter))
-            ->count();
-
-        $failed = WaSendLog::where('status', 'failed')
-            ->where('created_at', '>=', now()->subDay())
-            ->get(['id', 'error_message']);
-
-        $retryableCount = $failed->filter(
-            fn ($m) => WaFailureClassifier::isRetryable($m->error_message)
-        )->count();
+        $heldCount = WaSendLog::heldCount();
+        $stuckCount = WaSendLog::stuckCount();
+        $breakdown = WaSendLog::failedLast24hBreakdown();
 
         return [
             'deviceAlive' => app(WaHealthService::class)->isDeviceAlive(),
             'heldCount' => $heldCount,
             'stuckCount' => $stuckCount,
-            'retryableCount' => $retryableCount,
-            'permanentCount' => $failed->count() - $retryableCount,
-            'hasWork' => (bool) ($heldCount || $stuckCount || $retryableCount),
+            'retryableCount' => $breakdown['retryable'],
+            'permanentCount' => $breakdown['permanent'],
+            'hasWork' => (bool) ($heldCount || $stuckCount || $breakdown['retryable']),
         ];
+    }
+
+    public static function heldBreakdownSummary(): string
+    {
+        $counts = WaSendLog::where('status', 'held')
+            ->selectRaw('trigger_label, count(*) as total')
+            ->groupBy('trigger_label')
+            ->pluck('total', 'trigger_label');
+
+        if ($counts->isEmpty()) {
+            return 'Tidak ada pesan tertahan.';
+        }
+
+        $lines = $counts->map(function (int $total, ?string $triggerLabel) {
+            $label = WaEventType::tryFrom((string) $triggerLabel)?->label() ?? ($triggerLabel ?: 'Lainnya');
+
+            return "{$total} {$label}";
+        })->values()->implode(', ');
+
+        return "{$lines} akan dikirim bertahap. Pastikan nomor pengirim sudah siap.";
     }
 
     public function releaseHeldAction(): Action
     {
         $alive = app(WaHealthService::class)->isDeviceAlive();
-        $count = WaSendLog::where('status', 'held')->count();
 
         return Action::make('releaseHeld')
             ->label('Kirim pesan tertahan')
@@ -63,7 +73,7 @@ class WaActionZoneWidget extends Widget implements HasActions, HasSchemas
             ->color('warning')
             ->disabled(! $alive)
             ->requiresConfirmation()
-            ->modalDescription("{$count} pesan akan dikirim bertahap. Pastikan nomor pengirim sudah siap.")
+            ->modalDescription(fn () => self::heldBreakdownSummary())
             ->action(function () {
                 if (! app(WaHealthService::class)->isDeviceAlive()) {
                     Notification::make()

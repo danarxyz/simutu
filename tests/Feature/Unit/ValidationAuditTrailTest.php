@@ -11,11 +11,13 @@ use App\Models\IndicatorValidation;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Wa\WaCircuitBreaker;
 use App\Services\ValidationService;
 use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
@@ -159,6 +161,66 @@ class ValidationAuditTrailTest extends TestCase
 
         $this->assertArrayHasKey('subject_label', $activity->properties->toArray());
         $this->assertEquals('ICU', $activity->properties['unit_name']);
+    }
+
+    public function test_submit_returns_false_when_wa_token_not_configured(): void
+    {
+        config(['services.fonnte.token' => null]);
+
+        $this->fillMayInputs();
+        $period = SubmissionPeriod::create([
+            'book_id' => $this->book->id,
+            'unit_id' => $this->unit->id,
+            'period_year' => 2026,
+            'period_month' => 5,
+            'is_open' => true,
+            'validation_status' => null,
+        ]);
+
+        $waWillDeliver = $this->service->submit($period, $this->pengisi);
+
+        $this->assertFalse($waWillDeliver);
+    }
+
+    public function test_submit_returns_false_when_wa_circuit_breaker_open(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        Http::fake();
+        app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
+
+        $this->fillMayInputs();
+        $period = SubmissionPeriod::create([
+            'book_id' => $this->book->id,
+            'unit_id' => $this->unit->id,
+            'period_year' => 2026,
+            'period_month' => 5,
+            'is_open' => true,
+            'validation_status' => null,
+        ]);
+
+        $waWillDeliver = $this->service->submit($period, $this->pengisi);
+
+        $this->assertFalse($waWillDeliver);
+    }
+
+    public function test_submit_returns_true_when_wa_healthy(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        Http::fake();
+
+        $this->fillMayInputs();
+        $period = SubmissionPeriod::create([
+            'book_id' => $this->book->id,
+            'unit_id' => $this->unit->id,
+            'period_year' => 2026,
+            'period_month' => 5,
+            'is_open' => true,
+            'validation_status' => null,
+        ]);
+
+        $waWillDeliver = $this->service->submit($period, $this->pengisi);
+
+        $this->assertTrue($waWillDeliver);
     }
 
     public function test_submit_after_rejection_logs_resubmitted_with_context(): void

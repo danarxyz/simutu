@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Wa;
 
 use App\Models\WaSendLog;
+use Illuminate\Support\Facades\Redis;
 
 class WaFailureGuidanceService
 {
@@ -74,11 +75,23 @@ class WaFailureGuidanceService
                 'cta_target' => 'user.view',
                 'retryable' => $retryable,
             ],
+            str_contains($normalized, 'cooldown_active') => [
+                'severity' => 'info',
+                'category' => 'kuota',
+                'message' => 'Nomor ini baru saja menerima WA lain, sedang masa jeda anti-spam.'
+                    .$this->retrySuffix($this->cooldownRemainingSeconds($log)),
+                'impact' => "{$context} tertunda sampai masa jeda selesai.",
+                'safety_note' => 'Retry aman setelah masa jeda selesai, jangan kirim ulang berkali-kali dalam waktu pendek.',
+                'recommended_action' => 'Tunggu masa jeda selesai (atur di Pengaturan Sistem) sebelum kirim ulang.',
+                'cta_label' => 'Lihat Pengaturan',
+                'cta_target' => 'settings.wa',
+                'retryable' => $retryable,
+            ],
             str_contains($normalized, 'daily_quota_exceeded'),
             str_contains($normalized, 'recipient_daily_quota_exceeded') => [
                 'severity' => 'warning',
                 'category' => 'kuota',
-                'message' => 'Batas pengiriman harian tercapai.',
+                'message' => 'Batas pengiriman harian tercapai.'.$this->retrySuffix($this->secondsUntilMidnight()),
                 'impact' => "{$context} tertunda sampai kuota harian tersedia lagi.",
                 'safety_note' => 'Retry aman setelah jeda, jangan kirim ulang berkali-kali dalam waktu pendek.',
                 'recommended_action' => 'Tunggu kuota harian pulih atau prioritaskan pesan penting.',
@@ -198,6 +211,47 @@ class WaFailureGuidanceService
     private function normalize(?string $errorMessage): string
     {
         return strtolower(trim((string) $errorMessage));
+    }
+
+    private function cooldownRemainingSeconds(?WaSendLog $log): ?int
+    {
+        if (! $log?->recipient_phone) {
+            return null;
+        }
+
+        $ttl = Redis::ttl("wa_cooldown:{$log->recipient_phone}");
+
+        return $ttl > 0 ? $ttl : null;
+    }
+
+    private function secondsUntilMidnight(): int
+    {
+        return max(0, (int) now()->diffInSeconds(now()->endOfDay(), false));
+    }
+
+    private function retrySuffix(?int $seconds): string
+    {
+        if ($seconds === null || $seconds <= 0) {
+            return '';
+        }
+
+        return ' Coba lagi dalam '.$this->formatDuration($seconds).'.';
+    }
+
+    private function formatDuration(int $seconds): string
+    {
+        $hours = intdiv($seconds, 3600);
+        $minutes = intdiv($seconds % 3600, 60);
+
+        if ($hours > 0) {
+            return $minutes > 0 ? "{$hours} jam {$minutes} menit" : "{$hours} jam";
+        }
+
+        if ($minutes > 0) {
+            return "{$minutes} menit";
+        }
+
+        return 'kurang dari 1 menit';
     }
 
     private function context(?WaSendLog $log): string

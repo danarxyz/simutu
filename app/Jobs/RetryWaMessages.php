@@ -4,18 +4,29 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Models\User;
 use App\Models\WaSendLog;
+use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
+#[Tries(1)]
+#[FailOnTimeout]
 class RetryWaMessages implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function __construct(public readonly array $logIds) {}
+    public int $timeout = 120;
+
+    public function __construct(public readonly array $logIds)
+    {
+        $this->onQueue('wa');
+    }
 
     public function handle(): void
     {
@@ -39,5 +50,16 @@ class RetryWaMessages implements ShouldQueue
                 SendWaMessageJob::dispatch($retry->id, $log->recipient_phone, $log->message_sent)
                     ->delay(now()->addSeconds($i * $gap));
             });
+    }
+
+    public function failed(?\Throwable $exception): void
+    {
+        $admins = User::role('admin')->get();
+
+        Notification::make()
+            ->title('Retry Pesan WA Gagal')
+            ->body('Proses retry pesan WA gagal dijalankan. Periksa dan proses manual jika perlu.')
+            ->danger()
+            ->sendToDatabase($admins);
     }
 }

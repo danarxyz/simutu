@@ -30,10 +30,34 @@ class EditUnit extends EditRecord
                 ->icon(fn () => $this->record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-check-circle')
                 ->requiresConfirmation()
                 ->modalHeading(fn () => $this->record->is_active ? 'Nonaktifkan Unit Ini?' : 'Aktifkan Kembali Unit Ini?')
-                ->modalDescription(fn () => $this->record->is_active ? 'Unit ini akan dinonaktifkan. Operator tidak dapat menginput data baru untuk unit ini, namun data yang sudah ada tetap tersimpan.' : 'Unit ini akan diaktifkan kembali. Operator dapat melakukan input data seperti biasa.')
+                ->modalDescription(fn () => $this->record->is_active
+                    ? 'Unit ini akan dinonaktifkan. Operator tidak dapat menginput data baru untuk unit ini, namun data yang sudah ada tetap tersimpan.'
+                    : ($this->record->hasActiveIndicators() && $this->record->hasPic()
+                        ? 'Unit ini akan diaktifkan kembali. Operator dapat melakukan input data seperti biasa.'
+                        : 'Unit ini belum memenuhi syarat aktivasi. Lengkapi syarat yang kurang terlebih dahulu.'))
                 ->modalSubmitActionLabel(fn () => $this->record->is_active ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan')
                 ->modalCancelActionLabel('Tidak, Batal')
                 ->action(function () {
+                    if (! $this->record->is_active) {
+                        $missing = [];
+                        if (! $this->record->hasActiveIndicators()) {
+                            $missing[] = 'indikator yang dipetakan (lihat Pemetaan Matrix)';
+                        }
+                        if (! $this->record->hasPic()) {
+                            $missing[] = 'PIC (Penanggung Jawab Mutu Unit)';
+                        }
+
+                        if ($missing !== []) {
+                            Notification::make()
+                                ->title('Unit belum dapat diaktifkan')
+                                ->body('Unit ini belum memiliki '.implode(' dan ', $missing).'.')
+                                ->persistent()->danger()
+                                ->send();
+
+                            return;
+                        }
+                    }
+
                     $this->record->update(['is_active' => ! $this->record->is_active]);
                     Notification::make()
                         ->title($this->record->is_active ? 'Unit diaktifkan' : 'Unit dinonaktifkan')

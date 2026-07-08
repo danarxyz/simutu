@@ -175,7 +175,7 @@ enum WaEventType: string
             'admin_url' => ['Tautan Halaman Admin',    'https://simutu.rs/admin/revision-requests/5/edit'],
             'pengisi_name' => ['Nama Pengisi Data',       'Siti Aminah'],
             'pj_url' => ['Tautan Validasi (PJ)',    'https://simutu.rs/unit/validasi-pengisian?unit_id=3&month=2026-05'],
-            'input_url' => ['Tautan Input Harian',     'https://simutu.rs/unit/input-harian?month=2026-05'],
+            'input_url' => ['Tautan Input Harian',     'https://simutu.rs/unit/input-harian?unit_id=3&month=2026-05'],
             'notes' => ['Catatan Penolakan',       'Data BOR tidak sesuai laporan unit.'],
             'periode' => ['Periode',                 'Triwulan 2 2026'],
             'submitter_name' => ['Nama Pengumpul',          'Siti Aminah'],
