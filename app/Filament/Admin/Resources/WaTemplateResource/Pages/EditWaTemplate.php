@@ -105,16 +105,22 @@ class EditWaTemplate extends EditRecord
                         $message = str_replace('{{'.$var.'}}', $val, $message);
                     }
 
-                    $log = app(WaNotificationService::class)->dispatchDirect(
+                    $service = app(WaNotificationService::class);
+
+                    $log = $service->dispatchDirect(
                         phone: $phone,
                         message: $message,
                         unitId: null,
                         triggerLabel: 'test_send',
                     );
 
+                    $outcome = $service->describeOutcome($log);
+
                     if ($log) {
                         $log->update(['is_test' => true]);
+                    }
 
+                    if ($outcome['color'] === 'success') {
                         Redis::incr($rateKey);
                         Redis::expire($rateKey, 3600);
 
@@ -123,7 +129,14 @@ class EditWaTemplate extends EditRecord
                             ->body('Cek Riwayat Pengiriman untuk status pengiriman.')
                             ->success()
                             ->send();
+
+                        return;
                     }
+
+                    Notification::make()
+                        ->title($outcome['title'])
+                        ->status($outcome['color'])
+                        ->send();
                 }),
         ];
     }

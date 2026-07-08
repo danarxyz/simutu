@@ -6,6 +6,7 @@ use App\Models\Unit;
 use App\Models\WaSendLog;
 use App\Services\Wa\WaFailureGuidanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Redis;
 use Tests\TestCase;
 
 class WaFailureGuidanceServiceTest extends TestCase
@@ -72,6 +73,50 @@ class WaFailureGuidanceServiceTest extends TestCase
         $this->assertSame('Kirim Ulang', $service->sourceLabel(WaSendLog::factory()->make(['retried_from_log_id' => 10])));
         $this->assertSame('Dikirim Admin', $service->sourceLabel(WaSendLog::factory()->make(['trigger_label' => 'manual'])));
         $this->assertSame('Otomatis dari Jadwal', $service->sourceLabel(WaSendLog::factory()->make(['trigger_label' => 'scheduler'])));
+    }
+
+    public function test_cooldown_active_guidance_shows_remaining_time_from_redis_ttl(): void
+    {
+        $log = WaSendLog::factory()->create([
+            'recipient_phone' => '6281234567890',
+            'error_message' => 'cooldown_active',
+            'status' => 'skipped',
+        ]);
+        Redis::setex('wa_cooldown:6281234567890', 5400, '1'); // 1 jam 30 menit
+
+        $guidance = app(WaFailureGuidanceService::class)->guidance($log->error_message, $log);
+
+        $this->assertSame('kuota', $guidance['category']);
+        $this->assertStringContainsString('masa jeda anti-spam', $guidance['message']);
+        $this->assertStringContainsString('Coba lagi dalam 1 jam 30 menit.', $guidance['message']);
+
+        Redis::del('wa_cooldown:6281234567890');
+    }
+
+    public function test_cooldown_active_guidance_without_ttl_omits_countdown(): void
+    {
+        $log = WaSendLog::factory()->create([
+            'recipient_phone' => '6289999999999',
+            'error_message' => 'cooldown_active',
+            'status' => 'skipped',
+        ]);
+
+        $guidance = app(WaFailureGuidanceService::class)->guidance($log->error_message, $log);
+
+        $this->assertSame('Nomor ini baru saja menerima WA lain, sedang masa jeda anti-spam.', $guidance['message']);
+    }
+
+    public function test_daily_quota_guidance_shows_countdown_to_midnight(): void
+    {
+        $log = WaSendLog::factory()->create([
+            'error_message' => 'recipient_daily_quota_exceeded',
+            'status' => 'skipped',
+        ]);
+
+        $guidance = app(WaFailureGuidanceService::class)->guidance($log->error_message, $log);
+
+        $this->assertStringStartsWith('Batas pengiriman harian tercapai.', $guidance['message']);
+        $this->assertStringContainsString('Coba lagi dalam', $guidance['message']);
     }
 
     public function test_message_detail_view_renders_human_guidance(): void

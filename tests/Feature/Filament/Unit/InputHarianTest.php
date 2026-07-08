@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Filament\Unit;
 
+use App\Enums\WaEventType;
 use App\Filament\Unit\Pages\InputHarian;
 use App\Models\Book;
 use App\Models\BookIndicator;
@@ -11,10 +12,15 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
+use App\Models\WaNotificationRule;
+use App\Models\WaSendLog;
+use App\Models\WaTemplate;
+use App\Services\Wa\WaCircuitBreaker;
 use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -74,6 +80,37 @@ class InputHarianTest extends TestCase
             ->call('selectMapping', $mapping->id)
             ->assertNotified()
             ->assertSet('selectedMappingId', null);
+    }
+
+    public function test_deeplink_unit_id_selects_the_correct_unit_for_multi_unit_user(): void
+    {
+        $unitA = Unit::factory()->create(['name' => 'Unit A Alfabetis']);
+        $unitB = Unit::factory()->create(['name' => 'Unit B Kedua']);
+
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach([$unitA->id, $unitB->id]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::test(InputHarian::class, ['urlUnitId' => $unitB->id])
+            ->assertSet('selectedUnitId', $unitB->id);
+    }
+
+    public function test_deeplink_unit_id_belonging_to_another_user_falls_back_to_default_unit(): void
+    {
+        $unitA = Unit::factory()->create(['name' => 'Unit A Alfabetis']);
+        $unitB = Unit::factory()->create(['name' => 'Unit B Kedua']);
+        $foreignUnit = Unit::factory()->create(['name' => 'Unit Bukan Milik']);
+
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach([$unitA->id, $unitB->id]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::test(InputHarian::class, ['urlUnitId' => $foreignUnit->id])
+            ->assertSet('selectedUnitId', $unitA->id);
     }
 
     public function test_submit_button_is_disabled_when_required_input_is_missing_and_empty_input_is_validated_on_submit(): void
@@ -210,14 +247,9 @@ class InputHarianTest extends TestCase
             'created_at' => Carbon::create(2026, 5, 31),
         ]);
 
-        SubmissionPeriod::factory()->create([
-            'unit_id' => $unit->id,
-            'book_id' => $book->id,
-            'period_month' => 7,
-            'period_year' => 2026,
-            'is_open' => true,
-            'validation_status' => null,
-        ]);
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod Juli 2026
+        // (SubmissionPeriodService via IndicatorUnitMappingObserver), jadi tidak
+        // perlu dibuat manual lagi di sini.
 
         DailyInput::factory()->create([
             'mapping_id' => $mapping->id,
@@ -294,14 +326,9 @@ class InputHarianTest extends TestCase
             'created_at' => Carbon::create(2026, 6, 30),
         ]);
 
-        SubmissionPeriod::factory()->create([
-            'unit_id' => $unit->id,
-            'book_id' => $book->id,
-            'period_month' => 7,
-            'period_year' => 2026,
-            'is_open' => true,
-            'validation_status' => null,
-        ]);
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod Juli 2026
+        // (SubmissionPeriodService via IndicatorUnitMappingObserver), jadi tidak
+        // perlu dibuat manual lagi di sini.
 
         $this->actingAs($pengisi);
 
@@ -360,14 +387,9 @@ class InputHarianTest extends TestCase
             'created_at' => Carbon::create(2026, 6, 30),
         ]);
 
-        SubmissionPeriod::factory()->create([
-            'unit_id' => $unit->id,
-            'book_id' => $book->id,
-            'period_month' => 7,
-            'period_year' => 2026,
-            'is_open' => true,
-            'validation_status' => null,
-        ]);
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod Juli 2026
+        // (SubmissionPeriodService via IndicatorUnitMappingObserver), jadi tidak
+        // perlu dibuat manual lagi di sini.
 
         $this->actingAs($pengisi);
 
@@ -413,14 +435,9 @@ class InputHarianTest extends TestCase
             'created_at' => Carbon::create(2026, 6, 30),
         ]);
 
-        SubmissionPeriod::factory()->create([
-            'unit_id' => $unit->id,
-            'book_id' => $book->id,
-            'period_month' => 7,
-            'period_year' => 2026,
-            'is_open' => true,
-            'validation_status' => null,
-        ]);
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod Juli 2026
+        // (SubmissionPeriodService via IndicatorUnitMappingObserver), jadi tidak
+        // perlu dibuat manual lagi di sini.
 
         $this->actingAs($pengisi);
 
@@ -439,5 +456,198 @@ class InputHarianTest extends TestCase
             'mapping_id' => $mapping->id,
             'input_date' => '2026-07-01 00:00:00',
         ]);
+    }
+    public function test_pending_validation_shows_truthful_wa_status_inline(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 6, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'book_id' => $book->id,
+            'period_month' => 6,
+            'period_year' => 2026,
+            'is_open' => true,
+            'validation_status' => 'pending',
+        ]);
+
+        $this->createMappingWithYear($unit->id, 2026, [
+            'created_at' => Carbon::create(2026, 5, 31),
+        ]);
+
+        WaSendLog::factory()->create([
+            'unit_id' => $unit->id,
+            'trigger_label' => WaEventType::ValidationRequested->value,
+            'period_key' => 'juni-2026:'.$unit->id,
+            'status' => 'queued',
+            'error_message' => null,
+        ]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-06'])
+            ->test(InputHarian::class)
+            ->assertSee('Sistem sedang memproses notifikasi WhatsApp')
+            ->assertSee('Notifikasi manager')
+            ->assertSee('Di antrian')
+            ->assertSee('Provider sudah menerima pesan, menunggu konfirmasi akhir.')
+            ->assertDontSee('Notifikasi WhatsApp sudah dikirim');
+    }
+
+    public function test_pending_validation_without_wa_log_shows_not_recorded_status(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 6, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'book_id' => $book->id,
+            'period_month' => 6,
+            'period_year' => 2026,
+            'is_open' => true,
+            'validation_status' => 'pending',
+        ]);
+
+        $this->createMappingWithYear($unit->id, 2026, [
+            'created_at' => Carbon::create(2026, 5, 31),
+        ]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-06'])
+            ->test(InputHarian::class)
+            ->assertSee('Belum tercatat')
+            ->assertSee('Belum ada log pengiriman untuk pengajuan ini.')
+            ->assertDontSee('Notifikasi WhatsApp sudah dikirim');
+    }
+
+    public function test_submit_validation_immediately_shows_held_wa_status_when_circuit_open(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));
+        config(['services.fonnte.token' => 'test-token']);
+        Http::fake();
+        app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $template = WaTemplate::factory()->forEvent(WaEventType::ValidationRequested)->create();
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        $indicator = Indicator::factory()->create();
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+        $mapping = IndicatorUnitMapping::factory()->create([
+            'unit_id' => $unit->id,
+            'book_indicator_id' => $bookIndicator->id,
+            'created_at' => Carbon::create(2026, 5, 31),
+        ]);
+
+        foreach (range(1, 30) as $day) {
+            DailyInput::factory()->create([
+                'mapping_id' => $mapping->id,
+                'input_date' => Carbon::create(2026, 6, $day),
+                'numerator_value' => 1,
+                'denominator_value' => 2,
+            ]);
+        }
+
+        SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'book_id' => $book->id,
+            'period_month' => 6,
+            'period_year' => 2026,
+            'is_open' => true,
+            'validation_status' => null,
+        ]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-06'])
+            ->test(InputHarian::class)
+            ->call('submitValidation')
+            ->assertNotified()
+            ->assertSee('Tertahan');
+
+        $this->assertDatabaseHas('wa_send_logs', [
+            'unit_id' => $unit->id,
+            'trigger_label' => WaEventType::ValidationRequested->value,
+            'status' => 'held',
+        ]);
+    }
+
+    public function test_unit_without_indicators_shows_honest_message_without_dead_end_button(): void
+    {
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $this->actingAs($pengisi);
+
+        Livewire::test(InputHarian::class)
+            ->assertSet('unitHasIndicators', false)
+            ->assertSee('Unit ini belum memiliki indikator')
+            ->assertDontSee('Ajukan Buka Periode')
+            ->assertDontSee('TERKUNCI');
+    }
+
+    public function test_genuinely_locked_period_still_shows_lock_message_and_reopen_button(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 6, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        $indicator = Indicator::factory()->create();
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+        IndicatorUnitMapping::factory()->create([
+            'unit_id' => $unit->id,
+            'book_indicator_id' => $bookIndicator->id,
+            'created_at' => Carbon::create(2026, 5, 31),
+        ]);
+
+        // Mapping ke buku aktif otomatis membuat periode Juli 2026 (open);
+        // di sini kita simulasikan periode itu sudah dikunci grace-period.
+        SubmissionPeriod::query()
+            ->where('unit_id', $unit->id)
+            ->where('period_month', 7)
+            ->where('period_year', 2026)
+            ->update(['is_open' => false, 'locked_at' => Carbon::create(2026, 7, 6, 0, 5)]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->assertSet('unitHasIndicators', true)
+            ->assertSee('terkunci')
+            ->assertSee('Ajukan Buka Periode');
     }
 }

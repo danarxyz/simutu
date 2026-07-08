@@ -101,12 +101,12 @@ class UnitResource extends Resource
                     ->schema([
                         Select::make('pic_user_id')
                             ->label('PIC Unit')
-                            ->helperText('Opsional. Hanya pengguna dengan role Penanggung Jawab Mutu Unit yang tampil.')
+                            ->helperText('Wajib diisi sebelum unit bisa diaktifkan. Hanya pengguna dengan role Penanggung Jawab Mutu Unit yang tampil.')
                             ->relationship('picUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at')->role('penanggungjawab_unit'))
                             ->searchable()
                             ->preload()
                             ->nullable(),
-                        Callout::make('Jika belum ada PIC, unit tetap dapat digunakan. PIC dapat ditambahkan kapan saja.')
+                        Callout::make('Unit baru dibuat nonaktif, jadi boleh disimpan dulu tanpa PIC. Tapi PIC wajib diisi sebelum unit ini bisa diaktifkan, karena notifikasi WA otomatis (pengingat, PDSA, ATL, dll) dikirim ke PIC.')
                             ->info(),
                     ])
                     ->columnSpan(['default' => 12, 'lg' => 5]),

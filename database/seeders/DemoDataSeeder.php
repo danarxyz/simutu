@@ -22,6 +22,8 @@ class DemoDataSeeder extends Seeder
             RolesAndPermissionsSeeder::class,
             SettingsSeeder::class,
             AdminUserSeeder::class,
+            WaDefaultTemplatesSeeder::class,
+            WaDefaultRulesSeeder::class,
 
             // Master data + core feature (users, units, indikator, buku,
             // mapping, submission period, daily input, ATL, PDSA, revisi)

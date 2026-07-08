@@ -805,7 +805,9 @@ class MonitoringPengisian extends Component
             return;
         }
 
-        $log = app(WaNotificationService::class)->dispatchDirect(
+        $service = app(WaNotificationService::class);
+
+        $log = $service->dispatchDirect(
             phone: $data['pic']->phone_number,
             message: $this->waMessage,
             unitId: $data['unit']->id,
@@ -813,20 +815,21 @@ class MonitoringPengisian extends Component
             triggeredByUserId: Auth::id(),
         );
 
-        if (! $log) {
-            Notification::make()->title('Gagal mengirim WA — nomor tidak valid.')->danger()->send();
+        $outcome = $service->describeOutcome($log);
+
+        if ($outcome['color'] !== 'success') {
+            Notification::make()->title($outcome['title'])->status($outcome['color'])->send();
 
             return;
         }
 
-        $unitName = $data['unit']->name;
         $this->showWaModal = false;
         $this->waTargetUnitId = null;
         $this->waMessage = '';
         unset($this->waModalData);
 
         Notification::make()
-            ->title('Reminder WA dikirim ke '.$unitName)
+            ->title($outcome['title'])
             ->success()
             ->send();
     }

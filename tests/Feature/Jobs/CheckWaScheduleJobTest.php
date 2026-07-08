@@ -25,6 +25,7 @@ class CheckWaScheduleJobTest extends TestCase
     {
         parent::setUp();
         config(['services.fonnte.token' => 'test-token']);
+        Redis::flushdb();
     }
 
     public function test_dispatches_for_unit_when_today_matches_offset(): void

@@ -17,10 +17,12 @@ use Illuminate\Contracts\Queue\PreparesForDispatch;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Queue\Attributes\FailOnTimeout;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Redis;
 
+#[FailOnTimeout]
 class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
@@ -28,6 +30,9 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
     public int $tries = 8;
 
     public array $backoff = [10, 60, 300];
+
+    /** Di bawah timeout supervisor-wa (30s, config/horizon.php) supaya job ini yang timeout duluan, bukan dibunuh paksa Horizon. */
+    public int $timeout = 20;
 
     public function __construct(
         public readonly int $logId,

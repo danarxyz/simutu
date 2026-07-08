@@ -163,6 +163,8 @@ class MonitoringPengisian extends Page
                     $deadline = $today->copy()->startOfMonth()->addDays($graceDays - 1)->translatedFormat('d F Y');
                     $monthYear = $targetMonth->translatedFormat('F Y');
 
+                    $allLogs = [];
+
                     foreach ($units as $unit) {
                         $mappingIds = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
                             ->where('unit_id', $unit->id)
@@ -180,7 +182,7 @@ class MonitoringPengisian extends Page
                                 ->count()
                             : 0;
 
-                        $service->dispatchForUnit(
+                        $logs = $service->dispatchForUnit(
                             WaEventType::ManualReminder,
                             $unit,
                             [
@@ -191,11 +193,14 @@ class MonitoringPengisian extends Page
                                 'incomplete_count' => $targetMonth->daysInMonth - $filledDays,
                             ]
                         );
+                        array_push($allLogs, ...$logs);
                     }
 
+                    $outcome = $service->describeBatchOutcome($allLogs);
+
                     Notification::make()
-                        ->title('Reminder WA dikirim ke '.$units->count().' unit')
-                        ->duration(3000)->success()
+                        ->title($outcome['title'])
+                        ->duration(3000)->status($outcome['color'])
                         ->send();
                 }),
         ];

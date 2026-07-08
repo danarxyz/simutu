@@ -67,7 +67,7 @@ class RevisionRequestObserver
         ]);
 
         $monthParam  = sprintf('%04d-%02d', $period->period_year, $period->period_month);
-        $inputUrl    = url('/unit/input-harian') . '?month=' . $monthParam;
+        $inputUrl    = url('/unit/input-harian') . '?unit_id=' . $unit->id . '&month=' . $monthParam;
         $openUntilFmt = $revisionRequest->open_until
             ? Carbon::parse($revisionRequest->open_until)->translatedFormat('d M Y, H:i')
             : null;

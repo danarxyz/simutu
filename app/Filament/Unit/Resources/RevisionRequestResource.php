@@ -176,7 +176,7 @@ class RevisionRequestResource extends Resource
                     ->url(function (RevisionRequest $record): string {
                         $period = $record->submissionPeriod;
                         $month  = sprintf('%04d-%02d', $period->period_year, $period->period_month);
-                        return url('/unit/input-harian') . '?month=' . $month;
+                        return url('/unit/input-harian') . '?unit_id=' . $period->unit_id . '&month=' . $month;
                     })
                     ->openUrlInNewTab(false)
                     ->visible(fn (RevisionRequest $record): bool => $record->status === RevisionStatus::Approved),

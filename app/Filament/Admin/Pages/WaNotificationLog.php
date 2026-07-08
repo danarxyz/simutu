@@ -150,6 +150,13 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                         default => 'gray',
                     }),
 
+                TextColumn::make('scheduled_at')
+                    ->label('Jadwal Kirim')
+                    ->state(fn ($record) => $record->scheduled_at
+                        ? ($record->sent_at ? $record->scheduled_at->format('d/m/Y H:i') : $record->scheduled_at->diffForHumans())
+                        : '—')
+                    ->toggleable(),
+
                 TextColumn::make('source')
                     ->label('Sumber')
                     ->state(fn ($record) => app(WaFailureGuidanceService::class)->sourceLabel($record))

@@ -37,17 +37,24 @@ class ForcePasswordChangeAction extends Action
 
                 app(AuthLockService::class)->forcePasswordChange($record, $admin);
 
+                $waNote = null;
                 if (filled($record->phone_number)) {
-                    app(WaNotificationService::class)->dispatchDirect(
+                    $service = app(WaNotificationService::class);
+                    $log = $service->dispatchDirect(
                         phone: $record->phone_number,
                         message: $this->buildForceChangeMessage($record),
                         unitId: null,
                         triggerLabel: 'force_password_change',
                     );
+                    $outcome = $service->describeOutcome($log);
+                    if ($outcome['color'] !== 'success') {
+                        $waNote = "WA belum terkirim ke {$record->name}: {$outcome['title']}";
+                    }
                 }
 
                 Notification::make()
                     ->title("{$record->name} akan diminta mengganti password saat login berikutnya.")
+                    ->body($waNote)
                     ->success()
                     ->send();
             });
