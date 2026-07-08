@@ -40,16 +40,29 @@ class ResetPasswordAction extends Action
                 $tempPassword = app(AuthLockService::class)->resetPassword($record, $admin);
 
                 if (filled($record->phone_number)) {
-                    app(WaNotificationService::class)->dispatchDirect(
+                    $service = app(WaNotificationService::class);
+                    $log = $service->dispatchDirect(
                         phone: $record->phone_number,
                         message: $this->buildResetMessage($record, $tempPassword),
                         unitId: null,
                         triggerLabel: 'password_reset_by_admin',
                     );
+                    $outcome = $service->describeOutcome($log);
+
+                    if ($outcome['color'] === 'success') {
+                        Notification::make()
+                            ->title("Password sementara telah diantrikan ke WhatsApp {$record->name}.")
+                            ->success()
+                            ->send();
+
+                        return;
+                    }
 
                     Notification::make()
-                        ->title("Password sementara telah dikirim ke WhatsApp {$record->name}.")
-                        ->success()
+                        ->title($outcome['title'])
+                        ->body("WA belum terkirim, berikan password sementara secara langsung: {$tempPassword}")
+                        ->status($outcome['color'])
+                        ->persistent()
                         ->send();
 
                     return;

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\WaNotificationRule;
 use App\Models\WaSendLog;
 use App\Models\WaTemplate;
+use App\Services\Wa\WaCircuitBreaker;
 use App\Services\WaNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -140,6 +141,39 @@ class WaNotificationServiceTest extends TestCase
         $this->assertDatabaseHas('wa_send_logs', ['period_key' => 'april-2026:'.$unit->id]);
     }
 
+
+    public function test_validation_requested_uses_validation_period_key_and_triggering_user(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        $submitter = User::factory()->create();
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ValidationRequested)->create(['body' => 'test {{month_year}}']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(
+            WaEventType::ValidationRequested,
+            $unit,
+            ['month_year' => 'Juni 2026'],
+            triggeredByUserId: $submitter->id,
+        );
+
+        Queue::assertPushed(SendWaMessageJob::class);
+        $this->assertDatabaseHas('wa_send_logs', [
+            'unit_id' => $unit->id,
+            'triggered_by_user_id' => $submitter->id,
+            'trigger_label' => WaEventType::ValidationRequested->value,
+            'period_key' => 'juni-2026:'.$unit->id,
+            'status' => 'pending',
+        ]);
+    }
+
     public function test_dispatch_skips_recipient_without_phone(): void
     {
         config(['services.fonnte.token' => 'test-token']);
@@ -202,6 +236,8 @@ class WaNotificationServiceTest extends TestCase
         );
 
         $this->assertNotNull($log);
+        $this->assertNotNull($log->scheduled_at);
+        $this->assertTrue($log->scheduled_at->isFuture());
         $this->assertDatabaseHas('wa_send_logs', [
             'recipient_phone' => '6281234567890',
             'status'          => 'pending',
@@ -229,7 +265,9 @@ class WaNotificationServiceTest extends TestCase
 
         $log = $this->service->dispatchDirect('081234567890', 'msg', null, 'manual_test');
 
-        $this->assertNull($log);
+        $this->assertNotNull($log);
+        $this->assertSame('skipped', $log->status);
+        $this->assertSame('wa_opt_out', $log->error_message);
         Queue::assertNothingPushed();
         $this->assertDatabaseHas('wa_send_logs', [
             'recipient_phone' => '6281234567890',
@@ -248,7 +286,9 @@ class WaNotificationServiceTest extends TestCase
 
         $log = $this->service->dispatchDirect('081234567890', 'msg', null, 'manual_test');
 
-        $this->assertNull($log);
+        $this->assertNotNull($log);
+        $this->assertSame('skipped', $log->status);
+        $this->assertSame('wa_not_confirmed', $log->error_message);
         Queue::assertNothingPushed();
         $this->assertDatabaseHas('wa_send_logs', [
             'recipient_phone' => '6281234567890',
@@ -266,7 +306,9 @@ class WaNotificationServiceTest extends TestCase
 
         $log = $this->service->dispatchDirect('081234567890', 'msg', null, 'manual_test');
 
-        $this->assertNull($log);
+        $this->assertNotNull($log);
+        $this->assertSame('skipped', $log->status);
+        $this->assertSame('cooldown_active', $log->error_message);
         Queue::assertNothingPushed();
         $this->assertDatabaseHas('wa_send_logs', [
             'recipient_phone' => '6281234567890',
@@ -368,6 +410,87 @@ class WaNotificationServiceTest extends TestCase
             'unit_id' => $unit->id,
             'status' => 'skipped',
             'error_message' => 'daily_quota_exceeded',
+        ]);
+    }
+
+    public function test_will_deliver_immediately_false_when_token_missing(): void
+    {
+        config(['services.fonnte.token' => null]);
+        Setting::query()->where('key', 'fonnte_token')->delete();
+
+        $this->assertFalse($this->service->willDeliverImmediately(WaEventType::ValidationRequested));
+    }
+
+    public function test_will_deliver_immediately_false_when_circuit_open_for_tier2_event(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
+
+        $this->assertFalse($this->service->willDeliverImmediately(WaEventType::ValidationRequested));
+    }
+
+    public function test_will_deliver_immediately_true_for_tier1_event_even_when_circuit_open(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
+
+        $this->assertTrue($this->service->willDeliverImmediately(WaEventType::SubmissionLocked));
+    }
+
+    public function test_will_deliver_immediately_true_when_healthy(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        $this->assertTrue($this->service->willDeliverImmediately(WaEventType::ValidationRequested));
+    }
+
+    public function test_dispatch_holds_tier2_message_when_circuit_open(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('wa_send_logs', [
+            'unit_id' => $unit->id,
+            'recipient_phone' => '6281234567890',
+            'status' => 'held',
+        ]);
+        $this->assertSame(1, app(WaCircuitBreaker::class)->heldCount());
+    }
+
+    public function test_dispatch_held_message_has_period_key_for_correlation(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+        app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ValidationRequested)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ValidationRequested, $unit, ['month_year' => 'Juni 2026']);
+
+        $this->assertDatabaseHas('wa_send_logs', [
+            'unit_id' => $unit->id,
+            'status' => 'held',
+            'period_key' => 'juni-2026:'.$unit->id,
         ]);
     }
 
@@ -480,5 +603,119 @@ class WaNotificationServiceTest extends TestCase
         Queue::assertNothingPushed();
 
         Redis::del("wa_sent:{$rule->id}:{$unit->id}:{$phone}:" . now()->format('Y-m-d'));
+    }
+
+    public function test_dispatch_for_unit_returns_created_logs_for_mixed_batch(): void
+    {
+        config(['services.fonnte.token' => 'test-token']);
+
+        $sentTo = User::factory()->create(['phone_number' => '081111111111']);
+        $skippedUser = User::factory()->create(['phone_number' => '082222222222', 'wa_confirmed_at' => null]);
+        $unit = Unit::factory()->create();
+        $unit->users()->attach([$sentTo->id, $skippedUser->id]);
+
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'all_unit_users'],
+        ]);
+
+        Queue::fake();
+
+        $logs = $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        $this->assertCount(2, $logs);
+        $statuses = collect($logs)->pluck('status')->sort()->values()->all();
+        $this->assertSame(['pending', 'skipped'], $statuses);
+    }
+
+    public function test_describe_outcome_for_null_log(): void
+    {
+        $outcome = $this->service->describeOutcome(null);
+
+        $this->assertSame('danger', $outcome['color']);
+        $this->assertStringContainsString('token belum diatur', $outcome['title']);
+    }
+
+    public function test_describe_outcome_for_pending_log(): void
+    {
+        $log = WaSendLog::factory()->create(['status' => 'pending', 'recipient_name' => 'Budi']);
+
+        $outcome = $this->service->describeOutcome($log);
+
+        $this->assertSame('success', $outcome['color']);
+        $this->assertStringContainsString('Budi', $outcome['title']);
+    }
+
+    public function test_describe_outcome_for_pending_log_shows_eta_in_seconds(): void
+    {
+        $log = WaSendLog::factory()->create([
+            'status' => 'pending',
+            'recipient_name' => 'Budi',
+            'scheduled_at' => now()->addSeconds(45),
+        ]);
+
+        $outcome = $this->service->describeOutcome($log);
+
+        $this->assertMatchesRegularExpression('/dalam ~4[0-5] detik/', $outcome['title']);
+    }
+
+    public function test_describe_outcome_for_pending_log_shows_eta_in_minutes(): void
+    {
+        $log = WaSendLog::factory()->create([
+            'status' => 'pending',
+            'recipient_name' => 'Budi',
+            'scheduled_at' => now()->addMinutes(3),
+        ]);
+
+        $outcome = $this->service->describeOutcome($log);
+
+        $this->assertStringContainsString('dalam ~3 menit', $outcome['title']);
+    }
+
+    public function test_describe_outcome_for_skipped_log_uses_failure_guidance(): void
+    {
+        $log = WaSendLog::factory()->create([
+            'status' => 'skipped',
+            'error_message' => 'recipient_daily_quota_exceeded',
+        ]);
+
+        $outcome = $this->service->describeOutcome($log);
+
+        $this->assertStringStartsWith('Batas pengiriman harian tercapai.', $outcome['title']);
+        $this->assertStringContainsString('Coba lagi dalam', $outcome['title']);
+    }
+
+    public function test_describe_batch_outcome_for_empty_logs(): void
+    {
+        $outcome = $this->service->describeBatchOutcome([]);
+
+        $this->assertSame('warning', $outcome['color']);
+    }
+
+    public function test_describe_batch_outcome_reports_mixed_results(): void
+    {
+        $logs = [
+            WaSendLog::factory()->create(['status' => 'pending']),
+            WaSendLog::factory()->create(['status' => 'skipped', 'error_message' => 'recipient_daily_quota_exceeded']),
+        ];
+
+        $outcome = $this->service->describeBatchOutcome($logs);
+
+        $this->assertSame('warning', $outcome['color']);
+        $this->assertStringContainsString('1 penerima diantrikan', $outcome['title']);
+        $this->assertStringContainsString('1 penerima dilewati (Batas pengiriman harian tercapai.', $outcome['title']);
+    }
+
+    public function test_describe_batch_outcome_shows_eta_for_last_queued_recipient(): void
+    {
+        $logs = [
+            WaSendLog::factory()->create(['status' => 'pending', 'scheduled_at' => now()->addSeconds(30)]),
+            WaSendLog::factory()->create(['status' => 'pending', 'scheduled_at' => now()->addMinutes(5)]),
+        ];
+
+        $outcome = $this->service->describeBatchOutcome($logs);
+
+        $this->assertStringContainsString('2 penerima diantrikan (selesai dalam ~5 menit)', $outcome['title']);
     }
 }

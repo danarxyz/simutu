@@ -101,7 +101,11 @@ class ValidationService
         return in_array($period->validation_status, [null, 'rejected'], true);
     }
 
-    public function submit(SubmissionPeriod $period, User $submitter): void
+    /**
+     * @return bool Apakah notifikasi WhatsApp diperkirakan langsung terkirim ke antrian
+     *              (bukan tertahan/dilewati). Dipakai untuk menyusun pesan konfirmasi yang jujur.
+     */
+    public function submit(SubmissionPeriod $period, User $submitter): bool
     {
         $progress = $this->getPeriodProgress($period->unit_id, $period->period_year, $period->period_month);
 
@@ -181,7 +185,16 @@ class ValidationService
             ];
         });
 
-        $this->waService->dispatchForUnit(WaEventType::ValidationRequested, $notification['unit'], $notification['params']);
+        $waWillDeliver = $this->waService->willDeliverImmediately(WaEventType::ValidationRequested);
+
+        $this->waService->dispatchForUnit(
+            WaEventType::ValidationRequested,
+            $notification['unit'],
+            $notification['params'],
+            triggeredByUserId: $submitter->id,
+        );
+
+        return (bool) $waWillDeliver;
     }
 
     /**
@@ -429,7 +442,7 @@ class ValidationService
             $lockedPeriod->loadMissing('unit.picUser', 'submittedBy');
             $monthYear = Carbon::create($lockedPeriod->period_year, $lockedPeriod->period_month)->translatedFormat('F Y');
             $monthParam = $lockedPeriod->period_year.'-'.str_pad((string) $lockedPeriod->period_month, 2, '0', STR_PAD_LEFT);
-            $inputUrl = url('/unit/input-harian').'?month='.$monthParam;
+            $inputUrl = url('/unit/input-harian').'?unit_id='.$lockedPeriod->unit_id.'&month='.$monthParam;
 
             $rejected = $reviews->where('status', 'rejected');
 

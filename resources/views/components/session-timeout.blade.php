@@ -27,6 +27,10 @@
                 document.addEventListener(e, reset, { passive: true });
             });
             document.addEventListener('livewire:request', reset);
+            window.addEventListener('livewire-session-expired', () => {
+                this.showWarning = false;
+                this.showExpired = true;
+            });
             setInterval(() => {
                 if (this.showExpired) return;
                 if (this.showWarning) {

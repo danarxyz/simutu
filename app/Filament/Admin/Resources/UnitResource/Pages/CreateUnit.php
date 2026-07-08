@@ -25,6 +25,15 @@ class CreateUnit extends CreateRecord
         return 'Tambah Unit';
     }
 
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        // Unit baru selalu nonaktif: belum ada indikator terpetakan, jadi belum
+        // bisa dipakai operator sampai admin memetakan indikator dan mengaktifkannya.
+        $data['is_active'] = false;
+
+        return $data;
+    }
+
     protected function getRedirectUrl(): string
     {
         return $this->getResource()::getUrl('index');

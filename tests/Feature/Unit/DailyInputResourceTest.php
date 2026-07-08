@@ -47,11 +47,14 @@ class DailyInputResourceTest extends TestCase
             'unit_id' => $unit->id,
         ]);
 
-        SubmissionPeriod::create([
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan;
+        // updateOrCreate hanya memastikan is_open sesuai kebutuhan test.
+        SubmissionPeriod::updateOrCreate([
             'book_id' => $book->id,
             'unit_id' => $unit->id,
             'period_month' => now()->month,
             'period_year' => now()->year,
+        ], [
             'is_open' => true,
         ]);
 

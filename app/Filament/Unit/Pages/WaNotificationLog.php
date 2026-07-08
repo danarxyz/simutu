@@ -164,7 +164,7 @@ class WaNotificationLog extends Page implements HasTable
         return match ($status) {
             'pending' => 'Pesan sudah dibuat dan akan dikirim sebentar lagi (menunggu jeda anti-spam).',
             'queued' => 'Pesan sudah diterima oleh WhatsApp dan sedang dalam antrian pengiriman ke HP penerima.',
-            'held' => 'Pengiriman ditahan sementara — biasanya karena kuota harian hampir habis atau ada jeda terjadwal.',
+            'held' => 'Pengiriman ditahan sementara karena nomor pengirim WA sedang bermasalah. Admin akan mengirim ulang begitu nomor pengirim siap kembali.',
             'sent' => 'Pesan berhasil dikirim.',
             'retrying' => 'Pengiriman sebelumnya gagal, sistem sedang mencoba mengirim ulang secara otomatis.',
             'cancelled' => 'Pengiriman dibatalkan sebelum pesan sempat dikirim.',

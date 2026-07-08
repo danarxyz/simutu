@@ -3,12 +3,15 @@
 namespace App\Filament\Unit\Pages;
 
 use App\Enums\SettingKey;
+use App\Enums\WaEventType;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\IndicatorValidation;
 use App\Models\RevisionRequest;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
+use App\Models\Unit;
+use App\Models\WaSendLog;
 use App\Services\ValidationService;
 use BackedEnum;
 use Carbon\Carbon;
@@ -33,6 +36,9 @@ class InputHarian extends Page
 
     protected string $view = 'filament.unit.pages.input-harian';
 
+    #[Url(as: 'unit_id', except: '')]
+    public ?int $urlUnitId = null;
+
     public ?int $selectedUnitId = null;
 
     public ?string $currentMonth = null;
@@ -52,6 +58,8 @@ class InputHarian extends Page
     public string $monthLabel = '';
 
     public bool $currentPeriodOpen = false;
+
+    public bool $unitHasIndicators = true;
 
     public ?string $currentPeriodLockedAt = null;
 
@@ -78,13 +86,20 @@ class InputHarian extends Page
     /** @var array<array{judul: string, note: string}> */
     public array $rejectedIndicators = [];
 
+    public bool $showSubmitConfirmModal = false;
+
     public array $periodProgress = [];
+
+    /** @var array{label: string, description: string, color: string, url: string}|null */
+    public ?array $currentPeriodWaNotificationStatus = null;
 
     public function mount(): void
     {
         $units = Auth::user()->units()->orderBy('units.name')->get(['units.id', 'units.name', 'units.code']);
         $this->userUnits = $units->map(fn ($u) => ['id' => $u->id, 'label' => "{$u->code} — {$u->name}"])->toArray();
-        $this->selectedUnitId = $units->first()?->id;
+        $this->selectedUnitId = ($this->urlUnitId && $units->contains('id', $this->urlUnitId))
+            ? $this->urlUnitId
+            : $units->first()?->id;
 
         $requestedMonth = request()->query('month');
         $this->currentMonth = ($requestedMonth && preg_match('/^\d{4}-\d{2}$/', $requestedMonth))
@@ -125,12 +140,22 @@ class InputHarian extends Page
 
     private function calendarCellClass(bool $isToday, string $status): string
     {
+        $locked = ! $this->currentPeriodOpen;
+
         return match (true) {
-            $isToday && $status === 'full' => self::CALENDAR_CELL_BASE.'bg-emerald-100 text-emerald-700 ring-2 ring-emerald-400 ring-offset-1 font-bold hover:bg-emerald-200',
-            $isToday && $status === 'partial' => self::CALENDAR_CELL_BASE.'bg-amber-100 text-amber-600 ring-2 ring-amber-400 ring-offset-1 font-bold hover:bg-amber-200',
+            $isToday && $status === 'full' => self::CALENDAR_CELL_BASE.($locked
+                ? 'bg-gray-100 text-gray-500 ring-2 ring-gray-300 ring-offset-1 font-bold'
+                : 'bg-emerald-100 text-emerald-700 ring-2 ring-emerald-400 ring-offset-1 font-bold hover:bg-emerald-200'),
+            $isToday && $status === 'partial' => self::CALENDAR_CELL_BASE.($locked
+                ? 'bg-gray-100 text-gray-500 ring-2 ring-gray-300 ring-offset-1 font-bold'
+                : 'bg-amber-100 text-amber-600 ring-2 ring-amber-400 ring-offset-1 font-bold hover:bg-amber-200'),
             $isToday => self::CALENDAR_CELL_BASE.'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1 font-bold',
-            $status === 'full' => self::CALENDAR_CELL_BASE.'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
-            $status === 'partial' => self::CALENDAR_CELL_BASE.'bg-amber-100 text-amber-600 hover:bg-amber-200',
+            $status === 'full' => self::CALENDAR_CELL_BASE.($locked
+                ? 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'),
+            $status === 'partial' => self::CALENDAR_CELL_BASE.($locked
+                ? 'bg-gray-50 text-gray-400 hover:bg-gray-100'
+                : 'bg-amber-100 text-amber-600 hover:bg-amber-200'),
             default => self::CALENDAR_CELL_BASE.'bg-white text-gray-500 border border-dashed border-gray-300 hover:bg-gray-50',
         };
     }
@@ -172,9 +197,11 @@ class InputHarian extends Page
             ->first();
 
         $this->currentPeriodOpen = $period?->is_effectively_open ?? false;
+        $this->unitHasIndicators = Unit::find($this->selectedUnitId)?->hasActiveIndicators() ?? false;
         $this->currentPeriodId = $period?->id;
         $this->currentPeriodValidationStatus = $period?->validation_status;
         $this->currentPeriodRejectionNote = $period?->rejection_note;
+        $this->currentPeriodWaNotificationStatus = $this->resolveValidationWaNotificationStatus($period);
 
         $this->rejectedIndicators = [];
         if ($period && $period->validation_status === 'rejected') {
@@ -200,6 +227,84 @@ class InputHarian extends Page
 
         $this->periodProgress = app(ValidationService::class)
             ->getPeriodProgress($this->selectedUnitId, (int) $year, (int) $month);
+    }
+
+    private function resolveValidationWaNotificationStatus(?SubmissionPeriod $period): ?array
+    {
+        if (! $period || $period->validation_status !== 'pending') {
+            return null;
+        }
+
+        $monthYear = Carbon::create($period->period_year, $period->period_month)
+            ->translatedFormat('F Y');
+        $periodKey = str_replace(' ', '-', strtolower($monthYear)).':'.$period->unit_id;
+
+        $log = WaSendLog::query()
+            ->where('unit_id', $period->unit_id)
+            ->where('trigger_label', WaEventType::ValidationRequested->value)
+            ->where('period_key', $periodKey)
+            ->latest()
+            ->first();
+
+        $status = $log?->status ?? 'missing';
+
+        return [
+            'label' => match ($status) {
+                'pending' => 'Akan dikirim',
+                'sending' => 'Sedang dikirim',
+                'queued' => 'Di antrian',
+                'sent' => 'Terkirim',
+                'failed' => 'Gagal',
+                'held' => 'Tertahan',
+                'retrying' => 'Dikirim ulang',
+                'cancelled' => 'Dibatalkan',
+                'skipped' => 'Dilewati',
+                default => 'Belum tercatat',
+            },
+            'description' => match ($status) {
+                'pending' => 'Pesan sudah dibuat dan menunggu jeda pengiriman.',
+                'sending' => 'Sistem sedang mengirim pesan ke provider WhatsApp.',
+                'queued' => 'Provider sudah menerima pesan, menunggu konfirmasi akhir.',
+                'sent' => 'Provider mengonfirmasi pesan terkirim.',
+                'failed' => $this->humanWaError($log?->error_message),
+                'held' => 'Pengiriman ditahan sementara sampai koneksi atau kuota aman.',
+                'retrying' => 'Sistem sedang mencoba mengirim ulang.',
+                'cancelled' => 'Pesan dibatalkan sebelum dikirim.',
+                'skipped' => $this->humanWaError($log?->error_message),
+                default => 'Belum ada log pengiriman untuk pengajuan ini.',
+            },
+            'color' => match ($status) {
+                'sent' => 'success',
+                'failed' => 'danger',
+                'queued', 'sending', 'retrying' => 'info',
+                'cancelled', 'skipped', 'missing' => 'gray',
+                default => 'warning',
+            },
+            'url' => url('/unit/wa-notification-log'),
+        ];
+    }
+
+    private function humanWaError(?string $errorMessage): string
+    {
+        if (! $errorMessage) {
+            return 'Status detail belum tersedia.';
+        }
+
+        return match (true) {
+            str_starts_with($errorMessage, 'no_phone_number') => 'Nomor WA penerima belum diisi.',
+            str_starts_with($errorMessage, 'wa_not_confirmed') => 'Nomor WA belum dikonfirmasi untuk pengiriman otomatis.',
+            str_starts_with($errorMessage, 'wa_opt_out') => 'Notifikasi WhatsApp dinonaktifkan.',
+            str_starts_with($errorMessage, 'not_registered_wa') => 'Nomor tidak terdaftar di WhatsApp.',
+            str_starts_with($errorMessage, 'connection_error') => 'Koneksi ke provider gagal, sistem akan mencoba ulang.',
+            str_starts_with($errorMessage, 'daily_quota_exceeded') => 'Batas harian pengiriman WA tercapai.',
+            str_starts_with($errorMessage, 'recipient_daily_quota_exceeded') => 'Batas harian penerima tercapai.',
+            str_starts_with($errorMessage, 'no_pic') => 'Unit belum memiliki penanggung jawab.',
+            $errorMessage === 'expired' => 'Perangkat WA terputus.',
+            in_array($errorMessage, ['invalid', 'target invalid'], true) => 'Nomor WA tidak valid.',
+            $errorMessage === 'insufficient quota' => 'Kuota Fonnte habis.',
+            $errorMessage === 'token invalid' => 'Token Fonnte tidak valid.',
+            default => $errorMessage,
+        };
     }
 
     private function refreshDeadlineHints(): void
@@ -637,8 +742,15 @@ class InputHarian extends Page
         return true;
     }
 
+    public function confirmSubmitValidation(): void
+    {
+        $this->showSubmitConfirmModal = true;
+    }
+
     public function submitValidation(): void
     {
+        $this->showSubmitConfirmModal = false;
+
         if (! $this->currentPeriodId) {
             return;
         }
@@ -650,7 +762,7 @@ class InputHarian extends Page
         }
 
         try {
-            app(ValidationService::class)->submit($period, Auth::user());
+            $waWillDeliver = app(ValidationService::class)->submit($period, Auth::user());
         } catch (\RuntimeException $e) {
             Notification::make()
                 ->title('Tidak dapat mengajukan validasi')
@@ -660,13 +772,13 @@ class InputHarian extends Page
             return;
         }
 
-        $this->currentPeriodValidationStatus = 'pending';
-        $this->currentPeriodRejectionNote = null;
-        $this->rejectedIndicators = [];
+        $this->refreshPeriodStatus();
 
         Notification::make()
             ->title('Validasi diajukan')
-            ->body('Notifikasi WhatsApp akan dikirim ke penanggung jawab unit.')
+            ->body($waWillDeliver
+                ? 'Pengajuan validasi berhasil. Menunggu penanggung jawab unit. Notifikasi WhatsApp sedang diproses.'
+                : 'Pengajuan validasi berhasil dan tersimpan. Notifikasi WhatsApp ke penanggung jawab unit sedang tertahan (nomor pengirim bermasalah), admin akan mengirim begitu nomor siap kembali.')
             ->success()->send();
     }
 

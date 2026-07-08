@@ -220,9 +220,13 @@ class ValidationServiceTest extends TestCase
 
         $this->waMock->shouldReceive('dispatchForUnit')
             ->once()
-            ->with(WaEventType::ValidationRequested, Mockery::any(), Mockery::on(fn ($ctx) => $ctx['pengisi_name'] === $submitter->name
+            ->withArgs(fn (WaEventType $event, Unit $notifiedUnit, array $ctx, int $baseIndex, ?int $triggeredByUserId): bool => $event === WaEventType::ValidationRequested
+                && $notifiedUnit->is($unit)
+                && $ctx['pengisi_name'] === $submitter->name
                 && isset($ctx['pj_url'])
-            ));
+                && $baseIndex === 0
+                && $triggeredByUserId === $submitter->id
+            );
 
         $this->service->submit($period, $submitter);
 

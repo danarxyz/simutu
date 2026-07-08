@@ -8,6 +8,7 @@ use App\Models\WaSendLog;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
 use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
@@ -26,12 +27,15 @@ use Illuminate\Support\Facades\Redis;
  * yang memutuskan setelah mengecek perangkat.
  */
 #[Tries(1)]
+#[FailOnTimeout]
 class ReconcileStuckWaSending implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     /** Ambang menit sebuah baris 'sending' dianggap macet. */
     public const STALE_AFTER_MINUTES = 15;
+
+    public int $timeout = 60;
 
     public function __construct()
     {

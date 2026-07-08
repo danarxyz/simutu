@@ -62,11 +62,14 @@ class ValidateIndicatorActionTest extends TestCase
             ->where('id', $this->mapping->id)
             ->update(['created_at' => now()->startOfMonth()->subDay()]);
 
-        $this->period = SubmissionPeriod::create([
-            'book_id'           => $book->id,
-            'unit_id'           => $this->unit->id,
-            'period_year'       => now()->year,
-            'period_month'      => now()->month,
+        // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan;
+        // updateOrCreate hanya melengkapi status validasi untuk kebutuhan test.
+        $this->period = SubmissionPeriod::updateOrCreate([
+            'book_id'      => $book->id,
+            'unit_id'      => $this->unit->id,
+            'period_year'  => now()->year,
+            'period_month' => now()->month,
+        ], [
             'is_open'           => true,
             'validation_status' => 'pending',
             'submitted_at'      => now(),

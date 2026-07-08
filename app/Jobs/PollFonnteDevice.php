@@ -10,13 +10,24 @@ use App\Services\Wa\WaConnectionService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Redis;
 
+#[Tries(1)]
+#[FailOnTimeout]
 class PollFonnteDevice implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $timeout = 30;
+
+    public function __construct()
+    {
+        $this->onQueue('wa');
+    }
 
     /** @return array<int, string> */
     public function tags(): array
@@ -40,6 +51,7 @@ class PollFonnteDevice implements ShouldQueue
 
         if ($connected) {
             $connection->rememberDeviceProfile($profile, connected: true);
+            $breaker->close();
         } else {
             Redis::set('wa:device:status', 'disconnected');
             $connection->rememberDeviceProfile($profile);
