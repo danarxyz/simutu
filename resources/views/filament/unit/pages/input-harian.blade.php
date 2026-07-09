@@ -751,15 +751,15 @@
             @endif
 
             <button type="button"
-                wire:click="requestConfirm({{ $selectedMappingId }})"
+                x-on:click="$wire.requestConfirm({{ $selectedMappingId }}, document.getElementById('input-n-{{ $selectedMappingId }}')?.value ?? null, document.getElementById('input-d-{{ $selectedMappingId }}')?.value ?? null)"
                 wire:loading.attr="disabled"
-                wire:target="requestConfirm({{ $selectedMappingId }})"
+                wire:target="requestConfirm"
                 @disabled(! $canSubmit)
                 class="w-full bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-xl py-3 text-sm transition shadow-md">
-                <span wire:loading.remove wire:target="requestConfirm({{ $selectedMappingId }})">
+                <span wire:loading.remove wire:target="requestConfirm">
                     {{ $isNoPatient ? 'Simpan, Tidak Ada Pasien' : 'Simpan Data' }}
                 </span>
-                <span wire:loading wire:target="requestConfirm({{ $selectedMappingId }})">Memproses...</span>
+                <span wire:loading wire:target="requestConfirm">Memproses...</span>
             </button>
             @unless($hasRequiredInput)
                 <p class="text-center text-xs text-gray-500 -mt-2">Isi Pembilang dan Penyebut dulu, atau aktifkan "Tidak Ada Pasien".</p>
@@ -1107,15 +1107,25 @@
                     this.maybeRestoreDraft();
                 }
 
-                setInterval(() => this.saveDraft(), 15000);
+                setInterval(() => {
+                    if (this.isComponentDirty()) this.saveDraft();
+                }, 15000);
 
-                window.addEventListener('beforeunload', () => this.saveDraft());
+                window.addEventListener('beforeunload', () => {
+                    if (this.isComponentDirty()) this.saveDraft();
+                });
 
                 window.addEventListener('livewire:dispatched', (e) => {
                     if (e.detail?.name === 'input-harian-saved') {
                         this.clearDraft();
                     }
                 });
+            },
+
+            isComponentDirty() {
+                if (!window.Livewire) return false;
+                const component = Livewire.find(document.querySelector('[wire\\:id]')?.getAttribute('wire:id'));
+                return !!component?.get('isDirty');
             },
 
             saveDraft() {
