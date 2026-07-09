@@ -145,7 +145,7 @@ class InputHarianTest extends TestCase
             ->call('selectMapping', $mapping->id);
 
         $html = $component->html();
-        preg_match('/<button[^>]*wire:click="requestConfirm\('.$mapping->id.'\)"[^>]*>/s', $html, $matches);
+        preg_match('/<button[^>]*x-on:click="\$wire\.requestConfirm\('.$mapping->id.',[^>]*>/s', $html, $matches);
 
         $this->assertNotEmpty($matches, 'Submit button not found in rendered output.');
         $this->assertMatchesRegularExpression('/(^|\s)disabled(\s|>)/', $matches[0]);
@@ -154,6 +154,48 @@ class InputHarianTest extends TestCase
             ->call('requestConfirm', $mapping->id)
             ->assertSet("inputs.{$mapping->id}.error", 'Isi pembilang dan penyebut terlebih dahulu.')
             ->assertSet('showConfirmModal', false);
+    }
+
+    public function test_submit_confirms_on_single_click_using_live_dom_values_even_if_not_yet_synced(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        $indicator = Indicator::factory()->create([
+            'target_pencapaian' => 80,
+            'target_type' => 'maximize',
+        ]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+        $mapping = IndicatorUnitMapping::factory()->create([
+            'unit_id' => $unit->id,
+            'book_indicator_id' => $bookIndicator->id,
+            'created_at' => Carbon::create(2026, 6, 30),
+        ]);
+
+        $this->actingAs($pengisi);
+
+        // Simulates a click fired before the debounced wire:model sync landed:
+        // $this->inputs[$mapping->id]['n'/'d'] is still empty server-side, but
+        // the live DOM values are passed straight through to requestConfirm().
+        Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->call('selectDate', '2026-07-01')
+            ->call('selectMapping', $mapping->id)
+            ->assertSet("inputs.{$mapping->id}.n", null)
+            ->call('requestConfirm', $mapping->id, '7', '10')
+            ->assertSet("inputs.{$mapping->id}.error", '')
+            ->assertSet('showConfirmModal', true)
+            ->assertSet("inputs.{$mapping->id}.n", '7')
+            ->assertSet("inputs.{$mapping->id}.d", '10');
     }
 
     public function test_period_progress_reflects_snapshot_mapping_count(): void

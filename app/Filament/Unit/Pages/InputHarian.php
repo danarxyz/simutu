@@ -581,7 +581,7 @@ class InputHarian extends Page
         $this->isDirty = true;
     }
 
-    public function requestConfirm(int $mappingId): void
+    public function requestConfirm(int $mappingId, ?string $nLive = null, ?string $dLive = null): void
     {
         if ($this->currentPeriodValidationStatus === 'approved') {
             return;
@@ -602,8 +602,12 @@ class InputHarian extends Page
         $this->inputs[$mappingId]['error'] = '';
 
         if (! $noPatient) {
-            $n = $data['n'] ?? '';
-            $d = $data['d'] ?? '';
+            // Values passed straight from the DOM at click time, bypassing the
+            // debounced wire:model sync so a fast click can't validate stale data.
+            $n = $nLive ?? ($data['n'] ?? '');
+            $d = $dLive ?? ($data['d'] ?? '');
+            $this->inputs[$mappingId]['n'] = $n;
+            $this->inputs[$mappingId]['d'] = $d;
 
             if ($n === '' || $d === '') {
                 $this->inputs[$mappingId]['error'] = 'Isi pembilang dan penyebut terlebih dahulu.';
