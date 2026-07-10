@@ -122,7 +122,10 @@
 @endif
 
 @php
-    function renderProfil($indicator, $no): string
+    // Closure, bukan fungsi global: view ini dirender berulang kali di worker
+    // Horizon yang berumur panjang, dan deklarasi fungsi global akan fatal
+    // "Cannot redeclare" pada render kedua di proses yang sama.
+    $renderProfil = static function ($indicator, $no): string
     {
         $theme = match ($indicator->layer ?? 'prioritas_rs') {
             'nasional' => ['label_background' => '#fee2e2', 'header_background' => '#F3900F'],
@@ -238,7 +241,7 @@
         ];
 
         $html = '<div class="indicator-profile">';
-        $html .= '<div class="indicator-number">'.$no.'. '.$indicator->judul_indikator.'</div>';
+        $html .= '<div class="indicator-number">'.$no.'. '.e($indicator->judul_indikator).'</div>';
         $html .= '<table class="profil-table">';
         $html .= '<tr class="header-row"><td class="label-col" style="background: '.$theme['header_background'].';">Standar</td><td class="value-col" style="background: '.$theme['header_background'].';">Deskripsi</td></tr>';
 
@@ -247,7 +250,7 @@
                 $hasValue = filled(trim(strip_tags((string) $value)));
                 $displayValue = $hasValue ? '<div class="rich-content">'.$value.'</div>' : '-';
             } else {
-                $displayValue = $value;
+                $displayValue = e($value);
             }
 
             $html .= '<tr><td class="label-col" style="background: '.$theme['label_background'].';"><strong>'.e($label).'</strong></td><td class="value-col">'.$displayValue.'</td></tr>';
@@ -256,7 +259,7 @@
         $html .= '</table></div>';
 
         return $html;
-    }
+    };
 @endphp
 
 {{-- KATA PENGANTAR (manual) --}}
@@ -368,7 +371,7 @@
 <div class="page-break">
     <div class="section-heading">A. Indikator Mutu Nasional (INM)</div>
     @foreach($inm as $i => $indicator)
-        {!! renderProfil($indicator, $i + 1) !!}
+        {!! $renderProfil($indicator, $i + 1) !!}
     @endforeach
 </div>
 @endif
@@ -378,7 +381,7 @@
 <div class="page-break">
     <div class="section-heading">B. Indikator Mutu Prioritas Rumah Sakit (IMP-RS)</div>
     @foreach($imp_rs as $i => $indicator)
-        {!! renderProfil($indicator, $i + 1) !!}
+        {!! $renderProfil($indicator, $i + 1) !!}
     @endforeach
 </div>
 @endif
@@ -391,7 +394,7 @@
         <div class="unit-heading">{{ $unitName }}</div>
         <div class="unit-indicators">
             @foreach($indicators as $i => $indicator)
-                {!! renderProfil($indicator, $i + 1) !!}
+                {!! $renderProfil($indicator, $i + 1) !!}
             @endforeach
         </div>
     @endforeach
