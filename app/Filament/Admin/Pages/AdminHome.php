@@ -22,7 +22,6 @@ use App\Models\User;
 use App\Models\WaSendLog;
 use Carbon\Carbon;
 use Filament\Pages\Page;
-use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Computed;
 
 class AdminHome extends Page
