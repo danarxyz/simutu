@@ -5,8 +5,6 @@ namespace App\Filament\Admin\Resources\BookResource\Pages;
 use App\Enums\BookStatus;
 use App\Filament\Admin\Resources\BookResource;
 use App\Models\Book;
-use App\Models\BookIndicator;
-use App\Models\IndicatorUnitMapping;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Select;
@@ -14,7 +12,6 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Enums\Width;
-use Spatie\Activitylog\Facades\LogBatch;
 
 class EditBook extends EditRecord
 {
