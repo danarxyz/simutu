@@ -5,15 +5,21 @@ namespace App\Filament\Unit\Resources;
 use App\Enums\RecordStatus;
 use App\Filament\Unit\Resources\AtlRecordResource\Pages;
 use App\Models\AtlRecord;
+use App\Models\User;
+use App\Services\LaporanService;
+use Carbon\Carbon;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -45,13 +51,15 @@ class AtlRecordResource extends Resource
     public static function canViewAny(): bool
     {
         $user = Auth::user();
-        return $user instanceof \App\Models\User && $user->hasRole('penanggungjawab_unit');
+
+        return $user instanceof User && $user->hasRole('penanggungjawab_unit');
     }
 
     public static function canEdit(Model $record): bool
     {
         $user = Auth::user();
-        return $user instanceof \App\Models\User
+
+        return $user instanceof User
             && $user->hasRole('penanggungjawab_unit')
             && in_array($record->status, [RecordStatus::Pending, RecordStatus::Returned]);
     }
@@ -76,7 +84,7 @@ class AtlRecordResource extends Resource
             Hidden::make('status')->dehydrated(false),
             Hidden::make('admin_note')->dehydrated(false),
             Section::make('Ada masukan dari admin')
-                ->description(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('admin_note') ?: 'Admin mengembalikan analisa ini. Silakan perbaiki sebelum menyimpan kembali.')
+                ->description(fn (Get $get) => $get('admin_note') ?: 'Admin mengembalikan analisa ini. Silakan perbaiki sebelum menyimpan kembali.')
                 ->icon('heroicon-m-exclamation-circle')
                 ->visible(fn (Get $get) => $get('status') === RecordStatus::Returned)
                 ->schema([]),
@@ -88,7 +96,7 @@ class AtlRecordResource extends Resource
                 ->label('Langkah perbaikannya?')
                 ->required()
                 ->rows(4),
-            \Filament\Schemas\Components\View::make('filament.schemas.atl-submit-warning'),
+            View::make('filament.schemas.atl-submit-warning'),
         ]);
     }
 
@@ -107,18 +115,18 @@ class AtlRecordResource extends Resource
                     ->label('Status')
                     ->badge()
                     ->color(fn ($state) => match ($state?->value ?? $state) {
-                        'pending'   => 'warning',
+                        'pending' => 'warning',
                         'submitted' => 'info',
-                        'reviewed'  => 'success',
-                        'returned'  => 'danger',
-                        default     => 'gray',
+                        'reviewed' => 'success',
+                        'returned' => 'danger',
+                        default => 'gray',
                     })
                     ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
-                        'pending'   => 'Belum diisi',
+                        'pending' => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
-                        'reviewed'  => 'Diverifikasi',
-                        'returned'  => 'Ada masukan',
-                        default     => $state,
+                        'reviewed' => 'Diverifikasi',
+                        'returned' => 'Ada masukan',
+                        default => $state,
                     }),
                 TextColumn::make('submitted_at')
                     ->label('Diisi pada')
@@ -129,7 +137,7 @@ class AtlRecordResource extends Resource
                 SelectFilter::make('period_year')
                     ->label('Tahun')
                     ->indicator('Tahun')
-                    ->options(fn () => \App\Models\AtlRecord::withoutGlobalScopes()
+                    ->options(fn () => AtlRecord::withoutGlobalScopes()
                         ->whereHas('mapping', fn ($q) => $q->whereIn('unit_id', Auth::user()->units->pluck('id')))
                         ->distinct()
                         ->orderByDesc('period_year')
@@ -140,24 +148,31 @@ class AtlRecordResource extends Resource
                 SelectFilter::make('period_month')
                     ->label('Bulan')
                     ->indicator('Bulan')
-                    ->options(collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all())
+                    ->options(collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all())
                     ->default((string) now()->subMonth()->month),
                 SelectFilter::make('status')
                     ->label('Status')
                     ->indicator('Status')
                     ->options([
-                        'pending'   => 'Belum diisi',
+                        'pending' => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
-                        'reviewed'  => 'Diverifikasi',
-                        'returned'  => 'Ada masukan',
+                        'reviewed' => 'Diverifikasi',
+                        'returned' => 'Ada masukan',
                     ]),
             ])
             ->filtersTriggerAction(
-                fn (\Filament\Actions\Action $action) => $action
+                fn (Action $action) => $action
                     ->button()
                     ->label('Filter Periode')
                     ->icon('heroicon-m-funnel')
             )
+            ->headerActions([
+                Action::make('resetFilters')
+                    ->label('Hapus Semua Filter')
+                    ->icon('heroicon-m-x-mark')
+                    ->color('gray')
+                    ->action(fn ($livewire) => $livewire->resetTableFilters()),
+            ])
             ->emptyStateHeading('Tidak ada tugas analisa')
             ->emptyStateDescription('Tugas analisa akan muncul otomatis saat indikator tidak tercapai pada bulan berjalan.')
             ->emptyStateIcon('heroicon-o-exclamation-triangle')
@@ -170,13 +185,13 @@ class AtlRecordResource extends Resource
                         ? 'Perbaiki analisa, ada masukan dari admin'
                         : 'Isi analisa bulan ini')
                     ->visible(fn (AtlRecord $r) => in_array($r->status, [RecordStatus::Pending, RecordStatus::Returned]))
-                    ->before(function (AtlRecord $record, array $data, \Filament\Actions\Action $action) {
+                    ->before(function (AtlRecord $record, array $data, Action $action) {
                         if (
                             $record->status === RecordStatus::Returned &&
                             $data['root_cause'] === $record->root_cause &&
                             $data['action_plan'] === $record->action_plan
                         ) {
-                            \Filament\Notifications\Notification::make()
+                            Notification::make()
                                 ->title('Belum ada perubahan')
                                 ->body('Perbaiki analisa sesuai catatan admin sebelum menyimpan ulang.')
                                 ->duration(5000)->warning()
@@ -184,20 +199,20 @@ class AtlRecordResource extends Resource
                             $action->halt();
                         }
                     })
-                    ->using(function (\Illuminate\Database\Eloquent\Model $record, array $data): \Illuminate\Database\Eloquent\Model {
-                        $data['status']       = RecordStatus::Submitted;
-                        $data['submitted_by'] = \Illuminate\Support\Facades\Auth::id();
+                    ->using(function (Model $record, array $data): Model {
+                        $data['status'] = RecordStatus::Submitted;
+                        $data['submitted_by'] = Auth::id();
                         $data['submitted_at'] = now();
                         $record->update($data);
 
-                        $admins = \App\Models\User::role('admin')->get();
-                        \Filament\Notifications\Notification::make()
+                        $admins = User::role('admin')->get();
+                        Notification::make()
                             ->title('ATL baru menunggu tinjauan')
                             ->body("Unit {$record->mapping->unit?->name}, {$record->period_month}/{$record->period_year}.")
                             ->actions([
-                                \Filament\Actions\Action::make('lihat')
+                                Action::make('lihat')
                                     ->label('Buka ATL')
-                                    ->url(url('/admin/resources/atl-records/' . $record->id)),
+                                    ->url(url('/admin/resources/atl-records/'.$record->id)),
                             ])
                             ->sendToDatabase($admins);
 
@@ -215,44 +230,44 @@ class AtlRecordResource extends Resource
             Section::make('Informasi Analisa')
                 ->description(fn (AtlRecord $r) => match ($r->status) {
                     'submitted' => 'Analisa sedang dalam proses tinjauan admin. Kamu akan diberitahu jika ada keputusan.',
-                    'reviewed'  => 'Admin telah memverifikasi analisa ini. Tidak diperlukan tindakan lebih lanjut.',
-                    'returned'  => 'Admin mengembalikan analisa ini karena ada yang perlu diperbaiki. Buka halaman Laporan Unit untuk memperbaikinya.',
-                    default     => 'Analisa untuk indikator ini belum diisi.',
+                    'reviewed' => 'Admin telah memverifikasi analisa ini. Tidak diperlukan tindakan lebih lanjut.',
+                    'returned' => 'Admin mengembalikan analisa ini karena ada yang perlu diperbaiki. Buka halaman Laporan Unit untuk memperbaikinya.',
+                    default => 'Analisa untuk indikator ini belum diisi.',
                 })
                 ->schema([
                     TextEntry::make('mapping.bookIndicator.indicator.judul_indikator')->label('Indikator'),
                     TextEntry::make('period_label')
                         ->label('Periode')
-                        ->state(fn (AtlRecord $r) => \Carbon\Carbon::createFromDate($r->period_year, $r->period_month, 1)->locale('id')->isoFormat('MMMM YYYY')),
+                        ->state(fn (AtlRecord $r) => Carbon::createFromDate($r->period_year, $r->period_month, 1)->locale('id')->isoFormat('MMMM YYYY')),
                     TextEntry::make('status')
                         ->label('Status')
                         ->icon(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'heroicon-m-clock',
+                            'pending' => 'heroicon-m-clock',
                             'submitted' => 'heroicon-m-paper-airplane',
-                            'reviewed'  => 'heroicon-m-shield-check',
-                            'returned'  => 'heroicon-m-exclamation-circle',
-                            default     => null,
+                            'reviewed' => 'heroicon-m-shield-check',
+                            'returned' => 'heroicon-m-exclamation-circle',
+                            default => null,
                         })
                         ->iconColor(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'warning',
+                            'pending' => 'warning',
                             'submitted' => 'info',
-                            'reviewed'  => 'success',
-                            'returned'  => 'danger',
-                            default     => 'gray',
+                            'reviewed' => 'success',
+                            'returned' => 'danger',
+                            default => 'gray',
                         })
                         ->color(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'warning',
+                            'pending' => 'warning',
                             'submitted' => 'info',
-                            'reviewed'  => 'success',
-                            'returned'  => 'danger',
-                            default     => 'gray',
+                            'reviewed' => 'success',
+                            'returned' => 'danger',
+                            default => 'gray',
                         })
                         ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'Belum diisi',
+                            'pending' => 'Belum diisi',
                             'submitted' => 'Menunggu tinjauan',
-                            'reviewed'  => 'Diverifikasi',
-                            'returned'  => 'Ada masukan',
-                            default     => $state,
+                            'reviewed' => 'Diverifikasi',
+                            'returned' => 'Ada masukan',
+                            default => $state,
                         }),
                 ])->columns(3),
             Section::make('Konteks Capaian')
@@ -263,17 +278,21 @@ class AtlRecordResource extends Resource
                         ->state(function (AtlRecord $r): string {
                             $snapshot = $r->mapping?->bookIndicator?->snapshot_data ?? [];
                             $target = $snapshot['target_pencapaian'] ?? null;
-                            $type   = $snapshot['target_type'] ?? 'maximize';
-                            if ($target === null) return '—';
+                            $type = $snapshot['target_type'] ?? 'maximize';
+                            if ($target === null) {
+                                return '—';
+                            }
                             $symbol = $type === 'maximize' ? '≥' : '≤';
+
                             return "{$symbol} {$target}%";
                         }),
                     TextEntry::make('capaian')
                         ->label('Capaian')
                         ->state(function (AtlRecord $r): string {
-                            $capaian = app(\App\Services\LaporanService::class)
+                            $capaian = app(LaporanService::class)
                                 ->getCapaianBulanan($r->mapping_id, $r->period_year, $r->period_month);
                             $persen = $capaian['capaian_persen'];
+
                             return $persen !== null ? "{$persen}%" : '—';
                         }),
                     TextEntry::make('capaian_status')

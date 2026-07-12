@@ -202,6 +202,8 @@ class RiwayatHarian extends Page implements HasActions, HasForms
                 Action::make('tidak_valid')
                     ->label('Tidak Valid')
                     ->color('danger')
+                    ->outlined()
+                    ->icon('heroicon-m-x-circle')
                     ->action(function (): void {
                         $parentData = $this->mountedActions[0]['data'] ?? [];
                         $note = trim($parentData['note'] ?? '');

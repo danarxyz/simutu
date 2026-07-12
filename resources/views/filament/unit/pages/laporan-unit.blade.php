@@ -231,54 +231,29 @@
                                     <td class="px-4 py-4 text-center align-middle">
                                         <div class="flex items-center justify-center">
                                             @if($periodeType === 'triwulan' && $row['akumulasi_status'] === 'Tidak Tercapai')
-                                                @php
-                                                    $pdsaRecord = \App\Models\PdsaRecord::withoutGlobalScopes()
-                                                        ->where('mapping_id', $row['mapping_id'])
-                                                        ->where('trigger_quarter', $val)
-                                                        ->where('trigger_year_start', (int)($this->data['tahun'] ?? date('Y')))
-                                                        ->first();
-                                                    
-                                                    $pdsaUrl = $pdsaRecord ? \App\Filament\Unit\Resources\PdsaRecordResource::getUrl('edit', ['record' => $pdsaRecord]) : null;
-                                                    
-                                                    $pdsaLabel = 'Menunggu Akhir TW';
-                                                    $pdsaIcon = 'heroicon-m-clock';
-                                                    $pdsaColor = 'gray';
-                                                    
-                                                    if ($pdsaRecord) {
-                                                        if (in_array($pdsaRecord->status, ['pending', 'returned'])) {
-                                                            $pdsaLabel = 'Isi PDSA';
-                                                            $pdsaIcon = 'heroicon-m-pencil-square';
-                                                            $pdsaColor = 'warning';
-                                                        } else {
-                                                            $pdsaLabel = 'Lihat PDSA';
-                                                            $pdsaIcon = 'heroicon-m-document-text';
-                                                            $pdsaColor = 'primary';
-                                                        }
-                                                    }
-                                                @endphp
                                                 
-                                                @if($pdsaRecord)
+                                                @if($row['pdsa_action'] ?? null)
                                                     <x-filament::link
-                                                        :color="$pdsaColor"
+                                                        :color="$row['pdsa_action']['color']"
                                                         tag="a"
-                                                        :href="$pdsaUrl"
+                                                        :href="$row['pdsa_action']['url']"
                                                         size="sm"
-                                                        :icon="$pdsaIcon"
+                                                        :icon="$row['pdsa_action']['icon']"
                                                         class="font-semibold"
                                                     >
-                                                        {{ $pdsaLabel }}
+                                                        {{ $row['pdsa_action']['label'] }}
                                                     </x-filament::link>
                                                 @else
                                                     <div class="flex flex-col items-center gap-0.5">
                                                         <span class="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 rounded-md">
                                                             <x-heroicon-m-clock class="w-3.5 h-3.5" aria-hidden="true" />
-                                                            {{ $pdsaLabel }}
+                                                            Menunggu Akhir TW
                                                         </span>
                                                         <span class="text-[9px] text-gray-400 dark:text-gray-500 leading-tight text-center max-w-[140px]">Form dibuat sistem setelah triwulan berakhir dan dievaluasi</span>
                                                     </div>
                                                 @endif
                                             @else
-                                                <x-heroicon-m-check-circle class="w-5 h-5 text-gray-200 dark:text-gray-700" aria-hidden="true" />
+                                                <span class="text-gray-400" aria-label="Tidak ada tindakan">—</span>
                                             @endif
                                         </div>
                                     </td>
@@ -307,7 +282,7 @@
 
                                             <div
                                                 x-data="{
-                                                    labels: @js($chartLabels),
+                                                    labels: @js(count($chartLabels) === 1 ? [$chartLabels[0].' awal', $chartLabels[0].' akhir'] : $chartLabels),
                                                     data:   @js($chartDataY),
                                                     target: @js($row['target_value']),
                                                     initChart() {
@@ -340,7 +315,7 @@
                                                                     },
                                                                     {
                                                                         label: 'Capaian (%)',
-                                                                        data: this.data,
+                                                                        data: this.labels.length === 2 && this.data.length === 1 ? [this.data[0], this.data[0]] : this.data,
                                                                         borderColor: '#d97706',
                                                                         borderWidth: 2.5,
                                                                         tension: 0,
@@ -433,12 +408,16 @@
                     $barLabels = [];
                     $barCapaian = [];
                     $barTarget = [];
+                    $barTargetLabels = [];
+                    $barStatuses = [];
                     foreach($tableData as $row) {
                         // Limit text length on X axis so it doesn't overflow wildly
                         $title = strlen($row['judul']) > 35 ? substr($row['judul'], 0, 35) . '...' : $row['judul'];
                         $barLabels[] = $title;
                         $barCapaian[] = $row['akumulasi_capaian'] !== null ? $row['akumulasi_capaian'] : 0;
                         $barTarget[] = $row['target_value'] !== null ? $row['target_value'] : 0;
+                        $barTargetLabels[] = 'Target ' . ($row['target_type'] === 'minimize' ? '≤ ' : '≥ ') . ($row['target_value'] ?? 0) . '%';
+                        $barStatuses[] = $row['akumulasi_status'];
                     }
                 @endphp
 
@@ -447,6 +426,8 @@
                         labels: @js($barLabels),
                         capaian: @js($barCapaian),
                         target: @js($barTarget),
+                        targetLabels: @js($barTargetLabels),
+                        statuses: @js($barStatuses),
                         initChart() {
                             this.renderChart();
                         },
@@ -473,7 +454,7 @@
                                         {
                                             label: 'Capaian Akumulasi (%)',
                                             data: this.capaian,
-                                            backgroundColor: '#d97706',
+                                            backgroundColor: this.statuses.map(status => status === 'Tercapai' ? '#059669' : (status === 'Tidak Tercapai' ? '#dc2626' : '#9ca3af')),
                                             borderRadius: 4,
                                         }
                                     ]
@@ -514,7 +495,7 @@
                                             padding: 12,
                                             boxPadding: 6,
                                             callbacks: {
-                                                label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + '%'
+                                                label: ctx => ctx.datasetIndex === 0 ? ' ' + this.targetLabels[ctx.dataIndex] : ' Capaian: ' + ctx.parsed.y + '%' + (this.targetLabels[ctx.dataIndex]?.includes('≤') ? ' (lebih kecil lebih baik)' : '') + ' — ' + (this.statuses[ctx.dataIndex] ?? 'Belum ada data')
                                             }
                                         }
                                     }

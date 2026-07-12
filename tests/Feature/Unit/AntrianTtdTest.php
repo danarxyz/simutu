@@ -19,9 +19,11 @@ class AntrianTtdTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $manager;
+
     private User $operator;
 
     protected function setUp(): void
@@ -44,11 +46,11 @@ class AntrianTtdTest extends TestCase
     private function makeSignature(Export $export, User $user, string $slot, ?string $signedAt = null): ExportSignature
     {
         return ExportSignature::create([
-            'export_id'     => $export->id,
-            'user_id'       => $user->id,
-            'slot'          => $slot,
+            'export_id' => $export->id,
+            'user_id' => $user->id,
+            'slot' => $slot,
             'label_jabatan' => 'Ka. Unit',
-            'signed_at'     => $signedAt,
+            'signed_at' => $signedAt,
         ]);
     }
 
@@ -76,8 +78,8 @@ class AntrianTtdTest extends TestCase
 
     public function test_pending_slots_hanya_milik_user_sendiri(): void
     {
-        $other   = User::factory()->create();
-        $expOwn  = Export::factory()->create(['user_id' => $this->manager->id, 'status' => ExportStatus::Ready]);
+        $other = User::factory()->create();
+        $expOwn = Export::factory()->create(['user_id' => $this->manager->id, 'status' => ExportStatus::Ready]);
         $expOther = Export::factory()->create(['user_id' => $other->id, 'status' => ExportStatus::Ready]);
 
         $this->makeSignature($expOwn, $this->manager, 'verifikasi');
@@ -130,8 +132,8 @@ class AntrianTtdTest extends TestCase
 
     public function test_outbound_slots_dari_export_milik_sendiri(): void
     {
-        $other    = User::factory()->create();
-        $expOwn   = Export::factory()->create(['user_id' => $this->manager->id, 'status' => ExportStatus::Ready]);
+        $other = User::factory()->create();
+        $expOwn = Export::factory()->create(['user_id' => $this->manager->id, 'status' => ExportStatus::Ready]);
         $expOther = Export::factory()->create(['user_id' => $other->id, 'status' => ExportStatus::Ready]);
 
         // unsigned sig on own export, assigned to someone else
@@ -157,7 +159,7 @@ class AntrianTtdTest extends TestCase
 
     public function test_outbound_export_superseded_tidak_masuk(): void
     {
-        $other  = User::factory()->create();
+        $other = User::factory()->create();
         $export = Export::factory()->create(['user_id' => $this->manager->id, 'status' => ExportStatus::Superseded]);
         $this->makeSignature($export, $other, 'mengetahui');
 
@@ -167,11 +169,22 @@ class AntrianTtdTest extends TestCase
 
     public function test_outbound_export_failed_tidak_masuk(): void
     {
-        $other  = User::factory()->create();
+        $other = User::factory()->create();
         $export = Export::factory()->create(['user_id' => $this->manager->id, 'status' => ExportStatus::Failed]);
         $this->makeSignature($export, $other, 'mengetahui');
 
         $this->actingAs($this->manager);
         $this->assertCount(0, Livewire::test(AntrianTtd::class)->instance()->outboundSlots);
+    }
+
+    public function test_tab_dan_judul_menggunakan_bahasa_indonesia(): void
+    {
+        $this->actingAs($this->manager);
+
+        $template = file_get_contents(resource_path('views/filament/unit/pages/antrian-ttd.blade.php'));
+
+        $this->assertStringContainsString('Masuk', $template);
+        $this->assertStringContainsString('Keluar', $template);
+
     }
 }

@@ -18,7 +18,7 @@
             @endif
         </div>
     @else
-        <div class="rounded-xl overflow-hidden border border-gray-200 shadow-sm">
+        <div class="rounded-xl overflow-hidden border border-gray-200 shadow-sm" x-data="{ loading: true, failed: false }">
             {{-- Viewer toolbar --}}
             <div class="bg-slate-700 px-4 py-2.5 flex items-center gap-3">
                 <div class="hidden sm:flex items-center gap-1.5 flex-shrink-0">
@@ -34,10 +34,12 @@
             </div>
 
             {{-- PDF preview --}}
+            <div x-show="loading" class="flex h-[80vh] items-center justify-center bg-white text-sm text-gray-500"><x-filament::loading-indicator class="mr-2 h-5 w-5" /> Memuat pratinjau Figura Mutu...</div>
+            <div x-show="failed" x-cloak class="flex h-[80vh] items-center justify-center bg-white px-6 text-center text-sm text-danger-600">Pratinjau tidak dapat dimuat. Gunakan tombol Unduh PDF atau klik Perbarui.</div>
             <iframe
                 src="{{ route('figura-mutu.pdf', ['unit' => $selectedUnitId, 'year' => $this->selectedYear, '_r' => $refreshKey]) }}#toolbar=0"
                 class="w-full border-0"
-                style="height: 80vh;">
+                style="height: 80vh; background: white;" title="Pratinjau Figura Mutu" x-show="! loading && ! failed" x-on:load="loading = false" x-on:error="loading = false; failed = true">
             </iframe>
         </div>
     @endif
