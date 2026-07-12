@@ -19,6 +19,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Livewire\Livewire;
@@ -93,7 +94,7 @@ class UnitPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn () => \Illuminate\Support\Facades\Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
+                fn () => Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_START,
@@ -113,8 +114,13 @@ class UnitPanelProvider extends PanelProvider
                     $user = auth()->user();
                     $units = $user->units->pluck('name')->toArray();
                     $fullUnitsText = empty($units) ? 'Belum terhubung ke unit' : implode(', ', $units);
-
-                    $roleName = str_replace('_', ' ', ucwords($user->getRoleNames()->first() ?? 'User', '_'));
+                    $roleName = match ($user->getRoleNames()->first()) {
+                        'admin' => 'Admin',
+                        'manajemen' => 'Manajemen',
+                        'penanggungjawab_unit' => 'Penanggung Jawab Unit',
+                        'pengisi_data_unit' => 'Operator Unit',
+                        default => 'User',
+                    };
 
                     return sprintf(
                         '<div style="display:flex;flex-direction:column;align-items:flex-end;margin-right:12px;line-height:1.2">

@@ -8,7 +8,7 @@
 
 ## Ringkasan
 
-Fitur ini memungkinkan `pengisi_data_unit` mengajukan pengisian bulanan untuk divalidasi oleh `penanggungjawab_unit`. Validasi dilakukan per periode (unit + bulan + tahun), bukan per indikator. Keputusan setuju/tolak ada di tangan penanggungjawab — sistem hanya memfasilitasi alur dan notifikasi.
+Fitur ini memungkinkan `pengisi_data_unit` mengajukan pengisian bulanan untuk divalidasi oleh `penanggungjawab_unit`. Validasi dilakukan per periode (unit + bulan + tahun), bukan per indikator. Keputusan setuju/tolak ada di tangan penanggung jawab — sistem hanya memfasilitasi alur dan notifikasi.
 
 ---
 
@@ -147,7 +147,7 @@ Muncul di atas InputHarian ketika `validation_status = rejected`:
 
 ```
 ┌─ Pengisian Mei 2026 Ditolak ─────────────────────────────────┐
-│ Catatan penanggungjawab:                                      │
+│ Catatan penanggung jawab:                                      │
 │ "Data indikator BOR tidak sesuai laporan unit."               │
 │                                    [Ajukan Ulang Validasi]    │
 └───────────────────────────────────────────────────────────────┘

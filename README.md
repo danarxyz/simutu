@@ -8,8 +8,8 @@ SIMUTU adalah sistem manajemen, pencatatan, validasi, dan pelaporan indikator mu
 
 - **Kamus Profil Mutu**: Penyusunan dan pengelolaan kamus profil mutu rumah sakit yang dinamis dan terstruktur.
 - **Pengisian Harian Terstruktur**: Antarmuka ramah pengguna untuk pengisian numerator & denominator harian dengan validasi otomatis (termasuk penanganan kasus *no-patient*).
-- **Validasi Berjenjang & Alur Persetujuan (Validation Workflow)**: Mekanisme peninjauan data bulanan oleh Penanggungjawab (PJ) Unit sebelum data dikunci untuk laporan.
-- **Tanda Tangan Elektronik (TTE) & Antrean TTD**: Pengesahan laporan resmi menggunakan tanda tangan digital/paraf penanggungjawab yang di-overlay langsung ke dokumen PDF.
+- **Validasi Berjenjang & Alur Persetujuan (Validation Workflow)**: Mekanisme peninjauan data bulanan oleh Penanggung Jawab (PJ) Unit sebelum data dikunci untuk laporan.
+- **Tanda Tangan Elektronik (TTE) & Antrean TTD**: Pengesahan laporan resmi menggunakan tanda tangan digital/paraf penanggung jawab yang di-overlay langsung ke dokumen PDF.
 - **Ekspor Dokumen PDF & Word**: Pembuatan dokumen Kamus Mutu (DOCX) dan Laporan Capaian Bulanan/Tahunan (PDF) secara presisi menggunakan **Gotenberg rendering engine**.
 - **Notifikasi WhatsApp Otomatis**: Pengiriman reminder pengisian, notifikasi revisi data, dan pengesahan laporan secara realtime via **Fonnte API Gateway** dengan dukungan manajemen antrean **Laravel Horizon**.
 

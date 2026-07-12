@@ -130,7 +130,7 @@ class UnitResource extends Resource
                         ->color(fn (bool $state): string => $state ? 'success' : 'warning'),
                 ]),
             Section::make('PIC Unit')
-                ->description('Person In Charge — penanggungjawab unit')
+                ->description('Person In Charge — penanggung jawab unit')
                 ->visible(fn (Unit $record): bool => $record->picUser !== null)
                 ->schema([
                     Grid::make(2)->schema([
