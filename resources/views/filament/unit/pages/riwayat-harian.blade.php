@@ -148,7 +148,7 @@
 
     {{-- ── Matrix table (desktop, md and up) ───────────────────────────── --}}
     <x-filament::section class="fi-section-table hidden md:block" wire:loading.remove wire:target="prevMonth,nextMonth,loadMatrix,selectedMonthNum,selectedYear,selectedUnitId">
-        <div class="overflow-x-auto -mx-6 -my-6" data-drag-scroll>
+        <div class="isolate overflow-x-auto -mx-6 -my-6" data-drag-scroll>
             <table class="w-full text-sm divide-y divide-gray-200 dark:divide-white/10">
 
                 {{-- Header --}}

@@ -382,6 +382,7 @@ class RiwayatHarianTest extends TestCase
 
             $this->assertSame(2, substr_count($markup, 'data-sticky-column="number"'), $viewPath);
             $this->assertSame(2, substr_count($markup, 'data-sticky-column="indicator"'), $viewPath);
+            $this->assertStringContainsString('class="isolate overflow-x-auto', $markup);
             $this->assertStringContainsString('data-sticky-column="number" class="sticky left-0', $markup);
             $this->assertStringContainsString('data-sticky-column="indicator" class="sticky left-12', $markup);
         }
