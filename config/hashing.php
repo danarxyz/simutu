@@ -8,8 +8,8 @@ return [
     ],
 
     'argon' => [
-        'memory' => env('ARGON_MEMORY', 65536),
+        'memory' => env('ARGON_MEMORY', 19456),
         'threads' => env('ARGON_THREADS', 1),
-        'time' => env('ARGON_TIME', 4),
+        'time' => env('ARGON_TIME', 2),
     ],
 ];
