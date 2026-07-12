@@ -8,8 +8,11 @@ use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
+use App\Models\IndicatorValidation;
+use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\WaNotificationService;
 use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
@@ -22,10 +25,13 @@ class RiwayatHarianTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private Unit $unit;
+
     private User $manager;
+
     private User $operator;
 
     protected function setUp(): void
@@ -49,18 +55,18 @@ class RiwayatHarianTest extends TestCase
     {
         $indicator = Indicator::factory()->create([
             'target_pencapaian' => 80,
-            'target_type'       => 'maximize',
+            'target_type' => 'maximize',
         ]);
         $book = Book::factory()->create(['year' => now()->year, 'status' => 'active']);
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
 
         $mapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
         if (isset($attributes['created_at'])) {
@@ -136,13 +142,13 @@ class RiwayatHarianTest extends TestCase
     public function test_rows_diisi_dari_daily_input(): void
     {
         $mapping = $this->scaffoldMapping($this->unit);
-        $today   = Carbon::today();
+        $today = Carbon::today();
 
         DailyInput::create([
-            'mapping_id'        => $mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => $today->toDateString(),
-            'numerator_value'   => 8,
+            'mapping_id' => $mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => $today->toDateString(),
+            'numerator_value' => 8,
             'denominator_value' => 10,
         ]);
 
@@ -178,13 +184,13 @@ class RiwayatHarianTest extends TestCase
     public function test_row_no_patient_ketika_n0_d0(): void
     {
         $mapping = $this->scaffoldMapping($this->unit);
-        $today   = Carbon::today();
+        $today = Carbon::today();
 
         DailyInput::create([
-            'mapping_id'        => $mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => $today->toDateString(),
-            'numerator_value'   => 0,
+            'mapping_id' => $mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => $today->toDateString(),
+            'numerator_value' => 0,
             'denominator_value' => 0,
         ]);
 
@@ -199,13 +205,13 @@ class RiwayatHarianTest extends TestCase
     public function test_status_tercapai_ketika_melewati_target_maximize(): void
     {
         $mapping = $this->scaffoldMapping($this->unit); // target 80% maximize
-        $today   = Carbon::today();
+        $today = Carbon::today();
 
         DailyInput::create([
-            'mapping_id'        => $mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => $today->toDateString(),
-            'numerator_value'   => 9,
+            'mapping_id' => $mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => $today->toDateString(),
+            'numerator_value' => 9,
             'denominator_value' => 10,
         ]);
 
@@ -239,14 +245,14 @@ class RiwayatHarianTest extends TestCase
         [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
         $mapping = $this->scaffoldMapping($this->unit);
 
-        $period = \App\Models\SubmissionPeriod::factory()->create([
+        $period = SubmissionPeriod::factory()->create([
             'unit_id' => $this->unit->id,
             'period_year' => $year,
             'period_month' => $month,
             'validation_status' => 'pending',
         ]);
 
-        \App\Models\IndicatorValidation::create([
+        IndicatorValidation::create([
             'submission_period_id' => $period->id,
             'mapping_id' => $mapping->id,
             'status' => 'approved',
@@ -254,9 +260,9 @@ class RiwayatHarianTest extends TestCase
             'validated_at' => now(),
         ]);
 
-        $waMock = \Mockery::mock(\App\Services\WaNotificationService::class);
+        $waMock = \Mockery::mock(WaNotificationService::class);
         $waMock->shouldIgnoreMissing();
-        $this->app->instance(\App\Services\WaNotificationService::class, $waMock);
+        $this->app->instance(WaNotificationService::class, $waMock);
 
         Livewire::test(RiwayatHarian::class, ['urlUnitId' => $this->unit->id, 'urlMonth' => "$year-".str_pad($month, 2, '0', STR_PAD_LEFT)])
             ->callAction('finalizePeriod')
@@ -277,14 +283,14 @@ class RiwayatHarianTest extends TestCase
         $mapping1 = $this->scaffoldMapping($this->unit);
         $this->scaffoldMapping($this->unit); // second unreviewed
 
-        $period = \App\Models\SubmissionPeriod::factory()->create([
+        $period = SubmissionPeriod::factory()->create([
             'unit_id' => $this->unit->id,
             'period_year' => $year,
             'period_month' => $month,
             'validation_status' => 'pending',
         ]);
 
-        \App\Models\IndicatorValidation::create([
+        IndicatorValidation::create([
             'submission_period_id' => $period->id,
             'mapping_id' => $mapping1->id,
             'status' => 'approved',
@@ -308,7 +314,7 @@ class RiwayatHarianTest extends TestCase
         $mapping1 = $this->scaffoldMapping($this->unit, ['created_at' => $beforePeriod]);
         $mapping2 = $this->scaffoldMapping($this->unit, ['created_at' => $beforePeriod]);
 
-        $period = \App\Models\SubmissionPeriod::factory()->create([
+        $period = SubmissionPeriod::factory()->create([
             'unit_id' => $this->unit->id,
             'period_year' => $year,
             'period_month' => $month,
@@ -316,7 +322,7 @@ class RiwayatHarianTest extends TestCase
         ]);
 
         // mapping1 already rejected — should NOT be overwritten
-        \App\Models\IndicatorValidation::create([
+        IndicatorValidation::create([
             'submission_period_id' => $period->id,
             'mapping_id' => $mapping1->id,
             'status' => 'rejected',
@@ -345,14 +351,14 @@ class RiwayatHarianTest extends TestCase
         [$year, $month] = [now()->subMonth()->year, now()->subMonth()->month];
         $mapping = $this->scaffoldMapping($this->unit);
 
-        $period = \App\Models\SubmissionPeriod::factory()->create([
+        $period = SubmissionPeriod::factory()->create([
             'unit_id' => $this->unit->id,
             'period_year' => $year,
             'period_month' => $month,
             'validation_status' => 'pending',
         ]);
 
-        \App\Models\IndicatorValidation::create([
+        IndicatorValidation::create([
             'submission_period_id' => $period->id,
             'mapping_id' => $mapping->id,
             'status' => 'approved',
@@ -362,5 +368,22 @@ class RiwayatHarianTest extends TestCase
 
         Livewire::test(RiwayatHarian::class, ['urlUnitId' => $this->unit->id, 'urlMonth' => "$year-".str_pad($month, 2, '0', STR_PAD_LEFT)])
             ->assertActionHidden('approveAllRemaining');
+    }
+
+    public function test_matriks_indikator_memiliki_dua_kolom_identitas_sticky(): void
+    {
+        foreach ([
+            resource_path('views/filament/unit/pages/riwayat-harian.blade.php'),
+            resource_path('views/filament/unit/pages/laporan-unit.blade.php'),
+            resource_path('views/filament/admin/pages/laporan-unit.blade.php'),
+            resource_path('views/filament/admin/pages/laporan-rs.blade.php'),
+        ] as $viewPath) {
+            $markup = file_get_contents($viewPath);
+
+            $this->assertSame(2, substr_count($markup, 'data-sticky-column="number"'), $viewPath);
+            $this->assertSame(2, substr_count($markup, 'data-sticky-column="indicator"'), $viewPath);
+            $this->assertStringContainsString('data-sticky-column="number" class="sticky left-0', $markup);
+            $this->assertStringContainsString('data-sticky-column="indicator" class="sticky left-12', $markup);
+        }
     }
 }
