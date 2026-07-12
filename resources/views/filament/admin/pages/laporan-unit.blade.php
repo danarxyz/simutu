@@ -16,7 +16,7 @@
         {{-- Table Area --}}
         @if(count($tableData) > 0)
             <x-filament::section class="fi-section-table">
-                <div class="overflow-x-auto -mx-6 -my-6 rounded-xl overflow-hidden">
+                <div class="isolate overflow-x-auto -mx-6 -my-6 rounded-xl overflow-hidden">
                     <table class="w-full text-sm divide-y divide-gray-200 dark:divide-white/10">
                         <thead class="bg-gray-50 dark:bg-white/5">
                             <tr>
