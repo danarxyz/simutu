@@ -22,10 +22,13 @@ class AuditLogResourceTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private Unit $unit;
+
     private User $manager;
+
     private User $operator;
 
     protected function setUp(): void
@@ -48,15 +51,16 @@ class AuditLogResourceTest extends TestCase
     private function scaffoldMapping(Unit $unit): IndicatorUnitMapping
     {
         $indicator = Indicator::factory()->create();
-        $book      = Book::factory()->create(['year' => now()->year, 'status' => 'active']);
-        $bi        = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+        $book = Book::factory()->create(['year' => now()->year, 'status' => 'active']);
+        $bi = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
+
         return IndicatorUnitMapping::create([
             'book_indicator_id' => $bi->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
     }
 
@@ -64,10 +68,10 @@ class AuditLogResourceTest extends TestCase
     {
         // LogsActivity trait on DailyInput auto-creates the activity log on create
         DailyInput::create([
-            'mapping_id'        => $mapping->id,
-            'entered_by'        => $causer->id,
-            'input_date'        => now()->toDateString(),
-            'numerator_value'   => 8,
+            'mapping_id' => $mapping->id,
+            'entered_by' => $causer->id,
+            'input_date' => now()->toDateString(),
+            'numerator_value' => 8,
             'denominator_value' => 10,
         ]);
     }
@@ -131,9 +135,9 @@ class AuditLogResourceTest extends TestCase
 
     public function test_tidak_tampilkan_log_dari_unit_lain(): void
     {
-        $otherUnit    = Unit::factory()->create();
+        $otherUnit = Unit::factory()->create();
         $otherMapping = $this->scaffoldMapping($otherUnit);
-        $otherUser    = User::factory()->create();
+        $otherUser = User::factory()->create();
 
         $this->createDailyInputLog($otherMapping, $otherUser);
 
@@ -144,7 +148,7 @@ class AuditLogResourceTest extends TestCase
 
     public function test_unit_manager_dengan_dua_unit_lihat_log_keduanya(): void
     {
-        $unit2   = Unit::factory()->create();
+        $unit2 = Unit::factory()->create();
         $this->manager->units()->attach($unit2);
 
         $mapping1 = $this->scaffoldMapping($this->unit);
@@ -159,5 +163,14 @@ class AuditLogResourceTest extends TestCase
             // only mapping1's period is created because ensureForUnit() resolves to the
             // first active book, and mapping2's book isn't that one in this fixture.
             ->assertCountTableRecords(3);
+    }
+
+    public function test_label_diff_menggunakan_terminologi_pengguna(): void
+    {
+        $method = new \ReflectionMethod(AuditLogResource::class, 'diffFieldLabel');
+
+        $this->assertSame('Pembilang', $method->invoke(null, 'numerator_value'));
+        $this->assertSame('Penyebut', $method->invoke(null, 'denominator_value'));
+        $this->assertSame('Diinput oleh', $method->invoke(null, 'entered_by'));
     }
 }

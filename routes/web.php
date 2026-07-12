@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\SettingKey;
+use App\Http\Controllers\Admin\KamusDocumentController;
+use App\Http\Controllers\FonnteWebhookController;
 use App\Livewire\ExportPreview;
 use App\Models\Export;
 use App\Models\IndicatorUnitMapping;
@@ -8,6 +10,7 @@ use App\Models\Scopes\UnitScope;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -20,18 +23,18 @@ use Spatie\LaravelPdf\Facades\Pdf;
 // Health check — unauthenticated, untuk external uptime monitor (Uptime Robot, dll)
 Route::get('/health', function () {
     $status = ['redis' => 'ok', 'db' => 'ok'];
-    $code   = 200;
+    $code = 200;
 
     try {
         Redis::ping();
-    } catch (\Throwable) {
+    } catch (Throwable) {
         $status['redis'] = 'fail';
         $code = 503;
     }
 
     try {
         DB::select('SELECT 1');
-    } catch (\Throwable) {
+    } catch (Throwable) {
         $status['db'] = 'fail';
         $code = 503;
     }
@@ -43,22 +46,26 @@ Route::get('/health', function () {
 Route::get('/', function () {
     if (Auth::check()) {
         $user = Auth::user();
-        if ($user->hasAnyRole(['unit_operator', 'unit_manager'])) {
+        if ($user->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit'])) {
             return redirect('/unit');
         }
+
         return redirect('/admin');
     }
+
     return redirect('/unit/login');
 });
 
 Route::get('/login', function () {
     if (Auth::check()) {
         $user = Auth::user();
-        if ($user->hasAnyRole(['unit_operator', 'unit_manager'])) {
+        if ($user->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit'])) {
             return redirect('/unit');
         }
+
         return redirect('/admin');
     }
+
     return redirect('/unit/login');
 });
 
@@ -80,7 +87,7 @@ Route::middleware(['web', 'auth'])->group(function () {
             ->performedOn($export)
             ->withProperties([
                 'export_type' => $export->type,
-                'file'        => basename($path),
+                'file' => basename($path),
             ])
             ->log('downloaded');
 
@@ -100,7 +107,7 @@ Route::middleware(['web', 'auth'])->group(function () {
         }
 
         $lastModified = $disk->lastModified($path);
-        $etag         = md5($path . $lastModified);
+        $etag = md5($path.$lastModified);
 
         if (request()->header('If-None-Match') === $etag) {
             return response('', 304);
@@ -109,7 +116,8 @@ Route::middleware(['web', 'auth'])->group(function () {
         $response = $disk->response($path);
         $response->headers->set('Cache-Control', 'private, no-cache');
         $response->headers->set('ETag', $etag);
-        $response->headers->set('Last-Modified', gmdate('D, d M Y H:i:s', $lastModified) . ' GMT');
+        $response->headers->set('Last-Modified', gmdate('D, d M Y H:i:s', $lastModified).' GMT');
+
         return $response;
     })->name('exports.preview');
 
@@ -135,16 +143,16 @@ Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
         ->get();
 
     $layerMap = [
-        'nasional'       => ['label' => 'INM',      'slug' => 'nasional'],
-        'prioritas_rs'   => ['label' => 'IMP-RS',   'slug' => 'prioritas-rs'],
+        'nasional' => ['label' => 'INM',      'slug' => 'nasional'],
+        'prioritas_rs' => ['label' => 'IMP-RS',   'slug' => 'prioritas-rs'],
         'prioritas_unit' => ['label' => 'IMP-Unit', 'slug' => 'prioritas-unit'],
-        'unit'           => ['label' => 'IM-Unit',  'slug' => 'unit'],
+        'unit' => ['label' => 'IM-Unit',  'slug' => 'unit'],
     ];
 
     $rows = $mappings->map(function ($mapping) use ($layerMap) {
         $indicator = $mapping->bookIndicator->indicator;
-        $snapshot  = $mapping->bookIndicator->snapshot_data ?? [];
-        $target    = isset($snapshot['target_pencapaian'])
+        $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
+        $target = isset($snapshot['target_pencapaian'])
             ? (float) $snapshot['target_pencapaian']
             : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
         $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
@@ -152,64 +160,64 @@ Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
         $layerInfo = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
 
         return [
-            'judul'       => $indicator->judul_indikator,
-            'kategori'    => $layerInfo['label'],
-            'layer_slug'  => $layerInfo['slug'],
-            'target'      => $target,
+            'judul' => $indicator->judul_indikator,
+            'kategori' => $layerInfo['label'],
+            'layer_slug' => $layerInfo['slug'],
+            'target' => $target,
             'target_type' => $targetType,
         ];
     })->sortBy(fn ($r) => array_search($r['layer_slug'], ['nasional', 'prioritas-rs', 'prioritas-unit', 'unit']))->values()->all();
 
-    $tmpPath = storage_path('app/private/tmp_figura_' . uniqid() . '.pdf');
+    $tmpPath = storage_path('app/private/tmp_figura_'.uniqid().'.pdf');
     @mkdir(dirname($tmpPath), 0755, true);
 
     $bgDataUri = null;
     $bgPath = Setting::get(SettingKey::FiguraMutuBg);
     if ($bgPath) {
-        $fullPath = storage_path('app/public/' . $bgPath);
+        $fullPath = storage_path('app/public/'.$bgPath);
         if (file_exists($fullPath)) {
-            $mime      = mime_content_type($fullPath);
-            $bgDataUri = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($fullPath));
+            $mime = mime_content_type($fullPath);
+            $bgDataUri = 'data:'.$mime.';base64,'.base64_encode(file_get_contents($fullPath));
         }
     }
 
     $contentLayout = [
-        'x'      => Setting::get(SettingKey::FiguraMutuContentX),
-        'y'      => Setting::get(SettingKey::FiguraMutuContentY),
-        'width'  => Setting::get(SettingKey::FiguraMutuContentWidth),
+        'x' => Setting::get(SettingKey::FiguraMutuContentX),
+        'y' => Setting::get(SettingKey::FiguraMutuContentY),
+        'width' => Setting::get(SettingKey::FiguraMutuContentWidth),
         'height' => Setting::get(SettingKey::FiguraMutuContentHeight),
-        'scale'  => Setting::get(SettingKey::FiguraMutuContentScale),
+        'scale' => Setting::get(SettingKey::FiguraMutuContentScale),
     ];
 
     Pdf::view('exports.figura-mutu-pdf', [
-        'unitName'      => $unit->name,
-        'tahun'         => $year,
-        'rows'          => $rows,
-        'generatedAt'   => now()->format('d/m/Y H:i'),
-        'bgDataUri'     => $bgDataUri,
+        'unitName' => $unit->name,
+        'tahun' => $year,
+        'rows' => $rows,
+        'generatedAt' => now()->format('d/m/Y H:i'),
+        'bgDataUri' => $bgDataUri,
         'contentLayout' => $contentLayout,
     ])
         ->format('a4')
         ->margins(0, 0, 0, 0)
         ->save($tmpPath);
 
-    $filename = 'figura-mutu-' . Str::slug($unit->name) . '-' . $year . '.pdf';
+    $filename = 'figura-mutu-'.Str::slug($unit->name).'-'.$year.'.pdf';
     $pdf = file_get_contents($tmpPath);
     @unlink($tmpPath);
 
     $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 
     return response($pdf, 200, [
-        'Content-Type'        => 'application/pdf',
+        'Content-Type' => 'application/pdf',
         'Content-Disposition' => "{$disposition}; filename=\"{$filename}\"",
     ]);
 })->name('figura-mutu.pdf')->middleware(['web', 'auth']);
 
 // Fonnte webhooks — no CSRF, no auth, but rate-limited to prevent flood
-Route::withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class)
+Route::withoutMiddleware(PreventRequestForgery::class)
     ->middleware(['throttle:fonnte-webhook'])
     ->prefix('webhook/fonnte/{secret}')
-    ->controller(\App\Http\Controllers\FonnteWebhookController::class)
+    ->controller(FonnteWebhookController::class)
     ->group(function () {
         Route::post('status', 'status')->name('webhook.fonnte.status');
         Route::post('device', 'device')->name('webhook.fonnte.device');
@@ -223,16 +231,16 @@ Route::get('/private/signatures/{user}', function (User $user) {
     if ($authUser->id !== $user->id && ! $authUser->hasRole('admin')) {
         abort(403);
     }
-    $disk    = Storage::disk('local');
+    $disk = Storage::disk('local');
     $sigPath = $user->signature_path;
 
     if (! $sigPath || ! $disk->exists($sigPath)) {
         abort(404);
     }
 
-    $fullPath     = $disk->path($sigPath);
+    $fullPath = $disk->path($sigPath);
     $lastModified = $disk->lastModified($sigPath);
-    $etag         = md5($sigPath . $lastModified);
+    $etag = md5($sigPath.$lastModified);
 
     if (request()->header('If-None-Match') === $etag) {
         return response('', 304);
@@ -241,18 +249,19 @@ Route::get('/private/signatures/{user}', function (User $user) {
     $mime = str_ends_with($sigPath, '.png') ? 'image/png' : 'image/jpeg';
 
     $response = response()->file($fullPath, [
-        'Content-Type'  => $mime,
+        'Content-Type' => $mime,
         'Cache-Control' => 'private, max-age=86400, immutable',
-        'ETag'          => $etag,
-        'Last-Modified' => gmdate('D, d M Y H:i:s', $lastModified) . ' GMT',
+        'ETag' => $etag,
+        'Last-Modified' => gmdate('D, d M Y H:i:s', $lastModified).' GMT',
     ]);
+
     return $response;
 })->name('private.signature')->middleware(['web', 'auth']);
 
 Route::middleware(['web', 'auth'])->prefix('admin')->group(function () {
     // preview-temp HARUS sebelum {document} agar tidak ditangkap model binding
-    Route::get('kamus-documents/preview-temp', [\App\Http\Controllers\Admin\KamusDocumentController::class, 'previewTemp'])
+    Route::get('kamus-documents/preview-temp', [KamusDocumentController::class, 'previewTemp'])
         ->name('admin.kamus-documents.preview-temp');
-    Route::get('kamus-documents/{document}/preview', [\App\Http\Controllers\Admin\KamusDocumentController::class, 'preview'])
+    Route::get('kamus-documents/{document}/preview', [KamusDocumentController::class, 'preview'])
         ->name('admin.kamus-documents.preview');
 });

@@ -27,7 +27,7 @@
                     {{ $activeTab === 'inbound'
                         ? 'text-primary-600 dark:text-primary-400 border-b-2 border-primary-600 dark:border-primary-400'
                         : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200' }}">
-            Inbound
+            Masuk
             @if($inboundCount > 0)
                 <span class="ml-1.5 inline-flex items-center justify-center w-5 h-5 rounded-full text-xs
                     {{ $activeTab === 'inbound' ? 'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400' : 'bg-gray-100 dark:bg-white/10 text-gray-500 dark:text-gray-400' }}">
@@ -40,7 +40,7 @@
                     {{ $activeTab === 'outbound'
                         ? 'text-primary-600 dark:text-primary-400 border-b-2 border-primary-600 dark:border-primary-400'
                         : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200' }}">
-            Outbound
+            Keluar
             @if($outboundCount > 0)
                 <span class="ml-1.5 inline-flex items-center justify-center w-5 h-5 rounded-full text-xs
                     {{ $activeTab === 'outbound' ? 'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400' : 'bg-gray-100 dark:bg-white/10 text-gray-500 dark:text-gray-400' }}">

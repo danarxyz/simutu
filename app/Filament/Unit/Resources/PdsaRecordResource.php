@@ -5,6 +5,7 @@ namespace App\Filament\Unit\Resources;
 use App\Enums\RecordStatus;
 use App\Filament\Unit\Resources\PdsaRecordResource\Pages;
 use App\Models\PdsaRecord;
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -46,13 +47,15 @@ class PdsaRecordResource extends Resource
     public static function canViewAny(): bool
     {
         $user = Auth::user();
-        return $user instanceof \App\Models\User && $user->hasRole('penanggungjawab_unit');
+
+        return $user instanceof User && $user->hasRole('penanggungjawab_unit');
     }
 
     public static function canEdit(Model $record): bool
     {
         $user = Auth::user();
-        return $user instanceof \App\Models\User
+
+        return $user instanceof User
             && $user->hasRole('penanggungjawab_unit')
             && in_array($record->status, [RecordStatus::Pending, RecordStatus::Returned]);
     }
@@ -130,18 +133,18 @@ class PdsaRecordResource extends Resource
                     ->label('Status')
                     ->badge()
                     ->color(fn ($state) => match ($state?->value ?? $state) {
-                        'pending'   => 'warning',
+                        'pending' => 'warning',
                         'submitted' => 'success',
-                        'reviewed'  => 'info',
-                        'returned'  => 'danger',
-                        default     => 'gray',
+                        'reviewed' => 'info',
+                        'returned' => 'danger',
+                        default => 'gray',
                     })
                     ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
-                        'pending'   => 'Belum diisi',
+                        'pending' => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
-                        'reviewed'  => 'Diverifikasi',
-                        'returned'  => 'Ada masukan',
-                        default     => $state,
+                        'reviewed' => 'Diverifikasi',
+                        'returned' => 'Ada masukan',
+                        default => $state,
                     })
                     ->description(fn (PdsaRecord $record): ?string => $record->status === RecordStatus::Returned && $record->admin_note ? str($record->admin_note)->limit(30) : null)
                     ->tooltip(fn (PdsaRecord $record): ?string => $record->status === RecordStatus::Returned && $record->admin_note ? $record->admin_note : null),
@@ -165,6 +168,7 @@ class PdsaRecordResource extends Resource
                         if (empty($data['value'])) {
                             return $query;
                         }
+
                         return $query->whereHas('mapping', function ($q) use ($data) {
                             $q->where('unit_id', $data['value']);
                         });
@@ -175,13 +179,19 @@ class PdsaRecordResource extends Resource
                     ->options(function () {
                         $years = PdsaRecord::availableYears();
                         $currentYear = now()->year;
-                        if (!isset($years[$currentYear])) $years[$currentYear] = $currentYear;
-                        if (!isset($years[$currentYear - 1])) $years[$currentYear - 1] = $currentYear - 1;
+                        if (! isset($years[$currentYear])) {
+                            $years[$currentYear] = $currentYear;
+                        }
+                        if (! isset($years[$currentYear - 1])) {
+                            $years[$currentYear - 1] = $currentYear - 1;
+                        }
                         krsort($years);
+
                         return $years;
                     })
                     ->default(function () {
                         $currentQuarter = ceil(now()->month / 3);
+
                         return $currentQuarter == 1 ? now()->year - 1 : now()->year;
                     }),
                 SelectFilter::make('trigger_quarter')
@@ -195,8 +205,16 @@ class PdsaRecordResource extends Resource
                     ])
                     ->default(function () {
                         $currentQuarter = ceil(now()->month / 3);
+
                         return $currentQuarter == 1 ? 4 : $currentQuarter - 1;
                     }),
+            ])
+            ->headerActions([
+                Action::make('resetFilters')
+                    ->label('Hapus Semua Filter')
+                    ->icon('heroicon-m-x-mark')
+                    ->color('gray')
+                    ->action(fn ($livewire) => $livewire->resetTableFilters()),
             ])
             ->emptyStateHeading('Tidak ada tugas PDSA')
             ->emptyStateDescription('PDSA akan muncul otomatis saat indikator tidak tercapai 3 triwulan berturut-turut.')
@@ -235,18 +253,18 @@ class PdsaRecordResource extends Resource
                         ->label('Status')
                         ->badge()
                         ->color(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'warning',
+                            'pending' => 'warning',
                             'submitted' => 'success',
-                            'reviewed'  => 'info',
-                            'returned'  => 'danger',
-                            default     => 'gray',
+                            'reviewed' => 'info',
+                            'returned' => 'danger',
+                            default => 'gray',
                         })
                         ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'Belum diisi',
+                            'pending' => 'Belum diisi',
                             'submitted' => 'Menunggu tinjauan',
-                            'reviewed'  => 'Diverifikasi',
-                            'returned'  => 'Ada masukan',
-                            default     => $state,
+                            'reviewed' => 'Diverifikasi',
+                            'returned' => 'Ada masukan',
+                            default => $state,
                         }),
                     TextEntry::make('admin_note')
                         ->label('Catatan Admin')
@@ -279,7 +297,7 @@ class PdsaRecordResource extends Resource
     {
         return [
             'index' => Pages\ListPdsaRecords::route('/'),
-            'edit'  => Pages\EditPdsaRecord::route('/{record}/edit'),
+            'edit' => Pages\EditPdsaRecord::route('/{record}/edit'),
         ];
     }
 }
