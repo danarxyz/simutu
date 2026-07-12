@@ -18,7 +18,7 @@
             @foreach([
                 'Dimensi Mutu'      => $indicator->dimensi_mutu,
                 'Jenis Indikator'   => $indicator->jenis_indikator,
-                'Target'            => $indicator->target_pencapaian !== null ? $indicator->target_pencapaian.'%' : null,
+                'Target'            => $indicator->targetDisplay(),
                 'Penanggung Jawab'  => $indicator->penanggung_jawab,
             ] as $label => $nilai)
             <tr class="border-b border-gray-100 dark:border-gray-700">

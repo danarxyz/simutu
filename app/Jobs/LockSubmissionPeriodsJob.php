@@ -151,7 +151,8 @@ class LockSubmissionPeriodsJob implements ShouldQueue
                         ->actions([
                             NotificationAction::make('lihat')
                                 ->label('Lihat Laporan')
-                                ->url(url('/unit/laporan-unit')),
+                                ->url(url('/unit/laporan-unit'))
+                                ->markAsRead(),
                         ])
                         ->sendToDatabase($unitUsers);
                 }

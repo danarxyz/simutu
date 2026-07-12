@@ -130,7 +130,8 @@ class ExportKamusPdfJob implements ShouldQueue
             ->actions([
                 NotificationAction::make('lihat')
                     ->label('Buka Export History')
-                    ->url(url('/admin/export-history')),
+                    ->url(url('/admin/export-history'))
+                    ->markAsRead(),
             ])
             ->sendToDatabase($user);
     }
@@ -158,7 +159,8 @@ class ExportKamusPdfJob implements ShouldQueue
                     ->actions([
                         NotificationAction::make('lihat')
                             ->label('Buka Antrian TTD')
-                            ->url(url('/admin/antrian-ttd')),
+                            ->url(url('/admin/antrian-ttd'))
+                            ->markAsRead(),
                     ])
                     ->sendToDatabase($role->user);
             }
@@ -180,7 +182,8 @@ class ExportKamusPdfJob implements ShouldQueue
                 ->actions([
                     NotificationAction::make('lihat')
                         ->label('Buka Riwayat Ekspor')
-                        ->url(BookResource::getUrl('ekspor', ['record' => $this->bookId])),
+                        ->url(BookResource::getUrl('ekspor', ['record' => $this->bookId]))
+                        ->markAsRead(),
                 ])
                 ->sendToDatabase($user);
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\TargetType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -76,6 +77,40 @@ class Indicator extends Model
             'target_pencapaian' => 'decimal:2',
             'periode_analisa_dan_pelaporan' => 'array',
         ];
+    }
+
+    /**
+     * The target direction as an enum. Deliberately an accessor method rather than a
+     * cast on `target_type`: several screens and seeders still compare the raw column
+     * against 'minimize' as a string, and casting would silently break them.
+     */
+    public function targetType(): TargetType
+    {
+        return TargetType::tryFrom((string) $this->target_type) ?? TargetType::Maximize;
+    }
+
+    /**
+     * Plain-language target for staff, e.g. "maksimal 2%".
+     */
+    public function targetDisplay(): ?string
+    {
+        if ($this->target_pencapaian === null) {
+            return null;
+        }
+
+        return $this->targetType()->targetPhrase((float) $this->target_pencapaian);
+    }
+
+    /**
+     * Dense target for chips and table cells, e.g. "≤ 2%".
+     */
+    public function targetLabel(): ?string
+    {
+        if ($this->target_pencapaian === null) {
+            return null;
+        }
+
+        return $this->targetType()->targetLabel((float) $this->target_pencapaian);
     }
 
     public function books(): BelongsToMany

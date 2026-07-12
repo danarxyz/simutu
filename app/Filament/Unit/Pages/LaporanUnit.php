@@ -4,6 +4,8 @@ namespace App\Filament\Unit\Pages;
 
 use App\Enums\ExportStatus;
 use App\Enums\RecordStatus;
+use App\Enums\TargetType;
+use App\Filament\Concerns\GuardsReportPdfExport;
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Filament\Unit\Resources\PdsaRecordResource;
 use App\Jobs\ExportLaporanExcelJob;
@@ -36,6 +38,7 @@ use Livewire\Attributes\Url;
 
 class LaporanUnit extends Page implements HasForms
 {
+    use GuardsReportPdfExport;
     use InteractsWithForms;
     use ValidatesReportFilters;
 
@@ -112,6 +115,10 @@ class LaporanUnit extends Page implements HasForms
 
                         $unitId = $this->resolveOwnedUnitId((int) ($this->data['unit_id'] ?? 0));
                         $filters = array_merge($this->data, ['unit_id' => $unitId]);
+                        if ($this->reportSignaturesAreIncomplete('unit', $filters)) {
+                            return;
+                        }
+
                         $export = Export::create([
                             'user_id' => auth()->id(),
                             'type' => 'laporan_unit_pdf',
@@ -371,17 +378,20 @@ class LaporanUnit extends Page implements HasForms
             $indicator = $mapping->bookIndicator->indicator;
             $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
-            $targetType = $snapshot['target_type'] ?? 'maximize';
+            $targetType = TargetType::fromSnapshot($snapshot);
             $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
-            $symbol = $targetType === 'maximize' ? '≥' : '≤';
+            $suffix = $expectedFormat === 'persentase' ? '%' : '';
 
             $row = [
                 'mapping_id' => $mapping->id,
                 'kode' => 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul' => $indicator->judul_indikator,
-                'target_label' => $target !== null ? $symbol.' '.$target.($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_label' => $target !== null ? $targetType->targetLabel($target, $suffix) : '-',
+                'target_phrase' => $target !== null ? $targetType->targetPhrase($target, $suffix) : null,
+                'direction_label' => $targetType->directionLabel(),
+                'direction_arrow' => $targetType->directionArrow(),
                 'target_value' => $target,
-                'target_type' => $targetType,
+                'target_type' => $targetType->value,
                 'data_bulanan' => [],
                 'total_n' => 0,
                 'total_d' => 0,
@@ -398,15 +408,11 @@ class LaporanUnit extends Page implements HasForms
                 // Konsep Capaian = SUM(N)/SUM(D)*100
                 $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
 
-                $isAchieved = false;
-                if ($target !== null) {
-                    if ($targetType === 'maximize') {
-                        $isAchieved = $row['akumulasi_capaian'] >= $target;
-                    } else {
-                        $isAchieved = $row['akumulasi_capaian'] <= $target;
-                    }
-                }
-                $row['akumulasi_status'] = $isAchieved ? 'Tercapai' : 'Tidak Tercapai';
+                // Tanpa target tidak ada vonis. Sebelumnya jatuh ke 'Tidak Tercapai',
+                // yang menuduh unit gagal padahal indikatornya memang belum bertarget.
+                $row['akumulasi_status'] = $target !== null
+                    ? ($targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    : null;
             } else {
                 $row['akumulasi_capaian'] = null;
                 $row['akumulasi_status'] = null;

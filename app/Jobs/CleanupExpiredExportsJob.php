@@ -57,8 +57,8 @@ class CleanupExpiredExportsJob implements ShouldQueue
                     }
 
                     $export->update([
-                        'status'           => ExportStatus::Expired,
-                        'file_path'        => null,
+                        'status' => ExportStatus::Expired,
+                        'file_path' => null,
                         'signed_file_path' => null,
                     ]);
                 }
@@ -92,7 +92,8 @@ class CleanupExpiredExportsJob implements ShouldQueue
                         ->actions([
                             NotificationAction::make('lihat')
                                 ->label('Buka Export History')
-                                ->url(url($panelPath)),
+                                ->url(url($panelPath))
+                                ->markAsRead(),
                         ])
                         ->sendToDatabase($user);
                 }

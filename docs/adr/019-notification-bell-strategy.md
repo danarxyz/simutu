@@ -172,3 +172,34 @@ Notification::make()
 | `AtlRecordResource` (unit) | Bell ke admin saat submit |
 | `MonitoringPengisian` | Bell ke unit saat admin buka/kunci periode manual |
 | `IndicatorMappingsRelationManager` | Bell ke unit_manager saat indikator dipetakan |
+
+---
+
+## Addendum 2026-07-13: Lifecycle Notifikasi (Read State & Retensi)
+
+**Konteks.** ADR ini semula hanya mengatur *pembuatan* notifikasi (judul, isi, tombol aksi) dan diam soal apa yang terjadi *setelah* notifikasi dibaca. Akibatnya implementasi patuh pada ADR tapi tetap salah dari sisi pengguna: seorang staf mengklik tombol "Input Data" di lonceng, mengerjakan tugasnya, tapi notifikasinya tidak pernah hilang. Lonceng terus menumpuk dan kehilangan makna sebagai penanda "ada yang perlu dikerjakan".
+
+**Akar masalah.** Filament hanya menandai notifikasi database sebagai terbaca kalau aksinya menyatakan `->markAsRead()`. Seluruh aksi di codebase memakai `->url(...)` polos, yang menavigasi tapi tidak mengubah read state.
+
+### Keputusan
+
+1. **Setiap tombol aksi pada notifikasi database WAJIB memanggil `->markAsRead()`.**
+   `->url(...)` dan `->markAsRead()` bisa dirangkai: Filament merender elemen sebagai `<a href>` sekaligus memasang handler Alpine `markAsRead()`.
+
+   ```php
+   NotificationAction::make('input')
+       ->label('Input Data')
+       ->url($inputUrl)
+       ->markAsRead(),
+   ```
+
+   Aturan ini dijaga otomatis oleh `tests/Feature/Notifications/NotificationMarkAsReadTest.php::test_semua_aksi_notifikasi_database_menandai_terbaca`, yang memindai `app/` dan gagal kalau ada aksi `sendToDatabase` baru yang lupa `markAsRead()`.
+
+2. **Retensi 90 hari, hanya untuk notifikasi yang sudah dibaca.**
+   Jadwal lama `model:prune --model=DatabaseNotification` **tidak pernah melakukan apa pun**: `Illuminate\Notifications\DatabaseNotification` tidak memakai trait `Prunable`, jadi `model:prune` melewatinya dan tabel `notifications` tumbuh tanpa batas. Diganti dengan `app:prune-notifications --days=90` (mingguan, `withoutOverlapping`).
+
+   Notifikasi yang **belum dibaca tidak pernah dihapus berapa pun umurnya**: notifikasi belum terbaca masih merupakan tugas terbuka bagi seseorang, dan menghapusnya diam-diam berarti menghilangkan pekerjaan.
+
+### Yang belum diputuskan
+
+Auto-dismiss berbasis penyelesaian tugas (menandai notifikasi terbaca ketika tugasnya selesai lewat jalur lain, misalnya user masuk lewat deep link WhatsApp dan bukan lewat lonceng) belum diimplementasikan. Ini butuh penanda korelasi (`data.tag`) di payload notifikasi. Sampai itu ada, notifikasi tugas yang diselesaikan tanpa menyentuh lonceng tetap tertinggal sebagai belum terbaca.

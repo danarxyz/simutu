@@ -352,6 +352,7 @@ class LaporanService
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
             $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+            $suffix = $expectedFormat === 'persentase' ? '%' : '';
 
             $row = [
                 'mapping_id' => $mapping->id,
@@ -359,7 +360,10 @@ class LaporanService
                 'judul' => $indicator->judul_indikator,
                 'numerator_desc' => $snapshot['numerator'] ?? $indicator->numerator ?? '',
                 'denominator_desc' => $snapshot['denominator'] ?? $indicator->denominator ?? '',
-                'target_label' => $target !== null ? $targetType->symbol().' '.$target.($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_label' => $target !== null ? $targetType->targetLabel($target, $suffix) : '-',
+                'target_phrase' => $target !== null ? $targetType->targetPhrase($target, $suffix) : null,
+                'direction_label' => $targetType->directionLabel(),
+                'direction_arrow' => $targetType->directionArrow(),
                 'target_value' => $target,
                 'target_type' => $targetType->value,
                 'data_bulanan' => [],
@@ -374,9 +378,12 @@ class LaporanService
                 $row['total_d'] += $capaian['total_d'];
             }
 
-            if ($row['total_d'] > 0) {
+            if ($row['total_d'] > 0 && $target !== null) {
                 $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
                 $row['akumulasi_status'] = $targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
+            } elseif ($row['total_d'] > 0) {
+                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
+                $row['akumulasi_status'] = null;
             } else {
                 $row['akumulasi_capaian'] = null;
                 $row['akumulasi_status'] = null;

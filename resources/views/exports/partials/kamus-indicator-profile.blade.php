@@ -119,7 +119,7 @@
         ['Satuan Pengukur', $resolveLabel('satuan_pengukur', $indicator->satuan_pengukur), false],
         ['Numerator', $indicator->numerator, true],
         ['Denumerator', $indicator->denominator, true],
-        ['Target Pencapaian', $formatPlainValue($indicator->target_pencapaian !== null ? $indicator->target_pencapaian.'%' : '-', false), false],
+        ['Target Pencapaian', $formatPlainValue($indicator->targetDisplay() ?? '-', false), false],
         ['Kriteria', $kriteriaHtml, true],
         ['Formula', $formulaHtml, true],
         ['Metode Pengumpulan Data', $resolveLabel('metode_pengumpulan_data', $indicator->metode_pengumpulan_data), false],

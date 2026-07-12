@@ -11,6 +11,7 @@ use App\Models\SignatureRole;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\LaporanService;
+use App\Services\ReportSignatureRequirementService;
 use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
@@ -57,14 +58,32 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
         return [30, 60, 120];
     }
 
-    public function handle(LaporanService $laporanService): void
-    {
+    public function handle(
+        LaporanService $laporanService,
+        ReportSignatureRequirementService $signatureRequirements,
+    ): void {
+
         $user = User::find($this->userId);
         if (! $user) {
             return;
         }
 
         $export = Export::findOrFail($this->exportId);
+        $requirements = $signatureRequirements->inspect($this->type, $this->filters);
+
+        if (! $requirements->isReady()) {
+            $export->update(['status' => ExportStatus::Failed]);
+
+            Notification::make()
+                ->title('Ekspor PDF dibatalkan')
+                ->body("Konfigurasi penanda tangan belum lengkap:\n".$requirements->message())
+                ->persistent()
+                ->danger()
+                ->sendToDatabase($user);
+
+            return;
+        }
+
         $tmpPath = storage_path('app/private/exports/tmp_'.uniqid().'.pdf');
 
         $this->createSignatureSlots();
@@ -102,7 +121,8 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
             ->actions([
                 NotificationAction::make('lihat')
                     ->label('Buka Export History')
-                    ->url(url($panelPath)),
+                    ->url(url($panelPath))
+                    ->markAsRead(),
             ])
             ->sendToDatabase($user);
     }
@@ -160,7 +180,8 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
                     ->actions([
                         NotificationAction::make('lihat')
                             ->label('Buka Antrian TTD')
-                            ->url(url('/admin/antrian-ttd')),
+                            ->url(url('/admin/antrian-ttd'))
+                            ->markAsRead(),
                     ])
                     ->sendToDatabase($role->user);
             }
@@ -199,7 +220,8 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
                 ->actions([
                     NotificationAction::make('lihat')
                         ->label('Buka Export History')
-                        ->url(url($panelPath)),
+                        ->url(url($panelPath))
+                        ->markAsRead(),
                 ])
                 ->sendToDatabase($user);
         }

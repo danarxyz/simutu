@@ -212,7 +212,8 @@ class AtlRecordResource extends Resource
                             ->actions([
                                 Action::make('lihat')
                                     ->label('Buka ATL')
-                                    ->url(url('/admin/resources/atl-records/'.$record->id)),
+                                    ->url(url('/admin/resources/atl-records/'.$record->id))
+                                    ->markAsRead(),
                             ])
                             ->sendToDatabase($admins);
 

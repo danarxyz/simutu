@@ -7,6 +7,7 @@ use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\CheckboxList;
@@ -161,18 +162,19 @@ class IndicatorMappingsRelationManager extends RelationManager
                             ]);
                         }
 
-                        $managers = \App\Models\User::role('penanggungjawab_unit')
+                        $managers = User::role('penanggungjawab_unit')
                             ->whereHas('units', fn ($q) => $q->where('units.id', $unit->id))
                             ->get();
 
                         if ($managers->isNotEmpty()) {
                             Notification::make()
                                 ->title('Indikator Baru Dipetakan')
-                                ->body(count($data['indicator_ids']) . ' indikator baru dipetakan ke unit ' . $unit->name . '.')
+                                ->body(count($data['indicator_ids']).' indikator baru dipetakan ke unit '.$unit->name.'.')
                                 ->actions([
                                     Action::make('lihat')
                                         ->label('Lihat ATL')
-                                        ->url(url('/unit/resources/atl-records')),
+                                        ->url(url('/unit/resources/atl-records'))
+                                        ->markAsRead(),
                                 ])
                                 ->sendToDatabase($managers);
                         }

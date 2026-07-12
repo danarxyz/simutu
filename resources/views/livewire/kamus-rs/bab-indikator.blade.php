@@ -17,7 +17,7 @@
                 'Judul Indikator'       => $indicator->judul_indikator,
                 'Dimensi Mutu'          => $indicator->dimensi_mutu,
                 'Jenis Indikator'       => $indicator->jenis_indikator,
-                'Target Pencapaian'     => $indicator->target_pencapaian !== null ? $indicator->target_pencapaian.'%' : null,
+                'Target Pencapaian'     => $indicator->targetDisplay(),
                 'Sumber Data'           => $indicator->sumber_data,
                 'Penanggung Jawab'      => $indicator->penanggung_jawab,
             ] as $label => $nilai)

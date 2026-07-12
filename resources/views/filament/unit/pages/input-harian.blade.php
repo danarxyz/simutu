@@ -531,9 +531,7 @@
                     $capaianFmt  = $input['capaian'] !== null
                         ? rtrim(rtrim(number_format($input['capaian'], 2, '.', ''), '0'), '.') . '%'
                         : ($isNoPatient ? '0 / 0' : '—');
-                    $targetFmt  = $input['target'] !== null
-                        ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
-                        : null;
+                    $targetFmt  = $input['target_phrase'];
                     $filledAttr = ($hasEntry || $isNoPatient) ? 'true' : 'false';
                     $statusLabel = match (true) {
                         $isNoPatient => 'Tidak ada pasien',
@@ -562,6 +560,9 @@
                             <p class="text-sm font-semibold text-gray-800 leading-snug">{{ $input['judul'] }}</p>
                             @if ($targetFmt)
                                 <p class="mt-1 text-xs text-gray-500">Target: <span class="font-semibold text-gray-700">{{ $targetFmt }}</span></p>
+                                <p class="mt-0.5 text-[11px] font-medium {{ $input['target_type'] === 'minimize' ? 'text-sky-600' : 'text-indigo-600' }}">
+                                    {{ $input['direction_arrow'] }} {{ $input['direction_label'] }}
+                                </p>
                             @endif
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
@@ -597,9 +598,8 @@
             $capaianFmt  = $input['capaian'] !== null
                 ? rtrim(rtrim(number_format($input['capaian'], 2, '.', ''), '0'), '.') . '%'
                 : null;
-            $targetFmt   = $input['target'] !== null
-                ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
-                : null;
+            $targetFmt   = $input['target_phrase'];
+            $isMinimize  = $input['target_type'] === 'minimize';
 
             // Orientation awareness: posisi indikator saat ini dalam urutan input
             $mappingIds        = array_keys($inputs);
@@ -656,7 +656,7 @@
                                 {{ $capaianFmt ?? '—' }}
                             </span>
                             @if ($targetFmt)
-                                <span class="ml-2 text-xs text-gray-400">Target {{ $targetFmt }}</span>
+                                <span class="ml-2 text-xs text-gray-500">Target {{ $targetFmt }}</span>
                             @endif
                         </div>
                         @if ($input['status'])
@@ -666,6 +666,14 @@
                             </span>
                         @endif
                     </div>
+                    @if ($targetFmt)
+                        <p class="mt-2 text-xs font-medium {{ $isMinimize ? 'text-sky-600' : 'text-indigo-600' }}">
+                            {{ $input['direction_arrow'] }} {{ $input['direction_label'] }}
+                        </p>
+                    @endif
+                    @if ($input['explanation'])
+                        <p class="mt-2 border-t border-gray-100 pt-2 text-xs text-gray-500">{{ $input['explanation'] }}</p>
+                    @endif
                 </div>
             @endif
 
@@ -700,7 +708,10 @@
                 <div class="bg-white rounded-xl border border-gray-200 p-4 space-y-3 shadow-sm">
                     <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Pembilang (N)</label>
+                            <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-1">Pembilang (N)</label>
+                            <p class="mb-2 min-h-8 text-[11px] leading-tight text-gray-400">
+                                {{ $input['numerator_definition'] ?: 'Jumlah kejadian yang dihitung' }}
+                            </p>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 id="input-n-{{ $selectedMappingId }}"
                                 wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.n"
@@ -712,7 +723,10 @@
                                 placeholder="—">
                         </div>
                         <div>
-                            <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Penyebut (D)</label>
+                            <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-1">Penyebut (D)</label>
+                            <p class="mb-2 min-h-8 text-[11px] leading-tight text-gray-400">
+                                {{ $input['denominator_definition'] ?: 'Jumlah keseluruhan yang diamati' }}
+                            </p>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 id="input-d-{{ $selectedMappingId }}"
                                 wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.d"
@@ -775,23 +789,13 @@
             $piN         = $pi['n'] ?? '0';
             $piD         = $pi['d'] ?? '0';
             $piDate      = \Carbon\Carbon::parse($selectedDate)->isoFormat('dddd, D MMMM YYYY');
-            $piDVal      = (float) $piD;
-            $piCapaian   = (!$piNoPatient && $piDVal > 0)
-                ? round((float) $piN / $piDVal * 100, 2)
-                : null;
-            $piCapaianFmt = $piCapaian !== null
-                ? rtrim(rtrim(number_format($piCapaian, 2, '.', ''), '0'), '.') . '%'
-                : null;
-            $piTarget    = $pi['target'] ?? null;
-            $piTargetFmt = $piTarget !== null
-                ? (($pi['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($piTarget, 2, '.', ''), '0'), '.') . '%')
-                : null;
-            $piStatus = null;
-            if ($piCapaian !== null && $piTarget !== null) {
-                $piStatus = $pi['target_type'] === 'minimize'
-                    ? ($piCapaian <= (float) $piTarget ? 'Tercapai' : 'Tidak Tercapai')
-                    : ($piCapaian >= (float) $piTarget ? 'Tercapai' : 'Tidak Tercapai');
-            }
+            $piCapaianFmt   = $confirmPreview['capaian_label'] ?? null;
+            $piTargetFmt    = $confirmPreview['target_phrase'] ?? null;
+            $piStatus       = $confirmPreview['status'] ?? null;
+            $piExplanation  = $confirmPreview['explanation'] ?? null;
+            $piIsMinimize   = $confirmPreview['is_minimize'] ?? false;
+            $piDirection    = $confirmPreview['direction_label'] ?? null;
+            $piArrow        = $confirmPreview['direction_arrow'] ?? null;
             $mappingIds = array_keys($inputs);
             $currentMappingIndex = array_search($pendingMappingId, $mappingIds, true);
             $hasNextMapping = $currentMappingIndex !== false && isset($mappingIds[$currentMappingIndex + 1]);
@@ -863,13 +867,24 @@
 
                     {{-- Target + status --}}
                     @if ($piTargetFmt)
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs text-gray-400">Target: <span class="font-semibold text-gray-600">{{ $piTargetFmt }}</span></span>
-                            @if ($piStatus)
-                                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold
-                                    {{ $piStatus === 'Tercapai' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700' }}">
-                                    {{ $piStatus }}
-                                </span>
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs text-gray-500">Target: <span class="font-semibold text-gray-700">{{ $piTargetFmt }}</span></span>
+                                @if ($piStatus)
+                                    <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold
+                                        {{ $piStatus === 'Tercapai' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700' }}">
+                                        {{ $piStatus }}
+                                    </span>
+                                @endif
+                            </div>
+                            <p class="text-[11px] font-medium {{ $piIsMinimize ? 'text-sky-600' : 'text-indigo-600' }}">
+                                {{ $piArrow }} {{ $piDirection }}
+                            </p>
+                            @if ($piExplanation)
+                                <p class="rounded-lg px-3 py-2 text-xs leading-relaxed
+                                    {{ $piStatus === 'Tercapai' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800' }}">
+                                    {{ $piExplanation }}
+                                </p>
                             @endif
                         </div>
                     @endif
@@ -881,38 +896,44 @@
                 </div>
 
                 {{-- Sticky buttons --}}
-                <div class="grid grid-cols-2 gap-3 p-4 border-t border-gray-100">
-                    <button type="button"
-                        x-on:click="open = false; setTimeout(() => $wire.set('showConfirmModal', false), 100)"
-                        class="rounded-xl border-2 border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition">
-                        Batal
-                    </button>
-                    <button type="button"
-                        x-on:click="open = false; $wire.call('saveOne')"
-                        wire:loading.attr="disabled"
-                        wire:target="saveOne"
-                        class="rounded-xl border-2 border-primary-200 bg-white hover:bg-primary-50 disabled:opacity-60 py-2.5 text-sm font-semibold text-primary-700 transition">
-                        <span wire:loading.remove wire:target="saveOne">Simpan</span>
-                        <span wire:loading wire:target="saveOne">Menyimpan...</span>
-                    </button>
+                <div class="p-4 border-t border-gray-100 space-y-3">
                     @if ($hasNextMapping)
                         <button type="button"
                             x-on:click="open = false; $wire.call('saveOne', true)"
                             wire:loading.attr="disabled"
                             wire:target="saveOne"
-                            style="grid-column: 1 / -1;"
-                            class="col-span-2 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition shadow-sm">
-                            <span wire:loading.remove wire:target="saveOne">
-                                <span class="block">Simpan & Lanjut</span>
-                                @if($nextJudul)
-                                    <span class="block text-[11px] font-normal text-primary-100 mt-0.5 leading-tight whitespace-normal">
-                                        Berikutnya ({{ $nextStepNumber }}/{{ $totalSteps }}): {{ $nextJudul }}
-                                    </span>
-                                @endif
-                            </span>
+                            class="w-full rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 px-4 py-3.5 text-sm font-semibold text-white transition shadow-sm">
+                            <span wire:loading.remove wire:target="saveOne">Simpan &amp; Lanjut</span>
                             <span wire:loading wire:target="saveOne">Menyimpan...</span>
                         </button>
+
+                        @if($nextJudul)
+                            {{-- Konteks indikator berikutnya sengaja di luar tombol: judul indikator
+                                 bisa panjang, dan kalau dijejalkan ke dalam label, tinggi tombol jadi
+                                 ikut melar dan teksnya berdesakan. --}}
+                            <p class="px-1 text-center text-xs leading-relaxed text-gray-500">
+                                Berikutnya
+                                <span class="font-medium text-gray-400">({{ $nextStepNumber }} dari {{ $totalSteps }})</span>
+                                <span class="mt-0.5 block font-medium text-gray-700">{{ $nextJudul }}</span>
+                            </p>
+                        @endif
                     @endif
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <button type="button"
+                            x-on:click="open = false; setTimeout(() => $wire.set('showConfirmModal', false), 100)"
+                            class="rounded-xl border-2 border-gray-200 px-4 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50 transition">
+                            Batal
+                        </button>
+                        <button type="button"
+                            x-on:click="open = false; $wire.call('saveOne')"
+                            wire:loading.attr="disabled"
+                            wire:target="saveOne"
+                            class="rounded-xl border-2 border-primary-200 bg-white hover:bg-primary-50 disabled:opacity-60 px-4 py-3 text-sm font-semibold text-primary-700 transition">
+                            <span wire:loading.remove wire:target="saveOne">{{ $hasNextMapping ? 'Simpan & Tutup' : 'Simpan' }}</span>
+                            <span wire:loading wire:target="saveOne">Menyimpan...</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

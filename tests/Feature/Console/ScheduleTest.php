@@ -2,11 +2,11 @@
 
 namespace Tests\Feature\Console;
 
-use App\Jobs\GenerateAtlRecordsJob;
-use App\Jobs\GeneratePdsaRecordsJob;
 use App\Jobs\CheckWaScheduleJob;
 use App\Jobs\CleanupExpiredExportsJob;
 use App\Jobs\ExpireRevisionRequestsJob;
+use App\Jobs\GenerateAtlRecordsJob;
+use App\Jobs\GeneratePdsaRecordsJob;
 use App\Jobs\LockSubmissionPeriodsJob;
 use App\Jobs\PollFonnteDevice;
 use Illuminate\Console\Scheduling\Event;
@@ -78,9 +78,9 @@ class ScheduleTest extends TestCase
     {
         $critical = [
             LockSubmissionPeriodsJob::class => fn () => $this->findByJobClass(LockSubmissionPeriodsJob::class),
-            GenerateAtlRecordsJob::class    => fn () => $this->findByJobClass(GenerateAtlRecordsJob::class),
-            GeneratePdsaRecordsJob::class   => fn () => $this->findByJobClass(GeneratePdsaRecordsJob::class),
-            'app:sync-submission-periods'   => fn () => $this->findByCommand('app:sync-submission-periods'),
+            GenerateAtlRecordsJob::class => fn () => $this->findByJobClass(GenerateAtlRecordsJob::class),
+            GeneratePdsaRecordsJob::class => fn () => $this->findByJobClass(GeneratePdsaRecordsJob::class),
+            'app:sync-submission-periods' => fn () => $this->findByCommand('app:sync-submission-periods'),
         ];
 
         foreach ($critical as $label => $resolver) {
@@ -97,14 +97,14 @@ class ScheduleTest extends TestCase
     public function test_side_effectful_operational_schedules_are_protected_against_overlapping_runs(): void
     {
         $critical = [
-            CheckWaScheduleJob::class        => fn () => $this->findByJobClass(CheckWaScheduleJob::class),
+            CheckWaScheduleJob::class => fn () => $this->findByJobClass(CheckWaScheduleJob::class),
             CleanupExpiredExportsJob::class => fn () => $this->findByJobClass(CleanupExpiredExportsJob::class),
-            PollFonnteDevice::class         => fn () => $this->findByJobClass(PollFonnteDevice::class),
+            PollFonnteDevice::class => fn () => $this->findByJobClass(PollFonnteDevice::class),
             ExpireRevisionRequestsJob::class => fn () => $this->findByJobClass(ExpireRevisionRequestsJob::class),
-            'activitylog:clean'             => fn () => $this->findByCommand('activitylog:clean'),
-            'model:prune'                   => fn () => $this->findByCommand('model:prune'),
-            'backup:clean'                  => fn () => $this->findByCommand('backup:clean'),
-            'backup:run'                    => fn () => $this->findByCommand('backup:run'),
+            'activitylog:clean' => fn () => $this->findByCommand('activitylog:clean'),
+            'app:prune-notifications' => fn () => $this->findByCommand('app:prune-notifications'),
+            'backup:clean' => fn () => $this->findByCommand('backup:clean'),
+            'backup:run' => fn () => $this->findByCommand('backup:run'),
         ];
 
         foreach ($critical as $label => $resolver) {

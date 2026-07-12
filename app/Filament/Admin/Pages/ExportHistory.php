@@ -359,7 +359,8 @@ class ExportHistory extends Page implements HasTable
                                     ->actions([
                                         Action::make('lihat')
                                             ->label('Buka Antrian TTD')
-                                            ->url(url('/admin/antrian-ttd')),
+                                            ->url(url('/admin/antrian-ttd'))
+                                            ->markAsRead(),
                                     ])
                                     ->sendToDatabase($signer);
                             }

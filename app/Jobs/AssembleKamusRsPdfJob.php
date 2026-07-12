@@ -56,8 +56,8 @@ class AssembleKamusRsPdfJob implements ShouldQueue
         $destPath = $assembler->assemble($book, isPreview: false);
 
         $export->update([
-            'status'     => ExportStatus::Ready,
-            'file_path'  => $destPath,
+            'status' => ExportStatus::Ready,
+            'file_path' => $destPath,
             'expires_at' => now()->addDays(365),
         ]);
 
@@ -70,7 +70,8 @@ class AssembleKamusRsPdfJob implements ShouldQueue
                 ->actions([
                     NotificationAction::make('lihat')
                         ->label('Buka Riwayat Ekspor')
-                        ->url(BookResource::getUrl('ekspor', ['record' => $this->bookId])),
+                        ->url(BookResource::getUrl('ekspor', ['record' => $this->bookId]))
+                        ->markAsRead(),
                 ])
                 ->sendToDatabase($user);
         }
@@ -99,7 +100,8 @@ class AssembleKamusRsPdfJob implements ShouldQueue
             ->actions([
                 NotificationAction::make('lihat')
                     ->label('Buka Riwayat Ekspor')
-                    ->url(BookResource::getUrl('ekspor', ['record' => $this->bookId])),
+                    ->url(BookResource::getUrl('ekspor', ['record' => $this->bookId]))
+                    ->markAsRead(),
             ])
             ->sendToDatabase($user);
     }

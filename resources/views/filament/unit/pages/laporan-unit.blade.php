@@ -69,13 +69,6 @@
                                         <div class="flex flex-col">
                                             <div class="flex items-center gap-1.5 leading-tight">
                                                 <span class="text-sm font-medium text-gray-950 dark:text-white">{{ $row['judul'] }}</span>
-                                                @if(($row['target_type'] ?? 'maximize') === 'minimize')
-                                                    <span class="shrink-0 text-[9px] text-gray-400 px-1 py-0.5 rounded
-                                                                 border border-gray-200 bg-gray-50 font-normal"
-                                                          title="Target: nilai serendah mungkin">
-                                                        ↓ min
-                                                    </span>
-                                                @endif
                                             </div>
                                             <span class="text-[11px] text-gray-400 dark:text-gray-500 font-mono mt-0.5 tracking-tight">{{ $row['kode'] }}</span>
                                         </div>
@@ -84,8 +77,13 @@
                                     {{-- Target --}}
                                     <td class="px-4 py-4 text-center align-middle border-r border-gray-200 dark:border-white/10">
                                         <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
-                                            {{ $row['target_label'] }}
+                                            {{ $row['target_phrase'] ?? $row['target_label'] }}
                                         </span>
+                                        @if(($row['target_type'] ?? 'maximize') === 'minimize')
+                                            <span class="mt-1 block text-[10px] font-medium text-sky-600 dark:text-sky-400">
+                                                {{ $row['direction_arrow'] ?? '↓' }} {{ $row['direction_label'] ?? 'Makin kecil makin baik' }}
+                                            </span>
+                                        @endif
                                     </td>
 
                                     {{-- Kolom per Bulan --}}

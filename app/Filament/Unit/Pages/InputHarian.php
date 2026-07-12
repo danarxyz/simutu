@@ -3,6 +3,7 @@
 namespace App\Filament\Unit\Pages;
 
 use App\Enums\SettingKey;
+use App\Enums\TargetType;
 use App\Enums\WaEventType;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
@@ -72,6 +73,9 @@ class InputHarian extends Page
     public bool $showConfirmModal = false;
 
     public ?int $pendingMappingId = null;
+
+    /** @var array<string, mixed> Preview shown in the save confirmation modal. */
+    public array $confirmPreview = [];
 
     public ?string $pendingNavUrl = null;
 
@@ -513,8 +517,11 @@ class InputHarian extends Page
             ->select([
                 'indicator_unit_mappings.id',
                 'indicators.judul_indikator',
+                'indicators.numerator',
+                'indicators.denominator',
                 'indicators.target_pencapaian',
                 'indicators.target_type',
+                'book_indicators.snapshot_data',
                 'units.code as unit_code',
             ])
             ->get();
@@ -541,13 +548,28 @@ class InputHarian extends Page
                 ? round((float) $n / (float) $d * 100, 2)
                 : null;
 
-            $status = $this->computeStatus($capaian, $mapping->target_pencapaian, $mapping->target_type);
+            // Target comes from the book_indicator snapshot, matching LaporanService, so a
+            // mid-year target change cannot make this page disagree with the report.
+            $snapshot = $this->decodeSnapshot($mapping->snapshot_data);
+            $target = isset($snapshot['target_pencapaian'])
+                ? (float) $snapshot['target_pencapaian']
+                : ($mapping->target_pencapaian !== null ? (float) $mapping->target_pencapaian : null);
+            $targetType = TargetType::fromSnapshot(
+                $snapshot + ['target_type' => $mapping->target_type]
+            );
+
+            $status = $this->computeStatus($capaian, $target, $targetType);
 
             $this->inputs[$mapping->id] = [
                 'judul' => $mapping->judul_indikator,
                 'unit' => $mapping->unit_code,
-                'target' => $mapping->target_pencapaian,
-                'target_type' => $mapping->target_type,
+                'target' => $target,
+                'target_type' => $targetType->value,
+                'target_phrase' => $target !== null ? $targetType->targetPhrase($target) : null,
+                'direction_label' => $targetType->directionLabel(),
+                'direction_arrow' => $targetType->directionArrow(),
+                'numerator_definition' => $mapping->numerator,
+                'denominator_definition' => $mapping->denominator,
                 'n' => $n,
                 'd' => $d,
                 'no_patient' => $noPatient,
@@ -555,9 +577,41 @@ class InputHarian extends Page
                 'updated_at' => $existing?->updated_at?->toJSON(),
                 'capaian' => $capaian,
                 'status' => $status,
+                'explanation' => $this->explainCapaian($capaian, $target, $targetType, $n, $d),
                 'error' => '',
             ];
         }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function decodeSnapshot(mixed $raw): array
+    {
+        if (is_array($raw)) {
+            return $raw;
+        }
+
+        if (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+
+            return is_array($decoded) ? $decoded : [];
+        }
+
+        return [];
+    }
+
+    /**
+     * Spells out how the numerator and denominator produced this percentage, and whether
+     * that lands inside the target. Staff cannot infer this from a ≥ / ≤ glyph alone.
+     */
+    private function explainCapaian(?float $capaian, ?float $target, TargetType $targetType, string $n, string $d): ?string
+    {
+        if ($capaian === null || $target === null || $n === '' || $d === '') {
+            return null;
+        }
+
+        return $targetType->explainWithFraction((float) $n, (float) $d, $capaian, $target);
     }
 
     public function saveAndLeave(string $url, string $method = ''): void
@@ -628,8 +682,43 @@ class InputHarian extends Page
             }
         }
 
+        $this->confirmPreview = $this->buildConfirmPreview($mappingId, $noPatient);
         $this->pendingMappingId = $mappingId;
         $this->showConfirmModal = true;
+    }
+
+    /**
+     * Computed once, when the operator clicks Simpan. This is the moment the meaning of
+     * the target has to land: the modal shows the arithmetic and the verdict in words
+     * before anything is written.
+     *
+     * @return array{capaian: ?float, capaian_label: ?string, status: ?string, target_phrase: ?string, direction_label: string, direction_arrow: string, is_minimize: bool, explanation: ?string}
+     */
+    private function buildConfirmPreview(int $mappingId, bool $noPatient): array
+    {
+        $data = $this->inputs[$mappingId];
+        $targetType = TargetType::from($data['target_type']);
+        $target = $data['target'] !== null ? (float) $data['target'] : null;
+
+        $n = (string) ($data['n'] ?? '');
+        $d = (string) ($data['d'] ?? '');
+
+        $capaian = (! $noPatient && $d !== '' && (float) $d > 0)
+            ? round((float) $n / (float) $d * 100, 2)
+            : null;
+
+        return [
+            'capaian' => $capaian,
+            'capaian_label' => $capaian !== null ? TargetType::formatValue($capaian).'%' : null,
+            'status' => $this->computeStatus($capaian, $target, $targetType),
+            'target_phrase' => $target !== null ? $targetType->targetPhrase($target) : null,
+            'direction_label' => $targetType->directionLabel(),
+            'direction_arrow' => $targetType->directionArrow(),
+            'is_minimize' => $targetType === TargetType::Minimize,
+            'explanation' => $noPatient
+                ? null
+                : $this->explainCapaian($capaian, $target, $targetType, $n, $d),
+        ];
     }
 
     public function saveOne(bool $continueToNext = false): void
@@ -692,10 +781,19 @@ class InputHarian extends Page
 
         $dVal = (float) $d;
         $capaian = $dVal > 0 ? round((float) $n / $dVal * 100, 2) : null;
-        $status = $this->computeStatus($capaian, $this->inputs[$mappingId]['target'], $this->inputs[$mappingId]['target_type']);
+        $target = $this->inputs[$mappingId]['target'];
+        $targetType = TargetType::from($this->inputs[$mappingId]['target_type']);
+        $status = $this->computeStatus($capaian, $target, $targetType);
 
         $this->inputs[$mappingId]['capaian'] = $capaian;
         $this->inputs[$mappingId]['status'] = $status;
+        $this->inputs[$mappingId]['explanation'] = $this->explainCapaian(
+            $capaian,
+            $target !== null ? (float) $target : null,
+            $targetType,
+            (string) $n,
+            (string) $d,
+        );
         $this->inputs[$mappingId]['no_patient'] = $noPatient;
         $this->inputs[$mappingId]['updated_at'] = $input->updated_at?->toJSON();
         $this->isDirty = false;
@@ -786,15 +884,13 @@ class InputHarian extends Page
             ->success()->send();
     }
 
-    private function computeStatus(?float $capaian, mixed $target, ?string $targetType): ?string
+    private function computeStatus(?float $capaian, mixed $target, TargetType $targetType): ?string
     {
         if ($capaian === null || $target === null) {
             return null;
         }
 
-        return ($targetType === 'minimize')
-            ? ($capaian <= (float) $target ? 'Tercapai' : 'Tidak Tercapai')
-            : ($capaian >= (float) $target ? 'Tercapai' : 'Tidak Tercapai');
+        return $targetType->isAchieved($capaian, (float) $target) ? 'Tercapai' : 'Tidak Tercapai';
     }
 
     public function prevMonth(): void
