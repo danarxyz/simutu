@@ -264,7 +264,7 @@ class IndicatorResource extends Resource
                             CheckboxList::make('periode_analisa_dan_pelaporan')->label('Periode Analisa & Pelaporan')
                                 ->options(['bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan'])
                                 ->required()
-                                ->columns(3)
+                                ->columns(['default' => 1, 'md' => 3])
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Pilih semua periode yang berlaku. Sesuai kamus indikator, umumnya Bulanan, Triwulanan, dan Tahunan.'),
                             Select::make('penanggung_jawab')->label('Penanggung Jawab')->required()
                                 ->placeholder('Pilih atau tambah jabatan/nama PJ...')

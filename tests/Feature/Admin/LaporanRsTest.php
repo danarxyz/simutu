@@ -24,11 +24,15 @@ class LaporanRsTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $admin;
+
     private User $manajemen;
+
     private User $unitOperator;
+
     private Book $book;
 
     protected function setUp(): void
@@ -499,6 +503,28 @@ class LaporanRsTest extends TestCase
         // Ubah filter setelah submit
         $component->set('data.tahun', 2025);
         $this->assertTrue($component->get('filtersDirty'));
+    }
+
+    public function test_tombol_tampilkan_disabled_saat_filter_belum_lengkap(): void
+    {
+        $this->actingAs($this->admin);
+        Filament::setCurrentPanel('admin');
+
+        Livewire::test(LaporanInm::class)
+            ->assertSee('Tampilkan')
+            ->assertSeeHtml('disabled');
+    }
+
+    public function test_tombol_tampilkan_menjadi_perbarui_setelah_submit(): void
+    {
+        $this->actingAs($this->admin);
+        Filament::setCurrentPanel('admin');
+
+        Livewire::test(LaporanInm::class)
+            ->set('data.tampilan_periode', 'tahunan')
+            ->set('data.tahun', 2026)
+            ->call('submit')
+            ->assertSee('Perbarui');
     }
 
     // -------------------------------------------------------------------------

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Filament\Admin\Pages\AdminHome;
+use App\Filament\Admin\Pages\MappingMatrixPage;
 use App\Models\AtlRecord;
 use App\Models\Book;
 use App\Models\BookIndicator;
@@ -191,6 +192,46 @@ class AdminHomeSetupStateTest extends TestCase
         Livewire::test(AdminHome::class)
             ->assertSee('Rawat Jalan Rusak aktif tanpa indikator')
             ->assertSee('Petakan Indikator');
+    }
+
+    public function test_dashboard_mapping_triage_deep_links_to_the_affected_unit(): void
+    {
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $operator->units()->attach($unit);
+
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => today()->year]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => today()->month,
+            'period_year' => today()->year,
+        ], [
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        $brokenUnit = Unit::factory()->create(['is_active' => true, 'name' => 'IGD Belum Dipetakan']);
+
+        $triageItems = Livewire::test(AdminHome::class)->get('triageItems');
+        $mappingItem = collect($triageItems)->firstWhere('title', 'IGD Belum Dipetakan aktif tanpa indikator');
+
+        $this->assertSame(MappingMatrixPage::getUrl(['unit_id' => $brokenUnit->id]), $mappingItem['action_url']);
     }
 
     public function test_dashboard_tidak_menampilkan_triage_unit_setelah_dipetakan(): void
@@ -473,5 +514,122 @@ class AdminHomeSetupStateTest extends TestCase
                 'tidakTercapai' => 0,
                 'belumAda' => 0,
             ]);
+    }
+
+    public function test_dashboard_wa_action_opens_confirmation_modal(): void
+    {
+        $this->travelTo('2026-07-30 08:00:00');
+
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $pic = User::factory()->create([
+            'is_active' => true,
+            'phone_number' => '081234567890',
+        ]);
+
+        $unit = Unit::factory()->create([
+            'is_active' => true,
+            'pic_user_id' => $pic->id,
+            'name' => 'Rawat Inap Modal WA',
+        ]);
+        $operator->units()->attach($unit);
+
+        $this->createActiveMappingForUnit($unit, $operator, 2026);
+
+        Livewire::test(AdminHome::class)
+            ->assertSee('Rawat Inap Modal WA belum mengisi')
+            ->assertSee('Konfirmasi Kirim WA')
+            ->assertSee('data-testid="triage-wa-confirm-trigger"', false)
+            ->assertSee('https://wa.me/081234567890');
+    }
+
+    public function test_dashboard_wa_action_without_phone_has_explanatory_tooltip(): void
+    {
+        $this->travelTo('2026-07-30 08:00:00');
+
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $pic = User::factory()->create([
+            'is_active' => true,
+            'phone_number' => null,
+        ]);
+
+        $unit = Unit::factory()->create([
+            'is_active' => true,
+            'pic_user_id' => $pic->id,
+            'name' => 'Rawat Jalan Tanpa Nomor',
+        ]);
+        $operator->units()->attach($unit);
+
+        $this->createActiveMappingForUnit($unit, $operator, 2026);
+
+        Livewire::test(AdminHome::class)
+            ->assertSee('Rawat Jalan Tanpa Nomor belum mengisi')
+            ->assertSee('Nomor WA PIC belum diisi')
+            ->assertSee('data-testid="triage-wa-disabled"', false)
+            ->assertDontSee('https://wa.me/');
+    }
+
+    public function test_dashboard_limits_long_hari_ini_triage_group(): void
+    {
+        $this->travelTo('2026-07-30 08:00:00');
+
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $units = collect(range(1, 7))->map(function (int $number) use ($operator) {
+            $pic = User::factory()->create([
+                'is_active' => true,
+                'phone_number' => '08123456789'.$number,
+            ]);
+
+            $unit = Unit::factory()->create([
+                'is_active' => true,
+                'pic_user_id' => $pic->id,
+                'name' => 'Unit Hari Ini '.$number,
+            ]);
+
+            $operator->units()->attach($unit);
+            $this->createActiveMappingForUnit($unit, $operator, 2026);
+
+            return $unit;
+        });
+
+        $component = Livewire::test(AdminHome::class)
+            ->assertSee('+ 2 item lainnya');
+
+        $this->assertCount(7, collect($component->get('triageItems'))->where('group', 'hari_ini'));
+        $this->assertSame(7, $units->count());
+    }
+
+    private function createActiveMappingForUnit(Unit $unit, User $operator, int $year): IndicatorUnitMapping
+    {
+        $indicator = Indicator::factory()->create();
+        $book = Book::factory()->active()->create(['year' => $year]);
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+
+        $mapping = IndicatorUnitMapping::withoutGlobalScopes()->create([
+            'book_indicator_id' => $bookIndicator->id,
+            'unit_id' => $unit->id,
+            'is_active' => true,
+        ]);
+
+        SubmissionPeriod::withoutGlobalScopes()->updateOrCreate([
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
+            'period_month' => today()->month,
+            'period_year' => $year,
+        ], [
+            'is_open' => true,
+            'opened_at' => now(),
+        ]);
+
+        return $mapping;
     }
 }

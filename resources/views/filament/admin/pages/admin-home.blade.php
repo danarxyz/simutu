@@ -237,9 +237,22 @@
                             <x-heroicon-m-chevron-right class="ml-auto h-3 w-3 text-amber-500 transition-transform duration-100" x-bind:class="open ? 'rotate-90' : ''" aria-hidden="true" />
                         </button>
                         <div x-show="open" x-collapse>
-                            @foreach($hariIni as $item)
+                            @foreach($hariIni->take(5) as $item)
                                 @include('filament.admin.pages.partials.triage-item', ['item' => $item])
                             @endforeach
+                            @if($hariIni->count() > 5)
+                                <div x-data="{ openMore: false }">
+                                    <button @click="openMore = !openMore"
+                                        class="w-full px-4 py-2 text-left text-xs font-medium text-amber-600 hover:bg-amber-50"
+                                        x-text="openMore ? 'Sembunyikan' : '+ {{ $hariIni->count() - 5 }} item lainnya'">
+                                    </button>
+                                    <div x-show="openMore" x-collapse>
+                                        @foreach($hariIni->slice(5) as $item)
+                                            @include('filament.admin.pages.partials.triage-item', ['item' => $item])
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
                         </div>
                     </div>
                 @endif
@@ -256,9 +269,22 @@
                             <x-heroicon-m-chevron-right class="ml-auto h-3 w-3 text-gray-400 transition-transform duration-100" x-bind:class="open ? 'rotate-90' : ''" aria-hidden="true" />
                         </button>
                         <div x-show="open" x-collapse>
-                            @foreach($lainnya as $item)
+                            @foreach($lainnya->take(5) as $item)
                                 @include('filament.admin.pages.partials.triage-item', ['item' => $item])
                             @endforeach
+                            @if($lainnya->count() > 5)
+                                <div x-data="{ openMore: false }">
+                                    <button @click="openMore = !openMore"
+                                        class="w-full px-4 py-2 text-left text-xs font-medium text-gray-500 hover:bg-gray-50"
+                                        x-text="openMore ? 'Sembunyikan' : '+ {{ $lainnya->count() - 5 }} item lainnya'">
+                                    </button>
+                                    <div x-show="openMore" x-collapse>
+                                        @foreach($lainnya->slice(5) as $item)
+                                            @include('filament.admin.pages.partials.triage-item', ['item' => $item])
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
                         </div>
                     </div>
                 @endif
