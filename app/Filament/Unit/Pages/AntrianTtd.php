@@ -2,17 +2,16 @@
 
 namespace App\Filament\Unit\Pages;
 
-use App\Enums\ExportStatus;
+use App\Data\SignatureEligibility;
 use App\Filament\Concerns\HasSignModalPreview;
-use App\Jobs\RenderSignedPdfJob;
 use App\Models\ExportSignature;
 use App\Models\User;
+use App\Services\SignatureSigningService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 
 class AntrianTtd extends Page
@@ -43,11 +42,11 @@ class AntrianTtd extends Page
     #[Computed]
     public function pendingSlots(): Collection
     {
-        return ExportSignature::with(['export.user'])
+        return ExportSignature::with(['export.user', 'user'])
             ->where('user_id', auth()->id())
             ->where('slot', '!=', 'disusun_oleh')
             ->whereNull('signed_at')
-            ->whereHas('export', fn ($q) => $q->whereNotIn('status', ['failed', 'expired']))
+            ->whereHas('export', fn ($q) => $q->whereNotIn('status', ['failed', 'expired', 'superseded']))
             ->latest()
             ->get();
     }
@@ -66,6 +65,11 @@ class AntrianTtd extends Page
             ->get();
     }
 
+    public function signatureEligibility(ExportSignature $signature): SignatureEligibility
+    {
+        return app(SignatureSigningService::class)->eligibility($signature, auth()->user());
+    }
+
     public function signAction(): Action
     {
         return Action::make('sign')
@@ -79,54 +83,21 @@ class AntrianTtd extends Page
                     ->revealable()
                     ->required(),
             ])
-            ->action(function (array $data, array $arguments): void {
-                $sig = ExportSignature::with('export')->find($arguments['signatureId'] ?? null);
-                $user = auth()->user();
+            ->action(function (array $data, array $arguments, SignatureSigningService $service): void {
+                $result = $service->sign((int) ($arguments['signatureId'] ?? 0), auth()->user(), $data['password']);
 
-                if (! $sig || $sig->user_id !== $user->id) {
-                    Notification::make()
-                        ->title('Data tanda tangan tidak ditemukan')
-                        ->body('Record mungkin sudah dihapus. Muat ulang halaman dan coba lagi.')
-                        ->persistent()->danger()->send();
+                if (! $result->eligible) {
+                    Notification::make()->title($result->title)->body($result->message)->persistent()->danger()->send();
 
                     return;
                 }
 
-                if (! Auth::validate(['username' => $user->username, 'password' => $data['password']])) {
-                    Notification::make()
-                        ->title('Password salah')
-                        ->body('Periksa kembali password Anda. Akun terkunci setelah 5 kali gagal.')
-                        ->persistent()->danger()->send();
-
-                    return;
-                }
-
-                if ($sig->export->status === ExportStatus::Rendering) {
-                    Notification::make()
-                        ->title('Dokumen sedang diproses')
-                        ->body('Tunggu beberapa detik lalu coba lagi.')
-                        ->duration(5000)->warning()
-                        ->send();
-
-                    return;
-                }
-
-                $sig->update([
-                    'signed_at' => now(),
-                    'signed_by_id' => $user->id,
-                ]);
-
-                $sig->export->update(['status' => ExportStatus::Rendering]);
-
-                activity('export')
-                    ->causedBy($user)
-                    ->performedOn($sig->export)
-                    ->withProperties(['slot' => $sig->slot])
-                    ->log('ttd_'.$sig->slot);
-
-                RenderSignedPdfJob::dispatch($sig->export_id);
-
-                Notification::make()->title('Tanda tangan berhasil diproses')->duration(3000)->success()->send();
+                Notification::make()
+                    ->title('Tanda tangan sedang diproses')
+                    ->body('Dokumen akan diperbarui dalam beberapa detik.')
+                    ->duration(5000)
+                    ->success()
+                    ->send();
             });
     }
 }

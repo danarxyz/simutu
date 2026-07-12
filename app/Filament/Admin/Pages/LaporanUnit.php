@@ -3,13 +3,16 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Enums\ExportStatus;
+use App\Filament\Concerns\GuardsReportPdfExport;
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
+use App\Models\Book;
 use App\Models\Export;
 use App\Models\Unit;
 use App\Services\LaporanService;
 use BackedEnum;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
@@ -26,15 +29,22 @@ use Livewire\Attributes\Url;
 
 class LaporanUnit extends Page implements HasForms
 {
+    use GuardsReportPdfExport;
     use InteractsWithForms;
     use ValidatesReportFilters;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-presentation-chart-bar';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-presentation-chart-bar';
+
     protected string $view = 'filament.admin.pages.laporan-unit';
+
     protected static ?string $navigationLabel = 'Laporan Unit';
+
     protected static ?string $title = 'Laporan Unit';
+
     protected static ?string $slug = 'laporan-unit';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Laporan';
+
     protected static ?int $navigationSort = 4;
 
     #[Url(as: 'unit', except: '')]
@@ -45,15 +55,18 @@ class LaporanUnit extends Page implements HasForms
 
     #[Url]
     public ?array $data = [];
+
     public array $columns = [];
+
     public array $tableData = [];
+
     public bool $filtersDirty = true;
 
     public function mount(): void
     {
         $unitId = $this->unitParam ? (int) $this->unitParam : ($this->data['unit_id'] ?? null);
-        $tahun  = null;
-        $bulan  = null;
+        $tahun = null;
+        $bulan = null;
 
         if ($this->bulanParam && preg_match('/^(\d{4})-(\d{2})$/', $this->bulanParam, $m)) {
             $tahun = (int) $m[1];
@@ -64,15 +77,15 @@ class LaporanUnit extends Page implements HasForms
         }
 
         $this->form->fill(array_merge([
-            'unit_id'          => $unitId,
+            'unit_id' => $unitId,
             'tampilan_periode' => $bulan ? ($this->data['tampilan_periode'] ?? 'bulanan') : null,
-            'dinamis'          => $bulan,
-            'tahun'            => $tahun ?? (int) date('Y'),
+            'dinamis' => $bulan,
+            'tahun' => $tahun ?? (int) date('Y'),
         ], $this->data ?? []));
 
         $this->updateColumns();
 
-        if (!empty($this->data['unit_id']) && !empty($this->data['tampilan_periode'])) {
+        if (! empty($this->data['unit_id']) && ! empty($this->data['tampilan_periode'])) {
             $this->submit(app(LaporanService::class));
         }
     }
@@ -87,12 +100,18 @@ class LaporanUnit extends Page implements HasForms
                     ->color('danger')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
-                        if ($this->guardExport()) return;
+                        if ($this->guardExport()) {
+                            return;
+                        }
+
+                        if ($this->reportSignaturesAreIncomplete('unit', $this->data)) {
+                            return;
+                        }
 
                         $pdfExport = Export::create([
                             'user_id' => auth()->id(),
-                            'type'    => 'laporan_unit_pdf',
-                            'status'  => ExportStatus::Processing,
+                            'type' => 'laporan_unit_pdf',
+                            'status' => ExportStatus::Processing,
                             'filters' => $this->data,
                         ]);
 
@@ -103,7 +122,7 @@ class LaporanUnit extends Page implements HasForms
                             $this->data,
                         );
 
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('Ekspor Sedang Diproses')
                             ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
                             ->success()
@@ -118,12 +137,14 @@ class LaporanUnit extends Page implements HasForms
                     ->color('success')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
-                        if ($this->guardExport()) return;
+                        if ($this->guardExport()) {
+                            return;
+                        }
 
                         $xlsExport = Export::create([
                             'user_id' => auth()->id(),
-                            'type'    => 'laporan_unit_excel',
-                            'status'  => ExportStatus::Processing,
+                            'type' => 'laporan_unit_excel',
+                            'status' => ExportStatus::Processing,
                             'filters' => $this->data,
                         ]);
 
@@ -134,7 +155,7 @@ class LaporanUnit extends Page implements HasForms
                             $this->data,
                         );
 
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('Ekspor Sedang Diproses')
                             ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
                             ->success()
@@ -144,14 +165,14 @@ class LaporanUnit extends Page implements HasForms
                         $this->redirect(url('/admin/export-history'));
                     }),
             ])
-            ->label('Ekspor Laporan')
-            ->icon('heroicon-m-chevron-down')
-            ->color(fn () => empty($this->tableData) ? 'gray' : 'primary')
-            ->button()
-            ->extraAttributes(fn () => empty($this->tableData) ? [
-                'disabled' => 'disabled',
-                'style' => 'pointer-events: none; cursor: not-allowed;',
-            ] : []),
+                ->label('Ekspor Laporan')
+                ->icon('heroicon-m-chevron-down')
+                ->color(fn () => empty($this->tableData) ? 'gray' : 'primary')
+                ->button()
+                ->extraAttributes(fn () => empty($this->tableData) ? [
+                    'disabled' => 'disabled',
+                    'style' => 'pointer-events: none; cursor: not-allowed;',
+                ] : []),
         ];
     }
 
@@ -166,13 +187,12 @@ class LaporanUnit extends Page implements HasForms
                             ->label('1. Unit Kerja')
                             ->placeholder('Pilih Unit')
                             ->searchable()
-                            ->getSearchResultsUsing(fn (string $search): array =>
-                                Unit::query()
-                                    ->where('name', 'ilike', "%{$search}%")
-                                    ->orWhere('code', 'ilike', "%{$search}%")
-                                    ->limit(50)
-                                    ->pluck('name', 'id')
-                                    ->toArray()
+                            ->getSearchResultsUsing(fn (string $search): array => Unit::query()
+                                ->where('name', 'ilike', "%{$search}%")
+                                ->orWhere('code', 'ilike', "%{$search}%")
+                                ->limit(50)
+                                ->pluck('name', 'id')
+                                ->toArray()
                             )
                             ->options(Unit::query()->limit(50)->pluck('name', 'id'))
                             ->getOptionLabelUsing(fn ($value): ?string => Unit::find($value)?->name)
@@ -192,7 +212,7 @@ class LaporanUnit extends Page implements HasForms
                             ->afterStateUpdated(fn (callable $set) => $set('dinamis', null)),
 
                         Select::make('dinamis')
-                            ->label(fn (Get $get) => '3. ' . match ($get('tampilan_periode')) {
+                            ->label(fn (Get $get) => '3. '.match ($get('tampilan_periode')) {
                                 'bulanan' => 'Pilih Bulan',
                                 'triwulan' => 'Pilih Triwulan',
                                 'semester' => 'Pilih Semester',
@@ -200,7 +220,7 @@ class LaporanUnit extends Page implements HasForms
                             })
                             ->placeholder(fn (Get $get) => blank($get('tampilan_periode')) ? 'Pilih periode dulu' : '-')
                             ->options(fn (Get $get) => match ($get('tampilan_periode')) {
-                                'bulanan' => collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all(),
+                                'bulanan' => collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all(),
                                 'triwulan' => [1 => 'TW 1', 2 => 'TW 2', 3 => 'TW 3', 4 => 'TW 4'],
                                 'semester' => [1 => 'Semester 1', 2 => 'Semester 2'],
                                 default => []
@@ -212,9 +232,12 @@ class LaporanUnit extends Page implements HasForms
 
                         Select::make('tahun')
                             ->label('4. Pilih Tahun')
-                            ->options(function() {
-                                $years = \App\Models\Book::availableYears();
-                                if (empty($years)) $years = [date('Y') => date('Y')];
+                            ->options(function () {
+                                $years = Book::availableYears();
+                                if (empty($years)) {
+                                    $years = [date('Y') => date('Y')];
+                                }
+
                                 return $years;
                             })
                             ->placeholder(fn (Get $get) => blank($get('tampilan_periode')) ? 'Pilih periode dulu' : null)
@@ -243,15 +266,15 @@ class LaporanUnit extends Page implements HasForms
     protected function updateColumns(): void
     {
         $periodeType = $this->data['tampilan_periode'] ?? null;
-        $val         = (int)($this->data['dinamis'] ?? 1);
-        $allMonths   = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+        $val = (int) ($this->data['dinamis'] ?? 1);
+        $allMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
 
         $this->columns = match ($periodeType) {
-            'bulanan'  => $val >= 1 && $val <= 12 ? [$allMonths[$val - 1]] : [],
+            'bulanan' => $val >= 1 && $val <= 12 ? [$allMonths[$val - 1]] : [],
             'triwulan' => $val >= 1 && $val <= 4 ? array_slice($allMonths, ($val - 1) * 3, 3) : [],
             'semester' => $val >= 1 && $val <= 2 ? array_slice($allMonths, ($val - 1) * 6, 6) : [],
-            'tahunan'  => $allMonths,
-            default    => [], // null / belum dipilih → kosong
+            'tahunan' => $allMonths,
+            default => [], // null / belum dipilih → kosong
         };
     }
 
@@ -265,6 +288,7 @@ class LaporanUnit extends Page implements HasForms
                 ->body('Pilih unit dan periode, lalu tampilkan laporan terlebih dahulu.')
                 ->duration(5000)->warning()
                 ->send();
+
             return true;
         }
 
@@ -274,6 +298,7 @@ class LaporanUnit extends Page implements HasForms
                 ->body('Filter berubah. Klik Tampilkan sebelum export.')
                 ->duration(5000)->warning()
                 ->send();
+
             return true;
         }
 
@@ -283,26 +308,29 @@ class LaporanUnit extends Page implements HasForms
                 ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
                 ->duration(5000)->warning()
                 ->send();
+
             return true;
         }
 
-        $key         = 'export:' . auth()->id();
+        $key = 'export:'.auth()->id();
         $maxAttempts = config('export.rate_limit');
-        $decay       = config('export.rate_decay_seconds');
+        $decay = config('export.rate_decay_seconds');
         if (! app()->isLocal() && RateLimiter::tooManyAttempts($key, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($key);
             $wait = $seconds >= 3600
-                ? ceil($seconds / 3600) . ' jam'
-                : ceil($seconds / 60) . ' menit';
+                ? ceil($seconds / 3600).' jam'
+                : ceil($seconds / 60).' menit';
             Notification::make()
                 ->title('Batas export tercapai')
                 ->body("Maksimal {$maxAttempts} export per jam. Coba lagi dalam {$wait}.")
                 ->persistent()->danger()
                 ->send();
+
             return true;
         }
 
         RateLimiter::hit($key, $decay);
+
         return false;
     }
 

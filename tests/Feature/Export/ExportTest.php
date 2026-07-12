@@ -7,14 +7,17 @@ use App\Filament\Unit\Pages\LaporanUnit;
 use App\Jobs\CleanupExpiredExportsJob;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
+use App\Livewire\ExportPreview;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\Export;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
+use App\Models\SignatureRole;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\LaporanService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,37 +33,55 @@ class ExportTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $manager;
+
     private Unit $unit;
+
     private IndicatorUnitMapping $mapping;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->unit    = Unit::factory()->create(['name' => 'IGD', 'code' => 'IGD01']);
-        $this->manager = User::factory()->create(['is_active' => true]);
+        $this->unit = Unit::factory()->create(['name' => 'IGD', 'code' => 'IGD01']);
+        Storage::fake('local');
+
+        $this->manager = User::factory()->create(['is_active' => true, 'signature_path' => 'signatures/manager.png']);
         $this->manager->assignRole('penanggungjawab_unit');
-        $this->manager->units()->attach($this->unit);
+        $this->manager->units()->attach($this->unit, ['jabatan_ttd' => 'Ka. Unit IGD']);
+        Storage::disk('local')->put('signatures/manager.png', 'image');
+
+        foreach (['verifikasi' => 'Ka. Komite Mutu', 'mengetahui' => 'Direktur'] as $slot => $position) {
+            $signer = User::factory()->create(['signature_path' => "signatures/{$slot}.png"]);
+            Storage::disk('local')->put("signatures/{$slot}.png", 'image');
+            SignatureRole::create([
+                'slot' => $slot,
+                'user_id' => $signer->id,
+                'label_jabatan' => $position,
+                'sort_order' => $slot === 'verifikasi' ? 1 : 2,
+                'applies_to' => 'unit',
+            ]);
+        }
 
         $indicator = Indicator::create([
-            'judul_indikator'   => 'Kelengkapan RM',
-            'layer'             => 'unit',
+            'judul_indikator' => 'Kelengkapan RM',
+            'layer' => 'unit',
             'target_pencapaian' => 80.0,
-            'target_type'       => 'maximize',
-            'is_active'         => true,
+            'target_type' => 'maximize',
+            'is_active' => true,
         ]);
         $book = Book::create(['year' => 2026, 'title' => 'Buku 2026', 'status' => 'active']);
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => ['target_pencapaian' => 80.0, 'target_type' => 'maximize'],
         ]);
         $this->mapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $this->unit->id,
+            'unit_id' => $this->unit->id,
         ]);
 
         Cache::flush();
@@ -70,15 +91,41 @@ class ExportTest extends TestCase
 
     // ─── Export action dispatch ───────────────────────────────────────────────
 
+    public function test_export_pdf_diblokir_ketika_penanda_tangan_belum_lengkap(): void
+    {
+        Queue::fake();
+        SignatureRole::query()->delete();
+
+        DailyInput::create([
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => '2026-01-10',
+            'numerator_value' => 80,
+            'denominator_value' => 100,
+        ]);
+
+        Livewire::test(LaporanUnit::class)
+            ->set('data.unit_id', $this->unit->id)
+            ->set('data.tampilan_periode', 'bulanan')
+            ->set('data.dinamis', 1)
+            ->set('data.tahun', 2026)
+            ->call('submit')
+            ->callAction('export_pdf')
+            ->assertNotified('Dokumen belum siap diekspor');
+
+        $this->assertDatabaseCount('exports', 0);
+        Queue::assertNotPushed(ExportLaporanPdfJob::class);
+    }
+
     public function test_export_pdf_dispatch_job_dan_buat_export_record(): void
     {
         Queue::fake();
 
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => '2026-01-10',
-            'numerator_value'   => 80,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => '2026-01-10',
+            'numerator_value' => 80,
             'denominator_value' => 100,
         ]);
 
@@ -93,8 +140,8 @@ class ExportTest extends TestCase
         Queue::assertPushedOn('exports', ExportLaporanPdfJob::class);
         $this->assertDatabaseHas('exports', [
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_pdf',
-            'status'  => ExportStatus::Processing->value,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Processing->value,
         ]);
     }
 
@@ -167,10 +214,10 @@ class ExportTest extends TestCase
         Queue::fake();
 
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => '2026-01-10',
-            'numerator_value'   => 80,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => '2026-01-10',
+            'numerator_value' => 80,
             'denominator_value' => 100,
         ]);
 
@@ -185,8 +232,8 @@ class ExportTest extends TestCase
         Queue::assertPushedOn('exports', ExportLaporanExcelJob::class);
         $this->assertDatabaseHas('exports', [
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_excel',
-            'status'  => ExportStatus::Processing->value,
+            'type' => 'laporan_unit_excel',
+            'status' => ExportStatus::Processing->value,
         ]);
     }
 
@@ -196,16 +243,16 @@ class ExportTest extends TestCase
 
         Export::create([
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_pdf',
-            'status'  => ExportStatus::Processing,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Processing,
             'filters' => [],
         ]);
 
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => '2026-01-10',
-            'numerator_value'   => 80,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => '2026-01-10',
+            'numerator_value' => 80,
             'denominator_value' => 100,
         ]);
 
@@ -230,21 +277,21 @@ class ExportTest extends TestCase
 
         $export = Export::create([
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_excel',
-            'status'  => ExportStatus::Processing,
+            'type' => 'laporan_unit_excel',
+            'status' => ExportStatus::Processing,
             'filters' => [
-                'unit_id'          => $this->unit->id,
+                'unit_id' => $this->unit->id,
                 'tampilan_periode' => 'bulanan',
-                'dinamis'          => 1,
-                'tahun'            => 2026,
+                'dinamis' => 1,
+                'tahun' => 2026,
             ],
         ]);
 
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => '2026-01-10',
-            'numerator_value'   => 80,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => '2026-01-10',
+            'numerator_value' => 80,
             'denominator_value' => 100,
         ]);
 
@@ -254,7 +301,7 @@ class ExportTest extends TestCase
             'unit',
             $export->filters,
         );
-        $job->handle(app(\App\Services\LaporanService::class));
+        $job->handle(app(LaporanService::class));
 
         $export->refresh();
         $this->assertEquals(ExportStatus::Ready, $export->status);
@@ -267,8 +314,8 @@ class ExportTest extends TestCase
     {
         $export = Export::create([
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_excel',
-            'status'  => ExportStatus::Processing,
+            'type' => 'laporan_unit_excel',
+            'status' => ExportStatus::Processing,
             'filters' => [],
         ]);
 
@@ -284,8 +331,8 @@ class ExportTest extends TestCase
     {
         $export = Export::create([
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_pdf',
-            'status'  => ExportStatus::Processing,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Processing,
             'filters' => [],
         ]);
 
@@ -303,11 +350,11 @@ class ExportTest extends TestCase
         Storage::disk('local')->put('exports/old.xlsx', 'content');
 
         $export = Export::create([
-            'user_id'    => $this->manager->id,
-            'type'       => 'laporan_unit_excel',
-            'status'     => ExportStatus::Ready,
-            'filters'    => [],
-            'file_path'  => 'exports/old.xlsx',
+            'user_id' => $this->manager->id,
+            'type' => 'laporan_unit_excel',
+            'status' => ExportStatus::Ready,
+            'filters' => [],
+            'file_path' => 'exports/old.xlsx',
             'expires_at' => now()->subDay(),
         ]);
 
@@ -322,10 +369,10 @@ class ExportTest extends TestCase
     public function test_cleanup_tidak_expire_yang_belum_kadaluarsa(): void
     {
         $export = Export::create([
-            'user_id'    => $this->manager->id,
-            'type'       => 'laporan_unit_excel',
-            'status'     => ExportStatus::Ready,
-            'filters'    => [],
+            'user_id' => $this->manager->id,
+            'type' => 'laporan_unit_excel',
+            'status' => ExportStatus::Ready,
+            'filters' => [],
             'expires_at' => now()->addDays(10),
         ]);
 
@@ -338,8 +385,8 @@ class ExportTest extends TestCase
     {
         $export = Export::create([
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_pdf',
-            'status'  => ExportStatus::Processing,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Processing,
             'filters' => [],
         ]);
         $export->created_at = now()->subMinutes(31);
@@ -353,10 +400,10 @@ class ExportTest extends TestCase
     public function test_cleanup_tidak_fail_processing_yang_baru(): void
     {
         $export = Export::create([
-            'user_id'    => $this->manager->id,
-            'type'       => 'laporan_unit_pdf',
-            'status'     => ExportStatus::Processing,
-            'filters'    => [],
+            'user_id' => $this->manager->id,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Processing,
+            'filters' => [],
             'created_at' => now()->subMinutes(5),
         ]);
 
@@ -372,13 +419,13 @@ class ExportTest extends TestCase
         Storage::disk('local')->put('exports/original.pdf', 'content');
 
         $export = Export::create([
-            'user_id'          => $this->manager->id,
-            'type'             => 'laporan_unit_pdf',
-            'status'           => ExportStatus::Signed,
-            'filters'          => [],
-            'file_path'        => 'exports/original.pdf',
+            'user_id' => $this->manager->id,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Signed,
+            'filters' => [],
+            'file_path' => 'exports/original.pdf',
             'signed_file_path' => 'exports/signed.pdf',
-            'expires_at'       => now()->subHour(),
+            'expires_at' => now()->subHour(),
         ]);
 
         (new CleanupExpiredExportsJob)->handle();
@@ -398,12 +445,12 @@ class ExportTest extends TestCase
         foreach (ExportStatus::cases() as $status) {
             $export = Export::create([
                 'user_id' => $this->manager->id,
-                'type'    => 'laporan_unit_pdf',
-                'status'  => $status,
+                'type' => 'laporan_unit_pdf',
+                'status' => $status,
                 'filters' => [],
             ]);
 
-            Livewire::test(\App\Livewire\ExportPreview::class, ['export' => $export])
+            Livewire::test(ExportPreview::class, ['export' => $export])
                 ->assertOk();
         }
     }
@@ -433,7 +480,7 @@ class ExportTest extends TestCase
         $filters = ['unit_id' => $this->unit->id, 'tampilan_periode' => 'bulanan', 'dinamis' => 1, 'tahun' => 2026];
 
         $excelExport = Export::create(['user_id' => $this->manager->id, 'type' => 'laporan_unit_excel', 'status' => ExportStatus::Ready, 'filters' => $filters]);
-        $new         = Export::create(['user_id' => $this->manager->id, 'type' => 'laporan_unit_pdf', 'status' => ExportStatus::Processing, 'filters' => $filters]);
+        $new = Export::create(['user_id' => $this->manager->id, 'type' => 'laporan_unit_pdf', 'status' => ExportStatus::Processing, 'filters' => $filters]);
 
         Export::where('id', '!=', $new->id)
             ->where('type', 'laporan_unit_pdf')
@@ -447,17 +494,16 @@ class ExportTest extends TestCase
     {
         $filters = ['unit_id' => $this->unit->id, 'tampilan_periode' => 'bulanan', 'dinamis' => 1, 'tahun' => 2026];
 
-        $failed  = Export::create(['user_id' => $this->manager->id, 'type' => 'laporan_unit_pdf', 'status' => ExportStatus::Failed,  'filters' => $filters]);
+        $failed = Export::create(['user_id' => $this->manager->id, 'type' => 'laporan_unit_pdf', 'status' => ExportStatus::Failed,  'filters' => $filters]);
         $expired = Export::create(['user_id' => $this->manager->id, 'type' => 'laporan_unit_pdf', 'status' => ExportStatus::Expired, 'filters' => $filters]);
-        $new     = Export::create(['user_id' => $this->manager->id, 'type' => 'laporan_unit_pdf', 'status' => ExportStatus::Processing, 'filters' => $filters]);
+        $new = Export::create(['user_id' => $this->manager->id, 'type' => 'laporan_unit_pdf', 'status' => ExportStatus::Processing, 'filters' => $filters]);
 
         Export::where('id', '!=', $new->id)
             ->where('type', 'laporan_unit_pdf')
             ->whereNotIn('status', [ExportStatus::Superseded, ExportStatus::Failed, ExportStatus::Expired])
             ->update(['status' => ExportStatus::Superseded]);
 
-        $this->assertEquals(ExportStatus::Failed,  $failed->fresh()->status);
+        $this->assertEquals(ExportStatus::Failed, $failed->fresh()->status);
         $this->assertEquals(ExportStatus::Expired, $expired->fresh()->status);
     }
-
 }

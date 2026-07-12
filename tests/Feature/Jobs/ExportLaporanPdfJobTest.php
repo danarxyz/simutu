@@ -5,6 +5,7 @@ namespace Tests\Feature\Jobs;
 use App\Enums\ExportStatus;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Export;
+use App\Models\SignatureRole;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\LaporanService;
@@ -20,6 +21,34 @@ class ExportLaporanPdfJobTest extends TestCase
     protected bool $seed = true;
 
     protected string $seeder = RolesAndPermissionsSeeder::class;
+
+    public function test_export_job_stops_before_render_when_signers_are_incomplete(): void
+    {
+        Storage::fake('local');
+
+        $user = User::factory()->create();
+        $unit = Unit::factory()->create();
+        $export = Export::factory()->create([
+            'user_id' => $user->id,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Processing,
+            'filters' => ['unit_id' => $unit->id],
+        ]);
+
+        $laporanService = $this->mock(LaporanService::class);
+        $laporanService->shouldNotReceive('buildCanonicalReportData');
+        $laporanService->shouldNotReceive('renderLaporanPdf');
+
+        ExportLaporanPdfJob::dispatchSync(
+            userId: $user->id,
+            exportId: $export->id,
+            type: 'unit',
+            filters: $export->filters,
+        );
+
+        $this->assertSame(ExportStatus::Failed, $export->fresh()->status);
+        $this->assertDatabaseMissing('export_signatures', ['export_id' => $export->id]);
+    }
 
     public function test_export_job_sets_data_hash_on_export(): void
     {
@@ -62,6 +91,7 @@ class ExportLaporanPdfJobTest extends TestCase
         });
 
         Storage::fake('local');
+        $this->configureUnitSigners($unit);
 
         ExportLaporanPdfJob::dispatchSync(
             userId: $user->id,
@@ -114,6 +144,7 @@ class ExportLaporanPdfJobTest extends TestCase
         });
 
         Storage::fake('local');
+        $this->configureUnitSigners($unit);
 
         ExportLaporanPdfJob::dispatchSync(
             userId: $user->id,
@@ -125,6 +156,26 @@ class ExportLaporanPdfJobTest extends TestCase
         $export->refresh();
 
         $this->assertEquals($existingHash, $export->data_hash, 'Hash yang sudah ada tidak boleh ditimpa');
+    }
+
+    private function configureUnitSigners(Unit $unit): void
+    {
+        $manager = User::factory()->create(['signature_path' => 'signatures/manager.png']);
+        $manager->assignRole('penanggungjawab_unit');
+        $manager->units()->attach($unit, ['jabatan_ttd' => 'Ka. Unit']);
+        Storage::disk('local')->put('signatures/manager.png', 'image');
+
+        foreach (['verifikasi' => 'Ka. Komite Mutu', 'mengetahui' => 'Direktur'] as $slot => $position) {
+            $signer = User::factory()->create(['signature_path' => "signatures/{$slot}.png"]);
+            Storage::disk('local')->put("signatures/{$slot}.png", 'image');
+            SignatureRole::create([
+                'slot' => $slot,
+                'user_id' => $signer->id,
+                'label_jabatan' => $position,
+                'sort_order' => $slot === 'verifikasi' ? 1 : 2,
+                'applies_to' => 'unit',
+            ]);
+        }
     }
 
     public function test_compute_report_hash_is_deterministic(): void

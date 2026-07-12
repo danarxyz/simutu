@@ -79,7 +79,21 @@
                             @foreach($slots->sortBy('sort_order') as $sig)
                                 <div class="flex items-center justify-between gap-4 px-4 py-3 bg-gray-50 dark:bg-white/5">
                                     <p class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ $sig->label_jabatan }}</p>
-                                    <div class="shrink-0">{{ ($this->signAction)(['signatureId' => $sig->id]) }}</div>
+                                    @php $eligibility = $this->signatureEligibility($sig); @endphp
+                                    <div class="shrink-0">
+                                        @if($eligibility->eligible)
+                                            {{ ($this->signAction)(['signatureId' => $sig->id]) }}
+                                        @else
+                                            <div class="max-w-xs rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 dark:border-warning-500/30 dark:bg-warning-500/10">
+                                                <p class="text-xs font-semibold text-warning-800 dark:text-warning-300">{{ $eligibility->title }}</p>
+                                                <p class="mt-1 text-xs leading-5 text-warning-700 dark:text-warning-400">{{ $eligibility->message }}</p>
+                                                <a href="{{ route('filament.unit.auth.profile') }}" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline dark:text-primary-400">
+                                                    <x-heroicon-m-arrow-top-right-on-square class="h-3.5 w-3.5" />
+                                                    Lengkapi TTD di Profil
+                                                </a>
+                                            </div>
+                                        @endif
+                                    </div>
                                 </div>
                             @endforeach
                         </div>

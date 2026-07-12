@@ -61,7 +61,19 @@
                                             WA
                                         </a>
                                     @endif
-                                    {{ ($this->signAction)(['signatureId' => $sig->id]) }}
+                                    @php $eligibility = $this->signatureEligibility($sig); @endphp
+                                    @if($eligibility->eligible)
+                                        {{ ($this->signAction)(['signatureId' => $sig->id]) }}
+                                    @else
+                                        <div class="max-w-sm rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 dark:border-warning-500/30 dark:bg-warning-500/10">
+                                            <p class="text-xs font-semibold text-warning-800 dark:text-warning-300">{{ $eligibility->title }}</p>
+                                            <p class="mt-1 text-xs leading-5 text-warning-700 dark:text-warning-400">{{ $eligibility->message }}</p>
+                                            <a href="{{ $this->signatureRecoveryUrl($sig) }}" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline dark:text-primary-400">
+                                                <x-heroicon-m-arrow-top-right-on-square class="h-3.5 w-3.5" />
+                                                {{ $this->signatureRecoveryLabel() }}
+                                            </a>
+                                        </div>
+                                    @endif
                                 </div>
                             </div>
                         @endforeach
