@@ -101,7 +101,7 @@
                     <tr>
                         <th class="sticky left-0 z-10 bg-gray-50 px-4 py-3 text-left font-semibold text-gray-600 shadow-[1px_0_0_0_#e5e7eb]">Unit</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Status Bulan Ini</th>
-                        <th class="px-4 py-3 text-center font-semibold text-gray-600">Hari Terisi</th>
+                        <th class="px-4 py-3 text-center font-semibold text-gray-600">Hari terlewat belum lengkap</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Input Terakhir</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">PIC</th>
                         <th class="px-4 py-3 text-right font-semibold text-gray-600">Aksi</th>
@@ -166,9 +166,9 @@
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-center text-gray-700">
-                                {{ $stat['last_input']
-                                    ? \Carbon\Carbon::parse($stat['last_input'])->isoFormat('D MMM YYYY')
-                                    : '—' }}
+                                    {{ $stat['last_input']
+                                        ? \Carbon\Carbon::parse($stat['last_input'])->isoFormat('D MMM YYYY HH:mm')
+                                        : '—' }}
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if ($stat['pic'])

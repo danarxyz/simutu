@@ -12,6 +12,7 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class IndicatorResourceTest extends TestCase
@@ -84,6 +85,64 @@ class IndicatorResourceTest extends TestCase
             ->assertHasFormErrors(['layer']);
     }
 
+    #[DataProvider('validTargetProvider')]
+    public function test_target_boundary_is_accepted_on_create(float|int $target): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.target_pencapaian', $target)
+            ->call('create')
+            ->assertHasNoFormErrors(['target_pencapaian']);
+    }
+
+    #[DataProvider('invalidTargetProvider')]
+    public function test_invalid_target_is_rejected_on_create(mixed $target): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.target_pencapaian', $target)
+            ->call('create')
+            ->assertHasFormErrors(['target_pencapaian']);
+    }
+
+    #[DataProvider('validTargetProvider')]
+    public function test_target_boundary_is_accepted_on_edit(float|int $target): void
+    {
+        $indicator = Indicator::factory()->create();
+
+        Livewire::test(EditIndicator::class, ['record' => $indicator->getRouteKey()])
+            ->set('data.target_pencapaian', $target)
+            ->call('save')
+            ->assertHasNoFormErrors(['target_pencapaian']);
+    }
+
+    #[DataProvider('invalidTargetProvider')]
+    public function test_invalid_target_is_rejected_on_edit(mixed $target): void
+    {
+        $indicator = Indicator::factory()->create();
+
+        Livewire::test(EditIndicator::class, ['record' => $indicator->getRouteKey()])
+            ->set('data.target_pencapaian', $target)
+            ->call('save')
+            ->assertHasFormErrors(['target_pencapaian']);
+    }
+
+    public static function validTargetProvider(): array
+    {
+        return [
+            'zero' => [0],
+            'one hundred' => [100],
+        ];
+    }
+
+    public static function invalidTargetProvider(): array
+    {
+        return [
+            'negative' => [-0.01],
+            'decimal above maximum' => [100.01],
+            'well above maximum' => [150],
+            'non numeric' => ['bukan angka'],
+        ];
+    }
+
     public function test_admin_can_soft_delete_indicator(): void
     {
         $indicator = Indicator::factory()->create();
@@ -145,7 +204,7 @@ class IndicatorResourceTest extends TestCase
 
     public function test_selecting_inm_layer_autofills_satuan_when_empty(): void
     {
-        Livewire::test(\App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator::class)
+        Livewire::test(CreateIndicator::class)
             ->set('data.satuan_pengukur', null)
             ->set('data.layer', 'nasional')
             ->assertSet('data.satuan_pengukur', 'persentase');
@@ -153,7 +212,7 @@ class IndicatorResourceTest extends TestCase
 
     public function test_inm_layer_does_not_override_existing_satuan(): void
     {
-        Livewire::test(\App\Filament\Admin\Resources\IndicatorResource\Pages\CreateIndicator::class)
+        Livewire::test(CreateIndicator::class)
             ->set('data.satuan_pengukur', 'rasio')
             ->set('data.layer', 'nasional')
             ->assertSet('data.satuan_pengukur', 'rasio');
@@ -255,4 +314,3 @@ class IndicatorResourceTest extends TestCase
         ]);
     }
 }
-
