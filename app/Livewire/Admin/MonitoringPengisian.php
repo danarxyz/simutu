@@ -186,7 +186,7 @@ class MonitoringPengisian extends Component
             ->whereIn('mapping_id', $allMappingIds)
             ->where('input_date', '>=', $start)
             ->where('input_date', '<', $end)
-            ->select(['mapping_id', 'input_date', 'denominator_value'])
+            ->select(['mapping_id', 'input_date', 'denominator_value', 'created_at', 'updated_at'])
             ->get()
             ->groupBy('mapping_id');
 
@@ -214,21 +214,32 @@ class MonitoringPengisian extends Component
                     if (! $dateToInputs->has($dateStr)) {
                         $dateToInputs->put($dateStr, collect());
                     }
-                    $dateToInputs->get($dateStr)->push((object) ['mapping_id' => $mappingId, 'denominator_value' => $input->denominator_value]);
+                    $dateToInputs->get($dateStr)->push((object) [
+                        'mapping_id' => $mappingId,
+                        'denominator_value' => $input->denominator_value,
+                        'created_at' => $input->created_at,
+                        'updated_at' => $input->updated_at,
+                    ]);
                 }
             }
 
             $daysFilled = 0;
-            $lastInputDate = null;
+            $lastInputAt = null;
 
             foreach ($dateToInputs as $date => $inputs) {
                 $d = Carbon::parse($date);
                 $allFilled = $inputs->unique('mapping_id')->count() >= $totalMappings;
                 if ($d->lte($today) && $allFilled) {
                     $daysFilled++;
-                    if ($lastInputDate === null || $d->gt(Carbon::parse($lastInputDate))) {
-                        $lastInputDate = $date;
-                    }
+                }
+
+                $latestActivity = $inputs
+                    ->map(fn ($input) => Carbon::parse($input->updated_at ?? $input->created_at ?? $date))
+                    ->sort()
+                    ->last();
+
+                if ($latestActivity && ($lastInputAt === null || $latestActivity->gt($lastInputAt))) {
+                    $lastInputAt = $latestActivity;
                 }
             }
 
@@ -244,7 +255,7 @@ class MonitoringPengisian extends Component
                 'days_filled' => $daysFilled,
                 'days_elapsed' => $daysElapsed,
                 'total_mappings' => $totalMappings,
-                'last_input' => $lastInputDate,
+                'last_input' => $lastInputAt,
                 'pic' => $unit->picUser,
             ];
         });

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\SettingKey;
 use App\Filament\Admin\Pages\SystemSettings;
 use App\Models\Setting;
 use App\Models\User;
@@ -17,6 +18,7 @@ class SystemSettingsTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $admin;
@@ -26,7 +28,7 @@ class SystemSettingsTest extends TestCase
         parent::setUp();
 
         // Seed settings records so Setting::get() finds real rows
-        (new SettingsSeeder())->run();
+        (new SettingsSeeder)->run();
 
         $this->admin = User::factory()->create(['is_active' => true]);
         $this->admin->assignRole('admin');
@@ -147,10 +149,10 @@ class SystemSettingsTest extends TestCase
 
     public function test_wa_setting_keys_have_correct_defaults(): void
     {
-        $this->assertEquals(800, \App\Enums\SettingKey::WaMonthlyCap->default());
-        $this->assertEquals(300, \App\Enums\SettingKey::WaQuotaWarningThreshold->default());
-        $this->assertEquals(120, \App\Enums\SettingKey::WaStaggerSeconds->default());
-        $this->assertEquals(6, \App\Enums\SettingKey::WaCooldownHours->default());
+        $this->assertEquals(800, SettingKey::WaMonthlyCap->default());
+        $this->assertEquals(300, SettingKey::WaQuotaWarningThreshold->default());
+        $this->assertEquals(120, SettingKey::WaStaggerSeconds->default());
+        $this->assertEquals(6, SettingKey::WaCooldownHours->default());
     }
 
     public function test_isdirty_false_saat_mount_tanpa_perubahan(): void
@@ -181,6 +183,26 @@ class SystemSettingsTest extends TestCase
             ->call('save');
 
         $this->assertFalse($component->instance()->isDirty());
+    }
+
+    public function test_tombol_simpan_pengaturan_muncul_dan_nonaktif_tanpa_perubahan(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->assertSee('Simpan Pengaturan')
+            ->assertSeeHtml('data-testid="save-settings-button"')
+            ->assertSeeHtml('disabled');
+    }
+
+    public function test_tombol_simpan_pengaturan_aktif_saat_ada_perubahan(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->set('grace_period_days', '9')
+            ->assertSee('Simpan Pengaturan')
+            ->assertSeeHtml('data-testid="save-settings-button"');
     }
 
     public function test_save_stagger_120_detik_valid(): void

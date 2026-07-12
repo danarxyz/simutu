@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Resources;
 
+use App\Filament\Admin\Pages\MappingMatrixPage;
 use App\Livewire\PemetaanMatrix as MappingMatrix;
 use App\Models\Book;
 use App\Models\BookIndicator;
@@ -57,6 +58,41 @@ class MappingMatrixTest extends TestCase
             ->call('initialize')
             ->assertSee($this->indicator->judul_indikator)
             ->assertSee($this->unit->name);
+    }
+
+    public function test_mapping_page_selects_active_unit_from_deep_link(): void
+    {
+        $requestedUnit = Unit::factory()->create([
+            'name' => 'Kamar Operasi',
+            'is_active' => true,
+        ]);
+
+        Livewire::withQueryParams(['unit_id' => $requestedUnit->id])
+            ->test(MappingMatrixPage::class)
+            ->assertSet('data.unit_id', $requestedUnit->id);
+    }
+
+    public function test_mapping_page_rejects_inactive_unit_from_deep_link(): void
+    {
+        $fallbackUnit = Unit::factory()->create([
+            'name' => 'A Unit Aktif',
+            'is_active' => true,
+        ]);
+        $inactiveUnit = Unit::factory()->create([
+            'name' => 'Unit Nonaktif',
+            'is_active' => false,
+        ]);
+
+        Livewire::withQueryParams(['unit_id' => $inactiveUnit->id])
+            ->test(MappingMatrixPage::class)
+            ->assertSet('data.unit_id', $fallbackUnit->id);
+    }
+
+    public function test_mapping_page_rejects_invalid_unit_from_deep_link(): void
+    {
+        Livewire::withQueryParams(['unit_id' => 'invalid'])
+            ->test(MappingMatrixPage::class)
+            ->assertSet('data.unit_id', $this->unit->id);
     }
 
     public function test_admin_can_create_mapping(): void

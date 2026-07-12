@@ -217,5 +217,15 @@
             </div>
         </x-filament::section>
 
+        <div class="flex justify-end border-t border-gray-200 pt-6 dark:border-gray-700">
+            <x-filament::button
+                type="submit"
+                data-testid="save-settings-button"
+                :disabled="! $this->isDirty()"
+            >
+                Simpan Pengaturan
+            </x-filament::button>
+        </div>
+
     </form>
 </x-filament-panels::page>

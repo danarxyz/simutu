@@ -22,16 +22,20 @@ use App\Models\User;
 use App\Models\WaSendLog;
 use Carbon\Carbon;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Livewire\Attributes\Computed;
 
 class AdminHome extends Page
 {
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-home';
+
     protected static ?string $navigationLabel = 'Beranda';
-    protected static ?int    $navigationSort  = -10;
+
+    protected static ?int $navigationSort = -10;
+
     protected string $view = 'filament.admin.pages.admin-home';
 
-    public static function getRoutePath(\Filament\Panel $panel): string
+    public static function getRoutePath(Panel $panel): string
     {
         return '/';
     }
@@ -48,11 +52,11 @@ class AdminHome extends Page
         }
 
         $hour = now()->hour;
-        $sapa = match(true) {
+        $sapa = match (true) {
             $hour < 11 => 'Selamat pagi',
             $hour < 15 => 'Selamat siang',
             $hour < 18 => 'Selamat sore',
-            default    => 'Selamat malam',
+            default => 'Selamat malam',
         };
         $firstName = explode(' ', auth()->user()->name)[0];
 
@@ -235,24 +239,24 @@ class AdminHome extends Page
     #[Computed]
     public function monthProgress(): array
     {
-        $today    = today();
+        $today = today();
         $deadline = $today->copy()->endOfMonth()->addDays($this->graceDays);
 
         return [
-            'day'            => $today->day,
-            'total_days'     => $today->daysInMonth,
-            'deadline_date'  => $deadline->translatedFormat('l, j M Y'),
+            'day' => $today->day,
+            'total_days' => $today->daysInMonth,
+            'deadline_date' => $deadline->translatedFormat('l, j M Y'),
             'deadline_month' => $today->translatedFormat('F Y'),
             'days_remaining' => max(0, (int) $today->diffInDays($deadline, false)),
-            'year_month'     => $today->translatedFormat('F Y'),
-            'progress_pct'   => (int) ($today->day / $today->daysInMonth * 100),
+            'year_month' => $today->translatedFormat('F Y'),
+            'progress_pct' => (int) ($today->day / $today->daysInMonth * 100),
         ];
     }
 
     #[Computed]
     public function todayUnitStatus(): array
     {
-        $year  = today()->year;
+        $year = today()->year;
         $units = Unit::where('is_active', true)->orderBy('name')->get(['id', 'name']);
 
         $mappingsByUnit = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
@@ -263,7 +267,7 @@ class AdminHome extends Page
             ->groupBy('unit_id');
 
         $allMappingIds = $mappingsByUnit->flatten()->pluck('id');
-        $filledToday   = DailyInput::whereIn('mapping_id', $allMappingIds)
+        $filledToday = DailyInput::whereIn('mapping_id', $allMappingIds)
             ->where('input_date', today())
             ->distinct('mapping_id')
             ->pluck('mapping_id')
@@ -272,18 +276,19 @@ class AdminHome extends Page
         $result = [];
         foreach ($units as $unit) {
             $mappings = $mappingsByUnit->get($unit->id, collect());
-            $total    = $mappings->count();
+            $total = $mappings->count();
 
             if ($total === 0) {
                 $result[] = ['id' => $unit->id, 'name' => $unit->name, 'total' => 0, 'filled' => 0, 'status' => 'no_data'];
+
                 continue;
             }
 
-            $filled   = $mappings->filter(fn ($m) => in_array($m->id, $filledToday))->count();
-            $status   = match (true) {
+            $filled = $mappings->filter(fn ($m) => in_array($m->id, $filledToday))->count();
+            $status = match (true) {
                 $filled === $total => 'complete',
-                $filled > 0       => 'partial',
-                default           => 'empty',
+                $filled > 0 => 'partial',
+                default => 'empty',
             };
 
             $result[] = ['id' => $unit->id, 'name' => $unit->name, 'total' => $total, 'filled' => $filled, 'status' => $status];
@@ -307,14 +312,14 @@ class AdminHome extends Page
          * 7 = PDSA/ATL overdue > 2 bulan
          * 8 = PDSA/ATL overdue 1–2 bulan
          */
-        $items        = [];
-        $daysLeft     = $this->monthProgress['days_remaining'];
+        $items = [];
+        $daysLeft = $this->monthProgress['days_remaining'];
         $expiryMonths = $this->triageOverdueExpiryMonths;
-        $typeMap      = [
-            'laporan_unit_pdf'   => 'Lap. Unit PDF',
-            'laporan_rs_pdf'     => 'Lap. RS PDF',
+        $typeMap = [
+            'laporan_unit_pdf' => 'Lap. Unit PDF',
+            'laporan_rs_pdf' => 'Lap. RS PDF',
             'laporan_unit_excel' => 'Lap. Unit Excel',
-            'laporan_rs_excel'   => 'Lap. RS Excel',
+            'laporan_rs_excel' => 'Lap. RS Excel',
         ];
 
         // Pre-load PIC phone numbers for WA deep links
@@ -324,7 +329,7 @@ class AdminHome extends Page
             ->get(['id', 'pic_user_id'])
             ->mapWithKeys(fn ($u) => [$u->id => [
                 'phone' => $u->picUser?->phone_number,
-                'name'  => $u->picUser?->name,
+                'name' => $u->picUser?->name,
             ]])
             ->toArray();
 
@@ -334,7 +339,7 @@ class AdminHome extends Page
                 return null;
             }
 
-            return 'https://wa.me/' . preg_replace('/\D/', '', $phone);
+            return 'https://wa.me/'.preg_replace('/\D/', '', $phone);
         };
 
         // Priority 1 — TTD pending milik user login
@@ -348,45 +353,51 @@ class AdminHome extends Page
         if ($ttdSigs->isNotEmpty()) {
             $children = $ttdSigs->take(3)
                 ->map(fn ($s) => [
-                    'type_label'    => $typeMap[$s->export->type] ?? ucfirst(str_replace('_', ' ', $s->export->type ?? '')),
+                    'type_label' => $typeMap[$s->export->type] ?? ucfirst(str_replace('_', ' ', $s->export->type ?? '')),
                     'periode_label' => $s->export->getPeriodeLabel(),
                 ])
                 ->toArray();
             $items[] = [
-                'priority'      => 1,
-                'group'         => 'segera',
-                'type'          => 'urgent',
-                'title'         => $ttdSigs->count() . ' dokumen menunggu TTD kamu',
-                'children'      => $children,
+                'priority' => 1,
+                'group' => 'segera',
+                'type' => 'urgent',
+                'title' => $ttdSigs->count().' dokumen menunggu TTD kamu',
+                'children' => $children,
                 'children_more' => max(0, $ttdSigs->count() - 3),
-                'label'         => 'Segera',
-                'action_type'   => 'link',
-                'action_label'  => 'Lihat antrian →',
-                'action_url'    => '/admin/antrian-ttd',
+                'label' => 'Segera',
+                'action_type' => 'link',
+                'action_label' => 'Lihat antrian →',
+                'action_url' => '/admin/antrian-ttd',
             ];
         }
 
         // Priority 2 — Backlog notifikasi WA (held/stuck/gagal aman-retry)
         if (WaSendLog::hasBacklogWork()) {
-            $held      = WaSendLog::heldCount();
-            $stuck     = WaSendLog::stuckCount();
+            $held = WaSendLog::heldCount();
+            $stuck = WaSendLog::stuckCount();
             $breakdown = WaSendLog::failedLast24hBreakdown();
 
             $parts = [];
-            if ($held > 0) $parts[] = "{$held} pesan tertahan";
-            if ($stuck > 0) $parts[] = "{$stuck} pesan macet di antrian";
-            if ($breakdown['retryable'] > 0) $parts[] = "{$breakdown['retryable']} pesan gagal bisa dikirim ulang";
+            if ($held > 0) {
+                $parts[] = "{$held} pesan tertahan";
+            }
+            if ($stuck > 0) {
+                $parts[] = "{$stuck} pesan macet di antrian";
+            }
+            if ($breakdown['retryable'] > 0) {
+                $parts[] = "{$breakdown['retryable']} pesan gagal bisa dikirim ulang";
+            }
 
             $items[] = [
-                'priority'     => 2,
-                'group'        => 'segera',
-                'type'         => 'urgent',
-                'title'        => 'Notifikasi WA butuh tindakan',
-                'subtitle'     => implode(' · ', $parts),
-                'label'        => 'Segera',
-                'action_type'  => 'link',
+                'priority' => 2,
+                'group' => 'segera',
+                'type' => 'urgent',
+                'title' => 'Notifikasi WA butuh tindakan',
+                'subtitle' => implode(' · ', $parts),
+                'label' => 'Segera',
+                'action_type' => 'link',
                 'action_label' => 'Lihat status WA →',
-                'action_url'   => WaNotificationLog::getUrl(),
+                'action_url' => WaNotificationLog::getUrl(),
             ];
         }
 
@@ -395,16 +406,16 @@ class AdminHome extends Page
             ->get(['id', 'name'])
             ->each(function (Unit $unit) use (&$items) {
                 $items[] = [
-                    'priority'     => 3,
-                    'group'        => 'segera',
-                    'type'         => 'urgent',
-                    'title'        => $unit->name . ' aktif tanpa indikator',
-                    'subtitle'     => 'Operator tidak bisa input data sampai indikator dipetakan.',
-                    'label'        => 'Segera',
-                    'action_type'  => 'link',
+                    'priority' => 3,
+                    'group' => 'segera',
+                    'type' => 'urgent',
+                    'title' => $unit->name.' aktif tanpa indikator',
+                    'subtitle' => 'Operator tidak bisa input data sampai indikator dipetakan.',
+                    'label' => 'Segera',
+                    'action_type' => 'link',
                     'action_label' => 'Petakan Indikator →',
-                    'action_url'   => MappingMatrixPage::getUrl(),
-                    'unit_id'      => $unit->id,
+                    'action_url' => MappingMatrixPage::getUrl(['unit_id' => $unit->id]),
+                    'unit_id' => $unit->id,
                 ];
             });
 
@@ -413,37 +424,41 @@ class AdminHome extends Page
             ->get(['id', 'name'])
             ->each(function (Unit $unit) use (&$items) {
                 $items[] = [
-                    'priority'     => 3,
-                    'group'        => 'segera',
-                    'type'         => 'urgent',
-                    'title'        => $unit->name . ' aktif tanpa PIC',
-                    'subtitle'     => 'Notifikasi WA otomatis (pengingat, PDSA, ATL, dll) tidak terkirim untuk unit ini.',
-                    'label'        => 'Segera',
-                    'action_type'  => 'link',
+                    'priority' => 3,
+                    'group' => 'segera',
+                    'type' => 'urgent',
+                    'title' => $unit->name.' aktif tanpa PIC',
+                    'subtitle' => 'Notifikasi WA otomatis (pengingat, PDSA, ATL, dll) tidak terkirim untuk unit ini.',
+                    'label' => 'Segera',
+                    'action_type' => 'link',
                     'action_label' => 'Tetapkan PIC →',
-                    'action_url'   => UnitResource::getUrl('edit', ['record' => $unit]),
-                    'unit_id'      => $unit->id,
+                    'action_url' => UnitResource::getUrl('edit', ['record' => $unit]),
+                    'unit_id' => $unit->id,
                 ];
             });
 
         // Priority 4 — Unit belum isi, deadline ≤ 2 hari
         // Priority 6 — Unit belum isi, deadline 3–7 hari
         foreach ($this->todayUnitStatus as $unit) {
-            if ($unit['status'] !== 'empty' || $unit['total'] === 0) continue;
-            if ($daysLeft > 7) continue;
+            if ($unit['status'] !== 'empty' || $unit['total'] === 0) {
+                continue;
+            }
+            if ($daysLeft > 7) {
+                continue;
+            }
 
             $isUrgent = $daysLeft <= 2;
-            $items[]  = [
-                'priority'     => $isUrgent ? 4 : 6,
-                'group'        => $isUrgent ? 'segera' : 'hari_ini',
-                'type'         => $isUrgent ? 'urgent' : 'attention',
-                'title'        => $unit['name'] . ' belum mengisi',
-                'subtitle'     => 'Deadline ' . $daysLeft . ' hari lagi · ' . $unit['total'] . ' indikator belum ada data hari ini',
-                'label'        => $isUrgent ? 'Segera' : 'Hari ini',
-                'action_type'  => 'wa',
+            $items[] = [
+                'priority' => $isUrgent ? 4 : 6,
+                'group' => $isUrgent ? 'segera' : 'hari_ini',
+                'type' => $isUrgent ? 'urgent' : 'attention',
+                'title' => $unit['name'].' belum mengisi',
+                'subtitle' => 'Deadline '.$daysLeft.' hari lagi · '.$unit['total'].' indikator belum ada data hari ini',
+                'label' => $isUrgent ? 'Segera' : 'Hari ini',
+                'action_type' => 'wa',
                 'action_label' => 'Kirim WA',
-                'action_url'   => $buildWaUrl($unit['id']),
-                'unit_id'      => $unit['id'],
+                'action_url' => $buildWaUrl($unit['id']),
+                'unit_id' => $unit['id'],
             ];
         }
 
@@ -452,21 +467,21 @@ class AdminHome extends Page
             ->with(['submissionPeriod.unit', 'user'])
             ->get()
             ->each(function ($rev) use (&$items) {
-                $unitName  = $rev->submissionPeriod?->unit?->name ?? 'Unit';
-                $period    = $rev->submissionPeriod
+                $unitName = $rev->submissionPeriod?->unit?->name ?? 'Unit';
+                $period = $rev->submissionPeriod
                     ? Carbon::create($rev->submissionPeriod->period_year, $rev->submissionPeriod->period_month, 1)
                         ->translatedFormat('M Y')
                     : '-';
                 $items[] = [
-                    'priority'     => 5,
-                    'group'        => 'segera',
-                    'type'         => 'urgent',
-                    'title'        => $unitName . ' mengajukan unlock periode',
-                    'subtitle'     => 'Periode ' . $period . ' · ' . ($rev->user?->name ?? '-') . ' · "' . str($rev->reason)->limit(60) . '"',
-                    'label'        => 'Segera',
-                    'action_type'  => 'link',
+                    'priority' => 5,
+                    'group' => 'segera',
+                    'type' => 'urgent',
+                    'title' => $unitName.' mengajukan unlock periode',
+                    'subtitle' => 'Periode '.$period.' · '.($rev->user?->name ?? '-').' · "'.str($rev->reason)->limit(60).'"',
+                    'label' => 'Segera',
+                    'action_type' => 'link',
                     'action_label' => 'Review →',
-                    'action_url'   => '/admin/revision-requests/' . $rev->id,
+                    'action_url' => '/admin/revision-requests/'.$rev->id,
                 ];
             });
 
@@ -476,28 +491,30 @@ class AdminHome extends Page
             ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
             ->get()
             ->each(function ($pdsa) use (&$items, $buildWaUrl, $expiryMonths) {
-                $endOfQuarter  = Carbon::create($pdsa->trigger_year_start, $pdsa->trigger_quarter * 3, 1)->endOfMonth();
+                $endOfQuarter = Carbon::create($pdsa->trigger_year_start, $pdsa->trigger_quarter * 3, 1)->endOfMonth();
                 $monthsOverdue = (int) $endOfQuarter->diffInMonths(now(), false);
-                if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) return;
+                if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) {
+                    return;
+                }
 
-                $unitName      = $pdsa->mapping?->unit?->name ?? 'Unit';
+                $unitName = $pdsa->mapping?->unit?->name ?? 'Unit';
                 $indicatorName = $pdsa->mapping?->bookIndicator?->snapshot_data['judul_indikator']
                     ?? $pdsa->mapping?->bookIndicator?->indicator?->judul_indikator
                     ?? 'Indikator';
-                $quarter       = 'TW ' . $pdsa->trigger_quarter . '/' . $pdsa->trigger_year_start;
+                $quarter = 'TW '.$pdsa->trigger_quarter.'/'.$pdsa->trigger_year_start;
 
                 $items[] = [
-                    'priority'     => $monthsOverdue > 2 ? 7 : 8,
-                    'group'        => $monthsOverdue > 2 ? 'hari_ini' : 'lainnya',
-                    'type'         => 'attention',
-                    'title'        => $unitName . ' belum selesaikan PDSA',
-                    'subtitle'     => $indicatorName . ' · ' . $quarter . ' · sudah ' . $monthsOverdue . ' bulan',
-                    'label'        => $monthsOverdue > 2 ? 'Hari ini' : 'Pantau',
-                    'action_type'  => 'wa',
+                    'priority' => $monthsOverdue > 2 ? 7 : 8,
+                    'group' => $monthsOverdue > 2 ? 'hari_ini' : 'lainnya',
+                    'type' => 'attention',
+                    'title' => $unitName.' belum selesaikan PDSA',
+                    'subtitle' => $indicatorName.' · '.$quarter.' · sudah '.$monthsOverdue.' bulan',
+                    'label' => $monthsOverdue > 2 ? 'Hari ini' : 'Pantau',
+                    'action_type' => 'wa',
                     'action_label' => 'Kirim Teguran',
-                    'action_url'   => $buildWaUrl($pdsa->mapping?->unit_id),
-                    'unit_id'      => $pdsa->mapping?->unit_id,
-                    'record_url'   => '/admin/pdsa-records/' . $pdsa->id,
+                    'action_url' => $buildWaUrl($pdsa->mapping?->unit_id),
+                    'unit_id' => $pdsa->mapping?->unit_id,
+                    'record_url' => '/admin/pdsa-records/'.$pdsa->id,
                 ];
             });
 
@@ -507,28 +524,30 @@ class AdminHome extends Page
             ->with(['mapping.unit', 'mapping.bookIndicator.indicator'])
             ->get()
             ->each(function ($atl) use (&$items, $buildWaUrl, $expiryMonths) {
-                $endOfPeriod   = Carbon::create($atl->period_year, $atl->period_month, 1)->endOfMonth();
+                $endOfPeriod = Carbon::create($atl->period_year, $atl->period_month, 1)->endOfMonth();
                 $monthsOverdue = (int) $endOfPeriod->diffInMonths(now(), false);
-                if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) return;
+                if ($monthsOverdue < 1 || $monthsOverdue >= $expiryMonths) {
+                    return;
+                }
 
-                $unitName      = $atl->mapping?->unit?->name ?? 'Unit';
+                $unitName = $atl->mapping?->unit?->name ?? 'Unit';
                 $indicatorName = $atl->mapping?->bookIndicator?->snapshot_data['judul_indikator']
                     ?? $atl->mapping?->bookIndicator?->indicator?->judul_indikator
                     ?? 'Indikator';
-                $period        = Carbon::create($atl->period_year, $atl->period_month, 1)->translatedFormat('M Y');
+                $period = Carbon::create($atl->period_year, $atl->period_month, 1)->translatedFormat('M Y');
 
                 $items[] = [
-                    'priority'     => $monthsOverdue > 2 ? 7 : 8,
-                    'group'        => $monthsOverdue > 2 ? 'hari_ini' : 'lainnya',
-                    'type'         => 'attention',
-                    'title'        => $unitName . ' belum selesaikan ATL',
-                    'subtitle'     => $indicatorName . ' · ' . $period . ' · sudah ' . $monthsOverdue . ' bulan',
-                    'label'        => $monthsOverdue > 2 ? 'Hari ini' : 'Pantau',
-                    'action_type'  => 'wa',
+                    'priority' => $monthsOverdue > 2 ? 7 : 8,
+                    'group' => $monthsOverdue > 2 ? 'hari_ini' : 'lainnya',
+                    'type' => 'attention',
+                    'title' => $unitName.' belum selesaikan ATL',
+                    'subtitle' => $indicatorName.' · '.$period.' · sudah '.$monthsOverdue.' bulan',
+                    'label' => $monthsOverdue > 2 ? 'Hari ini' : 'Pantau',
+                    'action_type' => 'wa',
                     'action_label' => 'Kirim Teguran',
-                    'action_url'   => $buildWaUrl($atl->mapping?->unit_id),
-                    'unit_id'      => $atl->mapping?->unit_id,
-                    'record_url'   => '/admin/atl-records/' . $atl->id,
+                    'action_url' => $buildWaUrl($atl->mapping?->unit_id),
+                    'unit_id' => $atl->mapping?->unit_id,
+                    'record_url' => '/admin/atl-records/'.$atl->id,
                 ];
             });
 
@@ -540,7 +559,7 @@ class AdminHome extends Page
     #[Computed]
     public function indicatorSummary(): array
     {
-        $year  = today()->year;
+        $year = today()->year;
         $month = today()->month;
         $startOfMonth = Carbon::create($year, $month, 1)->startOfMonth();
 
@@ -554,24 +573,25 @@ class AdminHome extends Page
             ])
             ->get();
 
-        $tercapai      = 0;
+        $tercapai = 0;
         $tidakTercapai = 0;
-        $belumAda      = 0;
+        $belumAda = 0;
 
         foreach ($mappings as $mapping) {
             $validInputs = $mapping->dailyInputs->filter(fn ($i) => $i->denominator_value > 0);
 
             if ($validInputs->isEmpty()) {
                 $belumAda++;
+
                 continue;
             }
 
-            $totalN      = $validInputs->sum('numerator_value');
-            $totalD      = $validInputs->sum('denominator_value');
+            $totalN = $validInputs->sum('numerator_value');
+            $totalD = $validInputs->sum('denominator_value');
             $achievement = $totalD > 0 ? ($totalN / $totalD * 100) : 0;
-            $snapshot    = $mapping->bookIndicator->snapshot_data ?? [];
-            $target      = (float) ($snapshot['target_pencapaian'] ?? 0);
-            $targetType  = $snapshot['target_type'] ?? 'maximize';
+            $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
+            $target = (float) ($snapshot['target_pencapaian'] ?? 0);
+            $targetType = $snapshot['target_type'] ?? 'maximize';
 
             ($targetType === 'maximize' ? $achievement >= $target : $achievement <= $target)
                 ? $tercapai++

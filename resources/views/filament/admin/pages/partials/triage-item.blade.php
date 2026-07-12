@@ -41,16 +41,40 @@
             </a>
         @elseif(($item['action_type'] ?? '') === 'wa')
             @if($item['action_url'] ?? null)
-                <a href="{{ $item['action_url'] }}"
-                   target="_blank"
-                   rel="noopener noreferrer"
-                   class="flex items-center gap-1 rounded-md border border-green-200 bg-green-50 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-100 transition-colors duration-100 dark:border-green-700 dark:bg-green-950 dark:text-green-300 dark:hover:bg-green-900">
-                    <x-heroicon-m-chat-bubble-left-ellipsis class="h-3 w-3" aria-hidden="true" />
-                    {{ $item['action_label'] }}
-                </a>
+                <div x-data="{ open: false }" class="relative">
+                    <button type="button"
+                        data-testid="triage-wa-confirm-trigger"
+                        @click="open = true"
+                        class="flex items-center gap-1 rounded-md border border-green-200 bg-green-50 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-100 transition-colors duration-100 dark:border-green-700 dark:bg-green-950 dark:text-green-300 dark:hover:bg-green-900">
+                        <x-heroicon-m-chat-bubble-left-ellipsis class="h-3 w-3" aria-hidden="true" />
+                        {{ $item['action_label'] }}
+                    </button>
+
+                    <div x-cloak x-show="open" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 px-4" role="dialog" aria-modal="true" aria-labelledby="triage-wa-confirm-title">
+                        <div @click.outside="open = false" class="w-full max-w-sm rounded-lg bg-white p-4 shadow-xl dark:bg-gray-900">
+                            <div id="triage-wa-confirm-title" class="text-sm font-semibold text-gray-900 dark:text-gray-100">Konfirmasi Kirim WA</div>
+                            <div class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">
+                                Buka WhatsApp untuk menghubungi PIC terkait item ini?
+                            </div>
+                            <div class="mt-4 flex justify-end gap-2">
+                                <button type="button" @click="open = false" class="rounded-md px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800">
+                                    Batal
+                                </button>
+                                <a href="{{ $item['action_url'] }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="rounded-md bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-500">
+                                    Buka WhatsApp
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             @else
                 <span class="flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-medium text-gray-400 cursor-not-allowed dark:border-gray-700 dark:bg-gray-800 dark:text-gray-500"
-                      title="PIC unit belum punya nomor WA">
+                      data-testid="triage-wa-disabled"
+                      title="Nomor WA PIC belum diisi"
+                      aria-label="Nomor WA PIC belum diisi">
                     <x-heroicon-m-chat-bubble-left-ellipsis class="h-3 w-3" aria-hidden="true" />
                     {{ $item['action_label'] }}
                 </span>
