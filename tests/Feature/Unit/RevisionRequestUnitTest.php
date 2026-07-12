@@ -20,6 +20,7 @@ class RevisionRequestUnitTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private function scaffoldOperator(): array
@@ -179,5 +180,52 @@ class RevisionRequestUnitTest extends TestCase
         Livewire::test(ListRevisionRequests::class)
             ->assertSuccessful()
             ->assertSeeText('Disetujui');
+    }
+
+    public function test_operator_dapat_membuka_catatan_admin_lengkap_dari_daftar(): void
+    {
+        [$unit, $operator, $book] = $this->scaffoldOperator();
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('unit');
+
+        $period = $this->createLockedPeriod($unit, $book);
+        $note = "Baris pertama catatan admin.\nBaris kedua berisi penjelasan lengkap yang melewati lima puluh karakter.";
+        $request = RevisionRequest::create([
+            'submission_period_id' => $period->id,
+            'user_id' => $operator->id,
+            'reason' => 'Minta buka periode untuk koreksi data.',
+            'status' => 'rejected',
+            'admin_note' => $note,
+        ]);
+
+        Livewire::test(ListRevisionRequests::class)
+            ->assertTableActionVisible('lihat_catatan', $request)
+            ->assertTableActionExists('lihat_catatan', function ($action): bool {
+                $content = $action->getModalContent()?->toHtml() ?? '';
+
+                return str_contains($content, 'whitespace-pre-wrap break-words')
+                    && str_contains($content, e('Baris pertama catatan admin.'))
+                    && str_contains($content, e('Baris kedua berisi penjelasan lengkap yang melewati lima puluh karakter.'))
+                    && str_contains($content, '<br />');
+            }, $request);
+    }
+
+    public function test_aksi_lihat_catatan_disembunyikan_jika_catatan_admin_kosong(): void
+    {
+        [$unit, $operator, $book] = $this->scaffoldOperator();
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('unit');
+
+        $period = $this->createLockedPeriod($unit, $book);
+        $request = RevisionRequest::create([
+            'submission_period_id' => $period->id,
+            'user_id' => $operator->id,
+            'reason' => 'Minta buka periode untuk koreksi data.',
+            'status' => 'pending',
+            'admin_note' => null,
+        ]);
+
+        Livewire::test(ListRevisionRequests::class)
+            ->assertTableActionHidden('lihat_catatan', $request);
     }
 }
