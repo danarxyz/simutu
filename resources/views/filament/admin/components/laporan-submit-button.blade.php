@@ -1,5 +1,6 @@
 @php
     $filtersReady = method_exists($this, 'reportFiltersReady') ? $this->reportFiltersReady() : true;
+    $submitMethod = method_exists($this, 'load') ? 'load' : 'submit';
 @endphp
 <div class="flex h-full items-end pb-[2px]">
     <x-filament::button
@@ -8,18 +9,18 @@
         icon="heroicon-m-magnifying-glass"
         class="w-full"
         wire:loading.attr="disabled"
-        wire:target="submit"
-        :disabled="! $filtersReady || ! $this->filtersDirty"
+        wire:target="{{ $submitMethod }}"
+        :disabled="! $filtersReady"
     >
-        <span wire:loading.remove wire:target="submit">
+        <span wire:loading.remove wire:target="{{ $submitMethod }}">
             @if(! $filtersReady)
                 Tampilkan
             @elseif(! $this->filtersDirty)
-                Sudah Tampil
+                Perbarui
             @else
                 Tampilkan
             @endif
         </span>
-        <span wire:loading wire:target="submit">Memuat...</span>
+        <span wire:loading wire:target="{{ $submitMethod }}">Memuat...</span>
     </x-filament::button>
 </div>

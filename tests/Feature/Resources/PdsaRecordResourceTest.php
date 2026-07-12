@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Resources;
 
-use App\Enums\RecordStatus;
+use App\Filament\Admin\Resources\PdsaRecordResource;
 use App\Filament\Admin\Resources\PdsaRecordResource\Pages\ListPdsaRecords as AdminListPdsaRecords;
 use App\Filament\Admin\Resources\PdsaRecordResource\Pages\ViewPdsaRecord as AdminViewPdsaRecord;
 use App\Filament\Unit\Resources\PdsaRecordResource\Pages\EditPdsaRecord as UnitEditPdsaRecord;
@@ -102,7 +102,7 @@ class PdsaRecordResourceTest extends TestCase
         $this->actingAs($admin);
         Filament::setCurrentPanel('admin');
 
-        $this->assertFalse(\App\Filament\Admin\Resources\PdsaRecordResource::canCreate());
+        $this->assertFalse(PdsaRecordResource::canCreate());
     }
 
     public function test_admin_reviewing_submitted_pdsa_sends_notification_with_correct_period(): void
@@ -242,6 +242,32 @@ class PdsaRecordResourceTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas('pdsa_records', ['id' => $record->id, 'plan' => 'Rencana baru.']);
+        $this->assertDatabaseHas('pdsa_records', ['id' => $record->id, 'status' => 'pending']);
+    }
+
+    public function test_unit_manager_can_save_partial_pdsa_as_pending_draft(): void
+    {
+        $unit = Unit::factory()->create();
+        $manager = User::factory()->create(['is_active' => true]);
+        $manager->assignRole('penanggungjawab_unit');
+        $manager->units()->attach($unit);
+        $this->actingAs($manager);
+        Filament::setCurrentPanel('unit');
+
+        $record = $this->createPdsaRecord($this->createMappingForUnit($unit), 'pending');
+        $record->update(['plan' => null, 'do_description' => null, 'study' => null, 'action_taken' => null]);
+
+        Livewire::test(UnitEditPdsaRecord::class, ['record' => $record->getRouteKey()])
+            ->set('data.plan', 'Draft rencana.')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('pdsa_records', [
+            'id' => $record->id,
+            'plan' => 'Draft rencana.',
+            'do_description' => null,
+            'status' => 'pending',
+        ]);
     }
 
     public function test_unit_manager_cannot_edit_submitted_pdsa(): void

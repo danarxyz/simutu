@@ -132,6 +132,7 @@
         $tierOrder = ['urgent' => 0, 'attention' => 1];
         $triageItems = $triageItems->sortBy(fn ($i) => $tierOrder[$i['tier']])->take(6);
         $triageOverflow = max(0, $indikatorBawahTarget + $pdsaActionCount + $atlActionCount + ($ttdPendingCount > 0 ? 1 : 0) - $triageItems->count());
+        $triageOverflowUrl = $pdsaActionCount > 0 ? url('/unit/pdsa-records') : ($atlActionCount > 0 ? url('/unit/atl-records') : url('/unit/laporan-unit'));
     }
 @endphp
 
@@ -206,7 +207,7 @@
                         </div>
                     @endforelse
                     @if($triageOverflow > 0)
-                        <p class="px-4 py-2 text-[10px] text-gray-400 border-t border-gray-50">+{{ $triageOverflow }} item lainnya</p>
+                        <a href="{{ $triageOverflowUrl }}" wire:navigate class="block border-t border-gray-100 px-4 py-2 text-xs font-medium text-primary-600 hover:bg-gray-50 hover:text-primary-700">Lihat {{ $triageOverflow }} tindak lanjut lainnya</a>
                     @endif
                 </div>
 

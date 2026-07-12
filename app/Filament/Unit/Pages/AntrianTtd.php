@@ -6,6 +6,7 @@ use App\Enums\ExportStatus;
 use App\Filament\Concerns\HasSignModalPreview;
 use App\Jobs\RenderSignedPdfJob;
 use App\Models\ExportSignature;
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -17,10 +18,17 @@ use Livewire\Attributes\Computed;
 class AntrianTtd extends Page
 {
     use HasSignModalPreview;
+
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-pencil-square';
+
     protected static ?string $navigationLabel = 'Antrian TTD';
+
+    protected static ?string $title = 'Antrian TTD';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Pelaporan & Dokumen';
+
     protected static ?int $navigationSort = 22;
+
     protected string $view = 'filament.unit.pages.antrian-ttd';
 
     public string $activeTab = 'inbound';
@@ -28,7 +36,8 @@ class AntrianTtd extends Page
     public static function canAccess(): bool
     {
         $user = auth()->user();
-        return $user instanceof \App\Models\User && $user->hasRole('penanggungjawab_unit');
+
+        return $user instanceof User && $user->hasRole('penanggungjawab_unit');
     }
 
     #[Computed]
@@ -71,7 +80,7 @@ class AntrianTtd extends Page
                     ->required(),
             ])
             ->action(function (array $data, array $arguments): void {
-                $sig  = ExportSignature::with('export')->find($arguments['signatureId'] ?? null);
+                $sig = ExportSignature::with('export')->find($arguments['signatureId'] ?? null);
                 $user = auth()->user();
 
                 if (! $sig || $sig->user_id !== $user->id) {
@@ -79,6 +88,7 @@ class AntrianTtd extends Page
                         ->title('Data tanda tangan tidak ditemukan')
                         ->body('Record mungkin sudah dihapus. Muat ulang halaman dan coba lagi.')
                         ->persistent()->danger()->send();
+
                     return;
                 }
 
@@ -87,6 +97,7 @@ class AntrianTtd extends Page
                         ->title('Password salah')
                         ->body('Periksa kembali password Anda. Akun terkunci setelah 5 kali gagal.')
                         ->persistent()->danger()->send();
+
                     return;
                 }
 
@@ -96,11 +107,12 @@ class AntrianTtd extends Page
                         ->body('Tunggu beberapa detik lalu coba lagi.')
                         ->duration(5000)->warning()
                         ->send();
+
                     return;
                 }
 
                 $sig->update([
-                    'signed_at'    => now(),
+                    'signed_at' => now(),
                     'signed_by_id' => $user->id,
                 ]);
 
@@ -110,7 +122,7 @@ class AntrianTtd extends Page
                     ->causedBy($user)
                     ->performedOn($sig->export)
                     ->withProperties(['slot' => $sig->slot])
-                    ->log('ttd_' . $sig->slot);
+                    ->log('ttd_'.$sig->slot);
 
                 RenderSignedPdfJob::dispatch($sig->export_id);
 

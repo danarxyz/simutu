@@ -3,16 +3,20 @@
 namespace App\Filament\Unit\Resources\PdsaRecordResource\Pages;
 
 use App\Enums\RecordStatus;
+use App\Filament\Concerns\HasOrderedFormActions;
 use App\Filament\Unit\Resources\PdsaRecordResource;
+use App\Models\User;
 use Filament\Actions\Action;
-use Illuminate\Support\Facades\Auth;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Resources\Pages\EditRecord\Concerns\HasWizard;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Components\Wizard\Step;
-use App\Filament\Concerns\HasOrderedFormActions;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Validator;
 
 class EditPdsaRecord extends EditRecord
 {
@@ -21,22 +25,25 @@ class EditPdsaRecord extends EditRecord
 
     protected static string $resource = PdsaRecordResource::class;
 
-    public function getTitle(): string | \Illuminate\Contracts\Support\Htmlable
+    public function getTitle(): string|Htmlable
     {
-        $isNew = empty($this->record->plan) && 
-                 empty($this->record->do_description) && 
-                 empty($this->record->study) && 
+        $isNew = empty($this->record->plan) &&
+                 empty($this->record->do_description) &&
+                 empty($this->record->study) &&
                  empty($this->record->action_taken);
 
         return $isNew ? 'Isi PDSA' : parent::getTitle();
     }
 
-    public function getSubheading(): string | \Illuminate\Contracts\Support\Htmlable | null
+    public function getSubheading(): string|Htmlable|null
     {
         $indicator = $this->record->mapping->bookIndicator->indicator->judul_indikator ?? 'Indikator Tidak Diketahui';
         $period = "Triwulan {$this->record->trigger_quarter} Tahun {$this->record->trigger_year_start}";
-        
-        return "{$indicator}, {$period}";
+
+        $completed = collect(['plan', 'do_description', 'study', 'action_taken'])->filter(fn (string $field): bool => filled($this->record->{$field}))->count();
+        $savedAt = $this->record->updated_at?->timezone('Asia/Makassar')->format('d/m/Y H:i') ?? '-';
+
+        return "{$indicator}, {$period} · Draft {$completed}/4 · Terakhir disimpan {$savedAt}";
     }
 
     protected function getSteps(): array
@@ -53,10 +60,10 @@ class EditPdsaRecord extends EditRecord
                         ->schema([]),
                     Textarea::make('plan')
                         ->label('Plan (Rencana)')
-                        ->required()
+                        ->live()
                         ->rows(6)
                         ->columnSpanFull()
-                        ->disabled(fn () => $this->record->status === RecordStatus::Submitted),
+                        ->disabled(fn (): bool => $this->record->status === RecordStatus::Submitted),
                 ]),
             Step::make('Do')
                 ->description('Pelaksanaan rencana')
@@ -69,10 +76,10 @@ class EditPdsaRecord extends EditRecord
                         ->schema([]),
                     Textarea::make('do_description')
                         ->label('Do (Pelaksanaan)')
-                        ->required()
+                        ->live()
                         ->rows(6)
                         ->columnSpanFull()
-                        ->disabled(fn () => $this->record->status === RecordStatus::Submitted),
+                        ->disabled(fn (): bool => $this->record->status === RecordStatus::Submitted),
                 ]),
             Step::make('Study')
                 ->description('Evaluasi hasil')
@@ -85,10 +92,10 @@ class EditPdsaRecord extends EditRecord
                         ->schema([]),
                     Textarea::make('study')
                         ->label('Study (Evaluasi)')
-                        ->required()
+                        ->live()
                         ->rows(6)
                         ->columnSpanFull()
-                        ->disabled(fn () => $this->record->status === RecordStatus::Submitted),
+                        ->disabled(fn (): bool => $this->record->status === RecordStatus::Submitted),
                 ]),
             Step::make('Act')
                 ->description('Tindakan lanjutan')
@@ -101,10 +108,10 @@ class EditPdsaRecord extends EditRecord
                         ->schema([]),
                     Textarea::make('action_taken')
                         ->label('Act (Tindakan Lanjutan)')
-                        ->required()
+                        ->live()
                         ->rows(6)
                         ->columnSpanFull()
-                        ->disabled(fn () => $this->record->status === RecordStatus::Submitted),
+                        ->disabled(fn (): bool => $this->record->status === RecordStatus::Submitted),
                 ]),
         ];
     }
@@ -118,6 +125,20 @@ class EditPdsaRecord extends EditRecord
                 ->persistent()->danger()->send();
             $this->halt();
         }
+    }
+
+    protected function getFormActions(): array
+    {
+        return [
+            $this->getCancelFormAction()->label('Batal Edit'),
+            $this->getSaveFormAction()->label('Simpan Draft'),
+        ];
+    }
+
+    private function isSubmissionComplete(): bool
+    {
+        return collect(['plan', 'do_description', 'study', 'action_taken'])
+            ->every(fn (string $field): bool => filled($this->data[$field] ?? null));
     }
 
     protected function getHeaderActions(): array
@@ -135,8 +156,9 @@ class EditPdsaRecord extends EditRecord
                 ->modalCancelActionLabel('Tidak, Periksa Lagi')
                 ->schema(function () {
                     $state = $this->form->getState();
+
                     return [
-                        \Filament\Schemas\Components\View::make('filament.schemas.pdsa-preview')
+                        View::make('filament.schemas.pdsa-preview')
                             ->viewData([
                                 'steps' => [
                                     ['label' => 'Plan (Rencana)',           'content' => $state['plan'] ?? ''],
@@ -147,15 +169,23 @@ class EditPdsaRecord extends EditRecord
                             ]),
                     ];
                 })
-                ->disabled(fn () => $this->record->status === RecordStatus::Submitted)
+                ->disabled(fn (): bool => $this->record->status === RecordStatus::Submitted || ! $this->isSubmissionComplete())
                 ->action(function () {
                     $data = $this->form->getState();
+                    Validator::make($data, [
+                        'plan' => ['required', 'string'],
+                        'do_description' => ['required', 'string'],
+                        'study' => ['required', 'string'],
+                        'action_taken' => ['required', 'string'],
+                    ], [
+                        'required' => ':attribute wajib diisi sebelum PDSA dikirim.',
+                    ])->validate();
 
                     if (
                         $this->record->status === RecordStatus::Returned &&
-                        $data['plan']         === $this->record->plan &&
+                        $data['plan'] === $this->record->plan &&
                         $data['do_description'] === $this->record->do_description &&
-                        $data['study']        === $this->record->study &&
+                        $data['study'] === $this->record->study &&
                         $data['action_taken'] === $this->record->action_taken
                     ) {
                         Notification::make()
@@ -163,25 +193,26 @@ class EditPdsaRecord extends EditRecord
                             ->body('Perbaiki dokumen sesuai catatan admin sebelum mengirim ulang.')
                             ->duration(5000)->warning()
                             ->send();
+
                         return;
                     }
 
                     $this->record->update([
-                        'plan'           => $data['plan'],
+                        'plan' => $data['plan'],
                         'do_description' => $data['do_description'],
-                        'study'          => $data['study'],
-                        'action_taken'   => $data['action_taken'],
-                        'status'         => RecordStatus::Submitted,
-                        'submitted_by'   => Auth::id(),
-                        'submitted_at'   => now(),
+                        'study' => $data['study'],
+                        'action_taken' => $data['action_taken'],
+                        'status' => RecordStatus::Submitted,
+                        'submitted_by' => Auth::id(),
+                        'submitted_at' => now(),
                     ]);
 
-                    $admins = \App\Models\User::role('admin')->get();
-                    \Filament\Notifications\Notification::make()
+                    $admins = User::role('admin')->get();
+                    Notification::make()
                         ->title('PDSA baru menunggu tinjauan')
                         ->body("Unit {$this->record->mapping->unit?->name}, Triwulan {$this->record->trigger_quarter} {$this->record->trigger_year_start}.")
                         ->actions([
-                            \Filament\Actions\Action::make('lihat')
+                            Action::make('lihat')
                                 ->label('Buka PDSA')
                                 ->url(route('filament.admin.resources.pdsa-records.view', ['record' => $this->record->id])),
                         ])
