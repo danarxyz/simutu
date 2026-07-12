@@ -154,10 +154,10 @@
                 {{-- Header --}}
                 <thead class="{{ $periodValidationStatus === 'approved' ? 'bg-emerald-50/70 dark:bg-emerald-500/5' : ($periodValidationStatus === 'rejected' ? 'bg-danger-50/70 dark:bg-danger-500/5' : 'bg-gray-50 dark:bg-white/5') }} transition-colors duration-500">
                     <tr>
-                        <th scope="col" class="px-4 py-3.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider w-12 border-r border-gray-200 dark:border-white/10">
+                        <th scope="col" data-sticky-column="number" class="sticky left-0 z-30 w-12 min-w-12 bg-gray-50 px-4 py-3.5 text-center text-xs font-semibold text-gray-500 dark:bg-gray-900 dark:text-gray-400 uppercase tracking-wider border-r border-gray-200 shadow-[1px_0_0_0_#e5e7eb] dark:border-white/10 dark:shadow-[1px_0_0_0_rgba(255,255,255,0.1)]">
                             No
                         </th>
-                        <th scope="col" class="px-4 py-3.5 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider min-w-[280px] border-r border-gray-200 dark:border-white/10">
+                        <th scope="col" data-sticky-column="indicator" class="sticky left-12 z-30 w-[280px] min-w-[280px] bg-gray-50 px-4 py-3.5 text-left text-xs font-semibold text-gray-500 dark:bg-gray-900 dark:text-gray-400 uppercase tracking-wider border-r border-gray-200 shadow-[1px_0_0_0_#e5e7eb] dark:border-white/10 dark:shadow-[1px_0_0_0_rgba(255,255,255,0.1)]">
                             Indikator
                         </th>
                         <th scope="col" class="px-4 py-3.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider w-24 border-r border-gray-200 dark:border-white/10">
@@ -207,12 +207,12 @@
                         {{ $iv && $iv['status'] === 'rejected' ? 'bg-red-50/30 dark:bg-red-500/3' : '' }}">
 
                         {{-- No --}}
-                        <td class="px-4 py-4 text-center text-xs text-gray-500 border-r border-gray-200 dark:border-white/10">
+                        <td data-sticky-column="number" class="sticky left-0 z-20 w-12 min-w-12 bg-white px-4 py-4 text-center text-xs text-gray-500 border-r border-gray-200 shadow-[1px_0_0_0_#e5e7eb] group-hover:bg-gray-50 dark:bg-gray-900 dark:group-hover:bg-gray-800 dark:border-white/10 dark:shadow-[1px_0_0_0_rgba(255,255,255,0.1)]">
                             {{ $idx + 1 }}
                         </td>
 
                         {{-- Indikator name --}}
-                        <td class="px-4 py-4 border-r border-gray-200 dark:border-white/10">
+                        <td data-sticky-column="indicator" class="sticky left-12 z-20 w-[280px] min-w-[280px] bg-white px-4 py-4 border-r border-gray-200 shadow-[1px_0_0_0_#e5e7eb] group-hover:bg-gray-50 dark:bg-gray-900 dark:group-hover:bg-gray-800 dark:border-white/10 dark:shadow-[1px_0_0_0_rgba(255,255,255,0.1)]">
                             <div class="flex flex-col gap-1">
                                 <span class="text-sm font-medium text-gray-900 dark:text-white leading-snug">{{ $row['judul'] }}</span>
                                 <div class="flex items-center gap-1.5">
