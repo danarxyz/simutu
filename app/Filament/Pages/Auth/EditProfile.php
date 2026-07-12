@@ -3,38 +3,47 @@
 namespace App\Filament\Pages\Auth;
 
 use App\Jobs\ProcessSignatureImageJob;
+use Filament\Actions\Action;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
 class EditProfile extends BaseEditProfile
 {
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('back')
+                ->label('Kembali ke Beranda')
+                ->icon('heroicon-m-arrow-left')
+                ->color('gray')
+                ->url(filament()->getUrl()),
+        ];
+    }
+
     protected function getFormActions(): array
     {
         return [
-            $this->getCancelFormAction()->label('Batal Edit'),
             $this->getSaveFormAction()->label('Simpan Perubahan'),
         ];
     }
 
-    protected function getHeaderActions(): array
-    {
-        return [$this->getCancelFormAction()->label('Batal Edit')];
-    }
-
     protected function afterSave(): void
     {
-        $user = $this->getRecord();
+        $user = $this->getUser();
+        $phoneNumberChanged = $user->wasChanged('phone_number');
+        $signatureChanged = $user->wasChanged('signature_path');
 
-        if ($user->wasChanged('phone_number')) {
+        if ($phoneNumberChanged) {
             $user->forceFill(['wa_confirmed_at' => null])->saveQuietly();
         }
 
-        if ($user->wasChanged('signature_path') && $user->signature_path) {
+        if ($signatureChanged && $user->signature_path) {
             ProcessSignatureImageJob::dispatch($user->id)->onQueue('default');
         }
     }
@@ -87,12 +96,15 @@ class EditProfile extends BaseEditProfile
                 ]),
 
             Section::make('Keamanan Akun')
-                ->description('Pastikan akun Anda menggunakan kata sandi yang kuat dan aman. Kosongkan jika tidak ingin mengubah.')
+                ->description('Kata sandi diganti di halaman terpisah karena kami perlu memastikan kata sandi lama Anda benar.')
                 ->icon('heroicon-o-lock-closed')
                 ->schema([
-                    Grid::make(2)->schema([
-                        $this->getPasswordFormComponent(),
-                        $this->getPasswordConfirmationFormComponent(),
+                    Actions::make([
+                        Action::make('changePassword')
+                            ->label('Ganti Kata Sandi')
+                            ->icon('heroicon-m-key')
+                            ->color('gray')
+                            ->url(ChangePassword::getUrl()),
                     ]),
                 ]),
 

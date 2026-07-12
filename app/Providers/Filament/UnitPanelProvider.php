@@ -35,7 +35,7 @@ class UnitPanelProvider extends PanelProvider
             ->brandLogo(new HtmlString(view('filament.brand.unit')->render()))
             ->favicon(asset('images/favicon-32.png'))
             ->login(Login::class)
-            ->profile(EditProfile::class)
+            ->profile(EditProfile::class, isSimple: false)
             ->viteTheme('resources/css/filament/unit/theme.css')
             ->colors([
                 'primary' => Color::hex('#F3900F'),

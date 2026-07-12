@@ -22,6 +22,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Livewire\Livewire;
@@ -38,7 +39,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(new HtmlString(view('filament.brand.admin')->render()))
             ->favicon(asset('images/favicon-32.png'))
             ->login(Login::class)
-            ->profile(EditProfile::class)
+            ->profile(EditProfile::class, isSimple: false)
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->colors([
                 'primary' => Color::hex('#F3900F'),
@@ -97,7 +98,7 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn () => \Illuminate\Support\Facades\Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
+                fn () => Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
