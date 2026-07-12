@@ -110,14 +110,7 @@ class UserResource extends Resource
                                     ->same('password_confirmation')
                                     ->dehydrated(fn ($state) => filled($state))
                                     ->revealable()
-                                    ->live(onBlur: true)
-                                    ->validationAttribute('Password')
-                                    ->afterStateUpdated(function ($livewire, $component) {
-                                        $livewire->validateOnly($component->getStatePath());
-                                        if (filled($livewire->data['password_confirmation'] ?? null)) {
-                                            $livewire->validateOnly('password_confirmation');
-                                        }
-                                    }),
+                                    ->validationAttribute('Password'),
                                 TextInput::make('password_confirmation')
                                     ->label('Konfirmasi Password')
                                     ->password()
@@ -126,12 +119,7 @@ class UserResource extends Resource
                                     ->dehydrated(false)
                                     ->revealable()
                                     ->same('password')
-                                    ->live(onBlur: true)
-                                    ->validationAttribute('Konfirmasi Password')
-                                    ->afterStateUpdated(function ($livewire, $component) {
-                                        $livewire->validateOnly($component->getStatePath());
-                                        $livewire->validateOnly('password');
-                                    }),
+                                    ->validationAttribute('Konfirmasi Password'),
                             ]),
                         ]),
 

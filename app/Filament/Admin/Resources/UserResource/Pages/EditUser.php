@@ -26,7 +26,7 @@ class EditUser extends EditRecord
 
     public function getBreadcrumb(): string
     {
-        return 'Ubah: ' . $this->record->name;
+        return 'Ubah: '.$this->record->name;
     }
 
     public function getMaxContentWidth(): Width|string|null
@@ -143,7 +143,8 @@ class EditUser extends EditRecord
             try {
                 app(UnitAssignmentService::class)->syncUnits(
                     $this->record,
-                    $this->data['unit_assignments'] ?? []
+                    $this->data['unit_assignments'] ?? [],
+                    $this->data['roles'] ?? null
                 );
             } catch (PicConflictException $e) {
                 Notification::make()
