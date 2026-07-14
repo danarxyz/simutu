@@ -14,14 +14,20 @@ class UnitAssignmentService
      * Sync unit assignments for a user, with pivot data.
      *
      * @param  array<int, array{unit_id: int, jabatan_ttd: string|null}>  $assignments
+     * @param  string|null  $role  Role yang baru saja di-assign. Diisi agar pemanggil yang
+     *                             sudah tahu rolenya tidak memicu reload cache permission Spatie.
      *
      * @throws PicConflictException if a penanggungjawab_unit conflict is detected
      */
-    public function syncUnits(User $user, array $assignments): void
+    public function syncUnits(User $user, array $assignments, ?string $role = null): void
     {
         $assignments = collect($assignments);
 
-        if ($user->hasRole('penanggungjawab_unit') && $assignments->isNotEmpty()) {
+        $isPic = $role !== null
+            ? $role === 'penanggungjawab_unit'
+            : $user->hasRole('penanggungjawab_unit');
+
+        if ($isPic && $assignments->isNotEmpty()) {
             $this->assertNoPicConflict($user, $assignments->pluck('unit_id'));
         }
 

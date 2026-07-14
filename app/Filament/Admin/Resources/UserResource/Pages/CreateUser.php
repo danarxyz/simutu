@@ -56,7 +56,8 @@ class CreateUser extends CreateRecord
             try {
                 app(UnitAssignmentService::class)->syncUnits(
                     $this->record,
-                    $this->data['unit_assignments'] ?? []
+                    $this->data['unit_assignments'] ?? [],
+                    $this->data['roles'] ?? null
                 );
             } catch (PicConflictException $e) {
                 Notification::make()
