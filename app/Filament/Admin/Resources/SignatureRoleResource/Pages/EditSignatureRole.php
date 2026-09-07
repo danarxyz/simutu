@@ -3,13 +3,14 @@
 namespace App\Filament\Admin\Resources\SignatureRoleResource\Pages;
 
 use App\Filament\Admin\Resources\SignatureRoleResource;
+use App\Filament\Concerns\HasOrderedFormActions;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
-use App\Filament\Concerns\HasOrderedFormActions;
 
 class EditSignatureRole extends EditRecord
 {
     use HasOrderedFormActions;
+
     protected static string $resource = SignatureRoleResource::class;
 
     protected function getHeaderActions(): array
@@ -24,6 +25,7 @@ class EditSignatureRole extends EditRecord
         if (isset($data['user_id']) && (int) $data['user_id'] !== (int) $original) {
             $data['active_since'] = now();
         }
+
         return $data;
     }
 }

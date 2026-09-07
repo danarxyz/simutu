@@ -301,8 +301,8 @@ class InputHarian extends Page
             str_starts_with($errorMessage, 'no_pic') => 'Unit belum memiliki penanggung jawab.',
             $errorMessage === 'expired' => 'Perangkat WA terputus.',
             in_array($errorMessage, ['invalid', 'target invalid'], true) => 'Nomor WA tidak valid.',
-            $errorMessage === 'insufficient quota' => 'Kuota Fonnte habis.',
-            $errorMessage === 'token invalid' => 'Token Fonnte tidak valid.',
+            $errorMessage === 'insufficient quota' => 'Kuota layanan WhatsApp habis.',
+            $errorMessage === 'token invalid' => 'API key WhatsApp tidak valid.',
             default => $errorMessage,
         };
     }

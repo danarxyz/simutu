@@ -18,48 +18,50 @@ class KamusRsAssemblyPanelTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $admin;
+
     private Book $book;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->admin = User::factory()->create();
-        $this->admin->assignRole("admin");
+        $this->admin->assignRole('admin');
         $this->book = Book::factory()->create();
-        Storage::fake("local");
+        Storage::fake('local');
     }
 
     public function test_renders_three_upload_slots(): void
     {
         Livewire::actingAs($this->admin)
-            ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
-            ->assertSee("Cover")
-            ->assertSee("Lembar Pengesahan")
-            ->assertSee("Peraturan Direktur")
-            ->assertSee("Belum diunggah");
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->assertSee('Cover')
+            ->assertSee('Lembar Pengesahan')
+            ->assertSee('Peraturan Direktur')
+            ->assertSee('Belum diunggah');
     }
 
     public function test_is_not_ready_to_publish_when_incomplete(): void
     {
         Livewire::actingAs($this->admin)
-            ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
-            ->assertSet("isReadyToPublish", false);
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->assertSet('isReadyToPublish', false);
     }
 
     public function test_upload_cover_creates_record(): void
     {
-        $file = UploadedFile::fake()->createWithContent("cover.pdf", file_get_contents(base_path("tests/Fixtures/minimal.pdf")));
+        $file = UploadedFile::fake()->createWithContent('cover.pdf', file_get_contents(base_path('tests/Fixtures/minimal.pdf')));
         Livewire::actingAs($this->admin)
-            ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
-            ->set("tmpCover", $file);
-        $this->assertDatabaseHas("book_kamus_documents", [
-            "book_id" => $this->book->id,
-            "document_type" => "cover",
-            "status" => "active",
-            "original_name" => "cover.pdf",
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->set('tmpCover', $file);
+        $this->assertDatabaseHas('book_kamus_documents', [
+            'book_id' => $this->book->id,
+            'document_type' => 'cover',
+            'status' => 'active',
+            'original_name' => 'cover.pdf',
         ]);
     }
 
@@ -67,51 +69,51 @@ class KamusRsAssemblyPanelTest extends TestCase
     {
         $this->seedAllThree();
         Livewire::actingAs($this->admin)
-            ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
-            ->assertSet("isReadyToPublish", true);
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->assertSet('isReadyToPublish', true);
     }
 
     public function test_uploading_when_slot_occupied_sets_pending_replace(): void
     {
-        $this->makeDoc("cover");
-        $file = UploadedFile::fake()->createWithContent("new.pdf", file_get_contents(base_path("tests/Fixtures/minimal.pdf")));
+        $this->makeDoc('cover');
+        $file = UploadedFile::fake()->createWithContent('new.pdf', file_get_contents(base_path('tests/Fixtures/minimal.pdf')));
         Livewire::actingAs($this->admin)
-            ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
-            ->set("tmpCover", $file)
-            ->assertSet("replacingType", "cover");
-        $this->assertDatabaseHas("book_kamus_documents", ["document_type" => "cover", "status" => "active", "original_name" => "cover.pdf"]);
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->set('tmpCover', $file)
+            ->assertSet('replacingType', 'cover');
+        $this->assertDatabaseHas('book_kamus_documents', ['document_type' => 'cover', 'status' => 'active', 'original_name' => 'cover.pdf']);
     }
 
     public function test_confirm_replace_marks_old_replaced(): void
     {
-        $old = $this->makeDoc("cover");
-        $file = UploadedFile::fake()->createWithContent("revisi.pdf", file_get_contents(base_path("tests/Fixtures/minimal.pdf")));
+        $old = $this->makeDoc('cover');
+        $file = UploadedFile::fake()->createWithContent('revisi.pdf', file_get_contents(base_path('tests/Fixtures/minimal.pdf')));
         Livewire::actingAs($this->admin)
-            ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
-            ->set("tmpCover", $file)
-            ->call("confirmReplace");
-        $this->assertEquals("replaced", $old->fresh()->status);
-        $this->assertDatabaseHas("book_kamus_documents", ["document_type" => "cover", "status" => "active", "original_name" => "revisi.pdf"]);
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->set('tmpCover', $file)
+            ->call('confirmReplace');
+        $this->assertEquals('replaced', $old->fresh()->status);
+        $this->assertDatabaseHas('book_kamus_documents', ['document_type' => 'cover', 'status' => 'active', 'original_name' => 'revisi.pdf']);
     }
 
     public function test_manajemen_cannot_upload(): void
     {
         $manajemen = User::factory()->create();
-        $manajemen->assignRole("manajemen");
-        $file = UploadedFile::fake()->createWithContent("cover.pdf", file_get_contents(base_path("tests/Fixtures/minimal.pdf")));
+        $manajemen->assignRole('manajemen');
+        $file = UploadedFile::fake()->createWithContent('cover.pdf', file_get_contents(base_path('tests/Fixtures/minimal.pdf')));
         Livewire::actingAs($manajemen)
-            ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
-            ->set("tmpCover", $file)
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->set('tmpCover', $file)
             ->assertForbidden();
     }
 
     public function test_manajemen_is_read_only(): void
     {
         $manajemen = User::factory()->create();
-        $manajemen->assignRole("manajemen");
+        $manajemen->assignRole('manajemen');
         Livewire::actingAs($manajemen)
-            ->test(KamusRsAssemblyPanel::class, ["bookId" => $this->book->id])
-            ->assertSet("isReadOnly", true);
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->assertSet('isReadOnly', true);
     }
 
     private function makeDoc(string $type): BookKamusDocument
@@ -133,7 +135,7 @@ class KamusRsAssemblyPanelTest extends TestCase
 
     private function seedAllThree(): void
     {
-        foreach (["cover", "approval", "director_regulation"] as $type) {
+        foreach (['cover', 'approval', 'director_regulation'] as $type) {
             $this->makeDoc($type);
         }
     }

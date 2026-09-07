@@ -56,7 +56,7 @@ redis_pass="$(get REDIS_PASSWORD)"
 pg_pass="$(get POSTGRES_PASSWORD)"
 [[ ${#pg_pass} -ge 24 ]] && check 5.10 "POSTGRES_PASSWORD >= 24 karakter" pass || check 5.10 "POSTGRES_PASSWORD terlalu pendek (${#pg_pass} karakter, minimal 24)" fail
 
-[[ -n "$(get FONNTE_API_KEY)" ]] && check 5.11 "FONNTE_API_KEY di-isi" pass || check 5.11 "FONNTE_API_KEY kosong" warn
+[[ -n "$(get KAIWA_API_KEY)" ]] && check 5.11 "KAIWA_API_KEY di-isi" pass || check 5.11 "KAIWA_API_KEY kosong" warn
 
 [[ -n "$(get MAIL_HOST)" ]] && check 5.12 "MAIL_HOST di-isi" pass || check 5.12 "MAIL_HOST kosong" warn
 

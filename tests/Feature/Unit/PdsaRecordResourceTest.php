@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Unit;
 
+use App\Filament\Unit\Resources\PdsaRecordResource;
 use App\Filament\Unit\Resources\PdsaRecordResource\Pages\ListPdsaRecords;
 use App\Models\Book;
 use App\Models\BookIndicator;
@@ -21,6 +22,7 @@ class PdsaRecordResourceTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private function scaffoldUnit(): array
@@ -120,7 +122,7 @@ class PdsaRecordResourceTest extends TestCase
 
         $record = $this->createPdsa($mapping, 'pending');
 
-        $this->assertTrue(\App\Filament\Unit\Resources\PdsaRecordResource::canEdit($record));
+        $this->assertTrue(PdsaRecordResource::canEdit($record));
     }
 
     public function test_unit_manager_bisa_edit_pdsa_returned(): void
@@ -131,7 +133,7 @@ class PdsaRecordResourceTest extends TestCase
 
         $record = $this->createPdsa($mapping, 'returned');
 
-        $this->assertTrue(\App\Filament\Unit\Resources\PdsaRecordResource::canEdit($record));
+        $this->assertTrue(PdsaRecordResource::canEdit($record));
     }
 
     public function test_unit_manager_tidak_bisa_edit_pdsa_reviewed(): void
@@ -142,7 +144,7 @@ class PdsaRecordResourceTest extends TestCase
 
         $record = $this->createPdsa($mapping, 'reviewed');
 
-        $this->assertFalse(\App\Filament\Unit\Resources\PdsaRecordResource::canEdit($record));
+        $this->assertFalse(PdsaRecordResource::canEdit($record));
     }
 
     public function test_unit_manager_tidak_bisa_edit_pdsa_submitted(): void
@@ -153,7 +155,7 @@ class PdsaRecordResourceTest extends TestCase
 
         $record = $this->createPdsa($mapping, 'submitted');
 
-        $this->assertFalse(\App\Filament\Unit\Resources\PdsaRecordResource::canEdit($record));
+        $this->assertFalse(PdsaRecordResource::canEdit($record));
     }
 
     public function test_pdsa_resource_cannot_create(): void
@@ -162,6 +164,6 @@ class PdsaRecordResourceTest extends TestCase
         $this->actingAs($manager);
         Filament::setCurrentPanel('unit');
 
-        $this->assertFalse(\App\Filament\Unit\Resources\PdsaRecordResource::canCreate());
+        $this->assertFalse(PdsaRecordResource::canCreate());
     }
 }

@@ -25,7 +25,7 @@ class EditWaNotificationRule extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['event_type'] = $this->record->template?->event_type?->value;
-        $data['body']       = $this->record->template?->body;
+        $data['body'] = $this->record->template?->body;
 
         return $data;
     }
@@ -33,14 +33,14 @@ class EditWaNotificationRule extends EditRecord
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         $templateData = Arr::only($data, ['event_type', 'body']);
-        $ruleData     = $this->buildRuleData($data);
+        $ruleData = $this->buildRuleData($data);
 
         if ($record->template->rules()->count() > 1) {
             $newTemplate = WaTemplate::create([
-                'name'       => WaEventType::from($templateData['event_type'])->label() . ' - ' . now()->format('YmdHis'),
+                'name' => WaEventType::from($templateData['event_type'])->label().' - '.now()->format('YmdHis'),
                 'event_type' => $templateData['event_type'],
-                'body'       => $templateData['body'],
-                'is_active'  => true,
+                'body' => $templateData['body'],
+                'is_active' => true,
             ]);
             $record->update(['wa_template_id' => $newTemplate->id]);
         } else {
@@ -70,7 +70,7 @@ class EditWaNotificationRule extends EditRecord
         if (filled($data['timing_offset_days'] ?? null)) {
             $ruleData['timing'] = [
                 'offset_days' => -abs((int) $data['timing_offset_days']),
-                'time'        => $data['timing_time'] ?? '08:00',
+                'time' => $data['timing_time'] ?? '08:00',
             ];
         }
 

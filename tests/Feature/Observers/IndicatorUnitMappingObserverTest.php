@@ -7,7 +7,6 @@ use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
-use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;

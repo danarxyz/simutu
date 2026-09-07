@@ -4,6 +4,7 @@ namespace Tests\Feature\Models;
 
 use App\Models\Book;
 use App\Models\BookKamusSection;
+use App\Models\Unit;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -63,7 +64,7 @@ class BookKamusSectionTest extends TestCase
     public function test_unique_constraint_prevents_duplicate(): void
     {
         $book = Book::factory()->create();
-        $unit = \App\Models\Unit::factory()->create();
+        $unit = Unit::factory()->create();
         $data = ['book_id' => $book->id, 'jenis_kamus' => 'unit', 'unit_id' => $unit->id, 'kunci_bab' => 'sampul'];
 
         BookKamusSection::create($data + ['konten' => 'v1']);

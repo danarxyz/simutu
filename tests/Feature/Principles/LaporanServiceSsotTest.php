@@ -21,13 +21,19 @@ class LaporanServiceSsotTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private LaporanService $service;
+
     private Unit $unit;
+
     private Indicator $indicator;
+
     private BookIndicator $bookIndicator;
+
     private IndicatorUnitMapping $mapping;
+
     private User $user;
 
     protected function setUp(): void

@@ -26,7 +26,7 @@ class ReleaseHeldWaMessagesTest extends TestCase
         WaSendLog::factory()->create(['status' => 'held', 'recipient_phone' => '628111', 'message_sent' => 'hello']);
         WaSendLog::factory()->create(['status' => 'held', 'recipient_phone' => '628222', 'message_sent' => 'world']);
 
-        (new ReleaseHeldWaMessages())->handle();
+        (new ReleaseHeldWaMessages)->handle();
 
         Queue::assertPushed(SendWaMessageJob::class, 2);
     }
@@ -35,7 +35,7 @@ class ReleaseHeldWaMessagesTest extends TestCase
     {
         $log = WaSendLog::factory()->create(['status' => 'held', 'message_sent' => 'x', 'recipient_phone' => '628111']);
 
-        (new ReleaseHeldWaMessages())->handle();
+        (new ReleaseHeldWaMessages)->handle();
 
         $this->assertDatabaseHas('wa_send_logs', ['id' => $log->id, 'status' => 'pending']);
     }
@@ -45,14 +45,14 @@ class ReleaseHeldWaMessagesTest extends TestCase
         Redis::set('wa:breaker:held_count', 5);
         WaSendLog::factory()->create(['status' => 'held', 'message_sent' => 'x', 'recipient_phone' => '628111']);
 
-        (new ReleaseHeldWaMessages())->handle();
+        (new ReleaseHeldWaMessages)->handle();
 
         $this->assertEquals(0, (int) Redis::get('wa:breaker:held_count'));
     }
 
     public function test_does_nothing_when_no_held_logs(): void
     {
-        (new ReleaseHeldWaMessages())->handle();
+        (new ReleaseHeldWaMessages)->handle();
 
         Queue::assertNothingPushed();
     }

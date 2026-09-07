@@ -2,11 +2,11 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Enums\SettingKey;
+use App\Filament\Concerns\ValidatesReportFilters;
 use App\Models\Book;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
-use App\Enums\SettingKey;
-use App\Filament\Concerns\ValidatesReportFilters;
 use App\Models\Setting;
 use App\Models\Unit;
 use BackedEnum;
@@ -20,6 +20,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
@@ -29,12 +30,19 @@ class FiguraMutu extends Page implements HasForms
 {
     use InteractsWithForms;
     use ValidatesReportFilters;
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-document-text';
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-text';
+
     protected static ?string $navigationLabel = 'Figura Mutu';
+
     protected static ?string $title = 'Figura Mutu';
+
     protected static ?string $slug = 'figura-mutu';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Laporan';
+
     protected static ?int $navigationSort = 5;
+
     protected string $view = 'filament.admin.pages.figura-mutu';
 
     #[Url(as: 'unit', except: null)]
@@ -44,7 +52,9 @@ class FiguraMutu extends Page implements HasForms
     public int $selectedYear = 0;
 
     public ?array $data = [];
+
     public bool $filtersDirty = true;
+
     public int $refreshKey = 0;
 
     public function mount(): void
@@ -52,7 +62,7 @@ class FiguraMutu extends Page implements HasForms
         $this->selectedYear = $this->selectedYear ?: now()->year;
         $this->form->fill([
             'unit_id' => $this->selectedUnitId,
-            'year'    => $this->selectedYear,
+            'year' => $this->selectedYear,
         ]);
         $this->filtersDirty = ! $this->selectedUnitId;
     }
@@ -72,12 +82,12 @@ class FiguraMutu extends Page implements HasForms
         $filters = $this->validateFiguraFilters();
 
         $this->selectedUnitId = (int) $filters['unit_id'];
-        $this->selectedYear   = (int) $filters['year'];
+        $this->selectedYear = (int) $filters['year'];
         unset($this->indicatorRows, $this->selectedUnit);
         $this->filtersDirty = false;
     }
 
-    public function form(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
+    public function form(Schema $schema): Schema
     {
         $yearOptions = collect(Book::availableYears())->map(fn ($y) => (string) $y);
 
@@ -111,17 +121,19 @@ class FiguraMutu extends Page implements HasForms
     #[Computed]
     public function indicatorRows(): array
     {
-        if (! $this->selectedUnitId) return [];
+        if (! $this->selectedUnitId) {
+            return [];
+        }
 
         $appKey = config('app.name', 'simutu');
         $cacheKey = "{$appKey}:figura_rows:{$this->selectedUnitId}:{$this->selectedYear}";
 
         return Cache::tags(["figura-rows-{$this->selectedUnitId}"])->remember($cacheKey, now()->addHour(), function () {
             $layerMap = [
-                'nasional'       => ['label' => 'INM',      'slug' => 'nasional'],
-                'prioritas_rs'   => ['label' => 'IMP-RS',   'slug' => 'prioritas-rs'],
+                'nasional' => ['label' => 'INM',      'slug' => 'nasional'],
+                'prioritas_rs' => ['label' => 'IMP-RS',   'slug' => 'prioritas-rs'],
                 'prioritas_unit' => ['label' => 'IMP-Unit', 'slug' => 'prioritas-unit'],
-                'unit'           => ['label' => 'IM-Unit',  'slug' => 'unit'],
+                'unit' => ['label' => 'IM-Unit',  'slug' => 'unit'],
             ];
 
             return IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
@@ -130,20 +142,20 @@ class FiguraMutu extends Page implements HasForms
                 ->with(['bookIndicator.indicator'])
                 ->get()
                 ->map(function ($mapping) use ($layerMap) {
-                    $indicator  = $mapping->bookIndicator->indicator;
-                    $snapshot   = $mapping->bookIndicator->snapshot_data ?? [];
-                    $target     = isset($snapshot['target_pencapaian'])
+                    $indicator = $mapping->bookIndicator->indicator;
+                    $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
+                    $target = isset($snapshot['target_pencapaian'])
                         ? (float) $snapshot['target_pencapaian']
                         : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
                     $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
-                    $layer      = $indicator->layer ?? 'unit';
-                    $layerInfo  = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
+                    $layer = $indicator->layer ?? 'unit';
+                    $layerInfo = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
 
                     return [
-                        'judul'       => $indicator->judul_indikator,
-                        'kategori'    => $layerInfo['label'],
-                        'layer_slug'  => $layerInfo['slug'],
-                        'target'      => $target,
+                        'judul' => $indicator->judul_indikator,
+                        'kategori' => $layerInfo['label'],
+                        'layer_slug' => $layerInfo['slug'],
+                        'target' => $target,
                         'target_type' => $targetType,
                     ];
                 })
@@ -193,7 +205,7 @@ class FiguraMutu extends Page implements HasForms
 
                     if ($hasBg) {
                         $bgPath = Setting::get(SettingKey::FiguraMutuBg);
-                        $url    = Storage::disk('public')->url($bgPath);
+                        $url = Storage::disk('public')->url($bgPath);
                         $fields[] = View::make('filament.schemas.figura-bg-image')
                             ->viewData(['url' => $url]);
                     }
@@ -213,15 +225,17 @@ class FiguraMutu extends Page implements HasForms
                 ->action(function (array $data) use ($hasBg) {
                     if ($hasBg) {
                         $old = Setting::get(SettingKey::FiguraMutuBg);
-                        if ($old) Storage::disk('public')->delete($old);
+                        if ($old) {
+                            Storage::disk('public')->delete($old);
+                        }
                     }
 
                     Setting::updateOrCreate(
                         ['key' => SettingKey::FiguraMutuBg->value],
                         [
-                            'value'       => $data['bg_image'],
+                            'value' => $data['bg_image'],
                             'description' => 'Background image untuk Figura Mutu PDF',
-                            'updated_by'  => auth()->id(),
+                            'updated_by' => auth()->id(),
                         ]
                     );
 

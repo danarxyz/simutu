@@ -11,6 +11,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class MonitorQueueHealthJobTest extends TestCase
@@ -31,7 +32,7 @@ class MonitorQueueHealthJobTest extends TestCase
     {
         for ($i = 0; $i < $count; $i++) {
             DB::table('failed_jobs')->insert([
-                'uuid' => (string) \Illuminate\Support\Str::uuid(),
+                'uuid' => (string) Str::uuid(),
                 'connection' => 'redis',
                 'queue' => 'default',
                 'payload' => '{}',
@@ -83,7 +84,7 @@ class MonitorQueueHealthJobTest extends TestCase
         Setting::create(['key' => SettingKey::FailedJobAlertWindowMinutes->value, 'value' => '15']);
 
         DB::table('failed_jobs')->insert([
-            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'uuid' => (string) Str::uuid(),
             'connection' => 'redis',
             'queue' => 'default',
             'payload' => '{}',

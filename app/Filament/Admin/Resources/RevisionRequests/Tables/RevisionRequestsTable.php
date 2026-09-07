@@ -34,18 +34,18 @@ class RevisionRequestsTable
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn ($state): string => match ($state?->value ?? $state) {
-                        'pending'  => 'warning',
+                        'pending' => 'warning',
                         'approved' => 'success',
                         'rejected' => 'danger',
-                        'expired'  => 'gray',
-                        default    => 'gray',
+                        'expired' => 'gray',
+                        default => 'gray',
                     })
                     ->formatStateUsing(fn ($state): string => match ($state?->value ?? $state) {
-                        'pending'  => 'Menunggu',
+                        'pending' => 'Menunggu',
                         'approved' => 'Disetujui',
                         'rejected' => 'Ditolak',
-                        'expired'  => 'Kadaluarsa',
-                        default    => $state,
+                        'expired' => 'Kadaluarsa',
+                        default => $state,
                     }),
 
                 TextColumn::make('created_at')

@@ -19,15 +19,15 @@ class RevisionRequestObserver
         $revisionRequest->load('submissionPeriod.unit', 'user');
 
         $period = $revisionRequest->submissionPeriod;
-        $unit   = $period->unit;
+        $unit = $period->unit;
 
         $context = [
             'requester_name' => $revisionRequest->user->name,
-            'unit_name'      => $unit->name,
-            'month_year'     => Carbon::create($period->period_year, $period->period_month, 1)
-                                    ->translatedFormat('F Y'),
-            'reason'         => $revisionRequest->reason,
-            'admin_url'      => url('/admin/revision-requests/' . $revisionRequest->id),
+            'unit_name' => $unit->name,
+            'month_year' => Carbon::create($period->period_year, $period->period_month, 1)
+                ->translatedFormat('F Y'),
+            'reason' => $revisionRequest->reason,
+            'admin_url' => url('/admin/revision-requests/'.$revisionRequest->id),
         ];
 
         app(WaNotificationService::class)->dispatchForUnit(
@@ -45,29 +45,29 @@ class RevisionRequestObserver
 
         $revisionRequest->load('submissionPeriod.unit', 'user');
 
-        $period    = $revisionRequest->submissionPeriod;
-        $unit      = $period->unit;
+        $period = $revisionRequest->submissionPeriod;
+        $unit = $period->unit;
         $monthYear = Carbon::create($period->period_year, $period->period_month, 1)->translatedFormat('F Y');
 
         match ($revisionRequest->status) {
             RevisionStatus::Approved => $this->handleApproved($revisionRequest, $period, $unit, $monthYear),
             RevisionStatus::Rejected => $this->handleRejected($revisionRequest, $unit, $monthYear),
-            default                  => null,
+            default => null,
         };
     }
 
     private function handleApproved(RevisionRequest $revisionRequest, $period, $unit, string $monthYear): void
     {
         $period->update([
-            'is_open'     => true,
-            'opened_at'   => now(),
-            'opened_by'   => Auth::id(),
+            'is_open' => true,
+            'opened_at' => now(),
+            'opened_by' => Auth::id(),
             'open_reason' => $revisionRequest->admin_note,
-            'open_until'  => $revisionRequest->open_until,
+            'open_until' => $revisionRequest->open_until,
         ]);
 
-        $monthParam  = sprintf('%04d-%02d', $period->period_year, $period->period_month);
-        $inputUrl    = url('/unit/input-harian') . '?unit_id=' . $unit->id . '&month=' . $monthParam;
+        $monthParam = sprintf('%04d-%02d', $period->period_year, $period->period_month);
+        $inputUrl = url('/unit/input-harian').'?unit_id='.$unit->id.'&month='.$monthParam;
         $openUntilFmt = $revisionRequest->open_until
             ? Carbon::parse($revisionRequest->open_until)->translatedFormat('d M Y, H:i')
             : null;
@@ -94,7 +94,7 @@ class RevisionRequestObserver
             ->actions([
                 NotificationAction::make('lihat')
                     ->label('Lihat Pengajuan')
-                    ->url(url('/admin/revision-requests/' . $revisionRequest->id)),
+                    ->url(url('/admin/revision-requests/'.$revisionRequest->id)),
             ])
             ->sendToDatabase($admins);
     }
@@ -103,7 +103,7 @@ class RevisionRequestObserver
     {
         $note = $revisionRequest->admin_note
             ? "Alasan: {$revisionRequest->admin_note}"
-            : "Hubungi admin untuk informasi lebih lanjut.";
+            : 'Hubungi admin untuk informasi lebih lanjut.';
 
         Notification::make()
             ->title('Pengajuan Buka Periode Ditolak')

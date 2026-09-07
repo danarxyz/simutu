@@ -3,11 +3,10 @@
 namespace App\Providers;
 
 use App\Events\DailyInputChanged;
+use App\Http\Responses\LoginResponse;
+use App\Http\Responses\LogoutResponse;
 use App\Listeners\InvalidateLaporanCacheListener;
 use App\Listeners\LogAuthEvent;
-use Illuminate\Auth\Events\Failed;
-use Illuminate\Auth\Events\Login;
-use Illuminate\Auth\Events\Logout;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\SubmissionPeriod;
@@ -18,20 +17,28 @@ use App\Observers\IndicatorUnitMappingObserver;
 use App\Observers\SubmissionPeriodObserver;
 use App\Observers\UnitObserver;
 use App\Observers\UserObserver;
-use App\Http\Responses\LoginResponse;
 use App\Services\Calculations\RateCalculation;
 use App\Services\Contracts\CalculationStrategy;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\ForceDeleteAction;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse as LoginResponseContract;
+use Filament\Auth\Http\Responses\Contracts\LogoutResponse as LogoutResponseContract;
 use Filament\Forms\Components\Select;
+use Filament\Support\Facades\FilamentAsset;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\Console\ClearCommand as CacheClearCommand;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Console\KeyGenerateCommand;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Worker;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Validation\Rules\Password;
 use Spatie\Activitylog\Models\Activity;
 
@@ -39,14 +46,47 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // filament-tinyeditor memuat TinyMCE lewat secure_asset(), yang memaksa
+        // skema https apa pun skema aslinya, sehingga tanpa TLS editor gagal
+        // dimuat dengan ERR_SSL_PROTOCOL_ERROR. Mengunci akar aset ke asal
+        // request membuat host dan skema aset mengikuti cara aplikasi diakses.
+        // Harus di register(): paket mengevaluasi URL-nya saat boot.
+        if (! $this->app->runningInConsole() && ! config('app.asset_url')) {
+            URL::useAssetOrigin($this->app['request']->getSchemeAndHttpHost());
+        }
+
         $this->app->bind(CalculationStrategy::class, RateCalculation::class);
         $this->app->bind(LoginResponseContract::class, LoginResponse::class);
+        $this->app->bind(LogoutResponseContract::class, LogoutResponse::class);
     }
 
     public function boot(): void
     {
-        RateLimiter::for('fonnte-webhook', function (Request $request) {
-            $limit = (int) config('services.fonnte.webhook_rate_limit', 60);
+        // TinyMCE berbobot 469 KB dan hanya dipakai di penyusun kamus, tapi
+        // paketnya memuatnya di setiap halaman. Ditandai agar hanya diunduh
+        // saat editornya benar-benar dirender; view override menariknya lewat
+        // x-load-js.
+        $this->app->booted(function () {
+            foreach (FilamentAsset::getScripts(['amidesfahani/filament-tinyeditor']) as $script) {
+                if ($script->getId() === 'tinymce') {
+                    $script->loadedOnRequest();
+                }
+            }
+
+            // Echo hanya berguna kalau siaran realtime dikonfigurasi. Selama
+            // tidak, skripnya beban mati di setiap halaman.
+            if (blank(config('filament.broadcasting.echo'))) {
+                foreach (FilamentAsset::getScripts(['filament/filament']) as $script) {
+                    if ($script->getId() === 'echo') {
+                        $script->loadedOnRequest();
+                    }
+                }
+            }
+        });
+
+        RateLimiter::for('wa-webhook', function (Request $request) {
+            $limit = (int) config('services.kaiwa.webhook_rate_limit', 60);
+
             return Limit::perMinute($limit)->by($request->ip());
         });
 
@@ -54,7 +94,7 @@ class AppServiceProvider extends ServiceProvider
             $select->native(false);
         });
 
-        \Filament\Actions\Action::configureUsing(function (\Filament\Actions\Action $action) {
+        Action::configureUsing(function (Action $action) {
             $name = $action->getName();
             if ($name === 'create') {
                 $action->color('primary')->icon('heroicon-m-plus');
@@ -67,7 +107,7 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
-        \Filament\Actions\DeleteAction::configureUsing(function (\Filament\Actions\DeleteAction $action) {
+        DeleteAction::configureUsing(function (DeleteAction $action) {
             $action
                 ->modalHeading('Hapus Data Ini?')
                 ->modalDescription('Data yang dihapus tidak dapat dikembalikan. Pastikan ini adalah tindakan yang tepat sebelum melanjutkan.')
@@ -75,7 +115,7 @@ class AppServiceProvider extends ServiceProvider
                 ->modalCancelActionLabel('Tidak, Batal');
         });
 
-        \Filament\Actions\ForceDeleteAction::configureUsing(function (\Filament\Actions\ForceDeleteAction $action) {
+        ForceDeleteAction::configureUsing(function (ForceDeleteAction $action) {
             $action
                 ->modalHeading('Hapus Permanen?')
                 ->modalDescription('Data akan dihapus secara permanen dari sistem dan tidak dapat dipulihkan sama sekali.')
@@ -111,7 +151,7 @@ class AppServiceProvider extends ServiceProvider
             $extra = [];
 
             if (! app()->runningInConsole()) {
-                $extra['ip']         = request()->ip();
+                $extra['ip'] = request()->ip();
                 $extra['user_agent'] = request()->userAgent();
             }
 

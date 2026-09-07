@@ -56,8 +56,8 @@ class AssembleKamusRsPdfJob implements ShouldQueue
         $destPath = $assembler->assemble($book, isPreview: false);
 
         $export->update([
-            'status'     => ExportStatus::Ready,
-            'file_path'  => $destPath,
+            'status' => ExportStatus::Ready,
+            'file_path' => $destPath,
             'expires_at' => now()->addDays(365),
         ]);
 

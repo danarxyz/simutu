@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Resources;
 
+use App\Filament\Admin\Resources\AtlRecordResource;
 use App\Filament\Admin\Resources\AtlRecordResource\Pages\ListAtlRecords as AdminListAtlRecords;
 use App\Filament\Admin\Resources\AtlRecordResource\Pages\ViewAtlRecord as AdminViewAtlRecord;
 use App\Filament\Unit\Resources\AtlRecordResource\Pages\ListAtlRecords as UnitListAtlRecords;
@@ -37,14 +38,14 @@ class AtlRecordResourceTest extends TestCase
         $indicator = Indicator::factory()->create();
 
         $bi = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
 
         return IndicatorUnitMapping::create([
             'book_indicator_id' => $bi->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
     }
 
@@ -54,12 +55,12 @@ class AtlRecordResourceTest extends TestCase
         $prevMonth = Carbon::now()->subMonth();
 
         return AtlRecord::create([
-            'mapping_id'   => $mapping->id,
+            'mapping_id' => $mapping->id,
             'period_month' => $prevMonth->month,
-            'period_year'  => $prevMonth->year,
-            'root_cause'   => 'Kekurangan tenaga.',
-            'action_plan'  => 'Rekrutmen segera.',
-            'status'       => $status,
+            'period_year' => $prevMonth->year,
+            'root_cause' => 'Kekurangan tenaga.',
+            'action_plan' => 'Rekrutmen segera.',
+            'status' => $status,
         ]);
     }
 
@@ -116,7 +117,7 @@ class AtlRecordResourceTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('atl_records', [
-            'id'     => $record->id,
+            'id' => $record->id,
             'status' => 'reviewed',
         ]);
     }
@@ -141,7 +142,7 @@ class AtlRecordResourceTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('atl_records', [
-            'id'     => $record->id,
+            'id' => $record->id,
             'status' => 'returned',
         ]);
     }
@@ -154,7 +155,7 @@ class AtlRecordResourceTest extends TestCase
         Filament::setCurrentPanel('admin');
 
         $this->assertFalse(
-            \App\Filament\Admin\Resources\AtlRecordResource::canCreate()
+            AtlRecordResource::canCreate()
         );
     }
 
@@ -234,8 +235,8 @@ class AtlRecordResourceTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('atl_records', [
-            'id'          => $record->id,
-            'root_cause'  => 'Penyebab baru.',
+            'id' => $record->id,
+            'root_cause' => 'Penyebab baru.',
             'action_plan' => 'Tindakan baru.',
         ]);
     }

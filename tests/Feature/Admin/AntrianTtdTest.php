@@ -19,10 +19,13 @@ class AntrianTtdTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $admin;
+
     private User $manajemen;
+
     private User $unitOperator;
 
     protected function setUp(): void
@@ -75,18 +78,18 @@ class AntrianTtdTest extends TestCase
         $exportB = Export::factory()->create(['user_id' => $userB->id, 'status' => ExportStatus::Ready]);
 
         ExportSignature::create([
-            'export_id'    => $exportA->id,
-            'user_id'      => $userA->id,
-            'slot'         => 'verifikasi',
+            'export_id' => $exportA->id,
+            'user_id' => $userA->id,
+            'slot' => 'verifikasi',
             'label_jabatan' => 'Ka. Komite Mutu',
-            'signed_at'    => null,
+            'signed_at' => null,
         ]);
         ExportSignature::create([
-            'export_id'    => $exportB->id,
-            'user_id'      => $userB->id,
-            'slot'         => 'mengetahui',
+            'export_id' => $exportB->id,
+            'user_id' => $userB->id,
+            'slot' => 'mengetahui',
             'label_jabatan' => 'Direktur',
-            'signed_at'    => null,
+            'signed_at' => null,
         ]);
 
         $this->actingAs($this->admin);
@@ -99,22 +102,22 @@ class AntrianTtdTest extends TestCase
     {
         $otherUser = User::factory()->create();
 
-        $exportOwn   = Export::factory()->create(['user_id' => $this->manajemen->id, 'status' => ExportStatus::Ready]);
+        $exportOwn = Export::factory()->create(['user_id' => $this->manajemen->id, 'status' => ExportStatus::Ready]);
         $exportOther = Export::factory()->create(['user_id' => $otherUser->id, 'status' => ExportStatus::Ready]);
 
         ExportSignature::create([
-            'export_id'    => $exportOwn->id,
-            'user_id'      => $this->manajemen->id,
-            'slot'         => 'verifikasi',
+            'export_id' => $exportOwn->id,
+            'user_id' => $this->manajemen->id,
+            'slot' => 'verifikasi',
             'label_jabatan' => 'Ka. Komite Mutu',
-            'signed_at'    => null,
+            'signed_at' => null,
         ]);
         ExportSignature::create([
-            'export_id'    => $exportOther->id,
-            'user_id'      => $otherUser->id,
-            'slot'         => 'mengetahui',
+            'export_id' => $exportOther->id,
+            'user_id' => $otherUser->id,
+            'slot' => 'mengetahui',
             'label_jabatan' => 'Direktur',
-            'signed_at'    => null,
+            'signed_at' => null,
         ]);
 
         $this->actingAs($this->manajemen);
@@ -130,11 +133,11 @@ class AntrianTtdTest extends TestCase
         $export = Export::factory()->create(['user_id' => $this->admin->id, 'status' => ExportStatus::Ready]);
 
         ExportSignature::create([
-            'export_id'    => $export->id,
-            'user_id'      => $this->admin->id,
-            'slot'         => 'disusun_oleh',
+            'export_id' => $export->id,
+            'user_id' => $this->admin->id,
+            'slot' => 'disusun_oleh',
             'label_jabatan' => 'Admin',
-            'signed_at'    => null,
+            'signed_at' => null,
         ]);
 
         $this->actingAs($this->admin);
@@ -148,11 +151,11 @@ class AntrianTtdTest extends TestCase
         $export = Export::factory()->create(['user_id' => $this->admin->id, 'status' => ExportStatus::Ready]);
 
         ExportSignature::create([
-            'export_id'    => $export->id,
-            'user_id'      => $this->admin->id,
-            'slot'         => 'verifikasi',
+            'export_id' => $export->id,
+            'user_id' => $this->admin->id,
+            'slot' => 'verifikasi',
             'label_jabatan' => 'Ka. Komite Mutu',
-            'signed_at'    => now(),
+            'signed_at' => now(),
         ]);
 
         $this->actingAs($this->admin);
@@ -166,11 +169,11 @@ class AntrianTtdTest extends TestCase
         $export = Export::factory()->create(['user_id' => $this->admin->id, 'status' => ExportStatus::Failed]);
 
         ExportSignature::create([
-            'export_id'     => $export->id,
-            'user_id'       => $this->admin->id,
-            'slot'          => 'verifikasi',
+            'export_id' => $export->id,
+            'user_id' => $this->admin->id,
+            'slot' => 'verifikasi',
             'label_jabatan' => 'Ka. Komite Mutu',
-            'signed_at'     => null,
+            'signed_at' => null,
         ]);
 
         $this->actingAs($this->admin);

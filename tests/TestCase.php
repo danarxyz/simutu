@@ -5,7 +5,9 @@ namespace Tests;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Redis;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\Support\RedisFake;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -17,7 +19,17 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
-        Cache::store('redis')->flush();
+
+        // Semua store cache mengarah ke array selama pengujian, jadi flush()
+        // di sini cukup menyentuh memori. Sebelumnya baris ini memanggil
+        // store('redis') secara eksplisit dan itu membuka koneksi ke Redis
+        // sungguhan, yang gagal di CI (tidak ada service Redis di sana).
+        Cache::flush();
+
+        // Layanan WhatsApp memakai facade Redis langsung, di luar lapisan cache.
+        // Tanpa pengganti ini state seperti circuit breaker bocor antar test dan
+        // menulis ke Redis milik lingkungan lain.
+        Redis::swap(new RedisFake);
     }
 
     /**

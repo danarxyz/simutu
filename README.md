@@ -11,7 +11,7 @@ SIMUTU adalah sistem manajemen, pencatatan, validasi, dan pelaporan indikator mu
 - **Validasi Berjenjang & Alur Persetujuan (Validation Workflow)**: Mekanisme peninjauan data bulanan oleh Penanggungjawab (PJ) Unit sebelum data dikunci untuk laporan.
 - **Tanda Tangan Elektronik (TTE) & Antrean TTD**: Pengesahan laporan resmi menggunakan tanda tangan digital/paraf penanggungjawab yang di-overlay langsung ke dokumen PDF.
 - **Ekspor Dokumen PDF & Word**: Pembuatan dokumen Kamus Mutu (DOCX) dan Laporan Capaian Bulanan/Tahunan (PDF) secara presisi menggunakan **Gotenberg rendering engine**.
-- **Notifikasi WhatsApp Otomatis**: Pengiriman reminder pengisian, notifikasi revisi data, dan pengesahan laporan secara realtime via **Fonnte API Gateway** dengan dukungan manajemen antrean **Laravel Horizon**.
+- **Notifikasi WhatsApp Otomatis**: Pengiriman reminder pengisian, notifikasi revisi data, dan pengesahan laporan secara realtime via **KaiwaAI API Gateway** dengan dukungan manajemen antrean **Laravel Horizon**.
 
 ---
 
@@ -19,10 +19,10 @@ SIMUTU adalah sistem manajemen, pencatatan, validasi, dan pelaporan indikator mu
 
 - **Backend Framework**: PHP 8.4 + Laravel 13
 - **Administration Panel**: Filament v5 (TailwindCSS v4 + Alpine.js + Livewire v4)
-- **Database**: PostgreSQL 18 + PGBouncer (Connection Pooling)
-- **Caching & Queue**: Redis 8 + Laravel Horizon
+- **Database**: PostgreSQL 18
+- **Caching & Queue**: Redis 8 + Laravel Horizon (staging/production)
 - **PDF Rendering**: Gotenberg 8 (via Spatie Laravel PDF)
-- **Local Mail Testing**: Mailpit
+- **Notifikasi**: WhatsApp via KaiwaAI (aplikasi tidak mengirim email sama sekali)
 - **Containerization**: Docker & Docker Compose
 
 ---
@@ -44,10 +44,12 @@ cp .env.example .env
 *Konfigurasi default di `.env.example` sudah dioptimalkan untuk langsung terhubung dengan container Docker.*
 
 ### 3. Jalankan Container Docker
+Postgres dan Redis berada di stack `shared-infrastructure-rspm` dan harus jalan lebih dulu, kalau tidak compose gagal mencari network `shared_infra_net`.
 ```bash
+cd ../shared-infrastructure-rspm && docker compose up -d && cd -
 docker compose up -d
 ```
-*Perintah ini akan membangun image dan menginstal dependensi Composer/NPM di latar belakang.*
+*Aset frontend dibangun di host, bukan di container: `npm install && npm run dev`.*
 
 ### 4. Setup Aplikasi (Generate Key & Database)
 Jalankan perintah berikut untuk menginisialisasi aplikasi Anda:

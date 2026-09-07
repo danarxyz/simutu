@@ -21,9 +21,11 @@ class BookIndicatorSnapshotTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private LaporanService $service;
+
     private User $user;
 
     protected function setUp(): void

@@ -2,14 +2,18 @@
 
 namespace App\Filament\Unit\Resources\RevisionRequestResource\Pages;
 
+use App\Filament\Concerns\HasOrderedFormActions;
 use App\Filament\Unit\Resources\RevisionRequestResource;
+use App\Models\SubmissionPeriod;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
-use App\Filament\Concerns\HasOrderedFormActions;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class CreateRevisionRequest extends CreateRecord
 {
     use HasOrderedFormActions;
+
     protected static string $resource = RevisionRequestResource::class;
 
     public function getTitle(): string
@@ -32,10 +36,10 @@ class CreateRevisionRequest extends CreateRecord
         parent::mount();
 
         if ($periodId = request()->query('period_id')) {
-            $period = \App\Models\SubmissionPeriod::find((int) $periodId);
+            $period = SubmissionPeriod::find((int) $periodId);
             if ($period) {
                 $this->form->fill([
-                    'unit_id'             => $period->unit_id,
+                    'unit_id' => $period->unit_id,
                     'submission_period_id' => $period->id,
                 ]);
             }
@@ -44,20 +48,20 @@ class CreateRevisionRequest extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        $unitIds = \Illuminate\Support\Facades\Auth::user()->units->pluck('id');
-        $periodExists = \App\Models\SubmissionPeriod::withoutGlobalScopes()
+        $unitIds = Auth::user()->units->pluck('id');
+        $periodExists = SubmissionPeriod::withoutGlobalScopes()
             ->whereIn('unit_id', $unitIds)
             ->where('id', (int) $data['submission_period_id'])
             ->exists();
 
         if (! $periodExists) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'data.submission_period_id' => 'Periode tidak valid atau bukan milik unit Anda.',
             ]);
         }
 
-        $data['user_id'] = \Illuminate\Support\Facades\Auth::id();
-        $data['status']  = 'pending';
+        $data['user_id'] = Auth::id();
+        $data['status'] = 'pending';
 
         return $data;
     }

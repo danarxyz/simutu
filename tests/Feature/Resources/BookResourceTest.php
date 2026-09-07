@@ -2,20 +2,23 @@
 
 namespace Tests\Feature\Resources;
 
+use App\Enums\ExportStatus;
 use App\Filament\Admin\Resources\BookResource;
+use App\Filament\Admin\Resources\BookResource\Pages\BookEksporPage;
 use App\Filament\Admin\Resources\BookResource\Pages\CreateBook;
 use App\Filament\Admin\Resources\BookResource\Pages\EditBook;
 use App\Filament\Admin\Resources\BookResource\Pages\ListBooks;
 use App\Models\Book;
 use App\Models\BookIndicator;
+use App\Models\Export;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Unit;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Filament\Actions\DeleteAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
 class BookResourceTest extends TestCase
@@ -238,7 +241,7 @@ class BookResourceTest extends TestCase
         // 1. Tambah Indikator (indicator_added)
         $book = Book::factory()->create(['year' => 2026, 'title' => 'Buku Mutu 2026', 'status' => 'draft']);
         $indicator = Indicator::factory()->create(['judul_indikator' => 'Indikator Kinerja']);
-        
+
         $bookIndicator = BookIndicator::create([
             'book_id' => $book->id,
             'indicator_id' => $indicator->id,
@@ -251,7 +254,7 @@ class BookResourceTest extends TestCase
             'description' => 'indicator_added',
         ]);
 
-        $log = \Spatie\Activitylog\Models\Activity::where('subject_type', BookIndicator::class)
+        $log = Activity::where('subject_type', BookIndicator::class)
             ->where('subject_id', $bookIndicator->id)
             ->where('description', 'indicator_added')
             ->first();
@@ -269,7 +272,7 @@ class BookResourceTest extends TestCase
             'description' => 'indicator_removed',
         ]);
 
-        $logDelete = \Spatie\Activitylog\Models\Activity::where('subject_type', BookIndicator::class)
+        $logDelete = Activity::where('subject_type', BookIndicator::class)
             ->where('subject_id', $bookIndicator->id)
             ->where('description', 'indicator_removed')
             ->first();
@@ -301,7 +304,7 @@ class BookResourceTest extends TestCase
             'description' => 'activated',
         ]);
 
-        $logActivate = \Spatie\Activitylog\Models\Activity::where('subject_type', Book::class)
+        $logActivate = Activity::where('subject_type', Book::class)
             ->where('subject_id', $book->id)
             ->where('description', 'activated')
             ->first();
@@ -316,7 +319,7 @@ class BookResourceTest extends TestCase
             'description' => 'archived',
         ]);
 
-        $logArchive = \Spatie\Activitylog\Models\Activity::where('subject_type', Book::class)
+        $logArchive = Activity::where('subject_type', Book::class)
             ->where('subject_id', $prevActiveBook->id)
             ->where('description', 'archived')
             ->first();
@@ -325,7 +328,7 @@ class BookResourceTest extends TestCase
         $this->assertSame('archived', $logArchive->properties->get('attributes')['status']);
 
         $newDraftBook = Book::factory()->create(['year' => 2027, 'title' => 'Buku Mutu 2027', 'status' => 'draft']);
-        
+
         Livewire::test(ListBooks::class)
             ->mountTableAction('salinDariBukuSebelumnya', $newDraftBook)
             ->set('mountedActions.0.data.source_book_id', $book->id)
@@ -341,7 +344,7 @@ class BookResourceTest extends TestCase
             'description' => 'copied',
         ]);
 
-        $logCopy = \Spatie\Activitylog\Models\Activity::where('subject_type', Book::class)
+        $logCopy = Activity::where('subject_type', Book::class)
             ->where('subject_id', $newDraftBook->id)
             ->where('description', 'copied')
             ->first();
@@ -357,13 +360,13 @@ class BookResourceTest extends TestCase
         $indicator = Indicator::factory()->create(['is_active' => true]);
         $unit = Unit::factory()->create(['is_active' => true]);
         $sourceBi = BookIndicator::create([
-            'book_id'       => $sourceBook->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $sourceBook->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
         IndicatorUnitMapping::create([
             'book_indicator_id' => $sourceBi->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
         $targetBook = Book::factory()->create(['year' => 2026, 'status' => 'draft']);
@@ -389,17 +392,17 @@ class BookResourceTest extends TestCase
     public function test_salin_skip_indikator_tidak_aktif(): void
     {
         $sourceBook = Book::factory()->create(['year' => 2025, 'status' => 'draft']);
-        $activeIndicator   = Indicator::factory()->create(['is_active' => true]);
+        $activeIndicator = Indicator::factory()->create(['is_active' => true]);
         $inactiveIndicator = Indicator::factory()->create(['is_active' => false]);
 
         BookIndicator::create([
-            'book_id'       => $sourceBook->id,
-            'indicator_id'  => $activeIndicator->id,
+            'book_id' => $sourceBook->id,
+            'indicator_id' => $activeIndicator->id,
             'snapshot_data' => $activeIndicator->toArray(),
         ]);
         BookIndicator::create([
-            'book_id'       => $sourceBook->id,
-            'indicator_id'  => $inactiveIndicator->id,
+            'book_id' => $sourceBook->id,
+            'indicator_id' => $inactiveIndicator->id,
             'snapshot_data' => $inactiveIndicator->toArray(),
         ]);
 
@@ -426,27 +429,27 @@ class BookResourceTest extends TestCase
         $otherBook = Book::factory()->create();
 
         // Ekspor milik buku ini (kamus_rs) - harus muncul
-        \App\Models\Export::factory()->create([
-            'type'    => 'kamus_rs',
+        Export::factory()->create([
+            'type' => 'kamus_rs',
             'filters' => ['book_id' => $book->id],
-            'status'  => \App\Enums\ExportStatus::Ready,
+            'status' => ExportStatus::Ready,
         ]);
 
         // Ekspor buku lain - tidak boleh muncul
-        \App\Models\Export::factory()->create([
-            'type'    => 'kamus_rs',
+        Export::factory()->create([
+            'type' => 'kamus_rs',
             'filters' => ['book_id' => $otherBook->id],
-            'status'  => \App\Enums\ExportStatus::Ready,
+            'status' => ExportStatus::Ready,
         ]);
 
         // Ekspor tipe bukan kamus - tidak boleh muncul
-        \App\Models\Export::factory()->create([
-            'type'    => 'laporan_inm',
+        Export::factory()->create([
+            'type' => 'laporan_inm',
             'filters' => ['book_id' => $book->id],
-            'status'  => \App\Enums\ExportStatus::Ready,
+            'status' => ExportStatus::Ready,
         ]);
 
-        Livewire::test(\App\Filament\Admin\Resources\BookResource\Pages\BookEksporPage::class, [
+        Livewire::test(BookEksporPage::class, [
             'record' => $book->getKey(),
         ])
             ->assertSuccessful()

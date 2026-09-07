@@ -57,8 +57,8 @@ class CleanupExpiredExportsJob implements ShouldQueue
                     }
 
                     $export->update([
-                        'status'           => ExportStatus::Expired,
-                        'file_path'        => null,
+                        'status' => ExportStatus::Expired,
+                        'file_path' => null,
                         'signed_file_path' => null,
                     ]);
                 }

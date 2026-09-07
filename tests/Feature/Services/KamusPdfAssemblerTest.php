@@ -16,7 +16,7 @@ class KamusPdfAssemblerTest extends TestCase
         $book = Book::factory()->create();
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessageMatches("/belum lengkap/i");
+        $this->expectExceptionMessageMatches('/belum lengkap/i');
 
         app(KamusPdfAssembler::class)->assemble($book);
     }

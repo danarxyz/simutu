@@ -74,12 +74,12 @@ class ExportPdsaPdfJob implements ShouldQueue
             return;
         }
 
-        $tmpPath = storage_path('app/private/exports/tmp_pdsa_' . uniqid() . '.pdf');
+        $tmpPath = storage_path('app/private/exports/tmp_pdsa_'.uniqid().'.pdf');
         @mkdir(dirname($tmpPath), 0755, true);
 
         Pdf::view('exports.pdsa-pdf', [
-            'records'     => $records,
-            'signer'      => $signer,
+            'records' => $records,
+            'signer' => $signer,
             'generatedAt' => now()->format('d/m/Y H:i'),
         ])
             ->format('a4')
@@ -92,12 +92,12 @@ class ExportPdsaPdfJob implements ShouldQueue
             now()->format('YmdHis'),
         );
 
-        $path = 'exports/' . $filename;
+        $path = 'exports/'.$filename;
         Storage::disk('local')->put($path, file_get_contents($tmpPath));
         @unlink($tmpPath);
 
         Export::where('id', $this->exportId)->update([
-            'status'    => ExportStatus::Ready,
+            'status' => ExportStatus::Ready,
             'file_path' => $path,
             'expires_at' => now()->addDays(30),
         ]);

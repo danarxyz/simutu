@@ -32,7 +32,7 @@ class DailyInputObserverNudgeTest extends TestCase
     {
         parent::setUp();
 
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
         $this->unit = Unit::factory()->create(['pic_user_id' => $pic->id]);

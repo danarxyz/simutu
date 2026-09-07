@@ -22,8 +22,8 @@ class NotificationSeeder extends Seeder
             return;
         }
 
-        $admin     = User::where('username', 'admin')->first();
-        $managers  = User::whereIn('username', ['manager.igd', 'manager.ranap', 'manager.lab'])->get();
+        $admin = User::where('username', 'admin')->first();
+        $managers = User::whereIn('username', ['manager.igd', 'manager.ranap', 'manager.lab'])->get();
         $operators = User::whereIn('username', ['operator.igd', 'operator.ranap', 'operator.lab'])->get();
 
         if ($admin) {
@@ -49,8 +49,8 @@ class NotificationSeeder extends Seeder
         match ($type) {
             'success' => $notification->success(),
             'warning' => $notification->warning(),
-            'danger'  => $notification->danger(),
-            default   => $notification->info(),
+            'danger' => $notification->danger(),
+            default => $notification->info(),
         };
         $notification->sendToDatabase($user);
 
@@ -60,7 +60,7 @@ class NotificationSeeder extends Seeder
             $latest->forceFill([
                 'created_at' => $at,
                 'updated_at' => $at,
-                'read_at'    => $read ? $at->copy()->addHours(1) : null,
+                'read_at' => $read ? $at->copy()->addHours(1) : null,
             ])->save();
         }
     }

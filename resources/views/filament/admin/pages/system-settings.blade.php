@@ -91,7 +91,7 @@
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                     <label for="wa-monthly-cap" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Batas Pesan per Bulan</label>
-                    <p id="wa-monthly-cap-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Berapa pesan maksimal yang boleh dikirim bulan ini. Batas Fonnte 1.000, tapi disarankan pakai angka lebih rendah untuk berjaga-jaga.</p>
+                    <p id="wa-monthly-cap-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Berapa pesan maksimal yang boleh dikirim bulan ini. Sebaiknya di bawah kuota layanan WhatsApp untuk berjaga-jaga.</p>
                     <div class="flex items-center gap-2">
                         <input id="wa-monthly-cap" type="number" inputmode="numeric" wire:model.blur="wa_monthly_cap" aria-describedby="wa-monthly-cap-help" min="100" max="1000"
                             oninput="this.value = this.value.slice(0, 4)"
@@ -150,8 +150,8 @@
         {{-- Integrasi WhatsApp --}}
         @php($wa = $this->waConnectionStatus())
         <x-filament::section>
-            <x-slot name="heading">Integrasi WhatsApp (Fonnte)</x-slot>
-            <x-slot name="description">Nomor pengirim WhatsApp diatur lewat token Fonnte. Ganti akun atau nomor langsung dari tombol di bawah.</x-slot>
+            <x-slot name="heading">Integrasi WhatsApp (KaiwaAI)</x-slot>
+            <x-slot name="description">Nomor pengirim WhatsApp diatur lewat API key dan ID perangkat KaiwaAI. Ganti akun atau perangkat langsung dari tombol di bawah.</x-slot>
 
             <div class="space-y-4">
                 {{-- Status koneksi saat ini --}}
@@ -162,7 +162,7 @@
                             <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">Belum diatur</span>
                         </div>
                         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                            Token Fonnte belum dipasang. Tekan "Hubungkan WhatsApp" untuk memasang token dan nomor pengirim.
+                            API key KaiwaAI belum dipasang. Tekan "Hubungkan WhatsApp" untuk memasang API key dan perangkat pengirim.
                         </p>
                     @elseif ($wa['connected'])
                         <div class="flex items-center gap-2">
@@ -175,7 +175,7 @@
                             <span class="text-sm font-semibold text-amber-700 dark:text-amber-400">Belum terhubung</span>
                         </div>
                         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                            Token tersimpan, tetapi nomor pengirim belum terhubung. Scan QR di dashboard Fonnte, lalu cek koneksi di menu Notifikasi WhatsApp.
+                            API key tersimpan, tetapi nomor pengirim belum terhubung. Tekan "Sambungkan ulang perangkat" untuk memindai QR.
                         </p>
                     @endif
 
@@ -195,24 +195,25 @@
                             <div class="mb-3">
                                 <div class="text-sm font-medium text-gray-800 dark:text-gray-100">Perbaikan status</div>
                                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                    Gunakan hanya kalau status koneksi atau status pesan di SIMUTU tidak sesuai dengan Fonnte.
+                                    Gunakan hanya kalau status koneksi atau status pesan di SIMUTU tidak sesuai dengan KaiwaAI.
                                 </p>
                             </div>
                             <div class="flex flex-wrap gap-2">
                                 {{ $this->refreshWaStatusAction }}
-                                {{ $this->syncWaStatusAction }}
+                                {{ $this->reconnectWaDeviceAction }}
+                                {{ $this->showWaWebhookUrlsAction }}
                             </div>
                         </div>
                     @endif
                 </div>
 
                 <p class="text-sm text-gray-600 dark:text-gray-300">
-                    Saat token diganti, sistem otomatis menghubungkan akun baru, menyiapkan pembaruan status,
-                    dan membersihkan data nomor lama. Tidak perlu restart atau pengaturan manual lain.
+                    Saat API key diganti, sistem otomatis memeriksa perangkat baru dan membersihkan data nomor lama.
+                    Alamat webhook tetap harus dipasang sekali di dashboard KaiwaAI; lihat lewat tombol "Lihat alamat webhook".
                 </p>
 
                 <div>
-                    {{ $this->connectFonnteAction }}
+                    {{ $this->connectWaAction }}
                 </div>
             </div>
         </x-filament::section>

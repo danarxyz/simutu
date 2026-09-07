@@ -32,8 +32,8 @@ class WaSendLogSeeder extends Seeder
             ->get()
             ->map(fn ($u) => [
                 'unit_code' => str_contains($u->username, 'igd') ? 'IGD' : (str_contains($u->username, 'ranap') ? 'RANAP' : 'LAB'),
-                'phone'     => $u->phone_number ?: '628' . random_int(1000000000, 9999999999),
-                'name'      => $u->name,
+                'phone' => $u->phone_number ?: '628'.random_int(1000000000, 9999999999),
+                'name' => $u->name,
             ])
             ->all();
 
@@ -41,7 +41,7 @@ class WaSendLogSeeder extends Seeder
 
         $errors = [
             'Nomor tujuan tidak terdaftar di WhatsApp',
-            'Device Fonnte sedang disconnect',
+            'Perangkat WhatsApp sedang disconnect',
             'Rate limit API tercapai, coba lagi nanti',
         ];
 
@@ -51,22 +51,22 @@ class WaSendLogSeeder extends Seeder
             $unit = $units[$rcpt['unit_code']] ?? $units->first();
 
             // 75% sent, 15% failed, 10% pending
-            $roll   = random_int(1, 100);
+            $roll = random_int(1, 100);
             $status = $roll <= 75 ? 'sent' : ($roll <= 90 ? 'failed' : 'pending');
 
             $sentAt = Carbon::now()->subDays(random_int(0, 90))->setTime(random_int(7, 17), random_int(0, 59));
 
             WaSendLog::create([
                 'wa_notification_rule_id' => $rule->id,
-                'unit_id'                 => $unit->id,
-                'recipient_phone'         => $rcpt['phone'],
-                'recipient_name'          => $rcpt['name'],
-                'message_sent'            => $this->renderBody($rule->template?->body, $unit->name, $rcpt['name']),
-                'status'                  => $status,
-                'error_message'           => $status === 'failed' ? $errors[array_rand($errors)] : null,
-                'sent_at'                 => $status === 'sent' ? $sentAt : null,
-                'created_at'              => $sentAt,
-                'updated_at'              => $sentAt,
+                'unit_id' => $unit->id,
+                'recipient_phone' => $rcpt['phone'],
+                'recipient_name' => $rcpt['name'],
+                'message_sent' => $this->renderBody($rule->template?->body, $unit->name, $rcpt['name']),
+                'status' => $status,
+                'error_message' => $status === 'failed' ? $errors[array_rand($errors)] : null,
+                'sent_at' => $status === 'sent' ? $sentAt : null,
+                'created_at' => $sentAt,
+                'updated_at' => $sentAt,
             ]);
         }
     }
@@ -77,9 +77,9 @@ class WaSendLogSeeder extends Seeder
 
         return strtr($body, [
             '{nama_unit}' => $unitName,
-            '{unit}'      => $unitName,
-            '{nama_pic}'  => $picName,
-            '{pic}'       => $picName,
+            '{unit}' => $unitName,
+            '{nama_pic}' => $picName,
+            '{pic}' => $picName,
         ]);
     }
 }

@@ -117,43 +117,43 @@ class GenerateAtlRecordsJob implements ShouldQueue
 
         try {
             IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-            ->whereHas('bookIndicator.book', fn ($q) => $q
-                ->where('status', BookStatus::Active)
-                ->where('year', $evalYear))
-            ->chunk(100, function ($mappings) use ($laporanService, $evalMonth, $evalYear, &$affectedUnitIds, &$recordsCreated) {
-                $capaianByMapping = $laporanService->getCapaianBulananBulk(
-                    $mappings->pluck('id')->all(),
-                    $evalYear,
-                    $evalMonth,
-                );
+                ->whereHas('bookIndicator.book', fn ($q) => $q
+                    ->where('status', BookStatus::Active)
+                    ->where('year', $evalYear))
+                ->chunk(100, function ($mappings) use ($laporanService, $evalMonth, $evalYear, &$affectedUnitIds, &$recordsCreated) {
+                    $capaianByMapping = $laporanService->getCapaianBulananBulk(
+                        $mappings->pluck('id')->all(),
+                        $evalYear,
+                        $evalMonth,
+                    );
 
-                foreach ($mappings as $mapping) {
-                    $capaian = $capaianByMapping->get($mapping->id, []);
+                    foreach ($mappings as $mapping) {
+                        $capaian = $capaianByMapping->get($mapping->id, []);
 
-                    if (($capaian['status'] ?? null) !== 'Tidak Tercapai') {
-                        continue;
-                    }
-
-                    try {
-                        $record = AtlRecord::withoutGlobalScope(MappingUnitScope::class)
-                            ->firstOrCreate(
-                                [
-                                    'mapping_id' => $mapping->id,
-                                    'period_month' => $evalMonth,
-                                    'period_year' => $evalYear,
-                                ],
-                                ['status' => RecordStatus::Pending]
-                            );
-
-                        if ($record->wasRecentlyCreated) {
-                            $affectedUnitIds->push($mapping->unit_id);
-                            $recordsCreated++;
+                        if (($capaian['status'] ?? null) !== 'Tidak Tercapai') {
+                            continue;
                         }
-                    } catch (UniqueConstraintViolationException) {
-                        // Idempotent — a concurrent run already created it, skip silently.
+
+                        try {
+                            $record = AtlRecord::withoutGlobalScope(MappingUnitScope::class)
+                                ->firstOrCreate(
+                                    [
+                                        'mapping_id' => $mapping->id,
+                                        'period_month' => $evalMonth,
+                                        'period_year' => $evalYear,
+                                    ],
+                                    ['status' => RecordStatus::Pending]
+                                );
+
+                            if ($record->wasRecentlyCreated) {
+                                $affectedUnitIds->push($mapping->unit_id);
+                                $recordsCreated++;
+                            }
+                        } catch (UniqueConstraintViolationException) {
+                            // Idempotent — a concurrent run already created it, skip silently.
+                        }
                     }
-                }
-            });
+                });
 
             $periode = Carbon::create($evalYear, $evalMonth, 1)->translatedFormat('F Y');
 

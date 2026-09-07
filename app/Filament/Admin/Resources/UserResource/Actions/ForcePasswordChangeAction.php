@@ -62,9 +62,7 @@ class ForcePasswordChangeAction extends Action
 
     private function buildForceChangeMessage(User $record): string
     {
-        $loginUrl = $record->hasAnyRole(['admin', 'manajemen'])
-            ? url('/admin/login')
-            : url('/unit/login');
+        $loginUrl = url('/login');
 
         return "Halo {$record->name},\n\nAnda diminta mengganti password SIMUTU sebelum melanjutkan. Ganti saat login berikutnya:\n{$loginUrl}";
     }

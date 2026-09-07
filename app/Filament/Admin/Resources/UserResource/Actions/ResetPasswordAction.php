@@ -80,17 +80,8 @@ class ResetPasswordAction extends Action
     private function buildResetMessage(User $record, string $tempPassword): string
     {
         $expiresAt = now()->addDays(30)->translatedFormat('d M Y');
-        $loginUrl = $this->loginUrlFor($record);
+        $loginUrl = url('/login');
 
         return "Halo {$record->name},\n\nPassword SIMUTU Anda telah direset oleh admin.\n\nPassword sementara: {$tempPassword}\nBerlaku hingga: {$expiresAt}\n\nSegera login dan ganti password Anda:\n{$loginUrl}\n\nJangan bagikan password ini kepada siapapun.";
-    }
-
-    private function loginUrlFor(User $record): string
-    {
-        if ($record->hasAnyRole(['admin', 'manajemen'])) {
-            return url('/admin/login');
-        }
-
-        return url('/unit/login');
     }
 }

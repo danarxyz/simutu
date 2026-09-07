@@ -7,12 +7,14 @@ use App\Enums\RecordStatus;
 use App\Filament\Admin\Resources\PdsaRecordResource;
 use App\Jobs\ExportPdsaPdfJob;
 use App\Models\Export;
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 
 class ViewPdsaRecord extends ViewRecord
 {
@@ -29,8 +31,8 @@ class ViewPdsaRecord extends ViewRecord
                 ->action(function () {
                     $export = Export::create([
                         'user_id' => auth()->id(),
-                        'type'    => 'pdsa_pdf',
-                        'status'  => ExportStatus::Processing,
+                        'type' => 'pdsa_pdf',
+                        'status' => ExportStatus::Processing,
                         'filters' => ['pdsa_record_id' => $this->record->id],
                     ]);
 
@@ -55,8 +57,9 @@ class ViewPdsaRecord extends ViewRecord
                 ->modalWidth('2xl')
                 ->schema(function () {
                     $r = $this->record;
+
                     return [
-                        \Filament\Schemas\Components\View::make('filament.schemas.pdsa-preview')
+                        View::make('filament.schemas.pdsa-preview')
                             ->viewData([
                                 'steps' => [
                                     ['label' => 'Plan (Rencana)',           'content' => $r->plan ?? ''],
@@ -84,11 +87,11 @@ class ViewPdsaRecord extends ViewRecord
                 })
                 ->action(function (array $data) {
                     $this->record->update([
-                        'status'     => $data['status'],
+                        'status' => $data['status'],
                         'admin_note' => $data['status'] === 'returned' ? ($data['admin_note'] ?? null) : null,
                     ]);
 
-                    $unitManager = \App\Models\User::find($this->record->submitted_by);
+                    $unitManager = User::find($this->record->submitted_by);
                     if ($unitManager) {
                         $periode = "Triwulan {$this->record->trigger_quarter} {$this->record->trigger_year_start}";
                         $unitEditUrl = \App\Filament\Unit\Resources\PdsaRecordResource::getUrl(
@@ -97,23 +100,23 @@ class ViewPdsaRecord extends ViewRecord
                             panel: 'unit',
                         );
                         if ($data['status'] === 'reviewed') {
-                            \Filament\Notifications\Notification::make()
+                            Notification::make()
                                 ->title('PDSA Disetujui')
                                 ->body("PDSA Anda untuk {$periode} telah disetujui.")
                                 ->success()
                                 ->actions([
-                                    \Filament\Actions\Action::make('lihat')
+                                    Action::make('lihat')
                                         ->label('Lihat PDSA')
                                         ->url($unitEditUrl),
                                 ])
                                 ->sendToDatabase($unitManager);
                         } else {
-                            \Filament\Notifications\Notification::make()
+                            Notification::make()
                                 ->title('PDSA Dikembalikan')
                                 ->body("PDSA Anda untuk {$periode} dikembalikan. Silakan periksa catatan admin.")
                                 ->warning()
                                 ->actions([
-                                    \Filament\Actions\Action::make('lihat')
+                                    Action::make('lihat')
                                         ->label('Lihat PDSA')
                                         ->url($unitEditUrl),
                                 ])
@@ -121,7 +124,7 @@ class ViewPdsaRecord extends ViewRecord
                         }
                     }
 
-                    \Filament\Notifications\Notification::make()
+                    Notification::make()
                         ->title('Tinjauan berhasil disimpan')
                         ->duration(3000)->success()
                         ->send();

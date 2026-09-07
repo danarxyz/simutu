@@ -42,17 +42,17 @@ class BookIndicatorsRelationManager extends RelationManager
                             ->pluck('unit.name')
                             ->filter()
                             ->join(', ');
+
                         return $units ?: '—';
                     })
                     ->wrap(),
                 TextColumn::make('mappings_count')
                     ->label('Jml Unit')
-                    ->state(fn (BookIndicator $record): int =>
-                        IndicatorUnitMapping::withoutGlobalScopes()
-                            ->where('book_indicator_id', $record->id)
-                            ->count()
+                    ->state(fn (BookIndicator $record): int => IndicatorUnitMapping::withoutGlobalScopes()
+                        ->where('book_indicator_id', $record->id)
+                        ->count()
                     )
-                    ->formatStateUsing(fn (int $state): string => $state . ' unit'),
+                    ->formatStateUsing(fn (int $state): string => $state.' unit'),
             ])
             ->defaultSort('book.year', 'desc')
             ->recordActions([
@@ -60,8 +60,7 @@ class BookIndicatorsRelationManager extends RelationManager
                     ->label('Kelola di Buku')
                     ->icon('heroicon-o-arrow-top-right-on-square')
                     ->color('primary')
-                    ->url(fn (BookIndicator $record): string =>
-                        BookResource::getUrl('edit', ['record' => $record->book_id])
+                    ->url(fn (BookIndicator $record): string => BookResource::getUrl('edit', ['record' => $record->book_id])
                     )
                     ->openUrlInNewTab(),
             ])

@@ -25,18 +25,18 @@ class WaTrafficChartWidget extends ChartWidget
         return [
             'datasets' => [
                 [
-                    'label'           => 'Terkirim',
-                    'data'            => $b['sent'],
+                    'label' => 'Terkirim',
+                    'data' => $b['sent'],
                     'backgroundColor' => 'rgba(34,197,94,0.5)',
-                    'borderColor'     => 'rgb(34,197,94)',
-                    'borderWidth'     => 1,
+                    'borderColor' => 'rgb(34,197,94)',
+                    'borderWidth' => 1,
                 ],
                 [
-                    'label'           => 'Gagal',
-                    'data'            => $b['failed'],
+                    'label' => 'Gagal',
+                    'data' => $b['failed'],
                     'backgroundColor' => 'rgba(239,68,68,0.65)',
-                    'borderColor'     => 'rgb(239,68,68)',
-                    'borderWidth'     => 1,
+                    'borderColor' => 'rgb(239,68,68)',
+                    'borderWidth' => 1,
                 ],
             ],
             'labels' => $b['labels'],

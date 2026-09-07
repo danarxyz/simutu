@@ -38,13 +38,13 @@ class CreateWaNotificationRule extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         $templateData = Arr::only($data, ['event_type', 'body']);
-        $ruleData     = $this->buildRuleData($data);
+        $ruleData = $this->buildRuleData($data);
 
         $template = WaTemplate::create([
-            'name'       => WaEventType::from($templateData['event_type'])->label() . ' - ' . now()->format('YmdHis'),
+            'name' => WaEventType::from($templateData['event_type'])->label().' - '.now()->format('YmdHis'),
             'event_type' => $templateData['event_type'],
-            'body'       => $templateData['body'],
-            'is_active'  => true,
+            'body' => $templateData['body'],
+            'is_active' => true,
         ]);
 
         return WaNotificationRule::create([
@@ -71,7 +71,7 @@ class CreateWaNotificationRule extends CreateRecord
         if (filled($data['timing_offset_days'] ?? null)) {
             $ruleData['timing'] = [
                 'offset_days' => -abs((int) $data['timing_offset_days']),
-                'time'        => $data['timing_time'] ?? '08:00',
+                'time' => $data['timing_time'] ?? '08:00',
             ];
         }
 

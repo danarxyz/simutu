@@ -499,6 +499,7 @@ class InputHarianTest extends TestCase
             'input_date' => '2026-07-01 00:00:00',
         ]);
     }
+
     public function test_pending_validation_shows_truthful_wa_status_inline(): void
     {
         Carbon::setTestNow(Carbon::create(2026, 7, 6, 9));
@@ -576,7 +577,7 @@ class InputHarianTest extends TestCase
     public function test_submit_validation_immediately_shows_held_wa_status_when_circuit_open(): void
     {
         Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Http::fake();
         app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
 

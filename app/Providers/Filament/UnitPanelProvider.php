@@ -2,11 +2,12 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\AvatarProviders\InitialsAvatarProvider;
 use App\Filament\Pages\Auth\ChangePassword;
 use App\Filament\Pages\Auth\EditProfile;
-use App\Filament\Pages\Auth\Login;
 use App\Filament\Unit\Pages\Dashboard;
 use App\Http\Middleware\FilamentAuthenticate;
+use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -19,6 +20,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Livewire\Livewire;
@@ -33,9 +35,10 @@ class UnitPanelProvider extends PanelProvider
             ->brandName('SIMUTU')
             ->brandLogo(new HtmlString(view('filament.brand.unit')->render()))
             ->favicon(asset('images/favicon-32.png'))
-            ->login(Login::class)
             ->profile(EditProfile::class)
             ->viteTheme('resources/css/filament/unit/theme.css')
+            ->font('Plus Jakarta Sans Variable', provider: LocalFontProvider::class, preload: [])
+            ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->colors([
                 'primary' => Color::hex('#F3900F'),
             ])
@@ -76,6 +79,10 @@ class UnitPanelProvider extends PanelProvider
                 statusCode: 403,
             )
             ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn () => view('components.pwa'),
+            )
+            ->renderHook(
                 PanelsRenderHook::BODY_START,
                 fn () => new HtmlString('<style>.fi-skip-link{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.fi-skip-link:focus{width:auto;height:auto;clip:auto;margin:0;padding:.5rem 1rem;top:1rem;left:1rem;z-index:9999;background:#fff;border:1px solid #f97316;border-radius:.25rem;font-size:.875rem;font-weight:500;color:#111827}</style><a href="#main-content" class="fi-skip-link">Langsung ke konten utama</a>')
             )
@@ -93,7 +100,7 @@ class UnitPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn () => \Illuminate\Support\Facades\Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
+                fn () => Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_START,

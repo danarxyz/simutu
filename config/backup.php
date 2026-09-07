@@ -77,27 +77,27 @@ return [
     'notifications' => [
         // Email tidak dipakai di SIMUTU — cek status backup manual via Horizon/log.
         'notifications' => [
-            BackupHasFailedNotification::class    => [],
+            BackupHasFailedNotification::class => [],
             UnhealthyBackupWasFoundNotification::class => [],
-            CleanupHasFailedNotification::class   => [],
+            CleanupHasFailedNotification::class => [],
             BackupWasSuccessfulNotification::class => [],
             HealthyBackupWasFoundNotification::class => [],
-            CleanupWasSuccessfulNotification::class  => [],
+            CleanupWasSuccessfulNotification::class => [],
         ],
 
         'notifiable' => Notifiable::class,
 
         'slack' => [
             'webhook_url' => '',
-            'channel'     => null,
-            'username'    => null,
-            'icon'        => null,
+            'channel' => null,
+            'username' => null,
+            'icon' => null,
         ],
 
         'discord' => [
             'webhook_url' => '',
-            'username'    => '',
-            'avatar_url'  => '',
+            'username' => '',
+            'avatar_url' => '',
         ],
 
         'webhook' => ['url' => ''],
@@ -107,10 +107,10 @@ return [
 
     'monitor_backups' => [
         [
-            'name'  => env('APP_NAME', 'simutu'),
+            'name' => env('APP_NAME', 'simutu'),
             'disks' => ['local'],
             'health_checks' => [
-                MaximumAgeInDays::class          => 2,
+                MaximumAgeInDays::class => 2,
                 MaximumStorageInMegabytes::class => 5000,
             ],
         ],
@@ -120,15 +120,15 @@ return [
         'strategy' => DefaultStrategy::class,
 
         'default_strategy' => [
-            'keep_all_backups_for_days'                      => 7,
-            'keep_daily_backups_for_days'                    => 30,
-            'keep_weekly_backups_for_weeks'                  => 8,
-            'keep_monthly_backups_for_months'                => 4,
-            'keep_yearly_backups_for_years'                  => 2,
+            'keep_all_backups_for_days' => 7,
+            'keep_daily_backups_for_days' => 30,
+            'keep_weekly_backups_for_weeks' => 8,
+            'keep_monthly_backups_for_months' => 4,
+            'keep_yearly_backups_for_years' => 2,
             'delete_oldest_backups_when_using_more_megabytes_than' => 5000,
         ],
 
-        'tries'       => 1,
+        'tries' => 1,
         'retry_delay' => 0,
     ],
 

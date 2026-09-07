@@ -8,6 +8,7 @@ use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
+use App\Models\IndicatorValidation;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
@@ -457,8 +458,8 @@ class ValidationServiceTest extends TestCase
             'validation_status' => 'pending',
         ]);
 
-        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
-        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping2->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+        IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+        IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping2->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
 
         $this->waMock->shouldReceive('dispatchForUnit')
             ->once()
@@ -490,8 +491,8 @@ class ValidationServiceTest extends TestCase
             'validation_status' => 'pending',
         ]);
 
-        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
-        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping2->id, 'status' => 'rejected', 'validated_by' => $validator->id, 'validated_at' => now(), 'note' => 'Data tidak sesuai']);
+        IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+        IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping2->id, 'status' => 'rejected', 'validated_by' => $validator->id, 'validated_at' => now(), 'note' => 'Data tidak sesuai']);
 
         $this->waMock->shouldReceive('dispatchForUnit')
             ->once()
@@ -526,7 +527,7 @@ class ValidationServiceTest extends TestCase
         ]);
 
         // Only mapping1 reviewed — mapping2 still pending
-        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+        IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
 
         $this->waMock->shouldNotReceive('dispatchForUnit');
 
@@ -581,7 +582,7 @@ class ValidationServiceTest extends TestCase
         ]);
 
         // mapping1 = already rejected manually
-        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'rejected', 'validated_by' => $validator->id, 'validated_at' => now(), 'note' => 'Salah']);
+        IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'rejected', 'validated_by' => $validator->id, 'validated_at' => now(), 'note' => 'Salah']);
         // mapping2 and mapping3 = unreviewed
 
         $count = $this->service->bulkApproveRemaining($period, $validator);
@@ -615,7 +616,7 @@ class ValidationServiceTest extends TestCase
         ]);
 
         // mapping1 already approved with a note
-        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now(), 'note' => 'Sudah dicek']);
+        IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping1->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now(), 'note' => 'Sudah dicek']);
 
         $count = $this->service->bulkApproveRemaining($period, $validator);
 
@@ -640,7 +641,7 @@ class ValidationServiceTest extends TestCase
             'validation_status' => 'pending',
         ]);
 
-        \App\Models\IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
+        IndicatorValidation::create(['submission_period_id' => $period->id, 'mapping_id' => $mapping->id, 'status' => 'approved', 'validated_by' => $validator->id, 'validated_at' => now()]);
 
         $count = $this->service->bulkApproveRemaining($period, $validator);
 
@@ -671,6 +672,6 @@ class ValidationServiceTest extends TestCase
         $this->assertSame(0, $count2); // second call finds nothing pending
 
         // Exactly 2 IndicatorValidation records — no duplicates
-        $this->assertSame(2, \App\Models\IndicatorValidation::where('submission_period_id', $period->id)->count());
+        $this->assertSame(2, IndicatorValidation::where('submission_period_id', $period->id)->count());
     }
 }

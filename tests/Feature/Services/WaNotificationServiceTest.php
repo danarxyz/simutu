@@ -4,14 +4,16 @@ namespace Tests\Feature\Services;
 
 use App\Enums\WaEventType;
 use App\Jobs\SendWaMessageJob;
-use App\Models\Unit;
 use App\Models\Setting;
+use App\Models\Unit;
 use App\Models\User;
 use App\Models\WaNotificationRule;
 use App\Models\WaSendLog;
 use App\Models\WaTemplate;
+use App\Services\LaporanService;
 use App\Services\Wa\WaCircuitBreaker;
 use App\Services\WaNotificationService;
+use App\Services\WaQuotaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -28,8 +30,8 @@ class WaNotificationServiceTest extends TestCase
     {
         parent::setUp();
         Redis::flushdb();
-        // Cegah panggilan HTTP nyata ke Fonnte (getDeviceProfile, validateNumbers)
-        // yang membuat test flaky tergantung jaringan.
+        // Cegah panggilan HTTP nyata ke layanan WhatsApp yang membuat test
+        // flaky tergantung jaringan.
         Http::preventStrayRequests();
         Http::fake();
         $this->service = app(WaNotificationService::class);
@@ -41,9 +43,9 @@ class WaNotificationServiceTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_dispatch_skips_when_fonnte_token_empty(): void
+    public function test_dispatch_skips_when_provider_credentials_empty(): void
     {
-        config(['services.fonnte.token' => null]);
+        config(['services.kaiwa.api_key' => null, 'services.kaiwa.device_id' => null]);
 
         $unit = Unit::factory()->create();
         $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create();
@@ -58,7 +60,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_skips_inactive_rules(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $unit = Unit::factory()->create();
         $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create();
@@ -73,7 +75,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_renders_template_variables(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['name' => 'Budi', 'phone_number' => '081234567890']);
         $unit = Unit::factory()->create(['name' => 'IGD', 'pic_user_id' => $pic->id]);
@@ -82,14 +84,14 @@ class WaNotificationServiceTest extends TestCase
         ]);
         WaNotificationRule::factory()->create([
             'wa_template_id' => $template->id,
-            'recipients'     => ['type' => 'pic'],
+            'recipients' => ['type' => 'pic'],
         ]);
 
         Queue::fake();
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, [
             'unit_name' => 'IGD',
-            'pic_name'  => 'Budi',
+            'pic_name' => 'Budi',
         ]);
 
         Queue::assertPushed(SendWaMessageJob::class, function ($job) {
@@ -99,7 +101,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_skips_idempotent_send_same_rule_unit_today(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
@@ -107,7 +109,7 @@ class WaNotificationServiceTest extends TestCase
         $rule = WaNotificationRule::factory()->create(['wa_template_id' => $template->id, 'recipients' => ['type' => 'pic']]);
 
         $phone = '6281234567890';
-        $idempotencyKey = "wa_sent:{$rule->id}:{$unit->id}:{$phone}:" . now()->format('Y-m-d');
+        $idempotencyKey = "wa_sent:{$rule->id}:{$unit->id}:{$phone}:".now()->format('Y-m-d');
         Redis::setex($idempotencyKey, 86400, '1');
 
         Queue::fake();
@@ -121,7 +123,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_does_not_skip_a_different_period_for_the_same_rule_unit_and_recipient_within_the_same_month(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
@@ -141,10 +143,9 @@ class WaNotificationServiceTest extends TestCase
         $this->assertDatabaseHas('wa_send_logs', ['period_key' => 'april-2026:'.$unit->id]);
     }
 
-
     public function test_validation_requested_uses_validation_period_key_and_triggering_user(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $submitter = User::factory()->create();
         $pic = User::factory()->create(['phone_number' => '081234567890']);
@@ -176,14 +177,14 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_skips_recipient_without_phone(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['phone_number' => null]);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
         $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create();
         WaNotificationRule::factory()->create([
             'wa_template_id' => $template->id,
-            'recipients'     => ['type' => 'pic'],
+            'recipients' => ['type' => 'pic'],
         ]);
 
         Queue::fake();
@@ -193,21 +194,21 @@ class WaNotificationServiceTest extends TestCase
         Queue::assertNothingPushed();
 
         $this->assertDatabaseHas('wa_send_logs', [
-            'unit_id'       => $unit->id,
-            'status'        => 'failed',
+            'unit_id' => $unit->id,
+            'status' => 'failed',
             'error_message' => 'no_phone_number',
         ]);
     }
 
     public function test_dispatch_skips_unit_without_pic(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $unit = Unit::factory()->create(['pic_user_id' => null]);
         $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create();
         WaNotificationRule::factory()->create([
             'wa_template_id' => $template->id,
-            'recipients'     => ['type' => 'pic'],
+            'recipients' => ['type' => 'pic'],
         ]);
 
         Queue::fake();
@@ -217,15 +218,15 @@ class WaNotificationServiceTest extends TestCase
         Queue::assertNothingPushed();
 
         $this->assertDatabaseHas('wa_send_logs', [
-            'unit_id'       => $unit->id,
-            'status'        => 'failed',
+            'unit_id' => $unit->id,
+            'status' => 'failed',
             'error_message' => 'no_pic',
         ]);
     }
 
     public function test_dispatch_direct_sends_to_recipient(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Queue::fake();
 
         $log = $this->service->dispatchDirect(
@@ -240,15 +241,15 @@ class WaNotificationServiceTest extends TestCase
         $this->assertTrue($log->scheduled_at->isFuture());
         $this->assertDatabaseHas('wa_send_logs', [
             'recipient_phone' => '6281234567890',
-            'status'          => 'pending',
-            'forced_send'     => false,
+            'status' => 'pending',
+            'forced_send' => false,
         ]);
         Queue::assertPushed(SendWaMessageJob::class);
     }
 
     public function test_dispatch_direct_stores_forced_send_flag(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Queue::fake();
 
         $log = $this->service->dispatchDirect('081234567890', 'msg', null, 'test', force: true);
@@ -258,7 +259,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_direct_skips_opted_out_user_without_force(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         User::factory()->create(['phone_number' => '081234567890', 'wa_opt_out' => true]);
 
         Queue::fake();
@@ -279,7 +280,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_direct_skips_unconfirmed_user_without_force(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         User::factory()->create(['phone_number' => '081234567890', 'wa_confirmed_at' => null]);
 
         Queue::fake();
@@ -299,7 +300,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_direct_skips_recipient_on_cooldown(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Redis::setex('wa_cooldown:6281234567890', 3600, '1');
 
         Queue::fake();
@@ -319,7 +320,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_skips_unconfirmed_recipient(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890', 'wa_confirmed_at' => null]);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
@@ -343,7 +344,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_skips_recipient_when_daily_user_cap_reached(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Setting::updateOrCreate(['key' => 'wa_daily_user_cap'], ['value' => '1', 'description' => 'Daily user cap']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
@@ -353,7 +354,7 @@ class WaNotificationServiceTest extends TestCase
             'wa_template_id' => $template->id,
             'recipients' => ['type' => 'pic'],
         ]);
-        Redis::incr(app(\App\Services\WaQuotaService::class)->recipientDailyRedisKey('6281234567890'));
+        Redis::incr(app(WaQuotaService::class)->recipientDailyRedisKey('6281234567890'));
 
         Queue::fake();
 
@@ -369,14 +370,14 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_skips_opted_out_user(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890', 'wa_opt_out' => true]);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
         $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create();
         WaNotificationRule::factory()->create([
             'wa_template_id' => $template->id,
-            'recipients'     => ['type' => 'pic'],
+            'recipients' => ['type' => 'pic'],
         ]);
 
         Queue::fake();
@@ -389,7 +390,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_skips_tier2_when_daily_quota_reached(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Setting::updateOrCreate(['key' => 'wa_daily_cap'], ['value' => '1', 'description' => 'Daily cap']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
@@ -399,7 +400,7 @@ class WaNotificationServiceTest extends TestCase
             'wa_template_id' => $template->id,
             'recipients' => ['type' => 'pic'],
         ]);
-        Redis::incr(app(\App\Services\WaQuotaService::class)->dailyRedisKey());
+        Redis::incr(app(WaQuotaService::class)->dailyRedisKey());
 
         Queue::fake();
 
@@ -415,15 +416,15 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_will_deliver_immediately_false_when_token_missing(): void
     {
-        config(['services.fonnte.token' => null]);
-        Setting::query()->where('key', 'fonnte_token')->delete();
+        config(['services.kaiwa.api_key' => null, 'services.kaiwa.device_id' => null]);
+        Setting::query()->whereIn('key', ['kaiwa_api_key', 'kaiwa_device_id'])->delete();
 
         $this->assertFalse($this->service->willDeliverImmediately(WaEventType::ValidationRequested));
     }
 
     public function test_will_deliver_immediately_false_when_circuit_open_for_tier2_event(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
 
         $this->assertFalse($this->service->willDeliverImmediately(WaEventType::ValidationRequested));
@@ -431,7 +432,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_will_deliver_immediately_true_for_tier1_event_even_when_circuit_open(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
 
         $this->assertTrue($this->service->willDeliverImmediately(WaEventType::SubmissionLocked));
@@ -439,14 +440,14 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_will_deliver_immediately_true_when_healthy(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $this->assertTrue($this->service->willDeliverImmediately(WaEventType::ValidationRequested));
     }
 
     public function test_dispatch_holds_tier2_message_when_circuit_open(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
@@ -472,7 +473,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_held_message_has_period_key_for_correlation(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
@@ -496,18 +497,18 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_only_incomplete_skips_complete_unit(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
         $template = WaTemplate::factory()->forEvent(WaEventType::GracePeriodReminder)->create();
         WaNotificationRule::factory()->create([
             'wa_template_id' => $template->id,
-            'recipients'     => ['type' => 'pic'],
-            'conditions'     => ['only_incomplete' => true],
+            'recipients' => ['type' => 'pic'],
+            'conditions' => ['only_incomplete' => true],
         ]);
 
-        $this->mock(\App\Services\LaporanService::class, function ($mock) {
+        $this->mock(LaporanService::class, function ($mock) {
             $mock->shouldReceive('getIncompleteDaysCount')->andReturn(0);
         });
 
@@ -520,18 +521,18 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_only_incomplete_sends_when_unit_has_missing_days(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
         $template = WaTemplate::factory()->forEvent(WaEventType::GracePeriodReminder)->create(['body' => 'test']);
         WaNotificationRule::factory()->create([
             'wa_template_id' => $template->id,
-            'recipients'     => ['type' => 'pic'],
-            'conditions'     => ['only_incomplete' => true],
+            'recipients' => ['type' => 'pic'],
+            'conditions' => ['only_incomplete' => true],
         ]);
 
-        $this->mock(\App\Services\LaporanService::class, function ($mock) {
+        $this->mock(LaporanService::class, function ($mock) {
             $mock->shouldReceive('getIncompleteDaysCount')->andReturn(3);
         });
 
@@ -544,7 +545,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_skips_tier2_when_circuit_breaker_open(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         Redis::set('wa:breaker:state', 'open');
 
@@ -564,7 +565,7 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_dispatch_sends_tier1_even_when_circuit_breaker_open(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         Redis::set('wa:breaker:state', 'open');
 
@@ -584,17 +585,17 @@ class WaNotificationServiceTest extends TestCase
 
     public function test_idempotency_key_prevents_duplicate_dispatch_same_day(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $pic = User::factory()->create(['phone_number' => '081234567890']);
         $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
         $rule = WaNotificationRule::factory()->create([
             'wa_template_id' => WaTemplate::factory()->forEvent(WaEventType::GracePeriodReminder)->create(['body' => 'test'])->id,
-            'recipients'     => ['type' => 'pic'],
+            'recipients' => ['type' => 'pic'],
         ]);
 
         $phone = '6281234567890';
-        Redis::setex("wa_sent:{$rule->id}:{$unit->id}:{$phone}:" . now()->format('Y-m-d'), 86400, '1');
+        Redis::setex("wa_sent:{$rule->id}:{$unit->id}:{$phone}:".now()->format('Y-m-d'), 86400, '1');
 
         Queue::fake();
 
@@ -602,12 +603,12 @@ class WaNotificationServiceTest extends TestCase
 
         Queue::assertNothingPushed();
 
-        Redis::del("wa_sent:{$rule->id}:{$unit->id}:{$phone}:" . now()->format('Y-m-d'));
+        Redis::del("wa_sent:{$rule->id}:{$unit->id}:{$phone}:".now()->format('Y-m-d'));
     }
 
     public function test_dispatch_for_unit_returns_created_logs_for_mixed_batch(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
 
         $sentTo = User::factory()->create(['phone_number' => '081111111111']);
         $skippedUser = User::factory()->create(['phone_number' => '082222222222', 'wa_confirmed_at' => null]);

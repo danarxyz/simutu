@@ -4,13 +4,16 @@ namespace App\Filament\Admin\Resources\RevisionRequests\Pages;
 
 use App\Enums\RevisionStatus;
 use App\Filament\Admin\Resources\RevisionRequests\RevisionRequestResource;
+use App\Models\User;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 
 class ViewRevisionRequest extends ViewRecord
@@ -38,8 +41,9 @@ class ViewRevisionRequest extends ViewRecord
                     $r = $this->record;
                     $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
                         ->translatedFormat('F Y');
+
                     return [
-                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                        View::make('filament.schemas.info-preview')
                             ->viewData(['rows' => [
                                 ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
                                 ['label' => 'Periode', 'value' => $periode],
@@ -53,19 +57,19 @@ class ViewRevisionRequest extends ViewRecord
                 ->action(function (array $data): void {
                     $period = $this->record->submissionPeriod;
                     $period->update([
-                        'is_open'    => false,
-                        'locked_at'  => now(),
+                        'is_open' => false,
+                        'locked_at' => now(),
                         'open_until' => null,
                     ]);
 
-                    $unitUsers = \App\Models\User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
+                    $unitUsers = User::whereHas('units', fn ($q) => $q->where('units.id', $period->unit_id))
                         ->whereHas('roles', fn ($q) => $q->whereIn('name', ['pengisi_data_unit', 'penanggungjawab_unit']))
                         ->get();
 
-                    $monthYear = \Carbon\Carbon::create($period->period_year, $period->period_month, 1)
+                    $monthYear = Carbon::create($period->period_year, $period->period_month, 1)
                         ->translatedFormat('F Y');
 
-                    \Filament\Notifications\Notification::make()
+                    Notification::make()
                         ->title('Periode Input Dikunci')
                         ->body("Periode {$monthYear} unit {$period->unit?->name} telah dikunci oleh admin. Alasan: {$data['lock_reason']}")
                         ->warning()
@@ -88,8 +92,9 @@ class ViewRevisionRequest extends ViewRecord
                     $r = $this->record;
                     $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
                         ->translatedFormat('F Y');
+
                     return [
-                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                        View::make('filament.schemas.info-preview')
                             ->viewData(['rows' => [
                                 ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
                                 ['label' => 'Periode', 'value' => $periode],
@@ -104,7 +109,7 @@ class ViewRevisionRequest extends ViewRecord
                 })
                 ->action(function (array $data): void {
                     $this->record->update([
-                        'status'     => RevisionStatus::Rejected,
+                        'status' => RevisionStatus::Rejected,
                         'admin_note' => $data['admin_note'],
                     ]);
                     $this->redirect(RevisionRequestResource::getUrl('index'));
@@ -128,8 +133,9 @@ class ViewRevisionRequest extends ViewRecord
                     $r = $this->record;
                     $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
                         ->translatedFormat('F Y');
+
                     return [
-                        \Filament\Schemas\Components\View::make('filament.schemas.info-preview')
+                        View::make('filament.schemas.info-preview')
                             ->viewData(['rows' => [
                                 ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
                                 ['label' => 'Periode', 'value' => $periode],
@@ -137,22 +143,22 @@ class ViewRevisionRequest extends ViewRecord
                                 ['label' => 'Alasan',  'value' => $r->reason],
                             ]]),
                         DateTimePicker::make('open_until')
-                        ->label('Buka sampai')
-                        ->prefixIcon('heroicon-m-calendar')
-                        ->required()
-                        ->native(false)
-                        ->minDate(now()->addHour())
-                        ->default(now()->addDays(3)->setTime(23, 59))
-                        ->seconds(false)
-                        ->helperText('Periode akan dikunci otomatis setelah waktu ini.'),
-                    Textarea::make('admin_note')
-                        ->label('Catatan untuk pengaju (opsional)')
-                        ->rows(3),
+                            ->label('Buka sampai')
+                            ->prefixIcon('heroicon-m-calendar')
+                            ->required()
+                            ->native(false)
+                            ->minDate(now()->addHour())
+                            ->default(now()->addDays(3)->setTime(23, 59))
+                            ->seconds(false)
+                            ->helperText('Periode akan dikunci otomatis setelah waktu ini.'),
+                        Textarea::make('admin_note')
+                            ->label('Catatan untuk pengaju (opsional)')
+                            ->rows(3),
                     ];
                 })
                 ->action(function (array $data): void {
                     $this->record->update([
-                        'status'     => RevisionStatus::Approved,
+                        'status' => RevisionStatus::Approved,
                         'admin_note' => $data['admin_note'] ?? null,
                         'open_until' => $data['open_until'],
                     ]);
@@ -195,18 +201,18 @@ class ViewRevisionRequest extends ViewRecord
                         ->label('Status')
                         ->badge()
                         ->color(fn ($state): string => match ($state?->value ?? $state) {
-                            'pending'  => 'warning',
+                            'pending' => 'warning',
                             'approved' => 'success',
                             'rejected' => 'danger',
-                            'expired'  => 'gray',
-                            default    => 'gray',
+                            'expired' => 'gray',
+                            default => 'gray',
                         })
                         ->formatStateUsing(fn ($state): string => match ($state?->value ?? $state) {
-                            'pending'  => 'Menunggu Review',
+                            'pending' => 'Menunggu Review',
                             'approved' => 'Disetujui',
                             'rejected' => 'Ditolak',
-                            'expired'  => 'Kadaluarsa',
-                            default    => $state,
+                            'expired' => 'Kadaluarsa',
+                            default => $state,
                         }),
 
                     TextEntry::make('admin_note')

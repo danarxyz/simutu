@@ -79,14 +79,23 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
+        return $this->homePanelPath() === '/'.$panel->getId();
+    }
+
+    /**
+     * Panel yang berhak diakses user ini, null bila tidak ada.
+     * Satu-satunya sumber kebenaran untuk routing pasca-login.
+     */
+    public function homePanelPath(): ?string
+    {
         if (! $this->is_active) {
-            return false;
+            return null;
         }
 
-        return match ($panel->getId()) {
-            'admin' => $this->hasAnyRole(['admin', 'manajemen']),
-            'unit' => $this->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit']),
-            default => false,
+        return match (true) {
+            $this->hasAnyRole(['admin', 'manajemen']) => '/admin',
+            $this->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit']) => '/unit',
+            default => null,
         };
     }
 

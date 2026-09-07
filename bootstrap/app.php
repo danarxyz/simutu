@@ -14,14 +14,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->redirectGuestsTo('/admin/login');
+        $middleware->redirectGuestsTo('/login');
         $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->context(fn () => [
             'user_id' => auth()->id(),
-            'url'     => request()->fullUrl(),
-            'panel'   => request()->segment(1),
+            'url' => request()->fullUrl(),
+            'panel' => request()->segment(1),
         ]);
 
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
@@ -34,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($response->getStatusCode() === 500 && ! config('app.debug')) {
                 return response()->view('errors.500', [], 500);
             }
+
             return $response;
         });
     })->create();

@@ -1,7 +1,3 @@
-import Chart from 'chart.js/auto';
-
-window.Chart = Chart;
-
 document.addEventListener('livewire:init', () => {
     Livewire.hook('request', ({ fail }) => {
         fail(({ status, preventDefault }) => {

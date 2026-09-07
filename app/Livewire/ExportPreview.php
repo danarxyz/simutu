@@ -6,6 +6,7 @@ use App\Enums\ExportStatus;
 use App\Jobs\RenderSignedPdfJob;
 use App\Models\Export;
 use App\Models\ExportSignature;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -18,11 +19,16 @@ class ExportPreview extends Component
     #[Locked]
     public int $exportId;
 
-    public bool $showModal       = false;
-    public ?int $signingSlotId   = null;
-    public string $password      = '';
-    public string $errorMsg      = '';
+    public bool $showModal = false;
+
+    public ?int $signingSlotId = null;
+
+    public string $password = '';
+
+    public string $errorMsg = '';
+
     public ?ExportStatus $lastStatus = null;
+
     public bool $waitingForRender = false;
 
     public function mount(Export $export): void
@@ -31,7 +37,7 @@ class ExportPreview extends Component
             abort(403);
         }
 
-        $this->exportId   = $export->id;
+        $this->exportId = $export->id;
         $this->lastStatus = $export->status;
     }
 
@@ -51,8 +57,8 @@ class ExportPreview extends Component
 
     public function openModal(int $signatureId): void
     {
-        $sig  = ExportSignature::find($signatureId);
-        /** @var \App\Models\User $user */
+        $sig = ExportSignature::find($signatureId);
+        /** @var User $user */
         $user = Auth::user();
 
         // Manajemen: hanya bisa sign slot miliknya sendiri
@@ -63,29 +69,30 @@ class ExportPreview extends Component
         }
 
         $this->signingSlotId = $signatureId;
-        $this->password      = '';
-        $this->errorMsg      = '';
-        $this->showModal     = true;
+        $this->password = '';
+        $this->errorMsg = '';
+        $this->showModal = true;
     }
 
     public function closeModal(): void
     {
-        $this->showModal     = false;
+        $this->showModal = false;
         $this->signingSlotId = null;
-        $this->password      = '';
-        $this->errorMsg      = '';
+        $this->password = '';
+        $this->errorMsg = '';
     }
 
     public function confirmSign(): void
     {
         $this->errorMsg = '';
 
-        $sig  = ExportSignature::with(['user', 'export'])->find($this->signingSlotId);
-        /** @var \App\Models\User $user */
+        $sig = ExportSignature::with(['user', 'export'])->find($this->signingSlotId);
+        /** @var User $user */
         $user = Auth::user();
 
         if (! $sig) {
             $this->errorMsg = 'Data tidak ditemukan.';
+
             return;
         }
 
@@ -93,22 +100,25 @@ class ExportPreview extends Component
         if ($user->hasRole('manajemen') && ! $user->hasRole('admin')) {
             if ($sig->user_id !== $user->id) {
                 $this->errorMsg = 'Anda tidak berhak menandatangani slot ini.';
+
                 return;
             }
         }
 
         if (! Auth::validate(['username' => $user->username, 'password' => $this->password])) {
             $this->errorMsg = 'Password salah.';
+
             return;
         }
 
         if ($sig->export->status === ExportStatus::Rendering) {
             $this->errorMsg = 'Dokumen sedang diproses. Tunggu beberapa detik lalu coba lagi.';
+
             return;
         }
 
         $sig->update([
-            'signed_at'    => now(),
+            'signed_at' => now(),
             'signed_by_id' => $user->id,
         ]);
 
@@ -118,11 +128,11 @@ class ExportPreview extends Component
             ->causedBy($user)
             ->performedOn($sig->export)
             ->withProperties([
-                'slot'      => $sig->slot,
+                'slot' => $sig->slot,
                 'signer_id' => $sig->user_id,
                 'on_behalf' => $user->id !== $sig->user_id,
             ])
-            ->log('ttd_' . $sig->slot);
+            ->log('ttd_'.$sig->slot);
 
         RenderSignedPdfJob::dispatch($sig->export_id);
 
@@ -147,7 +157,7 @@ class ExportPreview extends Component
 
     public function getBackUrl(): string
     {
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $user = Auth::user();
 
         if ($user->hasAnyRole(['admin', 'manajemen'])) {

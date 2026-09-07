@@ -4,12 +4,13 @@ namespace App\Filament\Admin\Pages;
 
 use App\Enums\SettingKey;
 use App\Models\Setting;
-use App\Services\FonnteApiService;
+use App\Services\KaiwaApiService;
 use App\Services\Wa\WaConnectionService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redis;
 
@@ -189,10 +190,10 @@ class SystemSettings extends Page
     public function waConnectionStatus(): array
     {
         $status = (string) (Redis::get('wa:device:status') ?? '');
-        $quota = Redis::get('wa:quota:fonnte_remaining');
+        $quota = Redis::get('wa:quota:remaining');
 
         return [
-            'configured' => filled(FonnteApiService::token()),
+            'configured' => filled(KaiwaApiService::apiKey()) && filled(KaiwaApiService::deviceId()),
             'number' => Redis::get('wa:device:number') ?: null,
             'name' => Redis::get('wa:device:name') ?: null,
             'connected' => $status === 'connected',
@@ -200,24 +201,28 @@ class SystemSettings extends Page
         ];
     }
 
-    public function connectFonnteAction(): Action
+    public function connectWaAction(): Action
     {
-        return Action::make('connectFonnte')
+        return Action::make('connectWa')
             ->label('Hubungkan WhatsApp')
             ->icon('heroicon-o-link')
             ->color('primary')
             ->modalHeading('Hubungkan nomor WhatsApp')
-            ->modalDescription('Masukkan token Fonnte. Sistem akan memvalidasi token, menyiapkan pembaruan status otomatis, dan membersihkan data nomor lama. Pesan tertahan dari nomor sebelumnya akan berhenti.')
+            ->modalDescription('Masukkan API key dan ID perangkat dari dashboard KaiwaAI. Sistem akan memeriksa keduanya lalu membersihkan data nomor lama.')
             ->modalSubmitActionLabel('Simpan & Hubungkan')
             ->form([
-                TextInput::make('token')
-                    ->label('Token Fonnte')
+                TextInput::make('api_key')
+                    ->label('API Key KaiwaAI')
                     ->password()
                     ->revealable()
                     ->required(),
+                TextInput::make('device_id')
+                    ->label('ID Perangkat')
+                    ->helperText('Disalin dari halaman Devices di dashboard KaiwaAI.')
+                    ->required(),
             ])
             ->action(function (array $data): void {
-                $result = app(WaConnectionService::class)->switchToken($data['token']);
+                $result = app(WaConnectionService::class)->connect($data['api_key'], $data['device_id']);
 
                 $notification = Notification::make()
                     ->title($result['title'])
@@ -236,7 +241,7 @@ class SystemSettings extends Page
             ->icon('heroicon-o-arrow-path')
             ->color('gray')
             ->requiresConfirmation()
-            ->modalDescription('SIMUTU akan mengambil ulang kondisi nomor pengirim dari Fonnte. Gunakan kalau status koneksi terlihat tidak sesuai.')
+            ->modalDescription('SIMUTU akan mengambil ulang kondisi nomor pengirim dari KaiwaAI. Gunakan kalau status koneksi terlihat tidak sesuai.')
             ->action(function (): void {
                 $result = app(WaConnectionService::class)->refreshStatus();
 
@@ -250,25 +255,34 @@ class SystemSettings extends Page
             });
     }
 
-    public function syncWaStatusAction(): Action
+    public function showWaWebhookUrlsAction(): Action
     {
-        return Action::make('syncWaStatus')
-            ->label('Sinkronkan status WhatsApp')
+        return Action::make('showWaWebhookUrls')
+            ->label('Lihat alamat webhook')
             ->icon('heroicon-o-arrows-right-left')
             ->color('gray')
-            ->requiresConfirmation()
-            ->modalDescription('Gunakan kalau pesan di Fonnte sudah berubah status, tetapi status di SIMUTU belum ikut berubah.')
-            ->action(function (): void {
-                $result = app(WaConnectionService::class)->registerWebhooks();
+            ->modalHeading('Alamat webhook SIMUTU')
+            ->modalContent(fn (): View => view(
+                'filament.admin.components.wa-webhook-urls',
+                ['result' => app(WaConnectionService::class)->webhookUrls()],
+            ))
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Tutup');
+    }
 
-                $notification = Notification::make()
-                    ->title($result['title'])
-                    ->body($result['message'])
-                    ->persistent();
-
-                $result['ok'] ? $notification->success() : $notification->danger();
-                $notification->send();
-            });
+    public function reconnectWaDeviceAction(): Action
+    {
+        return Action::make('reconnectWaDevice')
+            ->label('Sambungkan ulang perangkat')
+            ->icon('heroicon-o-qr-code')
+            ->color('gray')
+            ->modalHeading('Pindai QR WhatsApp')
+            ->modalContent(fn (): View => view(
+                'filament.admin.components.wa-reconnect-qr',
+                ['result' => app(WaConnectionService::class)->reconnectDevice()],
+            ))
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Tutup');
     }
 
     protected function getHeaderActions(): array

@@ -45,7 +45,7 @@ class WaActionZoneWidgetTest extends TestCase
             'created_at' => now()->subHours(2),
         ]);
 
-        $data = (new WaActionZoneWidget())->getViewData();
+        $data = (new WaActionZoneWidget)->getViewData();
 
         $this->assertSame(1, $data['heldCount']);
         $this->assertSame(1, $data['stuckCount']);
@@ -58,7 +58,7 @@ class WaActionZoneWidgetTest extends TestCase
     {
         WaSendLog::factory()->create(['status' => 'sent']);
 
-        $data = (new WaActionZoneWidget())->getViewData();
+        $data = (new WaActionZoneWidget)->getViewData();
 
         $this->assertFalse($data['hasWork']);
     }

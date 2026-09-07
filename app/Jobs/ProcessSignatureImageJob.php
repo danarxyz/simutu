@@ -18,7 +18,8 @@ class ProcessSignatureImageJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $timeout = 30;
-    public int $tries   = 3;
+
+    public int $tries = 3;
 
     public function __construct(private int $userId) {}
 
@@ -30,7 +31,7 @@ class ProcessSignatureImageJob implements ShouldQueue
             return;
         }
 
-        $path = storage_path('app/private/' . $user->signature_path);
+        $path = storage_path('app/private/'.$user->signature_path);
 
         if (! file_exists($path)) {
             return;
@@ -76,19 +77,19 @@ class ProcessSignatureImageJob implements ShouldQueue
         $mime = mime_content_type($src);
 
         $img = match ($mime) {
-            'image/png'              => imagecreatefrompng($src),
+            'image/png' => imagecreatefrompng($src),
             'image/jpeg', 'image/jpg' => imagecreatefromjpeg($src),
-            'image/gif'              => imagecreatefromgif($src),
-            'image/webp'             => imagecreatefromwebp($src),
-            default                  => null,
+            'image/gif' => imagecreatefromgif($src),
+            'image/webp' => imagecreatefromwebp($src),
+            default => null,
         };
 
         if (! $img) {
             return;
         }
 
-        $w   = imagesx($img);
-        $h   = imagesy($img);
+        $w = imagesx($img);
+        $h = imagesy($img);
         $out = imagecreatetruecolor($w, $h);
 
         imagealphablending($out, false);
@@ -111,33 +112,45 @@ class ProcessSignatureImageJob implements ShouldQueue
     private function gdFloodFillTransparent(\GdImage $img, int $w, int $h): void
     {
         $threshold = 230;
-        $visited   = [];
-        $corners   = [[0, 0], [$w - 1, 0], [0, $h - 1], [$w - 1, $h - 1]];
+        $visited = [];
+        $corners = [[0, 0], [$w - 1, 0], [0, $h - 1], [$w - 1, $h - 1]];
 
         foreach ($corners as [$sx, $sy]) {
             $rgb = imagecolorat($img, $sx, $sy);
-            if ((($rgb >> 16) & 0xFF) < $threshold) continue;
-            if ((($rgb >> 8) & 0xFF) < $threshold) continue;
-            if (($rgb & 0xFF) < $threshold) continue;
+            if ((($rgb >> 16) & 0xFF) < $threshold) {
+                continue;
+            }
+            if ((($rgb >> 8) & 0xFF) < $threshold) {
+                continue;
+            }
+            if (($rgb & 0xFF) < $threshold) {
+                continue;
+            }
 
             $queue = [[$sx, $sy]];
 
             while (! empty($queue)) {
                 [$x, $y] = array_pop($queue);
 
-                if ($x < 0 || $x >= $w || $y < 0 || $y >= $h) continue;
+                if ($x < 0 || $x >= $w || $y < 0 || $y >= $h) {
+                    continue;
+                }
 
                 $key = "$x,$y";
-                if (isset($visited[$key])) continue;
+                if (isset($visited[$key])) {
+                    continue;
+                }
                 $visited[$key] = true;
 
                 $rgb = imagecolorat($img, $x, $y);
-                $r   = ($rgb >> 16) & 0xFF;
-                $g   = ($rgb >> 8) & 0xFF;
-                $b   = $rgb & 0xFF;
-                $a   = ($rgb >> 24) & 0x7F;
+                $r = ($rgb >> 16) & 0xFF;
+                $g = ($rgb >> 8) & 0xFF;
+                $b = $rgb & 0xFF;
+                $a = ($rgb >> 24) & 0x7F;
 
-                if ($a > 0 || $r < $threshold || $g < $threshold || $b < $threshold) continue;
+                if ($a > 0 || $r < $threshold || $g < $threshold || $b < $threshold) {
+                    continue;
+                }
 
                 imagesetpixel($img, $x, $y, imagecolorallocatealpha($img, 0, 0, 0, 127));
 

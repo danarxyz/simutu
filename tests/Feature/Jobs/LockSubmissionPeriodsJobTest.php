@@ -18,7 +18,7 @@ class LockSubmissionPeriodsJobTest extends TestCase
         // Arrange
         // Current date is mock to May 6th, 2026
         Carbon::setTestNow('2026-05-06 00:05:00');
-        
+
         Setting::create(['key' => 'grace_period_days', 'value' => '5', 'description' => 'grace period']);
 
         // A period for April 2026. Next month is May. Grace period ends on May 5th.
@@ -51,7 +51,7 @@ class LockSubmissionPeriodsJobTest extends TestCase
         ]);
 
         // Act
-        (new LockSubmissionPeriodsJob())->handle();
+        (new LockSubmissionPeriodsJob)->handle();
 
         // Assert
         $this->assertFalse($periodApril->fresh()->is_open);
@@ -69,7 +69,7 @@ class LockSubmissionPeriodsJobTest extends TestCase
         // Arrange
         // Current date is mock to May 5th, 2026 (still within grace period)
         Carbon::setTestNow('2026-05-05 23:59:59');
-        
+
         Setting::create(['key' => 'grace_period_days', 'value' => '5', 'description' => 'grace period']);
 
         // A period for April 2026. Should NOT be locked yet.
@@ -80,7 +80,7 @@ class LockSubmissionPeriodsJobTest extends TestCase
         ]);
 
         // Act
-        (new LockSubmissionPeriodsJob())->handle();
+        (new LockSubmissionPeriodsJob)->handle();
 
         // Assert
         $this->assertTrue($periodApril->fresh()->is_open);

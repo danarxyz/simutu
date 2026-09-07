@@ -23,6 +23,7 @@ class DailyInputResourceTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private function scaffoldOperator(): array

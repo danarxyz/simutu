@@ -29,7 +29,7 @@ class UserResourceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         $this->admin = User::factory()->create(['is_active' => true]);
         $this->admin->assignRole('admin');
         $this->actingAs($this->admin);
@@ -229,7 +229,7 @@ class UserResourceTest extends TestCase
 
     public function test_unit_assignment_service_prevents_duplicate_pic_per_unit(): void
     {
-        $unit    = Unit::factory()->create();
+        $unit = Unit::factory()->create();
         $existingPic = User::factory()->create();
         $existingPic->assignRole('penanggungjawab_unit');
         $existingPic->units()->attach($unit->id, ['jabatan_ttd' => 'Koordinator Lama']);

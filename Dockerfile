@@ -16,6 +16,14 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www
 
+# revalidate_freq=60: source ada di bind mount 9p (host Windows), dan satu
+# stat pass atas vendor/ saja makan ~3,5 detik di sana. Dengan freq 2 detik
+# ongkos itu terbayar berulang kali tiap request dan setiap halaman jadi
+# ~3 detik. 60 detik menekannya ke ~1 detik; harganya, perubahan file baru
+# terlihat dalam semenit. Kalau butuh langsung: `docker compose restart app`.
+#
+# realpath_cache dinaikkan karena alasan yang sama: resolusi path adalah
+# operasi yang paling mahal di 9p, dan Filament menyentuh ribuan file.
 RUN { \
       echo 'memory_limit=512M'; \
       echo 'max_execution_time=120'; \
@@ -24,7 +32,9 @@ RUN { \
       echo 'opcache.interned_strings_buffer=16'; \
       echo 'opcache.max_accelerated_files=20000'; \
       echo 'opcache.validate_timestamps=1'; \
-      echo 'opcache.revalidate_freq=2'; \
+      echo 'opcache.revalidate_freq=60'; \
+      echo 'realpath_cache_size=8M'; \
+      echo 'realpath_cache_ttl=600'; \
     } > /usr/local/etc/php/conf.d/zz-app.ini
 
 ############################################################

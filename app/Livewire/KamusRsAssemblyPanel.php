@@ -4,16 +4,22 @@ namespace App\Livewire;
 
 use App\Enums\BookStatus;
 use App\Enums\ExportStatus;
+use App\Jobs\AssembleKamusRsPdfJob;
 use App\Models\Book;
 use App\Models\BookKamusDocument;
 use App\Models\Export;
+use App\Services\KamusPdfAssembler;
 use App\Services\KamusService;
 use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -48,7 +54,7 @@ class KamusRsAssemblyPanel extends Component
     }
 
     #[Computed]
-    public function documents(): \Illuminate\Database\Eloquent\Collection
+    public function documents(): Collection
     {
         return BookKamusDocument::allActiveForRs($this->book);
     }
@@ -146,12 +152,12 @@ class KamusRsAssemblyPanel extends Component
         try {
             $label = $this->typeLabel($type);
             $this->validateOnly($prop, [$prop => ['required', 'file', 'mimes:pdf', 'max:10240']], [
-                "$prop.mimes"    => "{$label} harus berupa file PDF.",
-                "$prop.max"      => "{$label} maksimal 10 MB.",
+                "$prop.mimes" => "{$label} harus berupa file PDF.",
+                "$prop.max" => "{$label} maksimal 10 MB.",
                 "$prop.required" => "{$label} harus diunggah.",
-                "$prop.file"     => "{$label} harus berupa file.",
+                "$prop.file" => "{$label} harus berupa file.",
             ]);
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             foreach ($e->errors()[$prop] ?? [] as $msg) {
                 $this->addError('upload_'.$type, $msg);
             }
@@ -233,7 +239,7 @@ class KamusRsAssemblyPanel extends Component
         $this->previewUrl = null;
 
         try {
-            $destPath = app(\App\Services\KamusPdfAssembler::class)->assemble($this->book, isPreview: true);
+            $destPath = app(KamusPdfAssembler::class)->assemble($this->book, isPreview: true);
             $this->previewUrl = URL::temporarySignedRoute(
                 'admin.kamus-documents.preview-temp',
                 now()->addMinutes(30),
@@ -264,12 +270,12 @@ class KamusRsAssemblyPanel extends Component
 
         $export = Export::create([
             'user_id' => Auth::id(),
-            'type'    => 'kamus_rs',
-            'status'  => ExportStatus::Processing,
+            'type' => 'kamus_rs',
+            'status' => ExportStatus::Processing,
             'filters' => ['book_id' => $this->bookId],
         ]);
 
-        \App\Jobs\AssembleKamusRsPdfJob::dispatch($this->bookId, Auth::id(), $export->id);
+        AssembleKamusRsPdfJob::dispatch($this->bookId, Auth::id(), $export->id);
 
         $this->showPublishModal = false;
         unset($this->latestExport, $this->hasProcessingExport);
@@ -294,7 +300,7 @@ class KamusRsAssemblyPanel extends Component
                 pageCount: $pageCount,
                 uploadedBy: Auth::id(),
             );
-        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException) {
             Storage::disk('local')->delete($storagePath);
             $this->addError('upload_'.$type, 'Dokumen sudah diunggah oleh proses lain. Muat ulang halaman untuk melihat status terbaru.');
 
@@ -316,7 +322,7 @@ class KamusRsAssemblyPanel extends Component
     private function isValidPdf(string $filePath): bool
     {
         try {
-            (new Fpdi())->setSourceFile($filePath);
+            (new Fpdi)->setSourceFile($filePath);
 
             return true;
         } catch (\Throwable) {
@@ -327,7 +333,7 @@ class KamusRsAssemblyPanel extends Component
     private function countPdfPages(string $filePath): ?int
     {
         try {
-            return (new Fpdi())->setSourceFile($filePath);
+            return (new Fpdi)->setSourceFile($filePath);
         } catch (\Throwable) {
             return null;
         }
@@ -342,20 +348,20 @@ class KamusRsAssemblyPanel extends Component
     private function tmpPropFor(string $type): string
     {
         return match ($type) {
-            'cover'               => 'tmpCover',
-            'approval'            => 'tmpApproval',
+            'cover' => 'tmpCover',
+            'approval' => 'tmpApproval',
             'director_regulation' => 'tmpDirectorReg',
-            default               => throw new \InvalidArgumentException("Unknown type: {$type}"),
+            default => throw new \InvalidArgumentException("Unknown type: {$type}"),
         };
     }
 
     private function typeLabel(string $type): string
     {
         return match ($type) {
-            'cover'               => 'Cover',
-            'approval'            => 'Lembar Pengesahan',
+            'cover' => 'Cover',
+            'approval' => 'Lembar Pengesahan',
             'director_regulation' => 'Peraturan Direktur',
-            default               => $type,
+            default => $type,
         };
     }
 
@@ -364,7 +370,7 @@ class KamusRsAssemblyPanel extends Component
         return $this->typeLabel($type).' gagal diunggah. File harus berupa PDF yang dapat dibuka.';
     }
 
-    public function render(): \Illuminate\View\View
+    public function render(): View
     {
         return view('livewire.kamus-rs-assembly-panel');
     }

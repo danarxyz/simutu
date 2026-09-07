@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Enums\SettingKey;
 use App\Models\Setting;
+use Illuminate\View\View;
 use Livewire\Component;
 
 class SystemBanner extends Component
@@ -21,16 +22,16 @@ class SystemBanner extends Component
         session()->put('system_banner_dismissed', true);
     }
 
-    public function render(): \Illuminate\View\View
+    public function render(): View
     {
-        $active  = Setting::get(SettingKey::SystemBannerActive);
+        $active = Setting::get(SettingKey::SystemBannerActive);
         $message = Setting::get(SettingKey::SystemBannerMessage);
-        $type    = Setting::get(SettingKey::SystemBannerType);
+        $type = Setting::get(SettingKey::SystemBannerType);
 
         return view('livewire.system-banner', [
-            'active'  => $active && ! $this->dismissed && filled($message),
+            'active' => $active && ! $this->dismissed && filled($message),
             'message' => $message,
-            'type'    => $type,
+            'type' => $type,
         ]);
     }
 }

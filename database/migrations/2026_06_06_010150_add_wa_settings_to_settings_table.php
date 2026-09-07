@@ -1,8 +1,7 @@
 <?php
 
+use App\Models\Setting;
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -19,13 +18,13 @@ return new class extends Migration
         ];
 
         foreach ($defaults as $row) {
-            \App\Models\Setting::firstOrCreate(['key' => $row['key']], $row);
+            Setting::firstOrCreate(['key' => $row['key']], $row);
         }
     }
 
     public function down(): void
     {
-        \App\Models\Setting::whereIn('key', [
+        Setting::whereIn('key', [
             'wa_monthly_cap', 'wa_quota_warning_threshold',
             'wa_stagger_seconds', 'wa_cooldown_hours',
         ])->delete();

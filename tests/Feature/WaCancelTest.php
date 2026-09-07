@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Filament\Admin\Pages\WaNotificationLog;
 use App\Models\User;
 use App\Models\WaSendLog;
-use App\Services\FonnteApiService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -23,8 +22,8 @@ class WaCancelTest extends TestCase
     {
         $admin = User::factory()->create()->assignRole('admin');
         $log = WaSendLog::factory()->create([
-            'status'            => 'pending',
-            'fonnte_message_id' => null,
+            'status' => 'pending',
+            'provider_message_id' => null,
         ]);
 
         Livewire::actingAs($admin)
@@ -32,33 +31,26 @@ class WaCancelTest extends TestCase
             ->callTableAction('cancel', $log);
 
         $this->assertDatabaseHas('wa_send_logs', [
-            'id'     => $log->id,
+            'id' => $log->id,
             'status' => 'cancelled',
         ]);
     }
 
-    public function test_admin_can_cancel_queued_log_and_calls_fonnte_delete(): void
+    public function test_queued_log_cannot_be_cancelled_because_provider_has_accepted_it(): void
     {
         $admin = User::factory()->create()->assignRole('admin');
         $log = WaSendLog::factory()->create([
-            'status'            => 'queued',
-            'fonnte_message_id' => '80367170',
+            'status' => 'queued',
+            'provider_message_id' => '01HZMSG001',
         ]);
-
-        $this->mock(FonnteApiService::class, function ($mock) {
-            $mock->shouldReceive('deleteMessage')
-                ->once()
-                ->with('80367170')
-                ->andReturn(true);
-        });
 
         Livewire::actingAs($admin)
             ->test(WaNotificationLog::class)
-            ->callTableAction('cancel', $log);
+            ->assertTableActionHidden('cancel', $log);
 
         $this->assertDatabaseHas('wa_send_logs', [
-            'id'     => $log->id,
-            'status' => 'cancelled',
+            'id' => $log->id,
+            'status' => 'queued',
         ]);
     }
 }

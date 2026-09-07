@@ -2,20 +2,23 @@
 
 namespace App\Filament\Unit\Resources\DailyInputResource\Pages;
 
+use App\Filament\Concerns\HasOrderedFormActions;
 use App\Filament\Unit\Resources\DailyInputResource;
 use App\Models\DailyInput;
+use App\Models\IndicatorUnitMapping;
 use App\Models\SubmissionPeriod;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
-use App\Filament\Concerns\HasOrderedFormActions;
 
 class CreateDailyInput extends CreateRecord
 {
     use HasOrderedFormActions;
+
     protected static string $resource = DailyInputResource::class;
 
     protected static bool $canCreateAnother = false;
@@ -49,8 +52,8 @@ class CreateDailyInput extends CreateRecord
         }
 
         // Check period is open for this mapping's unit + month/year
-        /** @var \App\Models\IndicatorUnitMapping|null $mapping */
-        $mapping = \App\Models\IndicatorUnitMapping::find($data['mapping_id']);
+        /** @var IndicatorUnitMapping|null $mapping */
+        $mapping = IndicatorUnitMapping::find($data['mapping_id']);
 
         if (! $mapping) {
             throw ValidationException::withMessages([
@@ -58,7 +61,7 @@ class CreateDailyInput extends CreateRecord
             ]);
         }
 
-        $date = \Illuminate\Support\Carbon::parse($data['input_date']);
+        $date = Carbon::parse($data['input_date']);
 
         $periodOpen = SubmissionPeriod::where('unit_id', $mapping->unit_id)
             ->where('period_month', $date->month)

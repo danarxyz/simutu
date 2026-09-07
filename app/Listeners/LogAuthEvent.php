@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Models\User;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -10,6 +11,7 @@ class LogAuthEvent
 {
     // Filament may fire Login event twice in one request — dedupe with static flag
     private static bool $loginLogged = false;
+
     private static bool $logoutLogged = false;
 
     public function handleLogin(Login $event): void
@@ -22,7 +24,7 @@ class LogAuthEvent
         activity('auth')
             ->causedBy($event->user)
             ->withProperties([
-                'ip'         => request()->ip(),
+                'ip' => request()->ip(),
                 'user_agent' => request()->userAgent(),
             ])
             ->log('login');
@@ -31,16 +33,16 @@ class LogAuthEvent
     public function handleFailed(Failed $event): void
     {
         $identifier = $event->credentials['username'] ?? $event->credentials['email'] ?? null;
-        $dbUser     = $identifier
-            ? \App\Models\User::where('username', $identifier)->orWhere('nip', $identifier)->first()
+        $dbUser = $identifier
+            ? User::where('username', $identifier)->orWhere('nip', $identifier)->first()
             : null;
 
         activity('auth')
-            ->performedOn($dbUser ?? new \App\Models\User)
+            ->performedOn($dbUser ?? new User)
             ->withProperties([
-                'ip'              => request()->ip(),
-                'identifier'      => $identifier,
-                'attempts'        => $dbUser?->failed_login_attempts ?? 0,
+                'ip' => request()->ip(),
+                'identifier' => $identifier,
+                'attempts' => $dbUser?->failed_login_attempts ?? 0,
                 'soft_lock_count' => $dbUser?->soft_lock_count ?? 0,
             ])
             ->log('login_failed');
@@ -50,8 +52,8 @@ class LogAuthEvent
             activity('auth')
                 ->performedOn($dbUser)
                 ->withProperties([
-                    'ip'              => request()->ip(),
-                    'attempts'        => $dbUser->failed_login_attempts,
+                    'ip' => request()->ip(),
+                    'attempts' => $dbUser->failed_login_attempts,
                     'soft_lock_count' => $dbUser->soft_lock_count,
                     'lock_expires_at' => $dbUser->lock_expires_at?->toIso8601String(),
                 ])

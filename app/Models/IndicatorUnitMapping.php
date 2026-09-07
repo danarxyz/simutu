@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[ScopedBy([UnitScope::class])]
@@ -31,7 +32,7 @@ class IndicatorUnitMapping extends Model
         return LogOptions::defaults()->useLogName('master')->logAll()->logOnlyDirty();
     }
 
-    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $eventName): void
+    public function tapActivity(Activity $activity, string $eventName): void
     {
         $indicatorTitle = $this->bookIndicator?->indicator?->judul_indikator ?? 'Indikator';
         $unitName = $this->unit?->name ?? 'Unit';

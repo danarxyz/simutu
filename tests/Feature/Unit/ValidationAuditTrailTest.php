@@ -11,8 +11,8 @@ use App\Models\IndicatorValidation;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
-use App\Services\Wa\WaCircuitBreaker;
 use App\Services\ValidationService;
+use App\Services\Wa\WaCircuitBreaker;
 use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -165,7 +165,7 @@ class ValidationAuditTrailTest extends TestCase
 
     public function test_submit_returns_false_when_wa_token_not_configured(): void
     {
-        config(['services.fonnte.token' => null]);
+        config(['services.kaiwa.api_key' => null, 'services.kaiwa.device_id' => null]);
 
         $this->fillMayInputs();
         $period = SubmissionPeriod::create([
@@ -184,7 +184,7 @@ class ValidationAuditTrailTest extends TestCase
 
     public function test_submit_returns_false_when_wa_circuit_breaker_open(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Http::fake();
         app(WaCircuitBreaker::class)->open('poll:device_connection_failed');
 
@@ -205,7 +205,7 @@ class ValidationAuditTrailTest extends TestCase
 
     public function test_submit_returns_true_when_wa_healthy(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Http::fake();
 
         $this->fillMayInputs();

@@ -24,9 +24,11 @@ class ManajemenReadonlyTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $manajemen;
+
     private User $admin;
 
     protected function setUp(): void

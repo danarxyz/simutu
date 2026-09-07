@@ -199,8 +199,14 @@ return [
          * You may optionally indicate a specific cache driver to use for permission and
          * role caching using any of the `store` drivers listed in the cache.php config
          * file. Using 'default' here means to use the `default` set in cache.php.
+         *
+         * Dibuat bisa ditimpa lewat env supaya test bisa memakai store array.
+         * Pemetaan redis -> array di config/cache.php bersyarat APP_ENV ===
+         * 'testing', tapi env('APP_ENV') tetap terbaca 'local' saat test karena
+         * .env menimpa balik nilai dari phpunit.xml, sehingga syarat itu tidak
+         * pernah terpenuhi dan cache permission menembus ke Redis sungguhan.
          */
 
-        'store' => 'redis',
+        'store' => env('PERMISSION_CACHE_STORE', 'redis'),
     ],
 ];

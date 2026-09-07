@@ -6,13 +6,15 @@ use App\Filament\Admin\Resources\AtlRecordResource\Pages;
 use App\Models\AtlRecord;
 use App\Models\Scopes\MappingUnitScope;
 use App\Models\Unit;
+use App\Services\LaporanService;
+use Carbon\Carbon;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Actions\Action;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -77,23 +79,23 @@ class AtlRecordResource extends Resource
                     ->searchable(),
                 TextColumn::make('period_label')
                     ->label('Periode')
-                    ->state(fn (AtlRecord $r): string => sprintf("%02d/%04d", $r->period_month, $r->period_year)),
+                    ->state(fn (AtlRecord $r): string => sprintf('%02d/%04d', $r->period_month, $r->period_year)),
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
                     ->color(fn ($state) => match ($state?->value ?? $state) {
-                        'pending'   => 'warning',
+                        'pending' => 'warning',
                         'submitted' => 'info',
-                        'reviewed'  => 'success',
-                        'returned'  => 'danger',
-                        default     => 'gray',
+                        'reviewed' => 'success',
+                        'returned' => 'danger',
+                        default => 'gray',
                     })
                     ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
-                        'pending'   => 'Belum diisi',
+                        'pending' => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
-                        'reviewed'  => 'Diverifikasi',
-                        'returned'  => 'Ada masukan',
-                        default     => $state,
+                        'reviewed' => 'Diverifikasi',
+                        'returned' => 'Ada masukan',
+                        default => $state,
                     }),
                 TextColumn::make('submitted_at')
                     ->label('Disubmit')
@@ -105,10 +107,10 @@ class AtlRecordResource extends Resource
                     ->label('Status')
                     ->indicator('Status')
                     ->options([
-                        'pending'   => 'Belum diisi',
+                        'pending' => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
-                        'reviewed'  => 'Diverifikasi',
-                        'returned'  => 'Ada masukan',
+                        'reviewed' => 'Diverifikasi',
+                        'returned' => 'Ada masukan',
                     ]),
                 SelectFilter::make('period_year')
                     ->label('Tahun')
@@ -123,20 +125,19 @@ class AtlRecordResource extends Resource
                 SelectFilter::make('period_month')
                     ->label('Bulan')
                     ->indicator('Bulan')
-                    ->options(collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all())
+                    ->options(collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all())
                     ->default((string) now()->subMonth()->month),
                 SelectFilter::make('unit')
                     ->label('Unit')
                     ->indicator('Unit')
                     ->options(fn () => Unit::orderBy('name')->pluck('name', 'id')->toArray())
-                    ->query(fn (Builder $query, array $data) =>
-                        $query->when(
-                            $data['value'] ?? null,
-                            fn (Builder $q, $unitId) => $q->whereHas(
-                                'mapping',
-                                fn (Builder $q2) => $q2->where('unit_id', $unitId)
-                            )
+                    ->query(fn (Builder $query, array $data) => $query->when(
+                        $data['value'] ?? null,
+                        fn (Builder $q, $unitId) => $q->whereHas(
+                            'mapping',
+                            fn (Builder $q2) => $q2->where('unit_id', $unitId)
                         )
+                    )
                     ),
             ])
             ->filtersTriggerAction(
@@ -167,23 +168,23 @@ class AtlRecordResource extends Resource
                     TextEntry::make('mapping.bookIndicator.indicator.judul_indikator')->label('Indikator'),
                     TextEntry::make('period_label')
                         ->label('Periode')
-                        ->state(fn (AtlRecord $r) => \Carbon\Carbon::createFromDate($r->period_year, $r->period_month, 1)->locale('id')->isoFormat('MMMM YYYY')),
+                        ->state(fn (AtlRecord $r) => Carbon::createFromDate($r->period_year, $r->period_month, 1)->locale('id')->isoFormat('MMMM YYYY')),
                     TextEntry::make('status')
                         ->label('Status ATL')
                         ->badge()
                         ->color(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'warning',
+                            'pending' => 'warning',
                             'submitted' => 'success',
-                            'reviewed'  => 'info',
-                            'returned'  => 'danger',
-                            default     => 'gray',
+                            'reviewed' => 'info',
+                            'returned' => 'danger',
+                            default => 'gray',
                         })
                         ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'Belum diisi',
+                            'pending' => 'Belum diisi',
                             'submitted' => 'Menunggu tinjauan',
-                            'reviewed'  => 'Diverifikasi',
-                            'returned'  => 'Ada masukan',
-                            default     => $state,
+                            'reviewed' => 'Diverifikasi',
+                            'returned' => 'Ada masukan',
+                            default => $state,
                         }),
                     TextEntry::make('submittedBy.name')->label('Diisi oleh')->placeholder('—'),
                     TextEntry::make('submitted_at')->label('Diisi pada')->dateTime('d/m/Y H:i')->placeholder('—'),
@@ -196,17 +197,21 @@ class AtlRecordResource extends Resource
                         ->state(function (AtlRecord $r): string {
                             $snapshot = $r->mapping?->bookIndicator?->snapshot_data ?? [];
                             $target = $snapshot['target_pencapaian'] ?? null;
-                            $type   = $snapshot['target_type'] ?? 'maximize';
-                            if ($target === null) return '—';
+                            $type = $snapshot['target_type'] ?? 'maximize';
+                            if ($target === null) {
+                                return '—';
+                            }
                             $symbol = $type === 'maximize' ? '≥' : '≤';
+
                             return "{$symbol} {$target}%";
                         }),
                     TextEntry::make('capaian')
                         ->label('Capaian bulan itu')
                         ->state(function (AtlRecord $r): string {
-                            $capaian = app(\App\Services\LaporanService::class)
+                            $capaian = app(LaporanService::class)
                                 ->getCapaianBulanan($r->mapping_id, $r->period_year, $r->period_month);
                             $persen = $capaian['capaian_persen'];
+
                             return $persen !== null ? "{$persen}%" : '—';
                         }),
                     TextEntry::make('capaian_status')
@@ -230,7 +235,7 @@ class AtlRecordResource extends Resource
     {
         return [
             'index' => Pages\ListAtlRecords::route('/'),
-            'view'  => Pages\ViewAtlRecord::route('/{record}'),
+            'view' => Pages\ViewAtlRecord::route('/{record}'),
         ];
     }
 }

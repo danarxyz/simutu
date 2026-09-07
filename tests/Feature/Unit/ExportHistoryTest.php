@@ -21,9 +21,11 @@ class ExportHistoryTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $manager;
+
     private User $operator;
 
     protected function setUp(): void
@@ -96,8 +98,8 @@ class ExportHistoryTest extends TestCase
 
         $export = Export::factory()->create([
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_pdf',
-            'status'  => ExportStatus::Ready,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Ready,
             'filters' => ['tahun' => now()->year],
         ]);
 
@@ -115,8 +117,8 @@ class ExportHistoryTest extends TestCase
 
         $export = Export::factory()->create([
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_excel',
-            'status'  => ExportStatus::Ready,
+            'type' => 'laporan_unit_excel',
+            'status' => ExportStatus::Ready,
             'filters' => ['tahun' => now()->year],
         ]);
 
@@ -134,8 +136,8 @@ class ExportHistoryTest extends TestCase
 
         $export = Export::factory()->create([
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_pdf',
-            'status'  => ExportStatus::Ready,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Ready,
             'filters' => ['tahun' => now()->year],
         ]);
 
@@ -146,8 +148,8 @@ class ExportHistoryTest extends TestCase
         $this->assertDatabaseCount('exports', 2);
         $this->assertDatabaseHas('exports', [
             'user_id' => $this->manager->id,
-            'type'    => 'laporan_unit_pdf',
-            'status'  => ExportStatus::Processing->value,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Processing->value,
         ]);
     }
 
@@ -157,7 +159,7 @@ class ExportHistoryTest extends TestCase
     {
         $export = Export::factory()->create([
             'user_id' => $this->manager->id,
-            'status'  => ExportStatus::Processing,
+            'status' => ExportStatus::Processing,
         ]);
 
         $this->actingAs($this->manager);
@@ -175,7 +177,7 @@ class ExportHistoryTest extends TestCase
     {
         $export = Export::factory()->create([
             'user_id' => $this->manager->id,
-            'status'  => ExportStatus::Processing,
+            'status' => ExportStatus::Processing,
         ]);
 
         $this->actingAs($this->manager);

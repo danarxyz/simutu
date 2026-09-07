@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,7 +16,7 @@ class SignatureRole extends Model
     {
         return [
             'active_since' => 'datetime',
-            'sort_order'   => 'integer',
+            'sort_order' => 'integer',
         ];
     }
 
@@ -30,7 +31,7 @@ class SignatureRole extends Model
     }
 
     /** Returns all slots applicable to a given export type, ordered by sort_order. */
-    public static function forExportType(string $type): \Illuminate\Database\Eloquent\Collection
+    public static function forExportType(string $type): Collection
     {
         return static::with('user')
             ->where(fn ($q) => $q->where('applies_to', $type)->orWhere('applies_to', 'all'))

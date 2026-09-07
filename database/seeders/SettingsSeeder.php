@@ -40,13 +40,18 @@ class SettingsSeeder extends Seeder
         );
 
         Setting::firstOrCreate(
-            ['key' => 'fonnte_token'],
-            ['value' => '', 'description' => 'Token API Fonnte untuk pengiriman WhatsApp (diatur dari Pengaturan Sistem)']
+            ['key' => 'kaiwa_api_key'],
+            ['value' => '', 'description' => 'API key KaiwaAI untuk pengiriman WhatsApp (diatur dari Pengaturan Sistem)']
         );
 
         Setting::firstOrCreate(
-            ['key' => 'fonnte_webhook_secret'],
-            ['value' => '', 'description' => 'Secret URL webhook Fonnte, dibuat otomatis saat token diganti']
+            ['key' => 'kaiwa_device_id'],
+            ['value' => '', 'description' => 'ID perangkat WhatsApp di KaiwaAI (diatur dari Pengaturan Sistem)']
+        );
+
+        Setting::firstOrCreate(
+            ['key' => 'wa_webhook_secret'],
+            ['value' => '', 'description' => 'Secret URL webhook WhatsApp, dibuat otomatis saat koneksi disiapkan']
         );
     }
 }

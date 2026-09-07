@@ -1,8 +1,8 @@
 <?php
 
+use App\Models\WaNotificationRule;
+use App\Models\WaTemplate;
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -11,15 +11,15 @@ return new class extends Migration
      */
     public function up(): void
     {
-        $template = \App\Models\WaTemplate::where('event_type', 'admin_data_edited')->first();
+        $template = WaTemplate::where('event_type', 'admin_data_edited')->first();
 
         if ($template && $template->rules()->count() === 0) {
-            \App\Models\WaNotificationRule::create([
+            WaNotificationRule::create([
                 'wa_template_id' => $template->id,
-                'recipients'     => ['type' => 'pic'],
-                'timing'         => null,
-                'conditions'     => null,
-                'is_active'      => true,
+                'recipients' => ['type' => 'pic'],
+                'timing' => null,
+                'conditions' => null,
+                'is_active' => true,
             ]);
         }
     }

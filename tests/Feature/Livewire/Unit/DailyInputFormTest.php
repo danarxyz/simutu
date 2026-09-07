@@ -19,23 +19,25 @@ class DailyInputFormTest extends TestCase
     use RefreshDatabase;
 
     protected $user;
+
     protected $unit;
+
     protected $mapping;
 
     protected function setUp(): void
     {
         parent::setUp();
-        
+
         $this->user = User::factory()->create();
         $this->unit = Unit::factory()->create();
-        
+
         // Attach user to unit
         $this->user->units()->attach($this->unit->id);
         $this->actingAs($this->user);
 
         $book = Book::factory()->create(['status' => 'active', 'year' => now()->year]);
         $indicator = Indicator::factory()->create();
-        
+
         $bookIndicator = BookIndicator::create([
             'book_id' => $book->id,
             'indicator_id' => $indicator->id,
@@ -46,7 +48,7 @@ class DailyInputFormTest extends TestCase
             'book_indicator_id' => $bookIndicator->id,
             'unit_id' => $this->unit->id,
         ]);
-        
+
         // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan;
         // updateOrCreate hanya memastikan is_open sesuai kebutuhan test.
         SubmissionPeriod::updateOrCreate([

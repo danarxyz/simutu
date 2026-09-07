@@ -105,18 +105,18 @@ class PdsaRecordResource extends Resource
                     ->label('Status')
                     ->badge()
                     ->color(fn ($state) => match ($state?->value ?? $state) {
-                        'pending'   => 'warning',
+                        'pending' => 'warning',
                         'submitted' => 'success',
-                        'reviewed'  => 'info',
-                        'returned'  => 'danger',
-                        default     => 'gray',
+                        'reviewed' => 'info',
+                        'returned' => 'danger',
+                        default => 'gray',
                     })
                     ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
-                        'pending'   => 'Belum diisi',
+                        'pending' => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
-                        'reviewed'  => 'Diverifikasi',
-                        'returned'  => 'Ada masukan',
-                        default     => $state,
+                        'reviewed' => 'Diverifikasi',
+                        'returned' => 'Ada masukan',
+                        default => $state,
                     }),
                 TextColumn::make('submitted_at')
                     ->label('Disubmit')
@@ -128,10 +128,10 @@ class PdsaRecordResource extends Resource
                     ->label('Status')
                     ->indicator('Status')
                     ->options([
-                        'pending'   => 'Belum diisi',
+                        'pending' => 'Belum diisi',
                         'submitted' => 'Menunggu tinjauan',
-                        'reviewed'  => 'Diverifikasi',
-                        'returned'  => 'Ada masukan',
+                        'reviewed' => 'Diverifikasi',
+                        'returned' => 'Ada masukan',
                     ]),
                 SelectFilter::make('trigger_year_start')
                     ->label('Tahun')
@@ -152,14 +152,13 @@ class PdsaRecordResource extends Resource
                     ->label('Unit')
                     ->indicator('Unit')
                     ->options(fn () => Unit::orderBy('name')->pluck('name', 'id')->toArray())
-                    ->query(fn (Builder $query, array $data) =>
-                        $query->when(
-                            $data['value'] ?? null,
-                            fn (Builder $q, $unitId) => $q->whereHas(
-                                'mapping',
-                                fn (Builder $q2) => $q2->where('unit_id', $unitId)
-                            )
+                    ->query(fn (Builder $query, array $data) => $query->when(
+                        $data['value'] ?? null,
+                        fn (Builder $q, $unitId) => $q->whereHas(
+                            'mapping',
+                            fn (Builder $q2) => $q2->where('unit_id', $unitId)
                         )
+                    )
                     ),
             ])
             ->emptyStateHeading('Tidak ada dokumen PDSA')
@@ -182,25 +181,26 @@ class PdsaRecordResource extends Resource
                         ->color('gray')
                         ->action(function (Collection $records) {
                             $reviewedIds = $records->where('status', 'reviewed')->pluck('id')->toArray();
-                            
+
                             if (empty($reviewedIds)) {
                                 Notification::make()
                                     ->title('Tidak ada dokumen yang dapat dicetak')
                                     ->body('Pilih setidaknya satu dokumen berstatus "Diverifikasi". Dokumen dengan status lain tidak akan dicetak.')
                                     ->duration(5000)->warning()
                                     ->send();
+
                                 return;
                             }
-                            
+
                             ExportPdsaPdfJob::dispatch(
                                 auth()->id(),
                                 $reviewedIds,
                                 auth()->id()
                             );
-                            
+
                             Notification::make()
                                 ->title('Export PDSA diproses')
-                                ->body(count($reviewedIds) . ' dokumen sedang di-generate. Notifikasi akan dikirim saat selesai.')
+                                ->body(count($reviewedIds).' dokumen sedang di-generate. Notifikasi akan dikirim saat selesai.')
                                 ->duration(4000)->info()
                                 ->send();
                         })
@@ -227,18 +227,18 @@ class PdsaRecordResource extends Resource
                         ->label('Status')
                         ->badge()
                         ->color(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'warning',
+                            'pending' => 'warning',
                             'submitted' => 'success',
-                            'reviewed'  => 'info',
-                            'returned'  => 'danger',
-                            default     => 'gray',
+                            'reviewed' => 'info',
+                            'returned' => 'danger',
+                            default => 'gray',
                         })
                         ->formatStateUsing(fn ($state) => match ($state?->value ?? $state) {
-                            'pending'   => 'Belum diisi',
+                            'pending' => 'Belum diisi',
                             'submitted' => 'Menunggu tinjauan',
-                            'reviewed'  => 'Diverifikasi',
-                            'returned'  => 'Ada masukan',
-                            default     => $state,
+                            'reviewed' => 'Diverifikasi',
+                            'returned' => 'Ada masukan',
+                            default => $state,
                         }),
                     TextEntry::make('submittedBy.name')->label('Disubmit Oleh')->placeholder('—'),
                     TextEntry::make('submitted_at')->label('Waktu Submit')->dateTime('d/m/Y H:i')->placeholder('—'),
@@ -266,7 +266,7 @@ class PdsaRecordResource extends Resource
     {
         return [
             'index' => Pages\ListPdsaRecords::route('/'),
-            'view'  => Pages\ViewPdsaRecord::route('/{record}'),
+            'view' => Pages\ViewPdsaRecord::route('/{record}'),
         ];
     }
 }

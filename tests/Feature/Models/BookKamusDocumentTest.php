@@ -21,7 +21,8 @@ class BookKamusDocumentTest extends TestCase
     private function adminUser(): User
     {
         $user = User::factory()->create();
-        $user->assignRole("admin");
+        $user->assignRole('admin');
+
         return $user;
     }
 
@@ -32,17 +33,17 @@ class BookKamusDocumentTest extends TestCase
 
         $doc = BookKamusDocument::createForUpload(
             book: $book,
-            documentType: "cover",
-            filePath: "kamus/documents/1/rs/cover/20260624-104233-8f4b2a8d.pdf",
-            originalName: "Cover Kamus RS 2026.pdf",
+            documentType: 'cover',
+            filePath: 'kamus/documents/1/rs/cover/20260624-104233-8f4b2a8d.pdf',
+            originalName: 'Cover Kamus RS 2026.pdf',
             fileSize: 1200000,
             pageCount: 1,
             uploadedBy: $user->id,
         );
 
-        $this->assertEquals("active", $doc->status);
-        $this->assertEquals("cover", $doc->document_type);
-        $this->assertEquals("rs", $doc->jenis_kamus);
+        $this->assertEquals('active', $doc->status);
+        $this->assertEquals('cover', $doc->document_type);
+        $this->assertEquals('rs', $doc->jenis_kamus);
     }
 
     public function test_active_for_returns_latest_active(): void
@@ -50,8 +51,8 @@ class BookKamusDocumentTest extends TestCase
         $book = Book::factory()->create();
         $user = $this->adminUser();
 
-        $doc   = BookKamusDocument::createForUpload($book, "cover", "path/a.pdf", "a.pdf", 1000, 1, $user->id);
-        $found = BookKamusDocument::activeFor($book, "cover");
+        $doc = BookKamusDocument::createForUpload($book, 'cover', 'path/a.pdf', 'a.pdf', 1000, 1, $user->id);
+        $found = BookKamusDocument::activeFor($book, 'cover');
 
         $this->assertEquals($doc->id, $found->id);
     }
@@ -61,12 +62,12 @@ class BookKamusDocumentTest extends TestCase
         $book = Book::factory()->create();
         $user = $this->adminUser();
 
-        $old = BookKamusDocument::createForUpload($book, "cover", "path/old.pdf", "old.pdf", 1000, 1, $user->id);
-        $new = BookKamusDocument::replaceDocument($old, "path/new.pdf", "new.pdf", 2000, 1, $user->id);
+        $old = BookKamusDocument::createForUpload($book, 'cover', 'path/old.pdf', 'old.pdf', 1000, 1, $user->id);
+        $new = BookKamusDocument::replaceDocument($old, 'path/new.pdf', 'new.pdf', 2000, 1, $user->id);
 
         $old->refresh();
-        $this->assertEquals("replaced", $old->status);
-        $this->assertEquals("active", $new->status);
+        $this->assertEquals('replaced', $old->status);
+        $this->assertEquals('active', $new->status);
         $this->assertNotNull($old->replaced_at);
     }
 
@@ -75,14 +76,14 @@ class BookKamusDocumentTest extends TestCase
         $book = Book::factory()->create();
         $user = $this->adminUser();
 
-        BookKamusDocument::createForUpload($book, "cover", "path/cover.pdf", "cover.pdf", 1000, 1, $user->id);
-        BookKamusDocument::createForUpload($book, "approval", "path/approval.pdf", "approval.pdf", 1000, 1, $user->id);
+        BookKamusDocument::createForUpload($book, 'cover', 'path/cover.pdf', 'cover.pdf', 1000, 1, $user->id);
+        BookKamusDocument::createForUpload($book, 'approval', 'path/approval.pdf', 'approval.pdf', 1000, 1, $user->id);
 
         $docs = BookKamusDocument::allActiveForRs($book);
 
-        $this->assertArrayHasKey("cover", $docs->toArray());
-        $this->assertArrayHasKey("approval", $docs->toArray());
-        $this->assertArrayNotHasKey("director_regulation", $docs->toArray());
+        $this->assertArrayHasKey('cover', $docs->toArray());
+        $this->assertArrayHasKey('approval', $docs->toArray());
+        $this->assertArrayNotHasKey('director_regulation', $docs->toArray());
     }
 
     public function test_unique_constraint_prevents_two_active_for_same_slot(): void
@@ -90,10 +91,10 @@ class BookKamusDocumentTest extends TestCase
         $book = Book::factory()->create();
         $user = $this->adminUser();
 
-        BookKamusDocument::createForUpload($book, "cover", "path/a.pdf", "a.pdf", 1000, 1, $user->id);
+        BookKamusDocument::createForUpload($book, 'cover', 'path/a.pdf', 'a.pdf', 1000, 1, $user->id);
 
         $this->expectException(UniqueConstraintViolationException::class);
 
-        BookKamusDocument::createForUpload($book, "cover", "path/b.pdf", "b.pdf", 1000, 1, $user->id);
+        BookKamusDocument::createForUpload($book, 'cover', 'path/b.pdf', 'b.pdf', 1000, 1, $user->id);
     }
 }

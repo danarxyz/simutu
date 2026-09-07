@@ -7,19 +7,21 @@ use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\WaTemplateResource\Pages;
 use App\Models\WaTemplate;
 use App\Services\Wa\WaTemplateSafety;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Schemas\Components\View;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Validation\Rule;
 
 class WaTemplateResource extends Resource
 {
@@ -68,7 +70,7 @@ class WaTemplateResource extends Resource
                     ->maxLength(100)
                     ->helperText('Nama internal untuk identifikasi — tidak tampil ke penerima.')
                     ->rules(fn ($record, $get) => [
-                        \Illuminate\Validation\Rule::unique('wa_templates', 'name')
+                        Rule::unique('wa_templates', 'name')
                             ->where('event_type', $get('event_type'))
                             ->ignore($record?->id),
                     ]),
@@ -82,7 +84,7 @@ class WaTemplateResource extends Resource
             Section::make('Isi Pesan')->schema([
                 View::make('filament.schemas.wa-body-editor')
                     ->viewData(function ($get) {
-                        $eventVal    = $get('event_type');
+                        $eventVal = $get('event_type');
                         $vars = [];
                         if ($eventVal) {
                             foreach (WaEventType::from($eventVal)->varExamples() as $var => $meta) {
@@ -106,18 +108,18 @@ class WaTemplateResource extends Resource
 
                 View::make('filament.schemas.wa-body-preview')
                     ->viewData(function ($get) {
-                        $body     = $get('body');
+                        $body = $get('body');
                         $eventVal = $get('event_type');
-                        $preview  = '';
+                        $preview = '';
 
                         if ($body && $eventVal) {
-                            $event    = WaEventType::from($eventVal);
+                            $event = WaEventType::from($eventVal);
                             $examples = collect($event->varExamples())->map(fn ($m) => $m[1])->all();
-                            $preview  = e($body);
+                            $preview = e($body);
 
                             // Substitusi variabel dengan nilai contoh
                             foreach ($examples as $var => $val) {
-                                $preview = str_replace('{{' . $var . '}}', '<span class="text-primary-700 font-medium">' . e($val) . '</span>', $preview);
+                                $preview = str_replace('{{'.$var.'}}', '<span class="text-primary-700 font-medium">'.e($val).'</span>', $preview);
                             }
 
                             // Render WA formatting syntax → HTML
@@ -146,7 +148,7 @@ class WaTemplateResource extends Resource
             ->emptyStateDescription('Tambahkan template WhatsApp untuk mengaktifkan notifikasi otomatis.')
             ->emptyStateIcon('heroicon-o-chat-bubble-left-ellipsis')
             ->emptyStateActions([
-                \Filament\Actions\Action::make('create')
+                Action::make('create')
                     ->label('Tambah Template')
                     ->url(static::getUrl('create'))
                     ->icon('heroicon-m-plus')
@@ -161,9 +163,9 @@ class WaTemplateResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => Pages\ListWaTemplates::route('/'),
+            'index' => Pages\ListWaTemplates::route('/'),
             'create' => Pages\CreateWaTemplate::route('/create'),
-            'edit'   => Pages\EditWaTemplate::route('/{record}/edit'),
+            'edit' => Pages\EditWaTemplate::route('/{record}/edit'),
         ];
     }
 }

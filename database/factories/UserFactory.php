@@ -28,7 +28,7 @@ class UserFactory extends Factory
             'username' => fake()->unique()->lexify('user_??????????'),
             'email' => fake()->unique()->safeEmail(),
             'password' => static::$password ??= 'password',
-            'phone_number' => '628' . fake()->numerify('#########'),
+            'phone_number' => '628'.fake()->numerify('#########'),
             'signature_path' => 'signatures/dummy.png',
             'nip' => fake()->unique()->numerify('########'),
             'auth_provider' => 'local',
@@ -48,11 +48,11 @@ class UserFactory extends Factory
     public function softLocked(): static
     {
         return $this->state(fn (array $attributes) => [
-            'lock_type'             => 'soft',
-            'locked_at'             => now(),
-            'lock_expires_at'       => now()->addMinutes(10),
+            'lock_type' => 'soft',
+            'locked_at' => now(),
+            'lock_expires_at' => now()->addMinutes(10),
             'failed_login_attempts' => 6,
-            'soft_lock_count'       => 1,
+            'soft_lock_count' => 1,
         ]);
     }
 
@@ -60,7 +60,7 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'password_change_required' => true,
-            'temp_password_set_at'     => now(),
+            'temp_password_set_at' => now(),
             'temp_password_expires_at' => now()->addDays(30),
         ]);
     }

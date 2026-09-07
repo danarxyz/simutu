@@ -15,11 +15,11 @@ class WaTemplateFactory extends Factory
         $eventType = fake()->randomElement(WaEventType::cases());
 
         return [
-            'event_type'     => $eventType,
-            'name'           => fake()->sentence(3),
-            'body'           => 'Halo {{unit_name}}, reminder pengisian data bulan {{month_year}}.',
+            'event_type' => $eventType,
+            'name' => fake()->sentence(3),
+            'body' => 'Halo {{unit_name}}, reminder pengisian data bulan {{month_year}}.',
             'available_vars' => $eventType->availableVars(),
-            'is_active'      => true,
+            'is_active' => true,
         ];
     }
 
@@ -31,7 +31,7 @@ class WaTemplateFactory extends Factory
     public function forEvent(WaEventType $event): static
     {
         return $this->state([
-            'event_type'     => $event,
+            'event_type' => $event,
             'available_vars' => $event->availableVars(),
         ]);
     }

@@ -22,6 +22,7 @@ class GenerateAtlRecordsJobTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private function createActiveMapping(?int $year = null): IndicatorUnitMapping
@@ -33,14 +34,14 @@ class GenerateAtlRecordsJobTest extends TestCase
         $unit = Unit::factory()->create();
 
         $bi = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
 
         return IndicatorUnitMapping::create([
             'book_indicator_id' => $bi->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
     }
 
@@ -80,7 +81,7 @@ class GenerateAtlRecordsJobTest extends TestCase
         $mapping = $this->createActiveMapping();
 
         $evalMonth = now()->month === 1 ? 12 : now()->month - 1;
-        $evalYear  = now()->month === 1 ? now()->year - 1 : now()->year;
+        $evalYear = now()->month === 1 ? now()->year - 1 : now()->year;
 
         $this->mock(LaporanService::class, function ($mock) use ($mapping, $evalYear, $evalMonth) {
             $mock->shouldReceive('getCapaianBulananBulk')
@@ -92,10 +93,10 @@ class GenerateAtlRecordsJobTest extends TestCase
         app(GenerateAtlRecordsJob::class)->handle(app(LaporanService::class));
 
         $this->assertDatabaseHas('atl_records', [
-            'mapping_id'   => $mapping->id,
+            'mapping_id' => $mapping->id,
             'period_month' => $evalMonth,
-            'period_year'  => $evalYear,
-            'status'       => 'pending',
+            'period_year' => $evalYear,
+            'status' => 'pending',
         ]);
     }
 
@@ -106,7 +107,7 @@ class GenerateAtlRecordsJobTest extends TestCase
         $mapping = $this->createActiveMapping();
 
         $evalMonth = now()->month === 1 ? 12 : now()->month - 1;
-        $evalYear  = now()->month === 1 ? now()->year - 1 : now()->year;
+        $evalYear = now()->month === 1 ? now()->year - 1 : now()->year;
 
         $this->mock(LaporanService::class, function ($mock) use ($mapping, $evalYear, $evalMonth) {
             $mock->shouldReceive('getCapaianBulananBulk')
@@ -145,7 +146,7 @@ class GenerateAtlRecordsJobTest extends TestCase
         $mapping = $this->createActiveMapping();
 
         $evalMonth = now()->month === 1 ? 12 : now()->month - 1;
-        $evalYear  = now()->month === 1 ? now()->year - 1 : now()->year;
+        $evalYear = now()->month === 1 ? now()->year - 1 : now()->year;
 
         $this->mock(LaporanService::class, function ($mock) use ($mapping, $evalYear, $evalMonth) {
             $mock->shouldReceive('getCapaianBulananBulk')
@@ -178,7 +179,7 @@ class GenerateAtlRecordsJobTest extends TestCase
         $mapping = $this->createActiveMapping();
 
         $evalMonth = now()->month === 1 ? 12 : now()->month - 1;
-        $evalYear  = now()->month === 1 ? now()->year - 1 : now()->year;
+        $evalYear = now()->month === 1 ? now()->year - 1 : now()->year;
 
         $this->mock(LaporanService::class, function ($mock) use ($mapping, $evalYear, $evalMonth) {
             $mock->shouldReceive('getCapaianBulananBulk')
@@ -190,9 +191,9 @@ class GenerateAtlRecordsJobTest extends TestCase
         app(GenerateAtlRecordsJob::class)->handle(app(LaporanService::class));
 
         $this->assertDatabaseHas('atl_records', [
-            'mapping_id'   => $mapping->id,
+            'mapping_id' => $mapping->id,
             'period_month' => $evalMonth,
-            'period_year'  => $evalYear,
+            'period_year' => $evalYear,
         ]);
     }
 
@@ -216,7 +217,7 @@ class GenerateAtlRecordsJobTest extends TestCase
         $manager->units()->attach($mapping->unit_id);
 
         $evalMonth = now()->month === 1 ? 12 : now()->month - 1;
-        $evalYear  = now()->month === 1 ? now()->year - 1 : now()->year;
+        $evalYear = now()->month === 1 ? now()->year - 1 : now()->year;
 
         $this->mock(LaporanService::class, function ($mock) use ($mapping, $evalYear, $evalMonth) {
             $mock->shouldReceive('getCapaianBulananBulk')
@@ -287,14 +288,14 @@ class GenerateAtlRecordsJobTest extends TestCase
         $unit = Unit::factory()->create();
 
         $bi = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
 
         IndicatorUnitMapping::create([
             'book_indicator_id' => $bi->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
         $this->mock(LaporanService::class, function ($mock) {

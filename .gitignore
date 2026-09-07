@@ -83,3 +83,8 @@ jurnaluntuklaporanmagang/
 .vite/
 .github/copilot-instructions.md
 
+
+# Salinan .env (mis. .env.bak-1786348628) — berisi APP_KEY, DB_PASSWORD, dsb.
+.env.bak*
+.env.*.bak
+*.env.bak

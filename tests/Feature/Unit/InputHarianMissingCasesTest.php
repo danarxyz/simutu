@@ -20,6 +20,7 @@ class InputHarianMissingCasesTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     /**
@@ -78,7 +79,7 @@ class InputHarianMissingCasesTest extends TestCase
         // No SubmissionPeriod exists for the future month → is_locked = true on mount
         Livewire::test(DailyInputForm::class, [
             'mapping_id' => $mapping->id,
-            'date'       => $futureDate,
+            'date' => $futureDate,
         ])
             ->assertSet('is_locked', true)
             ->set('numerator_value', 5)
@@ -116,7 +117,7 @@ class InputHarianMissingCasesTest extends TestCase
 
         Livewire::test(DailyInputForm::class, [
             'mapping_id' => $mapping->id,
-            'date'       => now()->toDateString(),
+            'date' => now()->toDateString(),
         ])
             ->assertSet('is_locked', false)
             ->set('numerator_value', 7)
@@ -125,8 +126,8 @@ class InputHarianMissingCasesTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('daily_inputs', [
-            'mapping_id'       => $mapping->id,
-            'numerator_value'  => 7,
+            'mapping_id' => $mapping->id,
+            'numerator_value' => 7,
             'denominator_value' => 10,
         ]);
     }
@@ -140,7 +141,7 @@ class InputHarianMissingCasesTest extends TestCase
 
         Livewire::test(DailyInputForm::class, [
             'mapping_id' => $mapping->id,
-            'date'       => now()->toDateString(),
+            'date' => now()->toDateString(),
         ])
             ->set('numerator_value', 15)
             ->set('denominator_value', 10)

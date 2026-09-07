@@ -73,13 +73,13 @@ class CheckWaScheduleJob implements ShouldQueue
 
                         if ($today->isSameDay($targetDate)) {
                             $unit = $period->unit;
-                            $pic  = $unit->picUser;
+                            $pic = $unit->picUser;
 
                             $context = [
-                                'unit_name'        => $unit->name,
-                                'pic_name'         => $pic?->name ?? '',
-                                'deadline'         => $deadline->format('d/m/Y'),
-                                'month_year'       => Carbon::create($period->period_year, $period->period_month, 1)
+                                'unit_name' => $unit->name,
+                                'pic_name' => $pic?->name ?? '',
+                                'deadline' => $deadline->format('d/m/Y'),
+                                'month_year' => Carbon::create($period->period_year, $period->period_month, 1)
                                     ->translatedFormat('F Y'),
                                 'incomplete_count' => '',
                             ];

@@ -73,7 +73,13 @@ return [
         ],
 
         'redis' => [
-            'driver' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
+            // Selama pengujian store ini dipaksa ke array supaya tidak ada
+            // koneksi ke Redis sungguhan. Syaratnya membaca CACHE_STORE, bukan
+            // APP_ENV: phpunit.xml memang menyetel APP_ENV=testing, tapi .env
+            // menimpanya balik sehingga env('APP_ENV') tetap 'local' dan
+            // pengecekan itu tidak pernah benar. CACHE_STORE tidak ada di .env,
+            // jadi nilai dari phpunit.xml lolos utuh.
+            'driver' => env('CACHE_STORE') === 'array' ? 'array' : 'redis',
             'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
         ],

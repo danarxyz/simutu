@@ -10,7 +10,6 @@ use App\Filament\Admin\Widgets\WaTrafficChartWidget;
 use App\Jobs\RetryWaMessages;
 use App\Models\Unit;
 use App\Models\WaSendLog;
-use App\Services\FonnteApiService;
 use App\Services\Wa\WaFailureClassifier;
 use App\Services\Wa\WaFailureGuidanceService;
 use Filament\Actions\Action;
@@ -29,7 +28,6 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Log;
 
 class WaNotificationLog extends Page implements HasSchemas, HasTable
 {
@@ -170,8 +168,8 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                     })
                     ->toggleable(),
 
-                TextColumn::make('fonnte_message_id')
-                    ->label('ID Fonnte')
+                TextColumn::make('provider_message_id')
+                    ->label('ID Pesan')
                     ->fontFamily('mono')
                     ->copyable()
                     ->default('—')
@@ -254,22 +252,16 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
                     ->requiresConfirmation()
-                    ->visible(fn ($record) => in_array($record->status, ['pending', 'queued', 'held'], true))
+                    // Status 'queued' berarti pesan sudah diterima layanan WhatsApp dan
+                    // tidak bisa ditarik lagi, jadi tombolnya tidak ditampilkan agar
+                    // tidak menjanjikan pembatalan yang tak mungkin terjadi.
+                    ->visible(fn ($record) => in_array($record->status, ['pending', 'held'], true))
                     ->action(function ($record) {
                         $fresh = $record->fresh();
-                        if (! in_array($fresh->status, ['pending', 'queued', 'held'], true)) {
+                        if (! in_array($fresh->status, ['pending', 'held'], true)) {
                             Notification::make()->title('Status sudah berubah.')->warning()->send();
 
                             return;
-                        }
-                        if ($fresh->status === 'queued' && $fresh->fonnte_message_id) {
-                            $deleted = app(FonnteApiService::class)->deleteMessage($fresh->fonnte_message_id);
-                            if (! $deleted) {
-                                Log::warning('WaCancel: Fonnte deleteMessage failed', [
-                                    'log_id' => $fresh->id,
-                                    'fonnte_message_id' => $fresh->fonnte_message_id,
-                                ]);
-                            }
                         }
                         $fresh->update(['status' => 'cancelled']);
                         Notification::make()->title('Pengiriman dibatalkan.')->success()->send();

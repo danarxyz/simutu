@@ -21,6 +21,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\View\View;
 use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
 
@@ -31,7 +32,7 @@ class BookIndicatorsRelationManager extends RelationManager
 
     protected static ?string $title = 'Indikator dalam Buku';
 
-    public function placeholder(): \Illuminate\View\View
+    public function placeholder(): View
     {
         return view('livewire.placeholders.book-indicators-skeleton');
     }

@@ -17,9 +17,9 @@ use Illuminate\Support\Facades\Redis;
 /**
  * Memulihkan log WA yang macet di status 'sending'.
  *
- * Penyebab umum: worker mati atau koneksi ke Fonnte terputus SETELAH pesan
- * diterima server WA tapi SEBELUM hasil tersimpan, sehingga fonnte_message_id
- * tidak pernah terisi. Karena webhook Fonnte mencocokkan via fonnte_message_id,
+ * Penyebab umum: worker mati atau koneksi ke layanan WhatsApp terputus SETELAH pesan
+ * diterima server WA tapi SEBELUM hasil tersimpan, sehingga provider_message_id
+ * tidak pernah terisi. Karena webhook provider mencocokkan via provider_message_id,
  * baris seperti ini tidak akan pernah berpindah status secara otomatis.
  *
  * Job ini menandai baris yang stuck sebagai 'failed' untuk ditinjau admin.

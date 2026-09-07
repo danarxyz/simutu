@@ -10,19 +10,21 @@ use Illuminate\Support\Facades\Hash;
 class AuthLockService
 {
     private int $softLockThreshold;
+
     private int $adminAlertAfterCycles;
+
     private int $softLockMinutes;
 
     public function __construct()
     {
-        $this->softLockThreshold    = (int) config('auth.soft_lock_threshold', 6);
+        $this->softLockThreshold = (int) config('auth.soft_lock_threshold', 6);
         $this->adminAlertAfterCycles = (int) config('auth.alert_after_soft_cycles', 3);
-        $this->softLockMinutes      = (int) config('auth.soft_lock_minutes', 15);
+        $this->softLockMinutes = (int) config('auth.soft_lock_minutes', 15);
     }
 
     public function generateTempPassword(): string
     {
-        return 'SIMTMP' . str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        return 'SIMTMP'.str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     }
 
     public function recordFailedAttempt(User $user): void
@@ -42,21 +44,21 @@ class AuthLockService
 
         $user->forceFill([
             'failed_login_attempts' => $this->softLockThreshold,
-            'soft_lock_count'       => $newSoftLockCount,
-            'lock_type'             => 'soft',
-            'locked_at'             => now(),
-            'lock_expires_at'       => now()->addMinutes($this->softLockMinutes),
+            'soft_lock_count' => $newSoftLockCount,
+            'lock_type' => 'soft',
+            'locked_at' => now(),
+            'lock_expires_at' => now()->addMinutes($this->softLockMinutes),
         ])->save();
     }
 
     public function resetLock(User $user): void
     {
         $user->forceFill([
-            'lock_type'             => null,
-            'locked_at'             => null,
-            'lock_expires_at'       => null,
+            'lock_type' => null,
+            'locked_at' => null,
+            'lock_expires_at' => null,
             'failed_login_attempts' => 0,
-            'soft_lock_count'       => 0,
+            'soft_lock_count' => 0,
         ])->save();
     }
 
@@ -64,11 +66,11 @@ class AuthLockService
     {
         $user->forceFill([
             'failed_login_attempts' => 0,
-            'soft_lock_count'       => 0,
-            'lock_type'             => null,
-            'locked_at'             => null,
-            'lock_expires_at'       => null,
-            'last_login_at'         => now(),
+            'soft_lock_count' => 0,
+            'lock_type' => null,
+            'locked_at' => null,
+            'lock_expires_at' => null,
+            'last_login_at' => now(),
         ])->save();
     }
 
@@ -77,26 +79,26 @@ class AuthLockService
         $temp = $this->generateTempPassword();
 
         $user->forceFill([
-            'password'                 => Hash::make($temp),
+            'password' => Hash::make($temp),
             'password_change_required' => true,
-            'temp_password_set_at'     => now(),
+            'temp_password_set_at' => now(),
             'temp_password_expires_at' => now()->addDays(30),
-            'password_reset_count'     => $user->password_reset_count + 1,
-            'last_password_reset_at'   => now(),
-            'failed_login_attempts'    => 0,
-            'soft_lock_count'          => 0,
-            'lock_type'                => null,
-            'locked_at'                => null,
-            'lock_expires_at'          => null,
+            'password_reset_count' => $user->password_reset_count + 1,
+            'last_password_reset_at' => now(),
+            'failed_login_attempts' => 0,
+            'soft_lock_count' => 0,
+            'lock_type' => null,
+            'locked_at' => null,
+            'lock_expires_at' => null,
         ])->save();
 
         activity('auth')
             ->causedBy($admin)
             ->performedOn($user)
             ->withProperties([
-                'reset_by'    => $admin->id,
+                'reset_by' => $admin->id,
                 'reset_count' => $user->fresh()->password_reset_count,
-                'wa_sent'     => filled($user->phone_number),
+                'wa_sent' => filled($user->phone_number),
             ])
             ->log('password_reset_by_admin');
 
@@ -107,15 +109,15 @@ class AuthLockService
     {
         $user->forceFill([
             'password_change_required' => true,
-            'password_reset_count'     => $user->password_reset_count + 1,
-            'last_password_reset_at'   => now(),
+            'password_reset_count' => $user->password_reset_count + 1,
+            'last_password_reset_at' => now(),
         ])->save();
 
         activity('auth')
             ->causedBy($admin)
             ->performedOn($user)
             ->withProperties([
-                'forced_by'   => $admin->id,
+                'forced_by' => $admin->id,
                 'reset_count' => $user->fresh()->password_reset_count,
             ])
             ->log('force_password_change');

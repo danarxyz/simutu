@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Services;
 
+use App\Enums\TargetType;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\DailyInput;
@@ -93,18 +94,18 @@ class LaporanServiceTest extends TestCase
     {
         $calc = new RateCalculation;
 
-        $this->assertTrue($calc->isAchieved(80.0, 80.0, \App\Enums\TargetType::Maximize));
-        $this->assertTrue($calc->isAchieved(90.0, 80.0, \App\Enums\TargetType::Maximize));
-        $this->assertFalse($calc->isAchieved(79.9, 80.0, \App\Enums\TargetType::Maximize));
+        $this->assertTrue($calc->isAchieved(80.0, 80.0, TargetType::Maximize));
+        $this->assertTrue($calc->isAchieved(90.0, 80.0, TargetType::Maximize));
+        $this->assertFalse($calc->isAchieved(79.9, 80.0, TargetType::Maximize));
     }
 
     public function test_is_achieved_minimize(): void
     {
         $calc = new RateCalculation;
 
-        $this->assertTrue($calc->isAchieved(5.0, 5.0, \App\Enums\TargetType::Minimize));
-        $this->assertTrue($calc->isAchieved(4.9, 5.0, \App\Enums\TargetType::Minimize));
-        $this->assertFalse($calc->isAchieved(5.1, 5.0, \App\Enums\TargetType::Minimize));
+        $this->assertTrue($calc->isAchieved(5.0, 5.0, TargetType::Minimize));
+        $this->assertTrue($calc->isAchieved(4.9, 5.0, TargetType::Minimize));
+        $this->assertFalse($calc->isAchieved(5.1, 5.0, TargetType::Minimize));
     }
 
     // ─── LaporanService::getCapaianBulanan ───────────────────────────────────
@@ -344,37 +345,37 @@ class LaporanServiceTest extends TestCase
 
     public function test_bulk_fetch_returns_hasil_untuk_semua_mapping(): void
     {
-        $unit2      = Unit::create(['name' => 'Lab', 'code' => 'LAB01']);
+        $unit2 = Unit::create(['name' => 'Lab', 'code' => 'LAB01']);
         $indicator2 = Indicator::create([
-            'judul_indikator'   => 'Indikator 2',
-            'layer'             => 'unit',
+            'judul_indikator' => 'Indikator 2',
+            'layer' => 'unit',
             'target_pencapaian' => 90.0,
-            'target_type'       => 'maximize',
-            'is_active'         => true,
+            'target_type' => 'maximize',
+            'is_active' => true,
         ]);
-        $book2         = Book::create(['year' => 2026, 'title' => 'Buku 2026 B', 'status' => 'active']);
+        $book2 = Book::create(['year' => 2026, 'title' => 'Buku 2026 B', 'status' => 'active']);
         $bookIndicator2 = BookIndicator::create([
-            'book_id'       => $book2->id,
-            'indicator_id'  => $indicator2->id,
+            'book_id' => $book2->id,
+            'indicator_id' => $indicator2->id,
             'snapshot_data' => ['target_pencapaian' => 90.0, 'target_type' => 'maximize'],
         ]);
         $mapping2 = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator2->id,
-            'unit_id'           => $unit2->id,
+            'unit_id' => $unit2->id,
         ]);
 
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-05',
-            'numerator_value'   => 80,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-05',
+            'numerator_value' => 80,
             'denominator_value' => 100,
         ]);
         DailyInput::create([
-            'mapping_id'        => $mapping2->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-05',
-            'numerator_value'   => 50,
+            'mapping_id' => $mapping2->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-05',
+            'numerator_value' => 50,
             'denominator_value' => 100,
         ]);
 
@@ -406,18 +407,18 @@ class LaporanServiceTest extends TestCase
     public function test_build_unit_data_bulanan_satu_kolom(): void
     {
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-03-05',
-            'numerator_value'   => 80,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-03-05',
+            'numerator_value' => 80,
             'denominator_value' => 100,
         ]);
 
         [$columns, $tableData] = $this->service->buildUnitData([
-            'unit_id'           => $this->mapping->unit_id,
-            'tampilan_periode'  => 'bulanan',
-            'dinamis'           => 3,
-            'tahun'             => 2026,
+            'unit_id' => $this->mapping->unit_id,
+            'tampilan_periode' => 'bulanan',
+            'dinamis' => 3,
+            'tahun' => 2026,
         ]);
 
         $this->assertEquals(['Mar'], $columns);
@@ -430,25 +431,25 @@ class LaporanServiceTest extends TestCase
     {
         // Jan: 10/20, Feb: 90/100 → SUM(N)/SUM(D) = 100/120 = 83.33%
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-01-05',
-            'numerator_value'   => 10,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-01-05',
+            'numerator_value' => 10,
             'denominator_value' => 20,
         ]);
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->user->id,
-            'input_date'        => '2026-02-05',
-            'numerator_value'   => 90,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->user->id,
+            'input_date' => '2026-02-05',
+            'numerator_value' => 90,
             'denominator_value' => 100,
         ]);
 
         [, $tableData] = $this->service->buildUnitData([
-            'unit_id'          => $this->mapping->unit_id,
+            'unit_id' => $this->mapping->unit_id,
             'tampilan_periode' => 'triwulan',
-            'dinamis'          => 1,
-            'tahun'            => 2026,
+            'dinamis' => 1,
+            'tahun' => 2026,
         ]);
 
         $this->assertEquals(83.33, $tableData[0]['akumulasi_capaian']);
@@ -458,10 +459,10 @@ class LaporanServiceTest extends TestCase
     public function test_build_unit_data_tahunan_12_kolom(): void
     {
         [$columns] = $this->service->buildUnitData([
-            'unit_id'          => $this->mapping->unit_id,
+            'unit_id' => $this->mapping->unit_id,
             'tampilan_periode' => 'tahunan',
-            'dinamis'          => null,
-            'tahun'            => 2026,
+            'dinamis' => null,
+            'tahun' => 2026,
         ]);
 
         $this->assertCount(12, $columns);
@@ -475,8 +476,8 @@ class LaporanServiceTest extends TestCase
     {
         $label = $this->service->buildPeriodeLabel([
             'tampilan_periode' => 'bulanan',
-            'dinamis'          => 3,
-            'tahun'            => 2026,
+            'dinamis' => 3,
+            'tahun' => 2026,
         ]);
 
         $this->assertStringContainsString('2026', $label);
@@ -487,8 +488,8 @@ class LaporanServiceTest extends TestCase
     {
         $label = $this->service->buildPeriodeLabel([
             'tampilan_periode' => 'triwulan',
-            'dinamis'          => 2,
-            'tahun'            => 2026,
+            'dinamis' => 2,
+            'tahun' => 2026,
         ]);
 
         $this->assertEquals('Triwulan II 2026', $label);
@@ -498,8 +499,8 @@ class LaporanServiceTest extends TestCase
     {
         $label = $this->service->buildPeriodeLabel([
             'tampilan_periode' => 'tahunan',
-            'dinamis'          => null,
-            'tahun'            => 2026,
+            'dinamis' => null,
+            'tahun' => 2026,
         ]);
 
         $this->assertEquals('Tahunan 2026', $label);
@@ -509,8 +510,8 @@ class LaporanServiceTest extends TestCase
     {
         $header = $this->service->buildPeriodeHeaderData([
             'tampilan_periode' => 'triwulan',
-            'dinamis'          => 3,
-            'tahun'            => 2026,
+            'dinamis' => 3,
+            'tahun' => 2026,
         ]);
 
         $this->assertEquals('TRIWULAN', $header[0]['label']);

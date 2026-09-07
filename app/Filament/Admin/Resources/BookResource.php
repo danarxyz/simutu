@@ -13,13 +13,13 @@ use App\Services\SubmissionPeriodService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Illuminate\Support\Facades\Cache;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Enums\SubNavigationPosition;
+use Filament\Resources\Pages\Page;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
@@ -29,6 +29,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\HtmlString;
 use Spatie\Activitylog\Facades\LogBatch;
 
@@ -221,14 +222,14 @@ class BookResource extends Resource
                             ->performedOn($record)
                             ->withProperties([
                                 'subject_label' => "{$record->title} ({$record->year})",
-                                'attributes'    => [
-                                    'salin_dari'        => "Buku {$sourceBook->year} ({$sourceBook->title})",
-                                    'jumlah_indikator'  => $copied,
+                                'attributes' => [
+                                    'salin_dari' => "Buku {$sourceBook->year} ({$sourceBook->title})",
+                                    'jumlah_indikator' => $copied,
                                     'termasuk_pemetaan' => $data['include_mappings'] ? 'Ya' : 'Tidak',
                                 ],
                                 'old' => [
-                                    'salin_dari'        => '-',
-                                    'jumlah_indikator'  => 0,
+                                    'salin_dari' => '-',
+                                    'jumlah_indikator' => 0,
                                     'termasuk_pemetaan' => '-',
                                 ],
                             ])
@@ -298,7 +299,7 @@ class BookResource extends Resource
         return [BookIndicatorsRelationManager::class];
     }
 
-    public static function getRecordSubNavigation(\Filament\Resources\Pages\Page $page): array
+    public static function getRecordSubNavigation(Page $page): array
     {
         return $page->generateNavigationItems([
             Pages\EditBook::class,
@@ -312,13 +313,13 @@ class BookResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'      => Pages\ListBooks::route('/'),
-            'create'     => Pages\CreateBook::route('/create'),
-            'edit'       => Pages\EditBook::route('/{record}/edit'),
-            'matrix'     => Pages\BookMatrixPage::route('/{record}/matrix'),
-            'kamus-rs'   => Pages\KamusRsPage::route('/{record}/kamus-rs'),
+            'index' => Pages\ListBooks::route('/'),
+            'create' => Pages\CreateBook::route('/create'),
+            'edit' => Pages\EditBook::route('/{record}/edit'),
+            'matrix' => Pages\BookMatrixPage::route('/{record}/matrix'),
+            'kamus-rs' => Pages\KamusRsPage::route('/{record}/kamus-rs'),
             'kamus-unit' => Pages\KamusUnitPage::route('/{record}/kamus-unit/{unitId?}'),
-            'ekspor'     => Pages\BookEksporPage::route('/{record}/ekspor'),
+            'ekspor' => Pages\BookEksporPage::route('/{record}/ekspor'),
         ];
     }
 
@@ -404,8 +405,8 @@ class BookResource extends Resource
                 $targetBIId = $existingTargetBIMap->get($indicator->id);
             } else {
                 $targetBI = BookIndicator::create([
-                    'book_id'       => $target->id,
-                    'indicator_id'  => $indicator->id,
+                    'book_id' => $target->id,
+                    'indicator_id' => $indicator->id,
                     'snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR),
                 ]);
                 $targetBIId = $targetBI->id;
@@ -421,7 +422,7 @@ class BookResource extends Resource
                     if (! isset($existingMappingSet[$mapKey])) {
                         IndicatorUnitMapping::create([
                             'book_indicator_id' => $targetBIId,
-                            'unit_id'           => $sourceMapping->unit_id,
+                            'unit_id' => $sourceMapping->unit_id,
                         ]);
                         $existingMappingSet[$mapKey] = true;
                     }

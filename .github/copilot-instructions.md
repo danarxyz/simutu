@@ -14,7 +14,7 @@
 - Laravel 13 app with Filament v5 **multi-panel** UI: `/admin` for `admin`/`direktur`, `/unit` for `unit_operator`/`unit_manager`. Resources live under `app/Filament/Admin` and `app/Filament/Unit`; auth is shared.
 - Business logic is centralized in Services (notably `app/Services/LaporanService.php`) with Observers/Events/Listeners for cache invalidation.
 - PostgreSQL is the primary DB; Redis backs cache and queues; Horizon runs queue workers; a dedicated scheduler container runs cron tasks.
-- Exports/backups are stored in Cloudflare R2; PDF generation uses Gotenberg; WhatsApp notifications go through Fonnte and are queued jobs.
+- Exports/backups are stored in Cloudflare R2; PDF generation uses Gotenberg; WhatsApp notifications go through KaiwaAI and are queued jobs.
 
 ## Key conventions
 - **SSOT for calculations:** all capaian/indicator calculations must live in `LaporanService` (no ad-hoc sums in controllers, widgets, jobs, or views).

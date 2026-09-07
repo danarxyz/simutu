@@ -69,11 +69,11 @@ class KamusPdfAssembler
         $impUnitData = array_map(fn ($name) => ['name' => $name], array_keys($impUnit));
         $daftarIsiPath = $tmpDir.'/daftar-isi.pdf';
         $this->renderToPdf('exports.kamus-rs-daftar-isi', [
-            'inmIndicators'     => $inm,
-            'impRsIndicators'   => $impRs,
-            'impUnitData'       => $impUnitData,
-            'inmPageStarts'     => $inmStarts,
-            'impRsPageStarts'   => $impRsStarts,
+            'inmIndicators' => $inm,
+            'impRsIndicators' => $impRs,
+            'impUnitData' => $impUnitData,
+            'inmPageStarts' => $inmStarts,
+            'impRsPageStarts' => $impRsStarts,
             'impUnitPageStarts' => $impUnitStarts,
         ], $daftarIsiPath);
         $mergeOrder[] = $daftarIsiPath;
@@ -85,9 +85,9 @@ class KamusPdfAssembler
 
         $allFinalPath = $tmpDir.'/p2-all.pdf';
         $this->renderToPdf('exports.kamus-rs-all-indicators-final', [
-            'inm'       => $inm,
-            'impRs'     => $impRs,
-            'impUnit'   => $impUnit,
+            'inm' => $inm,
+            'impRs' => $impRs,
+            'impUnit' => $impUnit,
             'startPage' => $allStartPage,
         ], $allFinalPath);
         $mergeOrder[] = $allFinalPath;
@@ -143,11 +143,11 @@ class KamusPdfAssembler
         foreach ($indicators as $indicator) {
             $path = $tmpDir."/{$prefix}-{$i}.pdf";
             $this->renderToPdf('exports.kamus-rs-indicator', [
-                'indicator'          => $indicator,
-                'startPage'          => $starts[$i] ?? $defaultStart ?? 1,
-                'number'             => $i + 1,
-                'categoryLabel'      => $categoryLabel,
-                'isFirstInCategory'  => $i === 0,
+                'indicator' => $indicator,
+                'startPage' => $starts[$i] ?? $defaultStart ?? 1,
+                'number' => $i + 1,
+                'categoryLabel' => $categoryLabel,
+                'isFirstInCategory' => $i === 0,
                 'showLampiranHeader' => $i === 0 && $showLampiranHeader,
             ], $path);
             $paths[] = $path;
@@ -170,10 +170,10 @@ class KamusPdfAssembler
         foreach ($impUnit as $unitName => $indicators) {
             $path = $tmpDir."/{$prefix}-{$i}.pdf";
             $this->renderToPdf('exports.kamus-rs-imp-unit-section', [
-                'unitName'            => $unitName,
-                'indicators'          => $indicators,
-                'startPage'           => $starts[$i] ?? $defaultStart ?? 1,
-                'showCategoryHeader'  => $i === 0 && $isFirstCategory,
+                'unitName' => $unitName,
+                'indicators' => $indicators,
+                'startPage' => $starts[$i] ?? $defaultStart ?? 1,
+                'showCategoryHeader' => $i === 0 && $isFirstCategory,
             ], $path);
             $paths[] = $path;
             $i++;
@@ -190,12 +190,12 @@ class KamusPdfAssembler
 
     private function countPages(string $filePath): int
     {
-        return (new Fpdi())->setSourceFile($filePath);
+        return (new Fpdi)->setSourceFile($filePath);
     }
 
     private function mergePdfs(array $paths, string $tmpDir): string
     {
-        $fpdi = new Fpdi();
+        $fpdi = new Fpdi;
         foreach ($paths as $path) {
             if (! file_exists($path)) {
                 continue;

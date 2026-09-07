@@ -19,7 +19,7 @@ class ChangePasswordTest extends TestCase
 
     public function test_change_password_page_requires_auth(): void
     {
-        $this->get('/admin/change-password')->assertRedirect('/admin/login');
+        $this->get('/admin/change-password')->assertRedirect('/login');
     }
 
     public function test_user_not_requiring_change_is_redirected_away(): void

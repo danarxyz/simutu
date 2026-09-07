@@ -11,10 +11,12 @@ use App\Models\BookKamusSection;
 use App\Models\Export;
 use App\Models\SignatureRole;
 use App\Services\KamusService;
+use Filament\Actions\Action;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
-use Filament\Schemas\Schema;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Schema;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
@@ -75,7 +77,7 @@ class KamusRsComposer extends Component implements HasForms
     }
 
     #[Computed]
-    public function signers(): \Illuminate\Support\Collection
+    public function signers(): Collection
     {
         return SignatureRole::forExportType('kamus_rs')
             ->keyBy('slot');
@@ -137,10 +139,10 @@ class KamusRsComposer extends Component implements HasForms
         }
 
         $konten = match ($kunci) {
-            'sampul'    => $this->editKontenSampul,
+            'sampul' => $this->editKontenSampul,
             'pengantar' => $this->editKontenPengantar,
-            'perdir'    => $this->editKontenPerdir,
-            default     => null,
+            'perdir' => $this->editKontenPerdir,
+            default => null,
         };
 
         if ($konten === null) {
@@ -149,10 +151,10 @@ class KamusRsComposer extends Component implements HasForms
 
         BookKamusSection::updateOrCreate(
             [
-                'book_id'     => $this->bookId,
+                'book_id' => $this->bookId,
                 'jenis_kamus' => 'rs',
-                'unit_id'     => null,
-                'kunci_bab'   => $kunci,
+                'unit_id' => null,
+                'kunci_bab' => $kunci,
             ],
             ['konten' => $konten]
         );
@@ -177,7 +179,7 @@ class KamusRsComposer extends Component implements HasForms
                 ->body('Tunggu hingga selesai atau cek Riwayat Ekspor.')
                 ->warning()
                 ->actions([
-                    \Filament\Actions\Action::make('riwayat')
+                    Action::make('riwayat')
                         ->label('Buka Riwayat Ekspor')
                         ->url(BookResource::getUrl('ekspor', ['record' => $this->book])),
                 ])
@@ -189,10 +191,10 @@ class KamusRsComposer extends Component implements HasForms
         $user = auth()->user();
 
         $export = Export::create([
-            'user_id'    => $user->id,
-            'type'       => 'kamus_rs',
-            'status'     => ExportStatus::Processing,
-            'filters'    => ['book_id' => $this->bookId],
+            'user_id' => $user->id,
+            'type' => 'kamus_rs',
+            'status' => ExportStatus::Processing,
+            'filters' => ['book_id' => $this->bookId],
             'created_at' => now(),
         ]);
 

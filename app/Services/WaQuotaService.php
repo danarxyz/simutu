@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Enums\SettingKey;
 use App\Enums\WaEventType;
 use App\Models\Setting;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Redis;
 
 class WaQuotaService
@@ -19,36 +18,29 @@ class WaQuotaService
 
     private const TIER_2_MIN_REMAINING = 50;
 
-    private const DEVICE_CACHE_TTL = 300; // 5 menit
-
-    public function __construct(private readonly FonnteApiService $fonnte) {}
-
     public function remaining(): int
     {
-        $fonnteRemaining = $this->fonnteQuota();
+        $providerRemaining = $this->providerQuota();
 
-        if ($fonnteRemaining !== null) {
-            return max(0, min($fonnteRemaining, $this->softCapRemaining()));
+        if ($providerRemaining !== null) {
+            return max(0, min($providerRemaining, $this->softCapRemaining()));
         }
 
         return $this->softCapRemaining();
     }
 
-    private function fonnteQuota(): ?int
+    /**
+     * KaiwaAI mengembalikan sisa kuota di setiap respons kirim, jadi angkanya
+     * cukup disimpan saat pengiriman berhasil, tanpa polling terpisah.
+     */
+    public function rememberProviderQuota(int $remaining): void
     {
-        $quota = Cache::remember('fonnte_device_quota', self::DEVICE_CACHE_TTL, function () {
-            try {
-                $profile = $this->fonnte->getDeviceProfile();
+        Redis::set('wa:quota:remaining', $remaining);
+    }
 
-                if (($profile['status'] ?? false) === true) {
-                    return (int) ($profile['quota'] ?? 0);
-                }
-            } catch (\Throwable) {
-                // Fonnte unreachable — fallback ke soft cap
-            }
-
-            return null;
-        });
+    private function providerQuota(): ?int
+    {
+        $quota = Redis::get('wa:quota:remaining');
 
         return is_numeric($quota) ? (int) $quota : null;
     }
@@ -76,9 +68,6 @@ class WaQuotaService
 
         Redis::incr($this->dailyRedisKey());
         Redis::expire($this->dailyRedisKey(), 86400 * 2);
-
-        // Invalidate cache quota Fonnte agar next check fresh
-        Cache::forget('fonnte_device_quota');
     }
 
     public function incrementRecipient(string $phone): void

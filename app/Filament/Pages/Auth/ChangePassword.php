@@ -57,7 +57,7 @@ class ChangePassword extends Page
         $user = Auth::user();
 
         if (! $user instanceof User) {
-            $this->redirect(Filament::getLoginUrl());
+            $this->redirect('/login');
 
             return;
         }

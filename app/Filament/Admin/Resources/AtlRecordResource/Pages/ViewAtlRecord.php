@@ -4,12 +4,16 @@ namespace App\Filament\Admin\Resources\AtlRecordResource\Pages;
 
 use App\Enums\RecordStatus;
 use App\Filament\Admin\Resources\AtlRecordResource;
+use App\Models\User;
+use App\Services\LaporanService;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
-use Filament\Schemas\Components\View;
 use Filament\Forms\Components\Textarea;
-use Filament\Schemas\Components\Utilities\Get;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 
 class ViewAtlRecord extends ViewRecord
 {
@@ -29,16 +33,16 @@ class ViewAtlRecord extends ViewRecord
                 ->form(function (): array {
                     $record = $this->record;
                     $snapshot = $record->mapping?->bookIndicator?->snapshot_data ?? [];
-                    $target   = $snapshot['target_pencapaian'] ?? null;
-                    $type     = $snapshot['target_type'] ?? 'maximize';
-                    $symbol   = $type === 'maximize' ? '≥' : '≤';
+                    $target = $snapshot['target_pencapaian'] ?? null;
+                    $type = $snapshot['target_type'] ?? 'maximize';
+                    $symbol = $type === 'maximize' ? '≥' : '≤';
                     $targetStr = $target !== null ? "{$symbol} {$target}%" : '—';
 
-                    $capaian = app(\App\Services\LaporanService::class)
+                    $capaian = app(LaporanService::class)
                         ->getCapaianBulanan($record->mapping_id, $record->period_year, $record->period_month);
                     $capaianStr = $capaian['capaian_persen'] !== null ? "{$capaian['capaian_persen']}%" : '—';
 
-                    $periode = \Carbon\Carbon::createFromDate($record->period_year, $record->period_month, 1)
+                    $periode = Carbon::createFromDate($record->period_year, $record->period_month, 1)
                         ->locale('id')->isoFormat('MMMM YYYY');
 
                     return [
@@ -67,31 +71,31 @@ class ViewAtlRecord extends ViewRecord
                 })
                 ->action(function (array $data) {
                     $this->record->update([
-                        'status'     => $data['status'],
+                        'status' => $data['status'],
                         'admin_note' => $data['status'] === 'returned' ? ($data['admin_note'] ?? null) : null,
                     ]);
 
-                    $unitManager = \App\Models\User::find($this->record->submitted_by);
+                    $unitManager = User::find($this->record->submitted_by);
                     if ($unitManager) {
                         $periode = "{$this->record->period_month}/{$this->record->period_year}";
                         if ($data['status'] === 'reviewed') {
-                            \Filament\Notifications\Notification::make()
+                            Notification::make()
                                 ->title('ATL Disetujui')
                                 ->body("ATL Anda untuk periode {$periode} telah disetujui.")
                                 ->success()
                                 ->actions([
-                                    \Filament\Actions\Action::make('lihat')
+                                    Action::make('lihat')
                                         ->label('Lihat ATL')
                                         ->url(\App\Filament\Unit\Resources\AtlRecordResource::getUrl('view', ['record' => $this->record->id])),
                                 ])
                                 ->sendToDatabase($unitManager);
                         } else {
-                            \Filament\Notifications\Notification::make()
+                            Notification::make()
                                 ->title('ATL Dikembalikan')
                                 ->body("ATL Anda untuk periode {$periode} dikembalikan. Silakan periksa catatan admin.")
                                 ->warning()
                                 ->actions([
-                                    \Filament\Actions\Action::make('lihat')
+                                    Action::make('lihat')
                                         ->label('Lihat ATL')
                                         ->url(\App\Filament\Unit\Resources\AtlRecordResource::getUrl('view', ['record' => $this->record->id])),
                                 ])
@@ -99,7 +103,7 @@ class ViewAtlRecord extends ViewRecord
                         }
                     }
 
-                    \Filament\Notifications\Notification::make()
+                    Notification::make()
                         ->title('Keputusan berhasil disimpan')
                         ->duration(3000)->success()
                         ->send();

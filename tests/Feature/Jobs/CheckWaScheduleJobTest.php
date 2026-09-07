@@ -11,6 +11,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\WaNotificationRule;
 use App\Models\WaTemplate;
+use App\Services\WaNotificationService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -24,7 +25,7 @@ class CheckWaScheduleJobTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Redis::flushdb();
     }
 
@@ -49,13 +50,13 @@ class CheckWaScheduleJobTest extends TestCase
             ->create(['wa_template_id' => $template->id]);
 
         SubmissionPeriod::factory()->create([
-            'unit_id'      => $unit->id,
+            'unit_id' => $unit->id,
             'period_month' => 4,
-            'period_year'  => 2026,
-            'is_open'      => true,
+            'period_year' => 2026,
+            'is_open' => true,
         ]);
 
-        (new CheckWaScheduleJob())->handle(app(\App\Services\WaNotificationService::class));
+        (new CheckWaScheduleJob)->handle(app(WaNotificationService::class));
 
         Queue::assertPushed(SendWaMessageJob::class);
 
@@ -84,13 +85,13 @@ class CheckWaScheduleJobTest extends TestCase
             ->create(['wa_template_id' => $nonMatchingTemplate->id]);
 
         SubmissionPeriod::factory()->create([
-            'unit_id'      => $unit->id,
+            'unit_id' => $unit->id,
             'period_month' => 4,
-            'period_year'  => 2026,
-            'is_open'      => true,
+            'period_year' => 2026,
+            'is_open' => true,
         ]);
 
-        (new CheckWaScheduleJob())->handle(app(\App\Services\WaNotificationService::class));
+        (new CheckWaScheduleJob)->handle(app(WaNotificationService::class));
 
         Queue::assertPushed(SendWaMessageJob::class, 1);
         $this->assertDatabaseCount('wa_send_logs', 1);
@@ -115,18 +116,18 @@ class CheckWaScheduleJobTest extends TestCase
             ->create(['wa_template_id' => $template->id]);
 
         SubmissionPeriod::factory()->create([
-            'unit_id'      => $unit->id,
+            'unit_id' => $unit->id,
             'period_month' => 4,
-            'period_year'  => 2026,
-            'is_open'      => true,
+            'period_year' => 2026,
+            'is_open' => true,
         ]);
 
-        $job = new CheckWaScheduleJob();
-        $job->handle(app(\App\Services\WaNotificationService::class));
+        $job = new CheckWaScheduleJob;
+        $job->handle(app(WaNotificationService::class));
 
         Redis::flushdb();
 
-        $job->handle(app(\App\Services\WaNotificationService::class));
+        $job->handle(app(WaNotificationService::class));
 
         Queue::assertPushed(SendWaMessageJob::class, 1);
         $this->assertDatabaseHas('wa_send_logs', [
@@ -155,13 +156,13 @@ class CheckWaScheduleJobTest extends TestCase
             ->create(['wa_template_id' => $template->id]);
 
         SubmissionPeriod::factory()->create([
-            'unit_id'      => $unit->id,
+            'unit_id' => $unit->id,
             'period_month' => 4,
-            'period_year'  => 2026,
-            'is_open'      => true,
+            'period_year' => 2026,
+            'is_open' => true,
         ]);
 
-        (new CheckWaScheduleJob())->handle(app(\App\Services\WaNotificationService::class));
+        (new CheckWaScheduleJob)->handle(app(WaNotificationService::class));
 
         Queue::assertNothingPushed();
 
@@ -185,13 +186,13 @@ class CheckWaScheduleJobTest extends TestCase
             ->create(['wa_template_id' => $template->id]);
 
         SubmissionPeriod::factory()->create([
-            'unit_id'      => $unit->id,
+            'unit_id' => $unit->id,
             'period_month' => 4,
-            'period_year'  => 2026,
-            'is_open'      => false, // locked
+            'period_year' => 2026,
+            'is_open' => false, // locked
         ]);
 
-        (new CheckWaScheduleJob())->handle(app(\App\Services\WaNotificationService::class));
+        (new CheckWaScheduleJob)->handle(app(WaNotificationService::class));
 
         Queue::assertNothingPushed();
 

@@ -6,7 +6,6 @@ use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
-use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,7 +21,7 @@ class SyncSubmissionPeriodsTest extends TestCase
         $book = Book::factory()->create(['status' => 'active', 'year' => now()->year]);
         $unit = Unit::factory()->create();
         $indicator = Indicator::factory()->create();
-        
+
         $bookIndicator = BookIndicator::create([
             'book_id' => $book->id,
             'indicator_id' => $indicator->id,
@@ -57,7 +56,7 @@ class SyncSubmissionPeriodsTest extends TestCase
         $unitWithMapping = Unit::factory()->create();
         $unitWithoutMapping = Unit::factory()->create();
         $indicator = Indicator::factory()->create();
-        
+
         $bookIndicator = BookIndicator::create([
             'book_id' => $book->id,
             'indicator_id' => $indicator->id,
@@ -99,23 +98,23 @@ class SyncSubmissionPeriodsTest extends TestCase
         $indicator = Indicator::factory()->create();
 
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => ['target' => 100],
         ]);
 
         IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
         $this->artisan('app:sync-submission-periods')->assertSuccessful();
 
         $this->assertDatabaseHas('submission_periods', [
-            'book_id'      => $book->id,
-            'unit_id'      => $unit->id,
+            'book_id' => $book->id,
+            'unit_id' => $unit->id,
             'period_month' => now()->month,
-            'period_year'  => now()->year,
+            'period_year' => now()->year,
         ]);
     }
 
@@ -132,14 +131,14 @@ class SyncSubmissionPeriodsTest extends TestCase
         $indicator = Indicator::factory()->create();
 
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => ['target' => 100],
         ]);
 
         IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
         // Simulasi: tick 1 Juni tidak pernah jalan (server down). Server baru
@@ -148,17 +147,17 @@ class SyncSubmissionPeriodsTest extends TestCase
         $this->artisan('app:sync-submission-periods')->assertSuccessful();
 
         $this->assertDatabaseHas('submission_periods', [
-            'unit_id'      => $unit->id,
+            'unit_id' => $unit->id,
             'period_month' => 7,
-            'period_year'  => 2026,
+            'period_year' => 2026,
         ]);
 
         // Periode Juni tidak pernah dibuat, tidak ada mekanisme yang menciptakannya
         // secara retroaktif.
         $this->assertDatabaseMissing('submission_periods', [
-            'unit_id'      => $unit->id,
+            'unit_id' => $unit->id,
             'period_month' => 6,
-            'period_year'  => 2026,
+            'period_year' => 2026,
         ]);
     }
 }

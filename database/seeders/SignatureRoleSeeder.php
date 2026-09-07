@@ -15,7 +15,7 @@ class SignatureRoleSeeder extends Seeder
 {
     public function run(): void
     {
-        $admin     = User::where('username', 'admin')->first();
+        $admin = User::where('username', 'admin')->first();
         $manajemen = User::where('username', 'manajemen')->first();
 
         if (! $admin || ! $manajemen) {
@@ -25,20 +25,20 @@ class SignatureRoleSeeder extends Seeder
         SignatureRole::updateOrCreate(
             ['slot' => 'verifikasi', 'applies_to' => 'all'],
             [
-                'user_id'       => $admin->id,
+                'user_id' => $admin->id,
                 'label_jabatan' => 'Ketua Komite Mutu (PMKP)',
-                'sort_order'    => 1,
-                'active_since'  => now()->subYear(),
+                'sort_order' => 1,
+                'active_since' => now()->subYear(),
             ]
         );
 
         SignatureRole::updateOrCreate(
             ['slot' => 'mengetahui', 'applies_to' => 'all'],
             [
-                'user_id'       => $manajemen->id,
+                'user_id' => $manajemen->id,
                 'label_jabatan' => 'Direktur RS Prima Medika',
-                'sort_order'    => 2,
-                'active_since'  => now()->subYear(),
+                'sort_order' => 2,
+                'active_since' => now()->subYear(),
             ]
         );
     }

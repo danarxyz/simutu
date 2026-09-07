@@ -14,7 +14,7 @@ class WaHealthStripWidget extends Widget
     public function getViewData(): array
     {
         $service = app(WaHealthService::class);
-        $tiles   = $service->tiles();
+        $tiles = $service->tiles();
 
         return ['tiles' => $tiles, 'overall' => $service->overallLevel($tiles)];
     }

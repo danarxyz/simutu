@@ -16,7 +16,7 @@ class KamusDocumentController extends Controller
         abort_unless(Storage::disk('local')->exists($document->file_path), 404);
 
         return Storage::disk('local')->response($document->file_path, $document->original_name, [
-            'Content-Type'        => 'application/pdf',
+            'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.rawurlencode($document->original_name).'"',
         ]);
     }
@@ -29,15 +29,15 @@ class KamusDocumentController extends Controller
         abort_unless(str_starts_with($path, 'kamus/preview/'), 403);
         abort_unless(! str_contains($path, '..'), 403);
 
-        $disk    = Storage::disk('local');
-        $root    = realpath($disk->path(''));
+        $disk = Storage::disk('local');
+        $root = realpath($disk->path(''));
         $absPath = realpath($disk->path($path));
 
-        abort_unless($absPath && str_starts_with($absPath, $root . DIRECTORY_SEPARATOR), 403);
+        abort_unless($absPath && str_starts_with($absPath, $root.DIRECTORY_SEPARATOR), 403);
         abort_unless($disk->exists($path), 404);
 
         return response()->file($absPath, [
-            'Content-Type'        => 'application/pdf',
+            'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline',
         ]);
     }

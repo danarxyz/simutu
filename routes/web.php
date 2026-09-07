@@ -1,8 +1,9 @@
 <?php
 
 use App\Enums\SettingKey;
+use App\Filament\Pages\Auth\Login;
 use App\Http\Controllers\Admin\KamusDocumentController;
-use App\Http\Controllers\FonnteWebhookController;
+use App\Http\Controllers\WaWebhookController;
 use App\Livewire\ExportPreview;
 use App\Models\Export;
 use App\Models\IndicatorUnitMapping;
@@ -10,6 +11,7 @@ use App\Models\Scopes\UnitScope;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
+use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -42,31 +44,27 @@ Route::get('/health', function () {
     return response()->json($status, $code);
 })->name('health');
 
-// Root + /login: redirect ke panel sesuai role, atau ke unit/login sebagai default
+// Login tunggal untuk semua role. Panel tujuan ditentukan LoginResponse.
+Route::get('/login', Login::class)
+    ->middleware(['panel:admin', DispatchServingFilamentEvent::class])
+    ->name('login');
+
 Route::get('/', function () {
-    if (Auth::check()) {
-        $user = Auth::user();
-        if ($user->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit'])) {
-            return redirect('/unit');
-        }
-
-        return redirect('/admin');
+    if (! Auth::check()) {
+        return redirect('/login');
     }
 
-    return redirect('/unit/login');
-});
+    $panelPath = Auth::user()->homePanelPath();
 
-Route::get('/login', function () {
-    if (Auth::check()) {
-        $user = Auth::user();
-        if ($user->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit'])) {
-            return redirect('/unit');
-        }
+    if ($panelPath === null) {
+        Auth::logout();
+        session()->invalidate();
+        session()->regenerateToken();
 
-        return redirect('/admin');
+        return redirect('/login');
     }
 
-    return redirect('/unit/login');
+    return redirect($panelPath);
 });
 
 Route::middleware(['web', 'auth'])->group(function () {
@@ -213,14 +211,14 @@ Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
     ]);
 })->name('figura-mutu.pdf')->middleware(['web', 'auth']);
 
-// Fonnte webhooks — no CSRF, no auth, but rate-limited to prevent flood
+// WhatsApp provider webhooks — no CSRF, no auth, but rate-limited to prevent flood
 Route::withoutMiddleware(PreventRequestForgery::class)
-    ->middleware(['throttle:fonnte-webhook'])
-    ->prefix('webhook/fonnte/{secret}')
-    ->controller(FonnteWebhookController::class)
+    ->middleware(['throttle:wa-webhook'])
+    ->prefix('webhook/wa/{secret}')
+    ->controller(WaWebhookController::class)
     ->group(function () {
-        Route::post('status', 'status')->name('webhook.fonnte.status');
-        Route::post('device', 'device')->name('webhook.fonnte.device');
+        Route::post('status', 'status')->name('webhook.wa.status');
+        Route::post('device', 'device')->name('webhook.wa.device');
     });
 
 Route::get('/private/signatures/{user}', function (User $user) {

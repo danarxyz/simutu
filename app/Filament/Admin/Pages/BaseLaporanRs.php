@@ -10,6 +10,7 @@ use App\Models\Book;
 use App\Models\Export;
 use App\Services\LaporanService;
 use BackedEnum;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
@@ -21,6 +22,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 
 abstract class BaseLaporanRs extends Page implements HasForms
@@ -28,17 +30,22 @@ abstract class BaseLaporanRs extends Page implements HasForms
     use InteractsWithForms;
     use ValidatesReportFilters;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-presentation-chart-bar';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-presentation-chart-bar';
+
     protected string $view = 'filament.admin.pages.laporan-rs';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Laporan';
-    
+
     // Child classes must override this:
     protected string $layerFilter = 'nasional';
 
     #[Url]
     public ?array $data = [];
+
     public array $columns = [];
+
     public array $tableData = [];
+
     public bool $filtersDirty = true;
 
     public function mount(): void
@@ -46,11 +53,11 @@ abstract class BaseLaporanRs extends Page implements HasForms
         $this->form->fill(array_merge([
             'tampilan_periode' => null,
             'dinamis' => null,
-            'tahun' => (int)date('Y'),
+            'tahun' => (int) date('Y'),
         ], $this->data ?? []));
         $this->updateColumns();
 
-        if (!empty($this->data['tampilan_periode'])) {
+        if (! empty($this->data['tampilan_periode'])) {
             $this->submit(app(LaporanService::class));
         }
     }
@@ -65,12 +72,14 @@ abstract class BaseLaporanRs extends Page implements HasForms
                     ->color('danger')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
-                        if ($this->guardExport()) return;
+                        if ($this->guardExport()) {
+                            return;
+                        }
 
                         $export = Export::create([
                             'user_id' => auth()->id(),
-                            'type'    => 'laporan_rs_pdf',
-                            'status'  => ExportStatus::Processing,
+                            'type' => 'laporan_rs_pdf',
+                            'status' => ExportStatus::Processing,
                             'filters' => array_merge($this->data, ['layer_filter' => $this->layerFilter]),
                         ]);
 
@@ -82,7 +91,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             $this->layerFilter,
                         );
 
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('Ekspor Sedang Diproses')
                             ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
                             ->success()
@@ -97,12 +106,14 @@ abstract class BaseLaporanRs extends Page implements HasForms
                     ->color('success')
                     ->disabled(fn () => empty($this->tableData))
                     ->action(function () {
-                        if ($this->guardExport()) return;
+                        if ($this->guardExport()) {
+                            return;
+                        }
 
                         $export = Export::create([
                             'user_id' => auth()->id(),
-                            'type'    => 'laporan_rs_excel',
-                            'status'  => ExportStatus::Processing,
+                            'type' => 'laporan_rs_excel',
+                            'status' => ExportStatus::Processing,
                             'filters' => array_merge($this->data, ['layer_filter' => $this->layerFilter]),
                         ]);
 
@@ -114,7 +125,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             $this->layerFilter,
                         );
 
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('Ekspor Sedang Diproses')
                             ->body('Ekspor sedang diproses, silakan cek Riwayat Ekspor.')
                             ->success()
@@ -124,14 +135,14 @@ abstract class BaseLaporanRs extends Page implements HasForms
                         $this->redirect(url('/admin/export-history'));
                     }),
             ])
-            ->label('Ekspor Laporan')
-            ->icon('heroicon-m-chevron-down')
-            ->color(fn () => empty($this->tableData) ? 'gray' : 'primary')
-            ->button()
-            ->extraAttributes(fn () => empty($this->tableData) ? [
-                'disabled' => 'disabled',
-                'style' => 'pointer-events: none; cursor: not-allowed;',
-            ] : []),
+                ->label('Ekspor Laporan')
+                ->icon('heroicon-m-chevron-down')
+                ->color(fn () => empty($this->tableData) ? 'gray' : 'primary')
+                ->button()
+                ->extraAttributes(fn () => empty($this->tableData) ? [
+                    'disabled' => 'disabled',
+                    'style' => 'pointer-events: none; cursor: not-allowed;',
+                ] : []),
         ];
     }
 
@@ -155,7 +166,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             ->afterStateUpdated(fn (callable $set) => $set('dinamis', null)),
 
                         Select::make('dinamis')
-                            ->label(fn (Get $get) => '2. ' . match ($get('tampilan_periode')) {
+                            ->label(fn (Get $get) => '2. '.match ($get('tampilan_periode')) {
                                 'bulanan' => 'Pilih Bulan',
                                 'triwulan' => 'Pilih Triwulan',
                                 'semester' => 'Pilih Semester',
@@ -163,7 +174,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             })
                             ->placeholder(fn (Get $get) => blank($get('tampilan_periode')) ? 'Pilih periode dulu' : '-')
                             ->options(fn (Get $get) => match ($get('tampilan_periode')) {
-                                'bulanan' => collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all(),
+                                'bulanan' => collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])->all(),
                                 'triwulan' => [1 => 'TW 1', 2 => 'TW 2', 3 => 'TW 3', 4 => 'TW 4'],
                                 'semester' => [1 => 'Semester 1', 2 => 'Semester 2'],
                                 default => []
@@ -175,9 +186,12 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
                         Select::make('tahun')
                             ->label('3. Pilih Tahun')
-                            ->options(function() {
-                                $years = \App\Models\Book::availableYears();
-                                if (empty($years)) $years = [date('Y') => date('Y')];
+                            ->options(function () {
+                                $years = Book::availableYears();
+                                if (empty($years)) {
+                                    $years = [date('Y') => date('Y')];
+                                }
+
                                 return $years;
                             })
                             ->placeholder(fn (Get $get) => blank($get('tampilan_periode')) ? 'Pilih periode dulu' : null)
@@ -205,15 +219,15 @@ abstract class BaseLaporanRs extends Page implements HasForms
     protected function updateColumns(): void
     {
         $periodeType = $this->data['tampilan_periode'] ?? null;
-        $val         = (int)($this->data['dinamis'] ?? 1);
-        $allMonths   = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+        $val = (int) ($this->data['dinamis'] ?? 1);
+        $allMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
 
         $this->columns = match ($periodeType) {
-            'bulanan'  => $val >= 1 && $val <= 12 ? [$allMonths[$val - 1]] : [],
+            'bulanan' => $val >= 1 && $val <= 12 ? [$allMonths[$val - 1]] : [],
             'triwulan' => $val >= 1 && $val <= 4 ? array_slice($allMonths, ($val - 1) * 3, 3) : [],
             'semester' => $val >= 1 && $val <= 2 ? array_slice($allMonths, ($val - 1) * 6, 6) : [],
-            'tahunan'  => $allMonths,
-            default    => [],
+            'tahunan' => $allMonths,
+            default => [],
         };
     }
 
@@ -221,12 +235,13 @@ abstract class BaseLaporanRs extends Page implements HasForms
     {
         try {
             $this->validateReportFilters();
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             Notification::make()
                 ->title('Filter Belum Lengkap')
                 ->body('Pilih periode dan tampilkan laporan terlebih dahulu.')
                 ->duration(5000)->warning()
                 ->send();
+
             return true;
         }
 
@@ -236,35 +251,39 @@ abstract class BaseLaporanRs extends Page implements HasForms
                 ->body('Filter berubah. Klik Tampilkan sebelum export.')
                 ->duration(5000)->warning()
                 ->send();
+
             return true;
         }
 
-        if (!app()->isLocal() && Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
+        if (! app()->isLocal() && Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
             Notification::make()
                 ->title('Export Sedang Diproses')
                 ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
                 ->duration(5000)->warning()
                 ->send();
+
             return true;
         }
 
-        $key       = 'export:' . auth()->id();
+        $key = 'export:'.auth()->id();
         $maxAttempts = config('export.rate_limit');
-        $decay       = config('export.rate_decay_seconds');
-        if (!app()->isLocal() && RateLimiter::tooManyAttempts($key, $maxAttempts)) {
+        $decay = config('export.rate_decay_seconds');
+        if (! app()->isLocal() && RateLimiter::tooManyAttempts($key, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($key);
             $wait = $seconds >= 3600
-                ? ceil($seconds / 3600) . ' jam'
-                : ceil($seconds / 60) . ' menit';
+                ? ceil($seconds / 3600).' jam'
+                : ceil($seconds / 60).' menit';
             Notification::make()
                 ->title('Batas export tercapai')
                 ->body("Maksimal {$maxAttempts} export per jam. Coba lagi dalam {$wait}.")
                 ->persistent()->danger()
                 ->send();
+
             return true;
         }
 
         RateLimiter::hit($key, $decay);
+
         return false;
     }
 

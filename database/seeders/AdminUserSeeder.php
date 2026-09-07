@@ -13,14 +13,14 @@ class AdminUserSeeder extends Seeder
         $admin = User::firstOrCreate(
             ['username' => 'admin'],
             [
-                'nip'          => '00000001',
-                'name'         => 'Administrator',
-                'email'        => 'admin@simutu.local',
-                'password'     => config('auth.admin_default_password') ?: Str::password(32),
+                'nip' => '00000001',
+                'name' => 'Administrator',
+                'email' => 'admin@simutu.local',
+                'password' => config('auth.admin_default_password') ?: Str::password(32),
                 'phone_number' => null,
                 'signature_path' => 'signatures/admin.png',
-                'auth_provider'  => 'local',
-                'is_active'      => true,
+                'auth_provider' => 'local',
+                'is_active' => true,
             ]
         );
 

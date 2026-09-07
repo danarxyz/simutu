@@ -93,7 +93,7 @@ class AuthLockServiceTest extends TestCase
     public function test_soft_locked_user_with_past_expiry_is_not_locked(): void
     {
         $user = User::factory()->create([
-            'lock_type'       => 'soft',
+            'lock_type' => 'soft',
             'lock_expires_at' => now()->subMinutes(1),
         ]);
 
@@ -105,11 +105,11 @@ class AuthLockServiceTest extends TestCase
     public function test_reset_lock_clears_all_lock_fields(): void
     {
         $user = User::factory()->create([
-            'lock_type'             => 'soft',
-            'locked_at'             => now(),
-            'lock_expires_at'       => now()->addMinutes(10),
+            'lock_type' => 'soft',
+            'locked_at' => now(),
+            'lock_expires_at' => now()->addMinutes(10),
             'failed_login_attempts' => 6,
-            'soft_lock_count'       => 2,
+            'soft_lock_count' => 2,
         ]);
 
         $this->service->resetLock($user);
@@ -128,7 +128,7 @@ class AuthLockServiceTest extends TestCase
     {
         $user = User::factory()->create([
             'failed_login_attempts' => 3,
-            'soft_lock_count'       => 1,
+            'soft_lock_count' => 1,
         ]);
 
         $this->service->recordSuccessfulLogin($user);
@@ -222,7 +222,7 @@ class AuthLockServiceTest extends TestCase
     {
         $user = User::factory()->create([
             'password_change_required' => true,
-            'temp_password_set_at'     => now()->subDays(35),
+            'temp_password_set_at' => now()->subDays(35),
             'temp_password_expires_at' => now()->subDays(5),
         ]);
 

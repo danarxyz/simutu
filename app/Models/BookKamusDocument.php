@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,7 @@ class BookKamusDocument extends Model
             ->first();
     }
 
-    public static function allActiveForRs(Book $book): \Illuminate\Database\Eloquent\Collection
+    public static function allActiveForRs(Book $book): Collection
     {
         return static::where('book_id', $book->id)
             ->where('jenis_kamus', 'rs')
@@ -71,18 +72,18 @@ class BookKamusDocument extends Model
         ?int $unitId = null,
     ): self {
         return static::create([
-            'book_id'       => $book->id,
-            'jenis_kamus'   => $jenisKamus,
-            'unit_id'       => $unitId,
+            'book_id' => $book->id,
+            'jenis_kamus' => $jenisKamus,
+            'unit_id' => $unitId,
             'document_type' => $documentType,
-            'file_path'     => $filePath,
+            'file_path' => $filePath,
             'original_name' => $originalName,
-            'mime_type'     => 'application/pdf',
-            'file_size'     => $fileSize,
-            'page_count'    => $pageCount,
-            'status'        => 'active',
-            'uploaded_by'   => $uploadedBy,
-            'uploaded_at'   => now(),
+            'mime_type' => 'application/pdf',
+            'file_size' => $fileSize,
+            'page_count' => $pageCount,
+            'status' => 'active',
+            'uploaded_by' => $uploadedBy,
+            'uploaded_at' => now(),
         ]);
     }
 
@@ -96,24 +97,24 @@ class BookKamusDocument extends Model
     ): self {
         return DB::transaction(function () use ($old, $filePath, $originalName, $fileSize, $pageCount, $replacedBy) {
             $old->update([
-                'status'      => 'replaced',
+                'status' => 'replaced',
                 'replaced_by' => $replacedBy,
                 'replaced_at' => now(),
             ]);
 
             return static::create([
-                'book_id'       => $old->book_id,
-                'jenis_kamus'   => $old->jenis_kamus,
-                'unit_id'       => $old->unit_id,
+                'book_id' => $old->book_id,
+                'jenis_kamus' => $old->jenis_kamus,
+                'unit_id' => $old->unit_id,
                 'document_type' => $old->document_type,
-                'file_path'     => $filePath,
+                'file_path' => $filePath,
                 'original_name' => $originalName,
-                'mime_type'     => 'application/pdf',
-                'file_size'     => $fileSize,
-                'page_count'    => $pageCount,
-                'status'        => 'active',
-                'uploaded_by'   => $replacedBy,
-                'uploaded_at'   => now(),
+                'mime_type' => 'application/pdf',
+                'file_size' => $fileSize,
+                'page_count' => $pageCount,
+                'status' => 'active',
+                'uploaded_by' => $replacedBy,
+                'uploaded_at' => now(),
             ]);
         });
     }

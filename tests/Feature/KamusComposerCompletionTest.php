@@ -16,6 +16,7 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\KamusService;
+use App\Services\KamusUnitPdfService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -190,7 +191,7 @@ class KamusComposerCompletionTest extends TestCase
             unitId: $mappedUnit->id,
         );
 
-        $this->app->instance(\App\Services\KamusUnitPdfService::class, new class
+        $this->app->instance(KamusUnitPdfService::class, new class
         {
             public function generate(Book $book, Unit $unit, bool $isPreview = false): string
             {

@@ -23,9 +23,12 @@ use Illuminate\Support\Facades\DB;
 class FullDataSeeder extends Seeder
 {
     private User $admin;
+
     private array $operators = [];
-    private array $managers  = [];
-    private array $units     = [];
+
+    private array $managers = [];
+
+    private array $units = [];
 
     public function run(): void
     {
@@ -60,15 +63,15 @@ class FullDataSeeder extends Seeder
         }
 
         $this->operators = [
-            'IGD'   => User::where('username', 'operator.igd')->first(),
+            'IGD' => User::where('username', 'operator.igd')->first(),
             'RANAP' => User::where('username', 'operator.ranap')->first(),
-            'LAB'   => User::where('username', 'operator.lab')->first(),
+            'LAB' => User::where('username', 'operator.lab')->first(),
         ];
 
         $this->managers = [
-            'IGD'   => User::where('username', 'manager.igd')->first(),
+            'IGD' => User::where('username', 'manager.igd')->first(),
             'RANAP' => User::where('username', 'manager.ranap')->first(),
-            'LAB'   => User::where('username', 'manager.lab')->first(),
+            'LAB' => User::where('username', 'manager.lab')->first(),
         ];
     }
 
@@ -76,8 +79,8 @@ class FullDataSeeder extends Seeder
     {
         foreach (['IGD', 'RANAP', 'LAB'] as $code) {
             $unit = $this->units[$code];
-            $op   = $this->operators[$code];
-            $mgr  = $this->managers[$code];
+            $op = $this->operators[$code];
+            $mgr = $this->managers[$code];
 
             DB::table('unit_user')->insertOrIgnore([
                 ['user_id' => $op->id,  'unit_id' => $unit->id, 'created_at' => now(), 'updated_at' => now()],
@@ -94,10 +97,10 @@ class FullDataSeeder extends Seeder
             $tpl = WaTemplate::firstOrCreate(
                 ['event_type' => $eventType->value],
                 [
-                    'name'           => $eventType->label(),
-                    'body'           => $eventType->exampleBody(),
+                    'name' => $eventType->label(),
+                    'body' => $eventType->exampleBody(),
                     'available_vars' => $eventType->availableVars(),
-                    'is_active'      => true,
+                    'is_active' => true,
                 ]
             );
 
@@ -106,9 +109,9 @@ class FullDataSeeder extends Seeder
                     ['wa_template_id' => $tpl->id],
                     [
                         'recipients' => ['type' => 'pic'],
-                        'timing'     => ['offset_days' => 0, 'time' => '08:00'],
+                        'timing' => ['offset_days' => 0, 'time' => '08:00'],
                         'conditions' => ['only_incomplete' => true],
-                        'is_active'  => true,
+                        'is_active' => true,
                     ]
                 );
             }
@@ -118,9 +121,9 @@ class FullDataSeeder extends Seeder
                     ['wa_template_id' => $tpl->id],
                     [
                         'recipients' => ['type' => 'pic'],
-                        'timing'     => null,
+                        'timing' => null,
                         'conditions' => null,
-                        'is_active'  => true,
+                        'is_active' => true,
                     ]
                 );
             }
@@ -130,9 +133,9 @@ class FullDataSeeder extends Seeder
                     ['wa_template_id' => $tpl->id],
                     [
                         'recipients' => ['type' => 'all_unit_users'],
-                        'timing'     => null,
+                        'timing' => null,
                         'conditions' => null,
-                        'is_active'  => true,
+                        'is_active' => true,
                     ]
                 );
             }
@@ -142,9 +145,9 @@ class FullDataSeeder extends Seeder
                     ['wa_template_id' => $tpl->id],
                     [
                         'recipients' => ['type' => 'admin_role', 'roles' => ['admin']],
-                        'timing'     => null,
+                        'timing' => null,
                         'conditions' => null,
-                        'is_active'  => true,
+                        'is_active' => true,
                     ]
                 );
             }
@@ -167,9 +170,9 @@ class FullDataSeeder extends Seeder
 
     private function seedUnitData(Unit $unit, Book $book2025, Book $book2026): void
     {
-        $code     = $unit->code;
+        $code = $unit->code;
         $operator = $this->operators[$code];
-        $manager  = $this->managers[$code];
+        $manager = $this->managers[$code];
 
         $indicatorMap = $this->indicatorAssignments($code);
 
@@ -192,18 +195,18 @@ class FullDataSeeder extends Seeder
         $indicators = Indicator::where('is_active', true)
             ->pluck('id', 'judul_indikator')->toArray();
 
-        $hhId  = $indicators['Kepatuhan Kebersihan Tangan']                       ?? null;
-        $apdId = $indicators['Kepatuhan Penggunaan Alat Pelindung Diri (APD)']    ?? null;
-        $idId  = $indicators['Kepatuhan Identifikasi Pasien']                      ?? null;
-        $idoId = $indicators['Angka Kejadian Infeksi Daerah Operasi (IDO)']        ?? null;
-        $rmId  = $indicators['Kelengkapan Pengisian Resume Medis 24 Jam']          ?? null;
-        $pjId  = $indicators['Angka Kejadian Pasien Jatuh']                        ?? null;
-        $labId = $indicators['Waktu Tunggu Hasil Laboratorium Cito ≤ 60 Menit']   ?? null;
+        $hhId = $indicators['Kepatuhan Kebersihan Tangan'] ?? null;
+        $apdId = $indicators['Kepatuhan Penggunaan Alat Pelindung Diri (APD)'] ?? null;
+        $idId = $indicators['Kepatuhan Identifikasi Pasien'] ?? null;
+        $idoId = $indicators['Angka Kejadian Infeksi Daerah Operasi (IDO)'] ?? null;
+        $rmId = $indicators['Kelengkapan Pengisian Resume Medis 24 Jam'] ?? null;
+        $pjId = $indicators['Angka Kejadian Pasien Jatuh'] ?? null;
+        $labId = $indicators['Waktu Tunggu Hasil Laboratorium Cito ≤ 60 Menit'] ?? null;
 
         return match ($unitCode) {
-            'IGD'   => array_filter([$hhId, $apdId, $idId, $idoId]),
+            'IGD' => array_filter([$hhId, $apdId, $idId, $idoId]),
             'RANAP' => array_filter([$hhId, $apdId, $idId, $rmId, $pjId]),
-            'LAB'   => array_filter([$hhId, $labId]),
+            'LAB' => array_filter([$hhId, $labId]),
             default => [],
         };
     }
@@ -214,13 +217,16 @@ class FullDataSeeder extends Seeder
         foreach ($indicatorIds as $indicatorId) {
             $bi = BookIndicator::where('book_id', $book->id)
                 ->where('indicator_id', $indicatorId)->first();
-            if (! $bi) continue;
+            if (! $bi) {
+                continue;
+            }
 
             $mapping = IndicatorUnitMapping::firstOrCreate(
                 ['book_indicator_id' => $bi->id, 'unit_id' => $unit->id]
             );
             $mappings[$indicatorId] = $mapping->id;
         }
+
         return $mappings;
     }
 
@@ -231,11 +237,11 @@ class FullDataSeeder extends Seeder
             SubmissionPeriod::firstOrCreate(
                 ['book_id' => $book->id, 'unit_id' => $unit->id, 'period_month' => $m, 'period_year' => $year],
                 [
-                    'is_open'    => ! $locked,
-                    'opened_at'  => Carbon::create($year, $m, 1, 7),
-                    'locked_at'  => $locked ? Carbon::create($year, $m, 5 + ($m % 3), 0, 5) : null,
-                    'opened_by'  => $this->admin->id,
-                    'open_reason'=> $locked ? null : 'Periode berjalan',
+                    'is_open' => ! $locked,
+                    'opened_at' => Carbon::create($year, $m, 1, 7),
+                    'locked_at' => $locked ? Carbon::create($year, $m, 5 + ($m % 3), 0, 5) : null,
+                    'opened_by' => $this->admin->id,
+                    'open_reason' => $locked ? null : 'Periode berjalan',
                 ]
             );
         }
@@ -252,31 +258,31 @@ class FullDataSeeder extends Seeder
     {
         $all = Indicator::where('is_active', true)->pluck('id', 'judul_indikator')->toArray();
 
-        $hhId  = $all['Kepatuhan Kebersihan Tangan']                       ?? null;
-        $apdId = $all['Kepatuhan Penggunaan Alat Pelindung Diri (APD)']    ?? null;
-        $idId  = $all['Kepatuhan Identifikasi Pasien']                      ?? null;
-        $idoId = $all['Angka Kejadian Infeksi Daerah Operasi (IDO)']        ?? null;
-        $rmId  = $all['Kelengkapan Pengisian Resume Medis 24 Jam']          ?? null;
-        $pjId  = $all['Angka Kejadian Pasien Jatuh']                        ?? null;
-        $labId = $all['Waktu Tunggu Hasil Laboratorium Cito ≤ 60 Menit']   ?? null;
+        $hhId = $all['Kepatuhan Kebersihan Tangan'] ?? null;
+        $apdId = $all['Kepatuhan Penggunaan Alat Pelindung Diri (APD)'] ?? null;
+        $idId = $all['Kepatuhan Identifikasi Pasien'] ?? null;
+        $idoId = $all['Angka Kejadian Infeksi Daerah Operasi (IDO)'] ?? null;
+        $rmId = $all['Kelengkapan Pengisian Resume Medis 24 Jam'] ?? null;
+        $pjId = $all['Angka Kejadian Pasien Jatuh'] ?? null;
+        $labId = $all['Waktu Tunggu Hasil Laboratorium Cito ≤ 60 Menit'] ?? null;
 
         // [Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec]
         $map = [
             'IGD' => [
-                $hhId  => [88, 86, 80, 87, 91, 89, 83, 87, 92, 88, 78, 87],   // miss: Mar,Jul,Nov
+                $hhId => [88, 86, 80, 87, 91, 89, 83, 87, 92, 88, 78, 87],   // miss: Mar,Jul,Nov
                 $apdId => [100, 98, 100, 100, 96, 100, 100, 100, 98, 100, 100, 100], // miss: Feb,May,Sep
-                $idId  => [100, 100, 100, 99, 100, 100, 100, 100, 100, 100, 99, 100], // miss: Apr,Nov
+                $idId => [100, 100, 100, 99, 100, 100, 100, 100, 100, 100, 99, 100], // miss: Apr,Nov
                 $idoId => [1.2, 0.8, 1.5, 2.5, 1.1, 0.9, 1.3, 3.2, 1.0, 0.5, 1.8, 1.2], // miss: Apr,Aug (minimize ≤2)
             ],
             'RANAP' => [
-                $hhId  => [87, 89, 85, 88, 82, 90, 88, 84, 91, 87, 85, 89],   // miss: May,Aug
+                $hhId => [87, 89, 85, 88, 82, 90, 88, 84, 91, 87, 85, 89],   // miss: May,Aug
                 $apdId => [100, 100, 100, 100, 100, 97, 100, 100, 100, 100, 99, 100], // miss: Jun,Nov
-                $idId  => [100, 100, 100, 100, 100, 99, 100, 100, 100, 100, 100, 98], // miss: Jun,Dec
-                $rmId  => [98, 99, 100, 100, 97, 100, 100, 98, 100, 100, 100, 99],    // miss: Jan,Feb,May,Aug,Dec
-                $pjId  => [0, 0, 0, 0.07, 0, 0, 0, 0.13, 0, 0, 0, 0],  // miss: Apr(1 event),Aug(2 events) (minimize ≤0)
+                $idId => [100, 100, 100, 100, 100, 99, 100, 100, 100, 100, 100, 98], // miss: Jun,Dec
+                $rmId => [98, 99, 100, 100, 97, 100, 100, 98, 100, 100, 100, 99],    // miss: Jan,Feb,May,Aug,Dec
+                $pjId => [0, 0, 0, 0.07, 0, 0, 0, 0.13, 0, 0, 0, 0],  // miss: Apr(1 event),Aug(2 events) (minimize ≤0)
             ],
             'LAB' => [
-                $hhId  => [87, 85, 88, 90, 84, 86, 88, 87, 85, 88, 83, 89],   // miss: May,Nov
+                $hhId => [87, 85, 88, 90, 84, 86, 88, 87, 85, 88, 83, 89],   // miss: May,Nov
                 $labId => [85, 88, 82, 79, 83, 87, 84, 78, 86, 82, 80, 85],   // miss: Apr,Aug
             ],
         ];
@@ -299,12 +305,14 @@ class FullDataSeeder extends Seeder
         }
 
         foreach ($mappings as $indicatorId => $mappingId) {
-            $targets   = $this->targets2025($unitCode, $indicatorId);
+            $targets = $this->targets2025($unitCode, $indicatorId);
             $indicator = Indicator::find($indicatorId);
-            if (! $indicator || empty($targets)) continue;
+            if (! $indicator || empty($targets)) {
+                continue;
+            }
 
             $isMinimize = $indicator->target_type === 'minimize';
-            $avgDen     = $this->avgDenominator($unitCode, $indicator->judul_indikator);
+            $avgDen = $this->avgDenominator($unitCode, $indicator->judul_indikator);
 
             foreach ($targets as $monthIdx => $target) {
                 $month = $monthIdx + 1;
@@ -322,31 +330,31 @@ class FullDataSeeder extends Seeder
     {
         $all = Indicator::where('is_active', true)->pluck('id', 'judul_indikator')->toArray();
 
-        $hhId  = $all['Kepatuhan Kebersihan Tangan']                       ?? null;
-        $apdId = $all['Kepatuhan Penggunaan Alat Pelindung Diri (APD)']    ?? null;
-        $idId  = $all['Kepatuhan Identifikasi Pasien']                      ?? null;
-        $idoId = $all['Angka Kejadian Infeksi Daerah Operasi (IDO)']        ?? null;
-        $rmId  = $all['Kelengkapan Pengisian Resume Medis 24 Jam']          ?? null;
-        $pjId  = $all['Angka Kejadian Pasien Jatuh']                        ?? null;
-        $labId = $all['Waktu Tunggu Hasil Laboratorium Cito ≤ 60 Menit']   ?? null;
+        $hhId = $all['Kepatuhan Kebersihan Tangan'] ?? null;
+        $apdId = $all['Kepatuhan Penggunaan Alat Pelindung Diri (APD)'] ?? null;
+        $idId = $all['Kepatuhan Identifikasi Pasien'] ?? null;
+        $idoId = $all['Angka Kejadian Infeksi Daerah Operasi (IDO)'] ?? null;
+        $rmId = $all['Kelengkapan Pengisian Resume Medis 24 Jam'] ?? null;
+        $pjId = $all['Angka Kejadian Pasien Jatuh'] ?? null;
+        $labId = $all['Waktu Tunggu Hasil Laboratorium Cito ≤ 60 Menit'] ?? null;
 
         // [Jan, Feb, Mar, Apr, May(partial)]
         $map = [
             'IGD' => [
-                $hhId  => [90, 82, 89, 88, 87],   // miss: Feb
+                $hhId => [90, 82, 89, 88, 87],   // miss: Feb
                 $apdId => [100, 100, 98, 100, 100], // miss: Mar
-                $idId  => [100, 100, 100, 100, 100],
+                $idId => [100, 100, 100, 100, 100],
                 $idoId => [0.9, 1.5, 2.8, 1.1, 1.0], // miss: Mar (minimize ≤2)
             ],
             'RANAP' => [
-                $hhId  => [88, 87, 83, 91, 88],    // miss: Mar
+                $hhId => [88, 87, 83, 91, 88],    // miss: Mar
                 $apdId => [100, 100, 100, 100, 100],
-                $idId  => [100, 100, 100, 100, 100],
-                $rmId  => [100, 99, 100, 100, 100], // miss: Feb
-                $pjId  => [0, 0, 0, 0, 0],
+                $idId => [100, 100, 100, 100, 100],
+                $rmId => [100, 99, 100, 100, 100], // miss: Feb
+                $pjId => [0, 0, 0, 0, 0],
             ],
             'LAB' => [
-                $hhId  => [88, 86, 87, 85, 87],
+                $hhId => [88, 86, 87, 85, 87],
                 $labId => [88, 82, 77, 83, 84],    // miss: Mar
             ],
         ];
@@ -370,16 +378,18 @@ class FullDataSeeder extends Seeder
         $noPatientDaysByMonth[5] = []; // May: only 5 days, skip no-patient
 
         foreach ($mappings as $indicatorId => $mappingId) {
-            $targets   = $this->targets2026($unitCode, $indicatorId);
+            $targets = $this->targets2026($unitCode, $indicatorId);
             $indicator = Indicator::find($indicatorId);
-            if (! $indicator || empty($targets)) continue;
+            if (! $indicator || empty($targets)) {
+                continue;
+            }
 
             $isMinimize = $indicator->target_type === 'minimize';
-            $avgDen     = $this->avgDenominator($unitCode, $indicator->judul_indikator);
+            $avgDen = $this->avgDenominator($unitCode, $indicator->judul_indikator);
 
             foreach ($targets as $monthIdx => $target) {
-                $month   = $monthIdx + 1;
-                $maxDay  = ($month === 5) ? 5 : null;
+                $month = $monthIdx + 1;
+                $maxDay = ($month === 5) ? 5 : null;
 
                 if (DailyInput::where('mapping_id', $mappingId)
                     ->whereYear('input_date', 2026)
@@ -394,8 +404,8 @@ class FullDataSeeder extends Seeder
     // ─── Core daily input generator ────────────────────────────────
 
     /**
-     * @param float $targetPct  For maximize: %, e.g. 88 = 88%. For minimize: % rate, e.g. 1.2 = 1.2%.
-     * @param int|null $maxDay  Last day to generate (null = full month).
+     * @param  float  $targetPct  For maximize: %, e.g. 88 = 88%. For minimize: % rate, e.g. 1.2 = 1.2%.
+     * @param  int|null  $maxDay  Last day to generate (null = full month).
      */
     private function makeDailyInputs(
         int $mappingId, int $year, int $month,
@@ -404,7 +414,7 @@ class FullDataSeeder extends Seeder
         int $skipRate = 10, array $noPatientDays = []
     ): void {
         $daysInMonth = $maxDay ?? Carbon::create($year, $month, 1)->daysInMonth;
-        $rate        = $targetPct / 100;
+        $rate = $targetPct / 100;
 
         for ($day = 1; $day <= $daysInMonth; $day++) {
             // configurable skip rate (0 = no skip for recent months)
@@ -415,12 +425,13 @@ class FullDataSeeder extends Seeder
             // No-patient days decided at unit level — same days for all indicators
             if (in_array($day, $noPatientDays)) {
                 DailyInput::create([
-                    'mapping_id'        => $mappingId,
-                    'input_date'        => Carbon::create($year, $month, $day)->format('Y-m-d'),
-                    'numerator_value'   => 0,
+                    'mapping_id' => $mappingId,
+                    'input_date' => Carbon::create($year, $month, $day)->format('Y-m-d'),
+                    'numerator_value' => 0,
                     'denominator_value' => 0,
-                    'entered_by'        => $enteredById,
+                    'entered_by' => $enteredById,
                 ]);
+
                 continue;
             }
 
@@ -431,19 +442,19 @@ class FullDataSeeder extends Seeder
                     $n = 0;
                 } else {
                     $dayRate = max(0, $rate + (rand(-40, 60) / 1000));
-                    $n       = (int) round($d * $dayRate);
+                    $n = (int) round($d * $dayRate);
                 }
             } else {
                 $dayRate = min(1.0, max(0.0, $rate + (rand(-4, 4) / 100)));
-                $n       = (int) min($d, round($d * $dayRate));
+                $n = (int) min($d, round($d * $dayRate));
             }
 
             DailyInput::create([
-                'mapping_id'        => $mappingId,
-                'input_date'        => Carbon::create($year, $month, $day)->format('Y-m-d'),
-                'numerator_value'   => $n,
+                'mapping_id' => $mappingId,
+                'input_date' => Carbon::create($year, $month, $day)->format('Y-m-d'),
+                'numerator_value' => $n,
                 'denominator_value' => $d,
-                'entered_by'        => $enteredById,
+                'entered_by' => $enteredById,
             ]);
         }
 
@@ -476,10 +487,10 @@ class FullDataSeeder extends Seeder
                 AtlRecord::firstOrCreate(
                     ['mapping_id' => $mappingId, 'period_month' => $month, 'period_year' => 2025],
                     [
-                        'root_cause'   => $this->atlRootCause($indicatorId),
-                        'action_plan'  => $this->atlActionPlan($indicatorId),
-                        'status'       => $this->randomAtlStatus($month),
-                        'admin_note'   => $month <= 6 ? 'Diterima, lanjutkan monitoring.' : null,
+                        'root_cause' => $this->atlRootCause($indicatorId),
+                        'action_plan' => $this->atlActionPlan($indicatorId),
+                        'status' => $this->randomAtlStatus($month),
+                        'admin_note' => $month <= 6 ? 'Diterima, lanjutkan monitoring.' : null,
                         'submitted_by' => $manager->id,
                         'submitted_at' => Carbon::create(2025, $month + 1, rand(3, 7), 9),
                     ]
@@ -492,30 +503,30 @@ class FullDataSeeder extends Seeder
     {
         $all = Indicator::where('is_active', true)->pluck('id', 'judul_indikator')->toArray();
 
-        $hhId  = $all['Kepatuhan Kebersihan Tangan']                       ?? null;
-        $apdId = $all['Kepatuhan Penggunaan Alat Pelindung Diri (APD)']    ?? null;
-        $idId  = $all['Kepatuhan Identifikasi Pasien']                      ?? null;
-        $idoId = $all['Angka Kejadian Infeksi Daerah Operasi (IDO)']        ?? null;
-        $rmId  = $all['Kelengkapan Pengisian Resume Medis 24 Jam']          ?? null;
-        $pjId  = $all['Angka Kejadian Pasien Jatuh']                        ?? null;
-        $labId = $all['Waktu Tunggu Hasil Laboratorium Cito ≤ 60 Menit']   ?? null;
+        $hhId = $all['Kepatuhan Kebersihan Tangan'] ?? null;
+        $apdId = $all['Kepatuhan Penggunaan Alat Pelindung Diri (APD)'] ?? null;
+        $idId = $all['Kepatuhan Identifikasi Pasien'] ?? null;
+        $idoId = $all['Angka Kejadian Infeksi Daerah Operasi (IDO)'] ?? null;
+        $rmId = $all['Kelengkapan Pengisian Resume Medis 24 Jam'] ?? null;
+        $pjId = $all['Angka Kejadian Pasien Jatuh'] ?? null;
+        $labId = $all['Waktu Tunggu Hasil Laboratorium Cito ≤ 60 Menit'] ?? null;
 
         return match ($unitCode) {
             'IGD' => [
-                $hhId  => [3, 7, 11],
+                $hhId => [3, 7, 11],
                 $apdId => [2, 5, 9],
-                $idId  => [4, 11],
+                $idId => [4, 11],
                 $idoId => [4, 8],
             ],
             'RANAP' => [
-                $hhId  => [5, 8],
+                $hhId => [5, 8],
                 $apdId => [6, 11],
-                $idId  => [6, 12],
-                $rmId  => [1, 2, 5, 8, 12],
-                $pjId  => [4, 8],
+                $idId => [6, 12],
+                $rmId => [1, 2, 5, 8, 12],
+                $pjId => [4, 8],
             ],
             'LAB' => [
-                $hhId  => [5, 11],
+                $hhId => [5, 11],
                 $labId => [4, 8],
             ],
             default => [],
@@ -524,8 +535,13 @@ class FullDataSeeder extends Seeder
 
     private function randomAtlStatus(int $month): string
     {
-        if ($month <= 4) return 'reviewed';
-        if ($month <= 8) return 'submitted';
+        if ($month <= 4) {
+            return 'reviewed';
+        }
+        if ($month <= 8) {
+            return 'submitted';
+        }
+
         return 'submitted';
     }
 
@@ -541,14 +557,14 @@ class FullDataSeeder extends Seeder
                 PdsaRecord::firstOrCreate(
                     ['mapping_id' => $mappingId, 'trigger_quarter' => $quarter, 'trigger_year_start' => $yearStart],
                     [
-                        'plan'           => $this->pdsaPlan($indicatorId),
+                        'plan' => $this->pdsaPlan($indicatorId),
                         'do_description' => $this->pdsaDo($indicatorId),
-                        'study'          => $this->pdsaStudy($indicatorId),
-                        'action_taken'   => $quarter <= 2 ? $this->pdsaAction($indicatorId) : null,
-                        'status'         => $quarter <= 2 ? 'reviewed' : 'submitted',
-                        'admin_note'     => $quarter <= 2 ? 'PDSA diverifikasi. Lanjutkan siklus berikutnya.' : null,
-                        'submitted_by'   => $manager->id,
-                        'submitted_at'   => Carbon::create($yearStart, ($quarter * 3) + 1, 5, 10),
+                        'study' => $this->pdsaStudy($indicatorId),
+                        'action_taken' => $quarter <= 2 ? $this->pdsaAction($indicatorId) : null,
+                        'status' => $quarter <= 2 ? 'reviewed' : 'submitted',
+                        'admin_note' => $quarter <= 2 ? 'PDSA diverifikasi. Lanjutkan siklus berikutnya.' : null,
+                        'submitted_by' => $manager->id,
+                        'submitted_at' => Carbon::create($yearStart, ($quarter * 3) + 1, 5, 10),
                     ]
                 );
             }
@@ -559,20 +575,20 @@ class FullDataSeeder extends Seeder
     {
         $all = Indicator::where('is_active', true)->pluck('id', 'judul_indikator')->toArray();
 
-        $hhId  = $all['Kepatuhan Kebersihan Tangan']                     ?? null;
-        $idoId = $all['Angka Kejadian Infeksi Daerah Operasi (IDO)']      ?? null;
-        $rmId  = $all['Kelengkapan Pengisian Resume Medis 24 Jam']        ?? null;
+        $hhId = $all['Kepatuhan Kebersihan Tangan'] ?? null;
+        $idoId = $all['Angka Kejadian Infeksi Daerah Operasi (IDO)'] ?? null;
+        $rmId = $all['Kelengkapan Pengisian Resume Medis 24 Jam'] ?? null;
         $labId = $all['Waktu Tunggu Hasil Laboratorium Cito ≤ 60 Menit'] ?? null;
 
         return match ($unitCode) {
-            'IGD'   => [
-                $hhId  => [[1, 2025], [3, 2025]],   // Q1 dan Q3 miss
+            'IGD' => [
+                $hhId => [[1, 2025], [3, 2025]],   // Q1 dan Q3 miss
                 $idoId => [[2, 2025]],               // Q2 miss (Apr)
             ],
             'RANAP' => [
-                $rmId  => [[1, 2025], [2, 2025]],   // Q1 Q2 miss berulang
+                $rmId => [[1, 2025], [2, 2025]],   // Q1 Q2 miss berulang
             ],
-            'LAB'   => [
+            'LAB' => [
                 $labId => [[2, 2025], [3, 2025]],   // Q2 (Apr) dan Q3 (Aug)
             ],
             default => [],
@@ -585,40 +601,40 @@ class FullDataSeeder extends Seeder
     {
         $requests = [
             [
-                'unitCode'  => 'IGD',
-                'month'     => 3,
-                'year'      => 2025,
+                'unitCode' => 'IGD',
+                'month' => 3,
+                'year' => 2025,
                 'book_year' => 2025,
-                'status'    => 'approved',
-                'reason'    => 'Terdapat kesalahan input pada tanggal 15 Maret — numerator tercatat 45 seharusnya 41.',
-                'note'      => 'Disetujui. Perbaikan dapat dilakukan hingga 12 April 2025.',
+                'status' => 'approved',
+                'reason' => 'Terdapat kesalahan input pada tanggal 15 Maret — numerator tercatat 45 seharusnya 41.',
+                'note' => 'Disetujui. Perbaikan dapat dilakukan hingga 12 April 2025.',
             ],
             [
-                'unitCode'  => 'RANAP',
-                'month'     => 2,
-                'year'      => 2025,
+                'unitCode' => 'RANAP',
+                'month' => 2,
+                'year' => 2025,
                 'book_year' => 2025,
-                'status'    => 'approved',
-                'reason'    => 'Data resume medis bulan Februari belum lengkap, ada 3 hari yang terlewat.',
-                'note'      => 'Disetujui. Harap lengkapi dalam 3 hari.',
+                'status' => 'approved',
+                'reason' => 'Data resume medis bulan Februari belum lengkap, ada 3 hari yang terlewat.',
+                'note' => 'Disetujui. Harap lengkapi dalam 3 hari.',
             ],
             [
-                'unitCode'  => 'LAB',
-                'month'     => 4,
-                'year'      => 2025,
+                'unitCode' => 'LAB',
+                'month' => 4,
+                'year' => 2025,
                 'book_year' => 2025,
-                'status'    => 'rejected',
-                'reason'    => 'Ingin mengubah data cito bulan April karena ada pemeriksaan yang belum tercatat.',
-                'note'      => 'Ditolak. Laporan sudah disampaikan ke manajemen. Catat di bulan berikutnya.',
+                'status' => 'rejected',
+                'reason' => 'Ingin mengubah data cito bulan April karena ada pemeriksaan yang belum tercatat.',
+                'note' => 'Ditolak. Laporan sudah disampaikan ke manajemen. Catat di bulan berikutnya.',
             ],
             [
-                'unitCode'  => 'RANAP',
-                'month'     => 5,
-                'year'      => 2025,
+                'unitCode' => 'RANAP',
+                'month' => 5,
+                'year' => 2025,
                 'book_year' => 2025,
-                'status'    => 'pending',
-                'reason'    => 'Ada sistem down tanggal 7-8 Mei sehingga input tidak bisa dilakukan. Minta dibuka kembali.',
-                'note'      => null,
+                'status' => 'pending',
+                'reason' => 'Ada sistem down tanggal 7-8 Mei sehingga input tidak bisa dilakukan. Minta dibuka kembali.',
+                'note' => null,
             ],
         ];
 
@@ -628,19 +644,21 @@ class FullDataSeeder extends Seeder
             $user = $this->operators[$req['unitCode']];
 
             $period = SubmissionPeriod::where([
-                'book_id'      => $book->id,
-                'unit_id'      => $unit->id,
+                'book_id' => $book->id,
+                'unit_id' => $unit->id,
                 'period_month' => $req['month'],
-                'period_year'  => $req['year'],
+                'period_year' => $req['year'],
             ])->first();
 
-            if (! $period) continue;
+            if (! $period) {
+                continue;
+            }
 
             RevisionRequest::firstOrCreate(
                 ['submission_period_id' => $period->id, 'user_id' => $user->id],
                 [
-                    'reason'     => $req['reason'],
-                    'status'     => $req['status'],
+                    'reason' => $req['reason'],
+                    'status' => $req['status'],
                     'admin_note' => $req['note'],
                 ]
             );
@@ -655,17 +673,17 @@ class FullDataSeeder extends Seeder
             str_contains($indicatorName, 'Kebersihan Tangan') => match ($unitCode) {
                 'IGD' => 25, 'RANAP' => 20, 'LAB' => 18, default => 20
             },
-            str_contains($indicatorName, 'APD')               => match ($unitCode) {
+            str_contains($indicatorName, 'APD') => match ($unitCode) {
                 'IGD' => 20, 'RANAP' => 18, default => 18
             },
-            str_contains($indicatorName, 'Identifikasi')      => match ($unitCode) {
+            str_contains($indicatorName, 'Identifikasi') => match ($unitCode) {
                 'IGD' => 30, 'RANAP' => 22, default => 25
             },
-            str_contains($indicatorName, 'IDO')               => 50,  // operasi/bulan
-            str_contains($indicatorName, 'Resume')            => 28,  // pasien pulang/hari
-            str_contains($indicatorName, 'Jatuh')             => 80,  // hari rawat/hari
-            str_contains($indicatorName, 'Laboratorium')      => 35,  // cito/hari
-            default                                            => 20,
+            str_contains($indicatorName, 'IDO') => 50,  // operasi/bulan
+            str_contains($indicatorName, 'Resume') => 28,  // pasien pulang/hari
+            str_contains($indicatorName, 'Jatuh') => 80,  // hari rawat/hari
+            str_contains($indicatorName, 'Laboratorium') => 35,  // cito/hari
+            default => 20,
         };
     }
 
@@ -680,6 +698,7 @@ class FullDataSeeder extends Seeder
             'Pasien lansia dengan risiko tinggi jatuh tidak terpasang gelang risiko jatuh secara konsisten.',
             'Peralatan sentrifugasi mengalami gangguan di pertengahan bulan sehingga waktu proses meningkat.',
         ];
+
         return $causes[$indicatorId % count($causes)];
     }
 
@@ -694,6 +713,7 @@ class FullDataSeeder extends Seeder
             '1) Re-asesmen risiko jatuh menggunakan Morse Fall Scale untuk semua pasien. 2) Pasang penghalang tempat tidur untuk risiko tinggi.',
             '1) Perbaikan alat sentrifugasi dan kalibrasi ulang. 2) Monitoring waktu TAT cito setiap shift oleh analis jaga.',
         ];
+
         return $plans[$indicatorId % count($plans)];
     }
 
@@ -705,6 +725,7 @@ class FullDataSeeder extends Seeder
             'Plan: Mencapai 100% kelengkapan resume medis 24 jam melalui sistem reminder digital dan komitmen DPJP.',
             'Plan: Meningkatkan ketepatan waktu TAT Lab Cito ke ≥80% melalui perbaikan alur kerja dan pemeliharaan alat.',
         ];
+
         return $plans[$indicatorId % count($plans)];
     }
 
@@ -716,6 +737,7 @@ class FullDataSeeder extends Seeder
             'Do: Reminder sistem rekam medis dikonfigurasi untuk mengirim notifikasi ke DPJP H-6 jam sebelum deadline. Kepala instalasi mengingatkan melalui grup WhatsApp.',
             'Do: Perbaikan alat sentrifugasi selesai di minggu ke-2. Monitoring TAT dilakukan setiap shift dan dicatat di buku register Lab.',
         ];
+
         return $dos[$indicatorId % count($dos)];
     }
 
@@ -727,6 +749,7 @@ class FullDataSeeder extends Seeder
             'Study: Keterlambatan pengisian resume masih terjadi pada pasien dengan komplikasi yang memerlukan konsultasi banyak spesialis. DPJP senior lebih responsif terhadap reminder.',
             'Study: TAT cito membaik signifikan setelah alat diperbaiki. Masih ada keterlambatan pada sampel yang datang tepat saat pergantian shift.',
         ];
+
         return $studies[$indicatorId % count($studies)];
     }
 
@@ -738,6 +761,7 @@ class FullDataSeeder extends Seeder
             'Action: Integrasikan reminder resume medis ke sistem HIS. Jadikan kelengkapan resume sebagai KPI penilaian kinerja DPJP.',
             'Action: Jadwalkan pemeliharaan alat Lab setiap 3 bulan. Tambah SOP handover sampel antar shift agar tidak terjadi delay.',
         ];
+
         return $actions[$indicatorId % count($actions)];
     }
 }

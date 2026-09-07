@@ -12,11 +12,17 @@ use Livewire\Component;
 class DailyInputForm extends Component
 {
     public $mapping_id;
+
     public $input_date;
+
     public $numerator_value = 0;
+
     public $denominator_value = 0;
+
     public $is_locked = false;
+
     public ?string $loadedUpdatedAt = null;
+
     public bool $noPatient = false;
 
     public function mount($mapping_id, $date = null)
@@ -29,9 +35,9 @@ class DailyInputForm extends Component
     public function loadData()
     {
         $date = Carbon::parse($this->input_date);
-        
-        $unit_id = method_exists(Auth::user(), 'currentUnitId') 
-            ? Auth::user()->currentUnitId() 
+
+        $unit_id = method_exists(Auth::user(), 'currentUnitId')
+            ? Auth::user()->currentUnitId()
             : (Auth::user()->units()->first()?->id ?? 0);
 
         $period = SubmissionPeriod::where('unit_id', $unit_id)
@@ -39,22 +45,22 @@ class DailyInputForm extends Component
             ->where('period_year', $date->year)
             ->first();
 
-        $this->is_locked = $period ? !$period->is_effectively_open : true;
+        $this->is_locked = $period ? ! $period->is_effectively_open : true;
 
         $input = DailyInput::where('mapping_id', $this->mapping_id)
             ->where('input_date', $this->input_date)
             ->first();
 
         if ($input) {
-            $this->numerator_value   = $input->numerator_value;
+            $this->numerator_value = $input->numerator_value;
             $this->denominator_value = $input->denominator_value;
-            $this->noPatient         = $input->numerator_value == 0 && $input->denominator_value == 0;
-            $this->loadedUpdatedAt   = $input->updated_at?->toJSON();
+            $this->noPatient = $input->numerator_value == 0 && $input->denominator_value == 0;
+            $this->loadedUpdatedAt = $input->updated_at?->toJSON();
         } else {
-            $this->numerator_value   = 0;
+            $this->numerator_value = 0;
             $this->denominator_value = 0;
-            $this->noPatient         = false;
-            $this->loadedUpdatedAt   = null;
+            $this->noPatient = false;
+            $this->loadedUpdatedAt = null;
         }
     }
 
@@ -74,11 +80,12 @@ class DailyInputForm extends Component
 
         if (! $periodOpen) {
             session()->flash('error', 'Periode ini sudah terkunci.');
+
             return;
         }
 
         if ($this->noPatient) {
-            $this->numerator_value   = 0;
+            $this->numerator_value = 0;
             $this->denominator_value = 0;
         }
 
@@ -89,10 +96,12 @@ class DailyInputForm extends Component
 
         if ($this->denominator_value == 0 && $this->numerator_value > 0) {
             $this->addError('numerator_value', 'Numerator harus 0 jika Denumerator 0.');
+
             return;
         }
         if ($this->denominator_value > 0 && $this->numerator_value > $this->denominator_value) {
             $this->addError('numerator_value', 'Numerator tidak boleh melebihi Denumerator.');
+
             return;
         }
 
@@ -114,7 +123,7 @@ class DailyInputForm extends Component
                 [
                     'numerator_value' => $this->numerator_value,
                     'denominator_value' => $this->denominator_value,
-                    'entered_by' => Auth::id()
+                    'entered_by' => Auth::id(),
                 ]
             );
             $this->loadedUpdatedAt = $input->updated_at?->toJSON();

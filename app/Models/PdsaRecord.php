@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Cache;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[ScopedBy([MappingUnitScope::class])]
@@ -37,11 +38,10 @@ class PdsaRecord extends Model
 
     public static function availableYears(): array
     {
-        return Cache::remember('pdsa_records.available_years', now()->addHour(), fn () =>
-            static::withoutGlobalScopes()->distinct()
-                ->orderByDesc('trigger_year_start')
-                ->pluck('trigger_year_start', 'trigger_year_start')
-                ->all()
+        return Cache::remember('pdsa_records.available_years', now()->addHour(), fn () => static::withoutGlobalScopes()->distinct()
+            ->orderByDesc('trigger_year_start')
+            ->pluck('trigger_year_start', 'trigger_year_start')
+            ->all()
         );
     }
 
@@ -50,18 +50,19 @@ class PdsaRecord extends Model
         return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
     }
 
-    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    public function tapActivity(Activity $activity, string $_eventName): void
     {
         $activity->properties = $activity->properties->put(
             'subject_label',
             "PDSA TW {$this->trigger_quarter} / {$this->trigger_year_start}"
         );
     }
+
     protected function casts(): array
     {
         return [
             'submitted_at' => 'datetime',
-            'status'       => RecordStatus::class,
+            'status' => RecordStatus::class,
         ];
     }
 

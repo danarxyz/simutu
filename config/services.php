@@ -35,10 +35,13 @@ return [
         ],
     ],
 
-    'fonnte' => [
-        'token'          => env('FONNTE_TOKEN'),
-        'url'            => 'https://api.fonnte.com/send',
-        'webhook_secret' => env('FONNTE_WEBHOOK_SECRET'),
+    'kaiwa' => [
+        'base_url' => env('KAIWA_BASE_URL', 'https://kaiwa.primamedika.com/api/v1'),
+        'api_key' => env('KAIWA_API_KEY'),
+        'device_id' => env('KAIWA_DEVICE_ID'),
+        'webhook_base_url' => env('KAIWA_WEBHOOK_BASE_URL'),
+        'webhook_secret' => env('WA_WEBHOOK_SECRET'),
+        'webhook_rate_limit' => env('WA_WEBHOOK_RATE_LIMIT', 60),
     ],
 
 ];

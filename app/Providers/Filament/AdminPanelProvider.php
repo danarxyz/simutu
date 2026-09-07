@@ -3,10 +3,12 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Admin\Pages\AdminHome;
+use App\Filament\AvatarProviders\InitialsAvatarProvider;
 use App\Filament\Pages\Auth\ChangePassword;
 use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Http\Middleware\FilamentAuthenticate;
+use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -22,6 +24,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Livewire\Livewire;
@@ -37,13 +40,16 @@ class AdminPanelProvider extends PanelProvider
             ->brandName('SIMUTU')
             ->brandLogo(new HtmlString(view('filament.brand.admin')->render()))
             ->favicon(asset('images/favicon-32.png'))
-            ->login(Login::class)
+            ->livewireComponents([Login::class])
             ->profile(EditProfile::class)
             ->viteTheme('resources/css/filament/admin/theme.css')
+            ->font('Plus Jakarta Sans Variable', provider: LocalFontProvider::class, preload: [])
+            ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->colors([
                 'primary' => Color::hex('#F3900F'),
             ])
             ->darkMode(false)
+            ->spa()
             ->databaseNotifications()
             ->unsavedChangesAlerts()
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
@@ -97,7 +103,11 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn () => \Illuminate\Support\Facades\Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
+                fn () => Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
+            )
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn () => view('components.pwa'),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,

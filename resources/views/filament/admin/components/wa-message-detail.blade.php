@@ -85,11 +85,11 @@
     </div>
     @endif
 
-    {{-- Fonnte ID & last update --}}
+    {{-- ID pesan & last update --}}
     <div class="grid grid-cols-2 gap-4">
         <div>
-            <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">ID Fonnte</p>
-            <p class="mt-1 font-mono text-gray-900 dark:text-gray-100">{{ $record->fonnte_message_id ?? '-' }}</p>
+            <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">ID Pesan</p>
+            <p class="mt-1 font-mono text-gray-900 dark:text-gray-100">{{ $record->provider_message_id ?? '-' }}</p>
         </div>
         <div>
             <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Status Diperbarui</p>

@@ -118,39 +118,39 @@ class GeneratePdsaRecordsJob implements ShouldQueue
 
         try {
             IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
-            ->whereHas('bookIndicator.book', fn ($q) => $q
-                ->where('status', BookStatus::Active)
-                ->where('year', $evalYear))
-            ->chunk(100, function ($mappings) use ($laporanService, $quarter, $evalYear, &$affectedUnitIds, &$recordsCreated) {
-                $agregatByMapping = $laporanService->getAgregatTriwulanBulk($mappings->pluck('id')->all(), $evalYear, $quarter);
+                ->whereHas('bookIndicator.book', fn ($q) => $q
+                    ->where('status', BookStatus::Active)
+                    ->where('year', $evalYear))
+                ->chunk(100, function ($mappings) use ($laporanService, $quarter, $evalYear, &$affectedUnitIds, &$recordsCreated) {
+                    $agregatByMapping = $laporanService->getAgregatTriwulanBulk($mappings->pluck('id')->all(), $evalYear, $quarter);
 
-                foreach ($mappings as $mapping) {
-                    $agregat = $agregatByMapping->get($mapping->id, ['status' => null, 'bulan_dengan_data' => 0]);
+                    foreach ($mappings as $mapping) {
+                        $agregat = $agregatByMapping->get($mapping->id, ['status' => null, 'bulan_dengan_data' => 0]);
 
-                    if ($agregat['status'] !== 'Tidak Tercapai' || ($agregat['bulan_dengan_data'] ?? 0) <= 0) {
-                        continue;
-                    }
-
-                    try {
-                        $record = PdsaRecord::withoutGlobalScope(MappingUnitScope::class)
-                            ->firstOrCreate(
-                                [
-                                    'mapping_id' => $mapping->id,
-                                    'trigger_quarter' => $quarter,
-                                    'trigger_year_start' => $evalYear,
-                                ],
-                                ['status' => RecordStatus::Pending]
-                            );
-
-                        if ($record->wasRecentlyCreated) {
-                            $affectedUnitIds->push($mapping->unit_id);
-                            $recordsCreated++;
+                        if ($agregat['status'] !== 'Tidak Tercapai' || ($agregat['bulan_dengan_data'] ?? 0) <= 0) {
+                            continue;
                         }
-                    } catch (UniqueConstraintViolationException) {
-                        // Idempotent — a concurrent run already created it, skip silently.
+
+                        try {
+                            $record = PdsaRecord::withoutGlobalScope(MappingUnitScope::class)
+                                ->firstOrCreate(
+                                    [
+                                        'mapping_id' => $mapping->id,
+                                        'trigger_quarter' => $quarter,
+                                        'trigger_year_start' => $evalYear,
+                                    ],
+                                    ['status' => RecordStatus::Pending]
+                                );
+
+                            if ($record->wasRecentlyCreated) {
+                                $affectedUnitIds->push($mapping->unit_id);
+                                $recordsCreated++;
+                            }
+                        } catch (UniqueConstraintViolationException) {
+                            // Idempotent — a concurrent run already created it, skip silently.
+                        }
                     }
-                }
-            });
+                });
 
             $notified = $this->notifyUnitManagers(
                 $affectedUnitIds,

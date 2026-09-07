@@ -17,7 +17,7 @@ class WaMetricsTest extends TestCase
     public function test_record_sent_increments_hourly_bucket(): void
     {
         WaMetrics::recordSent();
-        $key = 'wa:stats:sent:' . now()->format('YmdH');
+        $key = 'wa:stats:sent:'.now()->format('YmdH');
         $this->assertEquals(1, (int) Redis::get($key));
     }
 
@@ -30,7 +30,7 @@ class WaMetricsTest extends TestCase
     public function test_record_failed_increments_failed_bucket(): void
     {
         WaMetrics::recordFailed();
-        $key = 'wa:stats:failed:' . now()->format('YmdH');
+        $key = 'wa:stats:failed:'.now()->format('YmdH');
         $this->assertEquals(1, (int) Redis::get($key));
     }
 

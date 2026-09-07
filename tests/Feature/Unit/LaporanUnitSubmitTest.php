@@ -22,44 +22,47 @@ class LaporanUnitSubmitTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private Unit $unit;
+
     private User $manager;
+
     private IndicatorUnitMapping $mapping;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->unit    = Unit::factory()->create(['name' => 'IGD', 'code' => 'IGD01']);
+        $this->unit = Unit::factory()->create(['name' => 'IGD', 'code' => 'IGD01']);
         $this->manager = User::factory()->create(['is_active' => true]);
         $this->manager->assignRole('penanggungjawab_unit');
         $this->manager->units()->attach($this->unit);
 
         $indicator = Indicator::create([
-            'judul_indikator'  => 'Kelengkapan RM',
-            'layer'            => 'unit',
+            'judul_indikator' => 'Kelengkapan RM',
+            'layer' => 'unit',
             'target_pencapaian' => 80.0,
-            'target_type'      => 'maximize',
-            'is_active'        => true,
+            'target_type' => 'maximize',
+            'is_active' => true,
         ]);
 
         $book = Book::create(['year' => 2026, 'title' => 'Buku 2026', 'status' => 'active']);
 
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => [
-                'judul_indikator'  => $indicator->judul_indikator,
+                'judul_indikator' => $indicator->judul_indikator,
                 'target_pencapaian' => 80.0,
-                'target_type'      => 'maximize',
+                'target_type' => 'maximize',
             ],
         ]);
 
         $this->mapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $this->unit->id,
+            'unit_id' => $this->unit->id,
         ]);
 
         Cache::flush();
@@ -68,13 +71,13 @@ class LaporanUnitSubmitTest extends TestCase
         Filament::setCurrentPanel('unit');
     }
 
-    public function test_submit_bulanan_mengisi_tableData(): void
+    public function test_submit_bulanan_mengisi_table_data(): void
     {
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => '2026-01-15',
-            'numerator_value'   => 80,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => '2026-01-15',
+            'numerator_value' => 80,
             'denominator_value' => 100,
         ]);
 
@@ -88,7 +91,7 @@ class LaporanUnitSubmitTest extends TestCase
             ->assertSet('tableData', fn ($data) => count($data) === 1);
     }
 
-    public function test_submit_tanpa_periode_tableData_kosong(): void
+    public function test_submit_tanpa_periode_table_data_kosong(): void
     {
         Livewire::test(LaporanUnit::class)
             ->set('data.unit_id', $this->unit->id)
@@ -97,7 +100,7 @@ class LaporanUnitSubmitTest extends TestCase
             ->assertSet('tableData', []);
     }
 
-    public function test_submit_tanpa_unit_tableData_kosong(): void
+    public function test_submit_tanpa_unit_table_data_kosong(): void
     {
         // Manager tanpa unit → fallback unit_id jadi null → guard trigger
         $managerNoUnit = User::factory()->create(['is_active' => true]);
@@ -115,17 +118,17 @@ class LaporanUnitSubmitTest extends TestCase
     {
         // Jan: 10/20=50%, Feb: 90/100=90% → avg=70%, tapi SUM(N)/SUM(D)=100/120=83.33%
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => '2026-01-10',
-            'numerator_value'   => 10,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => '2026-01-10',
+            'numerator_value' => 10,
             'denominator_value' => 20,
         ]);
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->manager->id,
-            'input_date'        => '2026-02-10',
-            'numerator_value'   => 90,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->manager->id,
+            'input_date' => '2026-02-10',
+            'numerator_value' => 90,
             'denominator_value' => 100,
         ]);
 

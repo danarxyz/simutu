@@ -31,7 +31,7 @@ class RetryWaMessages implements ShouldQueue
     public function handle(): void
     {
         $perMinute = (int) config('wa.release_per_minute', 6);
-        $gap       = (int) ceil(60 / max($perMinute, 1));
+        $gap = (int) ceil(60 / max($perMinute, 1));
         $i = 0;
 
         WaSendLog::whereIn('id', $this->logIds)
@@ -39,13 +39,13 @@ class RetryWaMessages implements ShouldQueue
             ->chunkById(100, function ($logs) use ($gap, &$i) {
                 foreach ($logs as $log) {
                     $retry = WaSendLog::create([
-                        'retried_from_log_id'     => $log->id,
+                        'retried_from_log_id' => $log->id,
                         'wa_notification_rule_id' => $log->wa_notification_rule_id,
-                        'unit_id'                 => $log->unit_id,
-                        'recipient_phone'         => $log->recipient_phone,
-                        'recipient_name'          => $log->recipient_name,
-                        'message_sent'            => $log->message_sent,
-                        'status'                  => 'pending',
+                        'unit_id' => $log->unit_id,
+                        'recipient_phone' => $log->recipient_phone,
+                        'recipient_name' => $log->recipient_name,
+                        'message_sent' => $log->message_sent,
+                        'status' => 'pending',
                     ]);
 
                     SendWaMessageJob::dispatch($retry->id, $log->recipient_phone, $log->message_sent)

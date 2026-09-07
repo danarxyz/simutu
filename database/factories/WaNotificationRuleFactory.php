@@ -14,10 +14,10 @@ class WaNotificationRuleFactory extends Factory
     {
         return [
             'wa_template_id' => WaTemplate::factory(),
-            'recipients'     => ['type' => 'pic'],
-            'timing'         => null,
-            'conditions'     => null,
-            'is_active'      => true,
+            'recipients' => ['type' => 'pic'],
+            'timing' => null,
+            'conditions' => null,
+            'is_active' => true,
         ];
     }
 

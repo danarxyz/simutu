@@ -1,27 +1,63 @@
+name: simutu
+
+# ==========================================
+# SIMUTU — Sistem Indikator Mutu RS Prima Medika
+# ==========================================
+# Postgres dan Redis TIDAK dijalankan di sini. Keduanya milik stack
+# shared-infrastructure (D:/Projects/shared-infrastructure-rspm) dan dipakai
+# bersama seluruh aplikasi RSPM lewat network shared_infra_net.
+#
+# Mailpit juga tidak ada, di sini maupun di sana yang perlu dipakai: SIMUTU
+# tidak pernah mengirim email. Reset password lewat WhatsApp, login lewat
+# username, tidak ada verifikasi email, MAIL_MAILER=log.
+#
+# Yang tersisa di compose ini hanyalah yang memang khas SIMUTU:
+#   app        — php-fpm
+#   webserver  — nginx
+#   worker     — queue worker (Horizon hanya di staging/production)
+#   scheduler  — cron Laravel
+#   gotenberg  — render PDF
+#
+# Vite dijalankan langsung di host (`npm run dev`), bukan container: node_modules
+# sudah ada di host dan container node hanya menduplikasinya lewat bind mount.
+#
+# Prasyarat: shared-infrastructure sudah jalan.
+#   cd ../shared-infrastructure-rspm && docker compose up -d
+# ==========================================
+
+# Ketiga layanan PHP memakai image, bind mount, dan network yang sama persis.
+x-php: &php
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: development
+  restart: unless-stopped
+  working_dir: /var/www
+  # Bind mount Docker Desktop kadang basi setelah WSL/Docker restart: /var/www
+  # ikut ter-mount tapi isinya kosong, dan ketiga layanan masuk restart loop
+  # dengan pesan "Could not open input file: artisan" yang tidak menjelaskan
+  # apa pun. Berhenti lebih awal dengan pesan yang benar.
+  entrypoint:
+    - sh
+    - -c
+    - 'test -f /var/www/artisan || { echo "FATAL: bind mount /var/www kosong (stale Docker Desktop mount). Jalankan: docker compose down && docker compose up -d"; exit 1; }; exec "$0" "$@"'
+  volumes:
+    - ./:/var/www
+  environment:
+    - APP_ENV=${APP_ENV:-local}
+  networks:
+    - simutu_network
+    - shared_infra_net
+
 services:
 
   # ─── PHP Application ───────────────────────────────────────────
+  # Bind mount membawa kepemilikan file host, jadi storage/ dan
+  # bootstrap/cache disiapkan ulang tiap start sebelum PHP menyentuhnya.
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: development
+    <<: *php
     container_name: simutu_app
-    restart: unless-stopped
-    working_dir: /var/www
-    volumes:
-      - ./:/var/www
-      - ./storage:/var/www/storage
     command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && php-fpm"
-    environment:
-      - APP_ENV=${APP_ENV:-local}
-    networks:
-      - simutu_network
-    depends_on:
-      pgbouncer:
-        condition: service_started
-      redis:
-        condition: service_healthy
 
   # ─── Nginx Web Server ──────────────────────────────────────────
   webserver:
@@ -29,7 +65,7 @@ services:
     container_name: simutu_nginx
     restart: unless-stopped
     ports:
-      - "8000:80"
+      - "${HTTP_PORT:-8014}:80"
     volumes:
       - ./:/var/www
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
@@ -38,105 +74,30 @@ services:
     depends_on:
       - app
 
-  # ─── PostgreSQL Database ───────────────────────────────────────
-  db:
-    image: postgres:18
-    container_name: simutu_db
-    restart: unless-stopped
-    environment:
-      PGDATA: /var/lib/postgresql/data
-      POSTGRES_DB: ${POSTGRES_DB:-simutu}
-      POSTGRES_USER: ${POSTGRES_USER:-simutu}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./docker/postgres:/docker-entrypoint-initdb.d
-    ports:
-      - "5433:5432"
-    networks:
-      - simutu_network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U simutu"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # ─── PgBouncer Connection Pooler ──────────────────────────────
-  pgbouncer:
-    image: edoburu/pgbouncer:latest
-    container_name: simutu_pgbouncer
-    restart: unless-stopped
-    environment:
-      - DATABASE_URL=postgres://${POSTGRES_USER:-simutu}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-simutu}
-      - POOL_MODE=transaction
-      - MAX_CLIENT_CONN=100
-      - DEFAULT_POOL_SIZE=20
-      - SERVER_RESET_QUERY=DISCARD ALL
-      - AUTH_TYPE=scram-sha-256
-      - IGNORE_STARTUP_PARAMETERS=extra_float_digits,options
-      - LOG_CONNECTIONS=0
-      - LOG_DISCONNECTIONS=0
-    volumes:
-      - ./docker/pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt
-    networks:
-      - simutu_network
-    depends_on:
-      db:
-        condition: service_healthy
-
-  # ─── Redis Cache & Queue ───────────────────────────────────────
-  redis:
-    image: redis:8.8-alpine
-    container_name: simutu_redis
-    restart: unless-stopped
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
-    volumes:
-      - redis_data:/data
-    networks:
-      - simutu_network
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
-  # ─── Laravel Horizon (Queue Worker) ───────────────────────────
-  horizon:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: development
-    container_name: simutu_horizon
-    restart: unless-stopped
-    working_dir: /var/www
-    volumes:
-      - ./:/var/www
-    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && exec su-exec www-data php artisan horizon"
-    networks:
-      - simutu_network
-    depends_on:
-      app:
-        condition: service_started
-      redis:
-        condition: service_healthy
-
-  # ─── Laravel Scheduler ────────────────────────────────────────
-  scheduler:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: development
-    container_name: simutu_scheduler
-    restart: unless-stopped
-    working_dir: /var/www
-    volumes:
-      - ./:/var/www
-    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && exec su-exec www-data sh -c 'while true; do php artisan schedule:run --verbose --no-interaction; sleep 60; done'"
-    networks:
-      - simutu_network
+  # ─── Queue Worker ─────────────────────────────────────────────
+  # Satu proses melahap keempat antrean menurut prioritas (wa paling
+  # dulu, exports paling akhir). Horizon menjalankan 9 proses PHP untuk
+  # pekerjaan yang sama; di lokal itu ~560 MB tanpa manfaat, karena tidak
+  # ada kontensi antar antrean yang perlu diisolasi.
+  #
+  # Staging dan production tetap memakai Horizon penuh lewat
+  # docker-compose.staging.yml, termasuk dashboard dan timeout per antrean.
+  worker:
+    <<: *php
+    container_name: simutu_worker
+    command: sh -c "mkdir -p /var/www/storage/logs && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && exec su-exec www-data php artisan queue:work redis --queue=wa,scheduled,default,exports --timeout=660 --tries=3 --sleep=3 --max-time=3600"
     depends_on:
       - app
-      - pgbouncer
+
+  # ─── Laravel Scheduler ────────────────────────────────────────
+  # schedule:work adalah loop bawaan Laravel; setara `while true; sleep 60`
+  # tapi menangani sinyal berhenti dengan benar.
+  scheduler:
+    <<: *php
+    container_name: simutu_scheduler
+    command: sh -c "mkdir -p /var/www/storage/logs && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && exec su-exec www-data php artisan schedule:work"
+    depends_on:
+      - app
 
   # ─── Gotenberg (PDF Rendering) ─────────────────────────────────
   gotenberg:
@@ -148,40 +109,12 @@ services:
     networks:
       - simutu_network
 
-  # ─── Node / Vite (Asset Compilation) ─────────────────────────
-  node:
-    image: node:22-alpine
-    container_name: simutu_node
-    user: "1000:1000"
-    restart: "no"
-    profiles:
-      - dev
-    working_dir: /var/www
-    volumes:
-      - ./:/var/www
-    ports:
-      - "5173:5173"
-    command: sh -c "npm install && npm run dev -- --host"
-    networks:
-      - simutu_network
-
-  # ─── Mailpit (Email Testing) ───────────────────────────────────
-  mailpit:
-    image: axllent/mailpit
-    container_name: simutu_mailpit
-    restart: unless-stopped
-    ports:
-      - "8025:8025"
-      - "1025:1025"
-    networks:
-      - simutu_network
-
 # ─── Networks ──────────────────────────────────────────────────
 networks:
   simutu_network:
     driver: bridge
 
-# ─── Volumes ───────────────────────────────────────────────────
-volumes:
-  postgres_data:
-  redis_data:
+  # Dikelola oleh stack shared-infrastructure. Jalankan stack itu lebih
+  # dulu, kalau tidak `docker compose up` di sini gagal cari network.
+  shared_infra_net:
+    external: true

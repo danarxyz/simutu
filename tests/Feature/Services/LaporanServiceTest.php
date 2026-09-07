@@ -7,8 +7,8 @@ use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
-use Database\Seeders\RolesAndPermissionsSeeder;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\LaporanService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -23,21 +23,21 @@ class LaporanServiceTest extends TestCase
         $book = Book::factory()->create(['year' => 2026]);
         $indicator = Indicator::factory()->create();
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
         $mapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
-        $user = \App\Models\User::factory()->create();
+        $user = User::factory()->create();
         DailyInput::create([
-            'mapping_id'        => $mapping->id,
-            'entered_by'        => $user->id,
-            'input_date'        => '2026-05-01',
-            'numerator_value'   => 1,
+            'mapping_id' => $mapping->id,
+            'entered_by' => $user->id,
+            'input_date' => '2026-05-01',
+            'numerator_value' => 1,
             'denominator_value' => 1,
         ]);
 

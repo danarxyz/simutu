@@ -7,28 +7,28 @@ use Filament\Support\Contracts\HasLabel;
 
 enum RevisionStatus: string implements HasColor, HasLabel
 {
-    case Pending  = 'pending';
+    case Pending = 'pending';
     case Approved = 'approved';
     case Rejected = 'rejected';
-    case Expired  = 'expired';
+    case Expired = 'expired';
 
     public function getLabel(): string
     {
-        return match($this) {
-            self::Pending  => 'Menunggu',
+        return match ($this) {
+            self::Pending => 'Menunggu',
             self::Approved => 'Disetujui',
             self::Rejected => 'Ditolak',
-            self::Expired  => 'Kadaluarsa',
+            self::Expired => 'Kadaluarsa',
         };
     }
 
     public function getColor(): string
     {
-        return match($this) {
-            self::Pending  => 'warning',
+        return match ($this) {
+            self::Pending => 'warning',
             self::Approved => 'success',
             self::Rejected => 'danger',
-            self::Expired  => 'gray',
+            self::Expired => 'gray',
         };
     }
 }

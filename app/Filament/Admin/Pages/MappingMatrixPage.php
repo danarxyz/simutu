@@ -304,9 +304,9 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                 ->label($book ? "Buku: {$book->title}" : 'Tidak ada buku aktif')
                 ->icon('heroicon-o-book-open')
                 ->color($book ? match ($book->status) {
-                    BookStatus::Active   => 'success',
-                    BookStatus::Draft    => 'gray',
-                    default              => 'warning',
+                    BookStatus::Active => 'success',
+                    BookStatus::Draft => 'gray',
+                    default => 'warning',
                 } : 'danger')
                 ->disabled(),
         ];

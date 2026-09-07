@@ -24,9 +24,9 @@ class ActivityLogSeeder extends Seeder
             return;
         }
 
-        $admin     = User::where('username', 'admin')->first();
+        $admin = User::where('username', 'admin')->first();
         $manajemen = User::where('username', 'manajemen')->first();
-        $managers  = User::whereIn('username', ['manager.igd', 'manager.ranap', 'manager.lab'])->get();
+        $managers = User::whereIn('username', ['manager.igd', 'manager.ranap', 'manager.lab'])->get();
         $operators = User::whereIn('username', ['operator.igd', 'operator.ranap', 'operator.lab'])->get();
 
         if (! $admin) {
@@ -40,7 +40,7 @@ class ActivityLogSeeder extends Seeder
             for ($i = 0; $i < random_int(2, 5); $i++) {
                 $this->log('auth', 'login', $user, $user, [
                     'subject_label' => $user->name,
-                    'ip'            => '10.10.' . random_int(0, 5) . '.' . random_int(2, 254),
+                    'ip' => '10.10.'.random_int(0, 5).'.'.random_int(2, 254),
                 ], Carbon::now()->subDays(random_int(0, 30))->setTime(random_int(7, 9), random_int(0, 59)));
             }
         }
@@ -54,7 +54,7 @@ class ActivityLogSeeder extends Seeder
             ], Carbon::now()->subDays(random_int(40, 90)));
             $this->log('model', 'updated', $admin, $indicator, [
                 'subject_label' => $indicator->judul_indikator,
-                'attributes'    => ['target_pencapaian' => $indicator->target_pencapaian],
+                'attributes' => ['target_pencapaian' => $indicator->target_pencapaian],
             ], Carbon::now()->subDays(random_int(10, 39)));
         }
 
@@ -68,7 +68,7 @@ class ActivityLogSeeder extends Seeder
             $causer = $export->user ?? $admin;
             $this->log('export', 'created', $causer, $export, [
                 'subject_label' => $export->getPeriodeLabel(),
-                'export_type'   => $export->type,
+                'export_type' => $export->type,
             ], $export->created_at ?? now());
         }
 

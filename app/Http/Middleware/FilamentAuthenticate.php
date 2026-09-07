@@ -30,10 +30,9 @@ class FilamentAuthenticate extends BaseAuthenticate
         $panel = Filament::getCurrentOrDefaultPanel();
 
         if ($user instanceof FilamentUser && ! $user->canAccessPanel($panel)) {
-            // Redirect to this panel's login (shows "wrong panel" UI) instead of 403
-            $this->unauthenticated($request, $guards);
-
-            return; /** @phpstan-ignore-line */
+            // Login tunggal: user yang salah panel dilempar ke panel yang berhak,
+            // bukan 403 dan bukan layar login kedua.
+            abort(redirect('/'));
         }
 
         if (! ($user instanceof FilamentUser) && config('app.env') !== 'local') {

@@ -1,24 +1,26 @@
 <div class="min-h-screen flex items-center justify-center relative overflow-hidden bg-gray-950">
     <script>
-        document.title = '{{ filament()->getCurrentPanel()?->getId() === 'unit' ? 'Login Portal Unit — SIMUTU' : 'Login Portal Admin — SIMUTU' }}';
+        document.title = 'Login — SIMUTU';
     </script>
     {{-- BACKGROUND IMAGE WITH OVERLAY --}}
-    <div class="absolute inset-0 z-0 bg-gradient-to-br from-amber-700/60 via-gray-950/80 to-gray-950">
-        <div class="absolute inset-0 bg-cover bg-center opacity-40" style="background-image: url('{{ asset('images/login-bg.webp') }}');"></div>
-        <div class="absolute inset-0 bg-gradient-to-br from-amber-600/80 via-gray-950/90 to-gray-950"></div>
+    <div class="absolute inset-0 z-0 bg-gray-900">
+        <img src="{{ asset('images/login-bg.webp') }}" alt="" aria-hidden="true" fetchpriority="high" decoding="async" width="900" height="600" class="absolute inset-0 h-full w-full object-cover">
+        <div class="absolute inset-0 bg-gray-950/45"></div>
+        <div class="absolute inset-0 bg-gradient-to-br from-gray-950/50 via-transparent to-amber-950/45"></div>
     </div>
 
     {{-- LOGIN CARD --}}
     <div class="relative z-10 w-full max-w-md px-6">
         <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/20 p-8 lg:p-10">
             {{-- BRANDING --}}
-            <div class="text-center mb-10">
-                <div class="flex flex-col items-center gap-2">
-                    <img src="{{ asset('images/logo.png') }}" alt="SIMUTU" class="w-56 h-auto drop-shadow-lg">
-                    <p class="text-lg font-semibold text-gray-800">
-                        Portal <span class="text-amber-600">{{ str_replace('SIMUTU ', '', $this->getHeading()) }}</span>
-                    </p>
-                </div>
+            <div class="mb-8 flex flex-col items-center text-center">
+                <img src="{{ asset('images/logo-prima.webp') }}" alt="RS Prima Medika" fetchpriority="high" width="192" height="160" class="h-20 w-auto">
+                <p class="mt-3 text-3xl font-black leading-none tracking-tight text-gray-900">
+                    SI<span class="text-amber-600">MUTU</span>
+                </p>
+                <p class="mt-1 text-sm leading-snug text-balance text-gray-600">
+                    {{ $this->getSubHeading() }}
+                </p>
             </div>
 
             {{-- FORM --}}
@@ -44,7 +46,7 @@
                         x-bind:class="{ 'opacity-50 cursor-not-allowed': !canSubmit }"
                         class="w-full py-3 bg-amber-600 hover:bg-amber-500 shadow-md font-bold text-white transition-all"
                     >
-                        Masuk ke Portal {{ str_replace('SIMUTU ', '', $this->getHeading()) }}
+                        Masuk
                     </x-filament::button>
                 </div>
 
@@ -67,24 +69,7 @@
                 </div>
             </form>
 
-            {{-- PANEL NAVIGATION --}}
-            <div class="mt-8 pt-6 border-t border-gray-100 flex flex-col items-center gap-4">
-                @php
-                    $currentPanel = filament()->getCurrentPanel()?->getId() ?? 'admin';
-                    $targetPanel = $currentPanel === 'admin' ? 'unit' : 'admin';
-                    $contextPrefix = $currentPanel === 'admin' ? 'Bukan admin?' : 'Bukan staf unit?';
-                    $targetLabel = $currentPanel === 'admin' ? 'Masuk lewat Portal Unit' : 'Masuk lewat Portal Admin';
-                    $targetUrl = url($targetPanel);
-                @endphp
-
-                <p class="text-sm text-gray-600">
-                    {{ $contextPrefix }}
-                    <a href="{{ $targetUrl }}" class="group inline-flex items-center gap-1 font-bold text-gray-700 underline underline-offset-2 hover:text-amber-600 transition-colors">
-                        {{ $targetLabel }}
-                        @svg('heroicon-m-arrow-right', 'w-3 h-3 transition-transform group-hover:translate-x-1')
-                    </a>
-                </p>
-
+            <div class="mt-8 pt-6 border-t border-gray-100 flex flex-col items-center">
                 <p class="text-[10px] text-gray-600 font-bold uppercase tracking-widest">
                     &copy; {{ date('Y') }} RS Prima Medika
                 </p>

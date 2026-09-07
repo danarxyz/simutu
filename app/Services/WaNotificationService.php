@@ -14,6 +14,7 @@ use App\Models\WaNotificationRule;
 use App\Models\WaSendLog;
 use App\Services\Wa\WaCircuitBreaker;
 use App\Services\Wa\WaFailureGuidanceService;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 
@@ -27,7 +28,6 @@ class WaNotificationService
     public function __construct(
         private readonly LaporanService $laporanService,
         private readonly WaQuotaService $quotaService,
-        private readonly FonnteApiService $fonnte,
         private readonly WaCircuitBreaker $circuitBreaker,
         private readonly WaFailureGuidanceService $guidance,
     ) {}
@@ -40,7 +40,7 @@ class WaNotificationService
      */
     public function willDeliverImmediately(WaEventType $event): bool
     {
-        if (empty(FonnteApiService::token())) {
+        if (! $this->isProviderConfigured()) {
             return false;
         }
 
@@ -67,16 +67,15 @@ class WaNotificationService
         int $baseIndex = 0,
         ?int $triggeredByUserId = null,
         ?int $ruleId = null,
-    ): array
-    {
+    ): array {
         // Pastikan URL selalu terisi — caller boleh override, tapi jangan sampai {{app_url}} terkirim literal
         $context = array_merge([
             'app_url' => $event->appUrl(),
             'admin_url' => $event->appUrl(),
         ], $context);
 
-        if (empty(\App\Services\FonnteApiService::token())) {
-            Log::warning('WaNotificationService: FONNTE_TOKEN not configured');
+        if (! $this->isProviderConfigured()) {
+            Log::warning('WaNotificationService: KaiwaAI API key / device id not configured');
 
             return [];
         }
@@ -151,37 +150,11 @@ class WaNotificationService
             return $created;
         }
 
-        // Collect all recipients per rule
-        $allRecipientsByRule = [];
-        foreach ($rules as $rule) {
-            $allRecipientsByRule[$rule->id] = $this->resolveRecipients($rule, $unit);
-        }
-
-        // Batch validate all phone numbers at once
-        $flatRecipients = collect($allRecipientsByRule)->flatten(1)->all();
-        $unregistered = $this->batchValidate($flatRecipients);
-
+        // KaiwaAI tidak punya endpoint validasi nomor, jadi nomor yang tidak terdaftar
+        // baru ketahuan lewat webhook message.failed setelah pesan diantrikan.
         $dispatchIndex = $baseIndex;
         foreach ($rules as $rule) {
-            foreach ($allRecipientsByRule[$rule->id] as $recipient) {
-                $phone = $recipient['user'] ? $this->normalizePhone($recipient['user']->phone_number ?? '') : null;
-
-                if ($phone && in_array($phone, $unregistered, true)) {
-                    $created[] = WaSendLog::create([
-                        'wa_notification_rule_id' => $rule->id,
-                        'unit_id' => $unit->id,
-                        'triggered_by_user_id' => $triggeredByUserId,
-                        'trigger_label' => $event->value,
-                        'recipient_phone' => $phone,
-                        'recipient_name' => $recipient['user']->name,
-                        'message_sent' => null,
-                        'status' => 'failed',
-                        'error_message' => 'not_registered_wa',
-                    ]);
-
-                    continue;
-                }
-
+            foreach ($this->resolveRecipients($rule, $unit) as $recipient) {
                 $log = $this->processRecipient($rule, $unit, $recipient, $context, $dispatchIndex, $triggeredByUserId);
                 if ($log) {
                     $created[] = $log;
@@ -201,8 +174,8 @@ class WaNotificationService
         bool $force = false,
         ?int $triggeredByUserId = null,
     ): ?WaSendLog {
-        if (empty(\App\Services\FonnteApiService::token())) {
-            Log::warning('WaNotificationService: FONNTE_TOKEN not configured');
+        if (! $this->isProviderConfigured()) {
+            Log::warning('WaNotificationService: KaiwaAI API key / device id not configured');
 
             return null;
         }
@@ -388,7 +361,7 @@ class WaNotificationService
         ];
     }
 
-    private function formatEta(?\Carbon\Carbon $scheduledAt): string
+    private function formatEta(?Carbon $scheduledAt): string
     {
         if (! $scheduledAt) {
             return '';
@@ -408,27 +381,9 @@ class WaNotificationService
         return " dalam ~{$minutes} menit";
     }
 
-    private function batchValidate(array $resolvedRecipients): array
+    private function isProviderConfigured(): bool
     {
-        $phones = collect($resolvedRecipients)
-            ->filter(fn ($r) => $r['error'] === null && ! empty($r['user']?->phone_number))
-            ->map(fn ($r) => $this->normalizePhone($r['user']->phone_number))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-
-        if (empty($phones)) {
-            return [];
-        }
-
-        try {
-            $result = $this->fonnte->validateNumbers($phones);
-
-            return $result['not_registered'] ?? [];
-        } catch (\Throwable) {
-            return [];
-        }
+        return filled(KaiwaApiService::apiKey()) && filled(KaiwaApiService::deviceId());
     }
 
     private function resolveRecipients(WaNotificationRule $rule, Unit $unit): array
@@ -683,13 +638,7 @@ class WaNotificationService
 
     public function normalizePhone(string $phone): string
     {
-        $phone = preg_replace('/\D/', '', $phone);
-
-        if (str_starts_with($phone, '0')) {
-            $phone = '62'.substr($phone, 1);
-        }
-
-        return $phone;
+        return KaiwaApiService::normalizeE164($phone);
     }
 
     private function isTier1(WaEventType $event): bool

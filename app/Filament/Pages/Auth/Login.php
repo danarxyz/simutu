@@ -20,53 +20,25 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Custom Login page — login via username, bukan email.
+ * Satu gerbang login untuk semua role; panel tujuan ditentukan LoginResponse.
  * Rate limit: 5x percobaan → lock 10 menit (600 detik). ADR-015, ADR-017.
  */
 class Login extends BaseLogin
 {
-    public bool $wrongPanel = false;
-
-    public string $correctPanelUrl = '';
-
-    public string $correctPanelLabel = '';
-
-    public string $currentPanelLabel = '';
-
     public function getHeading(): string
     {
-        return match (Filament::getCurrentPanel()?->getId()) {
-            'unit' => 'SIMUTU Unit',
-            default => 'SIMUTU Admin',
-        };
+        return 'SIMUTU';
     }
 
     public function getSubHeading(): string
     {
-        return match (Filament::getCurrentPanel()?->getId()) {
-            'unit' => 'Portal operator & Penanggung Jawab Mutu Unit',
-            default => 'Portal admin & manajemen',
-        };
+        return 'Sistem Informasi Mutu RS Prima Medika';
     }
 
     public function mount(): void
     {
         if (Auth::check()) {
-            $user = Auth::user();
-            $panel = Filament::getCurrentPanel();
-            $panelId = $panel->getId();
-
-            if ($user->canAccessPanel($panel)) {
-                $this->redirect(Filament::getHomeUrl());
-
-                return;
-            }
-
-            $otherPanelId = $panelId === 'admin' ? 'unit' : 'admin';
-
-            $this->wrongPanel = true;
-            $this->correctPanelUrl = url($otherPanelId);
-            $this->correctPanelLabel = $otherPanelId === 'admin' ? 'Panel Admin' : 'Panel Unit';
-            $this->currentPanelLabel = $panelId === 'admin' ? 'Panel Admin' : 'Panel Unit';
+            $this->redirect('/');
 
             return;
         }
@@ -79,20 +51,11 @@ class Login extends BaseLogin
         Auth::logout();
         session()->invalidate();
         session()->regenerateToken();
-        $this->redirect(Filament::getLoginUrl());
+        $this->redirect('/login');
     }
 
     public function render(): View
     {
-        if ($this->wrongPanel) {
-            return view('filament.pages.auth.wrong-panel', [
-                'user' => Auth::user(),
-                'correctPanelUrl' => $this->correctPanelUrl,
-                'correctPanelLabel' => $this->correctPanelLabel,
-                'currentPanelLabel' => $this->currentPanelLabel,
-            ])->layout('filament-panels::components.layout.simple');
-        }
-
         return view('filament.pages.auth.login')
             ->layout('filament-panels::components.layout.base');
     }

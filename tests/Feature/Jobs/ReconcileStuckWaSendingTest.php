@@ -15,13 +15,13 @@ class ReconcileStuckWaSendingTest extends TestCase
     {
         $stuck = WaSendLog::factory()->create([
             'status' => 'sending',
-            'fonnte_message_id' => null,
+            'provider_message_id' => null,
             'sent_at' => null,
         ]);
         // Paksa updated_at jauh di masa lalu (melebihi ambang).
         WaSendLog::where('id', $stuck->id)->update(['updated_at' => now()->subMinutes(20)]);
 
-        (new ReconcileStuckWaSending())->handle();
+        (new ReconcileStuckWaSending)->handle();
 
         $stuck->refresh();
         $this->assertSame('failed', $stuck->status);
@@ -36,7 +36,7 @@ class ReconcileStuckWaSendingTest extends TestCase
         ]);
         // updated_at = now (baru saja), masih dalam proses normal.
 
-        (new ReconcileStuckWaSending())->handle();
+        (new ReconcileStuckWaSending)->handle();
 
         $this->assertSame('sending', $recent->fresh()->status);
     }

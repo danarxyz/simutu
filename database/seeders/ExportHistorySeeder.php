@@ -32,9 +32,9 @@ class ExportHistorySeeder extends Seeder
         }
 
         $managers = [
-            'IGD'   => User::where('username', 'manager.igd')->first(),
+            'IGD' => User::where('username', 'manager.igd')->first(),
             'RANAP' => User::where('username', 'manager.ranap')->first(),
-            'LAB'   => User::where('username', 'manager.lab')->first(),
+            'LAB' => User::where('username', 'manager.lab')->first(),
         ];
         $units = Unit::whereIn('code', ['IGD', 'RANAP', 'LAB'])->get()->keyBy('code');
 
@@ -70,7 +70,7 @@ class ExportHistorySeeder extends Seeder
         // ── Laporan Unit (owner = manager unit) ─────────────────────
         foreach (['IGD', 'RANAP', 'LAB'] as $code) {
             $owner = $managers[$code];
-            $unit  = $units[$code] ?? null;
+            $unit = $units[$code] ?? null;
             if (! $owner || ! $unit) {
                 continue;
             }
@@ -102,14 +102,14 @@ class ExportHistorySeeder extends Seeder
         $filters['demo'] = true;
 
         $hasFile = in_array($status, [ExportStatus::Ready, ExportStatus::Completed, ExportStatus::Signed], true);
-        $ext     = str_contains($type, 'excel') ? 'xlsx' : 'pdf';
+        $ext = str_contains($type, 'excel') ? 'xlsx' : 'pdf';
 
         $export = Export::create([
-            'user_id'    => $owner->id,
-            'type'       => $type,
-            'status'     => $status,
-            'filters'    => $filters,
-            'file_path'  => null,
+            'user_id' => $owner->id,
+            'type' => $type,
+            'status' => $status,
+            'filters' => $filters,
+            'file_path' => null,
             'expires_at' => $expiresAt ?? $createdAt->copy()->addDays(7),
         ]);
         $export->forceFill(['created_at' => $createdAt, 'updated_at' => $createdAt])->save();
@@ -127,27 +127,27 @@ class ExportHistorySeeder extends Seeder
 
     private function makeSignatures(Export $export, bool $partial, Carbon $signedAt): void
     {
-        $admin     = User::where('username', 'admin')->first();
+        $admin = User::where('username', 'admin')->first();
         $manajemen = User::where('username', 'manajemen')->first();
 
         ExportSignature::create([
-            'export_id'     => $export->id,
-            'user_id'       => $admin?->id,
-            'slot'          => 'verifikasi',
+            'export_id' => $export->id,
+            'user_id' => $admin?->id,
+            'slot' => 'verifikasi',
             'label_jabatan' => 'Ketua Komite Mutu (PMKP)',
-            'sort_order'    => 1,
-            'signed_at'     => $signedAt->copy()->addHours(2),
-            'signed_by_id'  => $admin?->id,
+            'sort_order' => 1,
+            'signed_at' => $signedAt->copy()->addHours(2),
+            'signed_by_id' => $admin?->id,
         ]);
 
         ExportSignature::create([
-            'export_id'     => $export->id,
-            'user_id'       => $manajemen?->id,
-            'slot'          => 'mengetahui',
+            'export_id' => $export->id,
+            'user_id' => $manajemen?->id,
+            'slot' => 'mengetahui',
             'label_jabatan' => 'Direktur RS Prima Medika',
-            'sort_order'    => 2,
-            'signed_at'     => $partial ? null : $signedAt->copy()->addHours(5),
-            'signed_by_id'  => $partial ? null : $manajemen?->id,
+            'sort_order' => 2,
+            'signed_at' => $partial ? null : $signedAt->copy()->addHours(5),
+            'signed_by_id' => $partial ? null : $manajemen?->id,
         ]);
 
         if (! $partial && $export->status === ExportStatus::Completed) {
@@ -160,11 +160,11 @@ class ExportHistorySeeder extends Seeder
     private function placeholder(string $ext, Export $export, bool $signed = false): string
     {
         $label = $export->getPeriodeLabel();
-        $tag   = $signed ? ' (Bertanda Tangan)' : '';
+        $tag = $signed ? ' (Bertanda Tangan)' : '';
 
         return "SIMUTU — Dokumen Demo {$ext}{$tag}\n"
-            . "Tipe: {$export->type}\n"
-            . "Periode: {$label}\n"
-            . 'Dibuat untuk keperluan data contoh. Bukan dokumen final.';
+            ."Tipe: {$export->type}\n"
+            ."Periode: {$label}\n"
+            .'Dibuat untuk keperluan data contoh. Bukan dokumen final.';
     }
 }

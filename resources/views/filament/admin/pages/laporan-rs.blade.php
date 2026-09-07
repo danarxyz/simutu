@@ -1,4 +1,8 @@
 <x-filament-panels::page>
+    @assets
+        @vite('resources/js/chart.js')
+    @endassets
+
     <div class="space-y-6">
         {{-- Filter Section --}}
         <x-filament::section collapsible>

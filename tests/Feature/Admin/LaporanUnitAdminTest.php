@@ -22,10 +22,13 @@ class LaporanUnitAdminTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private User $admin;
+
     private Unit $unit;
+
     private IndicatorUnitMapping $mapping;
 
     protected function setUp(): void
@@ -38,28 +41,28 @@ class LaporanUnitAdminTest extends TestCase
         $this->unit = Unit::factory()->create(['name' => 'IGD', 'code' => 'IGD01']);
 
         $indicator = Indicator::create([
-            'judul_indikator'   => 'Kelengkapan RM',
-            'layer'             => 'unit',
+            'judul_indikator' => 'Kelengkapan RM',
+            'layer' => 'unit',
             'target_pencapaian' => 80.0,
-            'target_type'       => 'maximize',
-            'is_active'         => true,
+            'target_type' => 'maximize',
+            'is_active' => true,
         ]);
 
         $book = Book::create(['year' => 2026, 'title' => 'Buku 2026', 'status' => 'active']);
 
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => [
-                'judul_indikator'   => $indicator->judul_indikator,
+                'judul_indikator' => $indicator->judul_indikator,
                 'target_pencapaian' => 80.0,
-                'target_type'       => 'maximize',
+                'target_type' => 'maximize',
             ],
         ]);
 
         $this->mapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $this->unit->id,
+            'unit_id' => $this->unit->id,
         ]);
 
         Cache::flush();
@@ -71,10 +74,10 @@ class LaporanUnitAdminTest extends TestCase
     {
         // Set up daily inputs that make it "Tidak Tercapai" (e.g. 50/100 = 50% < 80%)
         DailyInput::create([
-            'mapping_id'        => $this->mapping->id,
-            'entered_by'        => $this->admin->id,
-            'input_date'        => '2026-01-10',
-            'numerator_value'   => 50,
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->admin->id,
+            'input_date' => '2026-01-10',
+            'numerator_value' => 50,
             'denominator_value' => 100,
         ]);
 

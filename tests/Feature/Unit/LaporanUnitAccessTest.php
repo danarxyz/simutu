@@ -16,6 +16,7 @@ class LaporanUnitAccessTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     public function test_unit_manager_bisa_akses_laporan_unit(): void

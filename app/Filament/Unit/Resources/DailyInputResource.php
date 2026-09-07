@@ -2,15 +2,15 @@
 
 namespace App\Filament\Unit\Resources;
 
-use App\Filament\Unit\Resources\DailyInputResource\Pages;
-use App\Filament\Unit\Resources\RevisionRequestResource;
-use App\Models\DailyInput;
-use App\Models\IndicatorUnitMapping;
 use App\Enums\BookStatus;
 use App\Enums\SettingKey;
+use App\Filament\Unit\Resources\DailyInputResource\Pages;
+use App\Models\DailyInput;
+use App\Models\IndicatorUnitMapping;
 use App\Models\Setting;
 use App\Models\SubmissionPeriod;
 use Carbon\Carbon;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -20,8 +20,8 @@ use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
-use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 
@@ -45,7 +45,7 @@ class DailyInputResource extends Resource
             ->whereHas('mapping', fn (Builder $q) => $q->whereIn('unit_id', $unitIds));
     }
 
-    private static function getOpenPeriodsWithDeadline(): \Illuminate\Support\Collection
+    private static function getOpenPeriodsWithDeadline(): Collection
     {
         $unitIds = Auth::user()->units->pluck('id');
         $graceDays = (int) Setting::get(SettingKey::GracePeriodDays);
@@ -56,7 +56,7 @@ class DailyInputResource extends Resource
             ->orderBy('period_month')
             ->get()
             ->map(fn ($p) => [
-                'period'   => $p,
+                'period' => $p,
                 'deadline' => Carbon::create($p->period_year, $p->period_month, 1)
                     ->addMonth()
                     ->addDays($graceDays)
@@ -83,7 +83,7 @@ class DailyInputResource extends Resource
                     $lines = ['Semua periode sudah terkunci. Ajukan permintaan buka periode agar admin dapat meninjau.'];
 
                     foreach ($locked as $p) {
-                        $bulan   = Carbon::create($p->period_year, $p->period_month, 1)->translatedFormat('F Y');
+                        $bulan = Carbon::create($p->period_year, $p->period_month, 1)->translatedFormat('F Y');
                         $lines[] = "• {$bulan}, {$p->unit->name} (terkunci)";
                     }
 
@@ -99,6 +99,7 @@ class DailyInputResource extends Resource
                 ])
                 ->visible(function () {
                     $unitIds = Auth::user()->units->pluck('id');
+
                     return SubmissionPeriod::whereIn('unit_id', $unitIds)
                         ->effectivelyOpen()
                         ->doesntExist();
@@ -108,15 +109,15 @@ class DailyInputResource extends Resource
             Callout::make('Periode segera terkunci')
                 ->description(function () {
                     $periods = self::getOpenPeriodsWithDeadline();
-                    $today   = today();
-                    $lines   = ["Hari ini: {$today->translatedFormat('l, d F Y')}"];
+                    $today = today();
+                    $lines = ["Hari ini: {$today->translatedFormat('l, d F Y')}"];
 
                     foreach ($periods as ['period' => $p, 'deadline' => $deadline]) {
                         $daysLeft = (int) $today->diffInDays($deadline, false);
-                        $bulan    = Carbon::create($p->period_year, $p->period_month, 1)
+                        $bulan = Carbon::create($p->period_year, $p->period_month, 1)
                             ->translatedFormat('F Y');
-                        $lines[]  = "Periode {$bulan} tutup dalam {$daysLeft} hari "
-                            . "({$deadline->translatedFormat('d F Y')}).";
+                        $lines[] = "Periode {$bulan} tutup dalam {$daysLeft} hari "
+                            ."({$deadline->translatedFormat('d F Y')}).";
                     }
 
                     return new HtmlString(implode('<br>', $lines));
@@ -124,7 +125,9 @@ class DailyInputResource extends Resource
                 ->warning()
                 ->visible(function () {
                     $periods = self::getOpenPeriodsWithDeadline();
-                    if ($periods->isEmpty()) return false;
+                    if ($periods->isEmpty()) {
+                        return false;
+                    }
 
                     return $periods->contains(
                         fn ($item) => today()->diffInDays($item['deadline'], false) <= 2
@@ -135,15 +138,15 @@ class DailyInputResource extends Resource
             Callout::make('Periode Input Terbuka')
                 ->description(function () {
                     $periods = self::getOpenPeriodsWithDeadline();
-                    $today   = today();
-                    $lines   = ["Hari ini: {$today->translatedFormat('l, d F Y')}"];
+                    $today = today();
+                    $lines = ["Hari ini: {$today->translatedFormat('l, d F Y')}"];
 
                     foreach ($periods as ['period' => $p, 'deadline' => $deadline]) {
                         $daysLeft = (int) $today->diffInDays($deadline, false);
-                        $bulan    = Carbon::create($p->period_year, $p->period_month, 1)
+                        $bulan = Carbon::create($p->period_year, $p->period_month, 1)
                             ->translatedFormat('F Y');
-                        $lines[]  = "Periode {$bulan} terbuka, tutup {$daysLeft} hari lagi "
-                            . "({$deadline->translatedFormat('d F Y')}).";
+                        $lines[] = "Periode {$bulan} terbuka, tutup {$daysLeft} hari lagi "
+                            ."({$deadline->translatedFormat('d F Y')}).";
                     }
 
                     return new HtmlString(implode('<br>', $lines));
@@ -151,7 +154,9 @@ class DailyInputResource extends Resource
                 ->info()
                 ->visible(function () {
                     $periods = self::getOpenPeriodsWithDeadline();
-                    if ($periods->isEmpty()) return false;
+                    if ($periods->isEmpty()) {
+                        return false;
+                    }
 
                     return $periods->every(
                         fn ($item) => today()->diffInDays($item['deadline'], false) > 2
@@ -169,7 +174,7 @@ class DailyInputResource extends Resource
                         ->get()
                         ->mapWithKeys(fn ($m) => [
                             $m->id => $m->bookIndicator->indicator->judul_indikator
-                                . ' (' . $m->unit->code . ')',
+                                .' ('.$m->unit->code.')',
                         ]);
                 })
                 ->required()
@@ -204,7 +209,7 @@ class DailyInputResource extends Resource
                         ->effectivelyOpen()
                         ->get()
                         ->map(fn ($p) => [
-                            'year'  => $p->period_year,
+                            'year' => $p->period_year,
                             'month' => $p->period_month,
                         ]);
 
@@ -219,12 +224,12 @@ class DailyInputResource extends Resource
 
                     // Walk from start of earliest open period to today
                     $earliest = $openPeriods->sortBy('year')->sortBy('month')->first();
-                    $start  = Carbon::create($earliest['year'], $earliest['month'], 1);
-                    $end    = today();
+                    $start = Carbon::create($earliest['year'], $earliest['month'], 1);
+                    $end = today();
 
                     $disabled = [];
                     for ($day = $start->copy(); $day->lte($end); $day->addDay()) {
-                        $key = $day->year . '-' . $day->month;
+                        $key = $day->year.'-'.$day->month;
                         if (! isset($openKeys[$key])) {
                             $disabled[] = $day->toDateString();
                         }
@@ -281,7 +286,7 @@ class DailyInputResource extends Resource
                 TextColumn::make('result')
                     ->label('Capaian (%)')
                     ->state(fn (DailyInput $r): string => $r->result !== null
-                        ? rtrim(rtrim(number_format($r->result, 2, '.', ''), '0'), '.') . '%'
+                        ? rtrim(rtrim(number_format($r->result, 2, '.', ''), '0'), '.').'%'
                         : '-'),
 
                 TextColumn::make('enteredBy.name')

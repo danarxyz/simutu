@@ -10,6 +10,7 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\Unit;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -314,37 +315,53 @@ class AuthTest extends TestCase
         $this->assertEquals(url('/unit'), $response->getTargetUrl());
     }
 
-    public function test_user_without_role_redirects_to_root(): void
+    public function test_user_without_role_is_logged_out_and_sent_to_login(): void
     {
         $user = User::factory()->create(['is_active' => true]);
         $this->actingAs($user);
 
         $response = app(LoginResponse::class)->toResponse(request());
-        $this->assertEquals(url('/'), $response->getTargetUrl());
+        $this->assertEquals(url('/login'), $response->getTargetUrl());
+        $this->assertFalse(auth()->check());
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 5. WRONG PANEL — UI flow
+    // 5. SINGLE LOGIN — satu gerbang untuk semua role
     // ═══════════════════════════════════════════════════════════════════════
 
-    public function test_unit_user_accessing_admin_login_sees_wrong_panel_ui(): void
+    public function test_per_panel_login_routes_no_longer_exist(): void
+    {
+        $this->get('/admin/login')->assertNotFound();
+        $this->get('/unit/login')->assertNotFound();
+    }
+
+    public function test_unit_user_reaching_admin_panel_is_redirected_to_own_panel(): void
     {
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole('pengisi_data_unit');
 
-        $this->actingAs($user)
-            ->get('/admin/login')
-            ->assertSee('tidak memiliki akses ke');
+        $this->actingAs($user)->get('/admin')->assertRedirect('/');
+        $this->assertTrue(auth()->check());
     }
 
-    public function test_admin_user_accessing_unit_login_sees_wrong_panel_ui(): void
+    public function test_admin_user_reaching_unit_panel_is_redirected_to_own_panel(): void
     {
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole('admin');
 
-        $this->actingAs($user)
-            ->get('/unit/login')
-            ->assertSee('tidak memiliki akses ke');
+        $this->actingAs($user)->get('/unit')->assertRedirect('/');
+        $this->assertTrue(auth()->check());
+    }
+
+    public function test_root_sends_each_role_to_its_own_panel(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+        $this->actingAs($admin)->get('/')->assertRedirect('/admin');
+
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+        $this->actingAs($operator)->get('/')->assertRedirect('/unit');
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -353,12 +370,17 @@ class AuthTest extends TestCase
 
     public function test_guest_redirected_to_login_on_admin(): void
     {
-        $this->get('/admin')->assertRedirect('/admin/login');
+        $this->get('/admin')->assertRedirect('/login');
     }
 
     public function test_guest_redirected_to_login_on_unit(): void
     {
-        $this->get('/unit')->assertRedirect('/unit/login');
+        $this->get('/unit')->assertRedirect('/login');
+    }
+
+    public function test_guest_redirected_to_login_on_root(): void
+    {
+        $this->get('/')->assertRedirect('/login');
     }
 
     public function test_admin_can_access_admin_panel(): void
@@ -431,7 +453,7 @@ class AuthTest extends TestCase
         $this->assertTrue(auth()->check());
 
         // PreventRequestForgery must be bypassed — POST without CSRF token
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class)
+        $this->withoutMiddleware(PreventRequestForgery::class)
             ->post('/admin/logout');
 
         // Auth::logout() in the controller clears the guard's in-memory user
@@ -448,7 +470,7 @@ class AuthTest extends TestCase
         $tokenBefore = session()->token();
 
         // Logout calls session()->regenerateToken() → token changes
-        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class)
+        $this->withoutMiddleware(PreventRequestForgery::class)
             ->post('/admin/logout');
         $tokenAfter = session()->token();
 
@@ -461,9 +483,9 @@ class AuthTest extends TestCase
         $user->assignRole('admin');
 
         $this->actingAs($user)
-            ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class)
+            ->withoutMiddleware(PreventRequestForgery::class)
             ->post('/admin/logout')
-            ->assertRedirect('/admin/login');
+            ->assertRedirect('/login');
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -508,11 +530,11 @@ class AuthTest extends TestCase
         $indicator = Indicator::create(['judul_indikator' => 'Indikator Test', 'layer' => 'unit']);
         $book = Book::create(['year' => 2026, 'title' => 'Buku Test', 'status' => 'active']);
         $bookIndicatorId = DB::table('book_indicators')->insertGetId([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => json_encode(['judul_indikator' => 'Indikator Test']),
-            'created_at'    => now(),
-            'updated_at'    => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
         // Mapping belongs to unitB — operator of unitA must NOT see it
@@ -534,11 +556,11 @@ class AuthTest extends TestCase
         $indicator = Indicator::create(['judul_indikator' => 'Indikator Test', 'layer' => 'unit']);
         $book = Book::create(['year' => 2026, 'title' => 'Buku Test', 'status' => 'active']);
         $bookIndicatorId = DB::table('book_indicators')->insertGetId([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => json_encode(['judul_indikator' => 'Indikator Test']),
-            'created_at'    => now(),
-            'updated_at'    => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
         IndicatorUnitMapping::create(['book_indicator_id' => $bookIndicatorId, 'unit_id' => $unitA->id]);
@@ -602,7 +624,7 @@ class AuthTest extends TestCase
     {
         // CSRF middleware is bypassed in test environment but the token infrastructure
         // must be active: session token must exist when login page is loaded
-        $this->get('/admin/login');
+        $this->get('/login');
         $this->assertNotEmpty(session()->token());
     }
 
@@ -627,13 +649,13 @@ class AuthTest extends TestCase
     public function test_expired_soft_lock_auto_clears_on_login(): void
     {
         $user = User::factory()->create([
-            'username'              => 'expiredlock',
-            'is_active'             => true,
-            'lock_type'             => 'soft',
-            'locked_at'             => now()->subMinutes(20),
-            'lock_expires_at'       => now()->subMinutes(5),
+            'username' => 'expiredlock',
+            'is_active' => true,
+            'lock_type' => 'soft',
+            'locked_at' => now()->subMinutes(20),
+            'lock_expires_at' => now()->subMinutes(5),
             'failed_login_attempts' => 6,
-            'soft_lock_count'       => 1,
+            'soft_lock_count' => 1,
         ]);
         $user->assignRole('admin');
 
@@ -651,8 +673,8 @@ class AuthTest extends TestCase
     {
         // Pre-seed 5 prior failures so the next wrong attempt is the threshold-crossing 6th
         $user = User::factory()->create([
-            'username'              => 'willbelock',
-            'is_active'             => true,
+            'username' => 'willbelock',
+            'is_active' => true,
             'failed_login_attempts' => 5,
         ]);
 
@@ -669,8 +691,8 @@ class AuthTest extends TestCase
     public function test_successful_login_resets_failed_attempts(): void
     {
         $user = User::factory()->create([
-            'username'              => 'almostlocked',
-            'is_active'             => true,
+            'username' => 'almostlocked',
+            'is_active' => true,
             'failed_login_attempts' => 3,
         ]);
         $user->assignRole('admin');
@@ -703,10 +725,10 @@ class AuthTest extends TestCase
     public function test_temp_password_expired_shows_specific_error(): void
     {
         $user = User::factory()->create([
-            'username'                 => 'tempexpired',
-            'is_active'                => true,
+            'username' => 'tempexpired',
+            'is_active' => true,
             'password_change_required' => true,
-            'temp_password_set_at'     => now()->subDays(35),
+            'temp_password_set_at' => now()->subDays(35),
             'temp_password_expires_at' => now()->subDays(5),
         ]);
         $user->assignRole('admin');
@@ -726,7 +748,7 @@ class AuthTest extends TestCase
         $user->assignRole('admin');
         $this->actingAs($user);
 
-        $response = app(\App\Http\Responses\LoginResponse::class)->toResponse(request());
+        $response = app(LoginResponse::class)->toResponse(request());
 
         $this->assertStringContainsString('change-password', $response->getTargetUrl());
     }

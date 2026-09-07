@@ -21,6 +21,7 @@ class GeneratePdsaRecordsJobTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     /**
@@ -32,9 +33,8 @@ class GeneratePdsaRecordsJobTest extends TestCase
      * For Q1 (months Jan–Mar): evalMonth = 3, nowMonth must be 4.
      *   cutoff = Carbon::create($evalYear, 3, 1)->addMonth()->addDays($graceDays) = April 1 + graceDays
      *
-     * @param int $quarter  1–4 (quarter being evaluated)
-     * @param int $evalYear Year of the evaluated quarter
-     * @param int $graceDays
+     * @param  int  $quarter  1–4 (quarter being evaluated)
+     * @param  int  $evalYear  Year of the evaluated quarter
      */
     private function setCutoffDayForPdsa(int $quarter = 1, int $evalYear = 2026, int $graceDays = 5): void
     {
@@ -65,14 +65,14 @@ class GeneratePdsaRecordsJobTest extends TestCase
         $unit = Unit::factory()->create();
 
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
 
         return IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
     }
 
@@ -88,8 +88,8 @@ class GeneratePdsaRecordsJobTest extends TestCase
                 ->once()
                 ->with([$mapping->id], 2026, 1)
                 ->andReturn(collect([$mapping->id => [
-                    'capaian_persen'   => 83.33,
-                    'status'           => 'Tidak Tercapai',
+                    'capaian_persen' => 83.33,
+                    'status' => 'Tidak Tercapai',
                     'bulan_dengan_data' => 3,
                 ]]));
         });
@@ -99,10 +99,10 @@ class GeneratePdsaRecordsJobTest extends TestCase
 
         // Assert
         $this->assertDatabaseHas('pdsa_records', [
-            'mapping_id'         => $mapping->id,
-            'trigger_quarter'    => 1,
+            'mapping_id' => $mapping->id,
+            'trigger_quarter' => 1,
             'trigger_year_start' => 2026,
-            'status'             => 'pending',
+            'status' => 'pending',
         ]);
     }
 
@@ -118,8 +118,8 @@ class GeneratePdsaRecordsJobTest extends TestCase
                 ->once()
                 ->with([$mapping->id], 2026, 1)
                 ->andReturn(collect([$mapping->id => [
-                    'capaian_persen'   => 100.0,
-                    'status'           => 'Tercapai',
+                    'capaian_persen' => 100.0,
+                    'status' => 'Tercapai',
                     'bulan_dengan_data' => 3,
                 ]]));
         });
@@ -143,8 +143,8 @@ class GeneratePdsaRecordsJobTest extends TestCase
                 ->once()
                 ->with([$mapping->id], 2026, 1)
                 ->andReturn(collect([$mapping->id => [
-                    'capaian_persen'   => null,
-                    'status'           => 'Tidak Tercapai',
+                    'capaian_persen' => null,
+                    'status' => 'Tidak Tercapai',
                     'bulan_dengan_data' => 0,
                 ]]));
         });
@@ -168,8 +168,8 @@ class GeneratePdsaRecordsJobTest extends TestCase
                 ->once()
                 ->with([$mapping->id], 2026, 1)
                 ->andReturn(collect([$mapping->id => [
-                    'capaian_persen'   => 66.67,
-                    'status'           => 'Tidak Tercapai',
+                    'capaian_persen' => 66.67,
+                    'status' => 'Tidak Tercapai',
                     'bulan_dengan_data' => 2,
                 ]]));
         });
@@ -205,8 +205,8 @@ class GeneratePdsaRecordsJobTest extends TestCase
                 ->once()
                 ->with([$mapping->id], 2026, 1)
                 ->andReturn(collect([$mapping->id => [
-                    'capaian_persen'    => 83.33,
-                    'status'            => 'Tidak Tercapai',
+                    'capaian_persen' => 83.33,
+                    'status' => 'Tidak Tercapai',
                     'bulan_dengan_data' => 3,
                 ]]));
         });
@@ -214,8 +214,8 @@ class GeneratePdsaRecordsJobTest extends TestCase
         app(GeneratePdsaRecordsJob::class)->handle(app(LaporanService::class));
 
         $this->assertDatabaseHas('pdsa_records', [
-            'mapping_id'         => $mapping->id,
-            'trigger_quarter'    => 1,
+            'mapping_id' => $mapping->id,
+            'trigger_quarter' => 1,
             'trigger_year_start' => 2026,
         ]);
     }
@@ -243,8 +243,8 @@ class GeneratePdsaRecordsJobTest extends TestCase
                 ->once()
                 ->with([$mapping->id], 2026, 1)
                 ->andReturn(collect([$mapping->id => [
-                    'capaian_persen'    => 66.67,
-                    'status'            => 'Tidak Tercapai',
+                    'capaian_persen' => 66.67,
+                    'status' => 'Tidak Tercapai',
                     'bulan_dengan_data' => 2,
                 ]]));
         });
@@ -305,14 +305,14 @@ class GeneratePdsaRecordsJobTest extends TestCase
         $unit = Unit::factory()->create();
 
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
 
         IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $unit->id,
+            'unit_id' => $unit->id,
         ]);
 
         $this->mock(LaporanService::class, function ($mock) {

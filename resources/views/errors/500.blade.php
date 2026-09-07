@@ -13,7 +13,10 @@
     <div class="relative z-10 w-full max-w-md px-6">
         <div class="rounded-2xl border border-white/20 bg-white/95 p-8 shadow-2xl backdrop-blur-md lg:p-10">
             <div class="mb-8 text-center">
-                <img src="{{ asset('images/logo.png') }}" alt="SIMUTU" class="mx-auto h-auto w-56 drop-shadow-lg">
+                <img src="{{ asset('images/logo-prima.webp') }}" alt="RS Prima Medika" width="192" height="160" class="mx-auto h-20 w-auto">
+                <p class="mt-1 text-2xl font-black tracking-tighter text-gray-900">
+                    SI<span class="text-amber-600">MUTU</span>
+                </p>
             </div>
 
             <div class="mb-8 space-y-2 text-center">

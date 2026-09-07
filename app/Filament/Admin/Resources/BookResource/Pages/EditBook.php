@@ -62,14 +62,14 @@ class EditBook extends EditRecord
                         ->performedOn($record)
                         ->withProperties([
                             'subject_label' => "{$record->title} ({$record->year})",
-                            'attributes'    => [
-                                'salin_dari'        => "Buku {$sourceBook->year} ({$sourceBook->title})",
-                                'jumlah_indikator'  => $copied,
+                            'attributes' => [
+                                'salin_dari' => "Buku {$sourceBook->year} ({$sourceBook->title})",
+                                'jumlah_indikator' => $copied,
                                 'termasuk_pemetaan' => $data['include_mappings'] ? 'Ya' : 'Tidak',
                             ],
                             'old' => [
-                                'salin_dari'        => '-',
-                                'jumlah_indikator'  => 0,
+                                'salin_dari' => '-',
+                                'jumlah_indikator' => 0,
                                 'termasuk_pemetaan' => '-',
                             ],
                         ])

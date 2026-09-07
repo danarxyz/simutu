@@ -7,6 +7,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\WaNotificationRule;
 use App\Models\WaTemplate;
+use App\Services\WaNotificationService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -32,7 +33,7 @@ class WaOptOutProfileTest extends TestCase
 
     public function test_opted_out_user_not_in_wa_recipients(): void
     {
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
         Queue::fake();
 
         $pic = User::factory()->create(['phone_number' => '081234567890', 'wa_opt_out' => true]);
@@ -40,10 +41,10 @@ class WaOptOutProfileTest extends TestCase
         $template = WaTemplate::factory()->forEvent(WaEventType::SubmissionOpened)->create(['body' => 'test']);
         WaNotificationRule::factory()->create([
             'wa_template_id' => $template->id,
-            'recipients'     => ['type' => 'pic'],
+            'recipients' => ['type' => 'pic'],
         ]);
 
-        app(\App\Services\WaNotificationService::class)
+        app(WaNotificationService::class)
             ->dispatchForUnit(WaEventType::SubmissionOpened, $unit, []);
 
         Queue::assertNothingPushed();

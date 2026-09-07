@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Redis;
 
 /**
  * Deteksi lonjakan job gagal (mis. tries sudah dibatasi, tapi banyak job
- * gagal wajar dalam waktu singkat karena Fonnte down, DB bermasalah, dll)
+ * gagal wajar dalam waktu singkat karena layanan WhatsApp down, DB bermasalah, dll)
  * yang sebelumnya tidak akan ketahuan sampai ada yang cek manual.
  */
 #[Tries(1)]

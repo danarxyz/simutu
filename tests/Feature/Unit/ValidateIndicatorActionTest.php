@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Unit;
 
+use App\Filament\Unit\Pages\RiwayatHarian;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
@@ -10,11 +11,10 @@ use App\Models\IndicatorValidation;
 use App\Models\SubmissionPeriod;
 use App\Models\Unit;
 use App\Models\User;
-use App\Filament\Unit\Pages\RiwayatHarian;
-use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -23,12 +23,17 @@ class ValidateIndicatorActionTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private Unit $unit;
+
     private User $pj;
+
     private User $pengisi;
+
     private IndicatorUnitMapping $mapping;
+
     private SubmissionPeriod $period;
 
     protected function setUp(): void
@@ -49,31 +54,31 @@ class ValidateIndicatorActionTest extends TestCase
         $book = Book::factory()->create(['year' => now()->year, 'status' => 'active']);
         $indicator = Indicator::factory()->create(['target_pencapaian' => 80, 'target_type' => 'maximize']);
         $bookIndicator = BookIndicator::create([
-            'book_id'       => $book->id,
-            'indicator_id'  => $indicator->id,
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ]);
         $this->mapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
-            'unit_id'           => $this->unit->id,
+            'unit_id' => $this->unit->id,
         ]);
         // Backdate so getActiveMappingQuery's created_at <= periodStart condition passes
-        \Illuminate\Support\Facades\DB::table('indicator_unit_mappings')
+        DB::table('indicator_unit_mappings')
             ->where('id', $this->mapping->id)
             ->update(['created_at' => now()->startOfMonth()->subDay()]);
 
         // Mapping ke buku aktif otomatis membuat SubmissionPeriod bulan berjalan;
         // updateOrCreate hanya melengkapi status validasi untuk kebutuhan test.
         $this->period = SubmissionPeriod::updateOrCreate([
-            'book_id'      => $book->id,
-            'unit_id'      => $this->unit->id,
-            'period_year'  => now()->year,
+            'book_id' => $book->id,
+            'unit_id' => $this->unit->id,
+            'period_year' => now()->year,
             'period_month' => now()->month,
         ], [
-            'is_open'           => true,
+            'is_open' => true,
             'validation_status' => 'pending',
-            'submitted_at'      => now(),
-            'submitted_by'      => $this->pengisi->id,
+            'submitted_at' => now(),
+            'submitted_by' => $this->pengisi->id,
         ]);
     }
 
@@ -89,9 +94,9 @@ class ValidateIndicatorActionTest extends TestCase
 
         $this->assertDatabaseHas('indicator_validations', [
             'submission_period_id' => $this->period->id,
-            'mapping_id'           => $this->mapping->id,
-            'status'               => 'approved',
-            'validated_by'         => $this->pj->id,
+            'mapping_id' => $this->mapping->id,
+            'status' => 'approved',
+            'validated_by' => $this->pj->id,
         ]);
     }
 
@@ -105,7 +110,7 @@ class ValidateIndicatorActionTest extends TestCase
 
         $this->assertDatabaseMissing('indicator_validations', [
             'submission_period_id' => $this->period->id,
-            'mapping_id'           => $this->mapping->id,
+            'mapping_id' => $this->mapping->id,
         ]);
     }
 
@@ -119,9 +124,9 @@ class ValidateIndicatorActionTest extends TestCase
 
         $this->assertDatabaseHas('indicator_validations', [
             'submission_period_id' => $this->period->id,
-            'mapping_id'           => $this->mapping->id,
-            'status'               => 'rejected',
-            'note'                 => 'Numerator tidak konsisten.',
+            'mapping_id' => $this->mapping->id,
+            'status' => 'rejected',
+            'note' => 'Numerator tidak konsisten.',
         ]);
     }
 
@@ -138,7 +143,7 @@ class ValidateIndicatorActionTest extends TestCase
 
         // Period stays pending until explicit finalization
         $this->assertDatabaseHas('submission_periods', [
-            'id'                => $this->period->id,
+            'id' => $this->period->id,
             'validation_status' => 'pending',
         ]);
 
@@ -148,9 +153,9 @@ class ValidateIndicatorActionTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('submission_periods', [
-            'id'                => $this->period->id,
+            'id' => $this->period->id,
             'validation_status' => 'approved',
-            'validated_by'      => $this->pj->id,
+            'validated_by' => $this->pj->id,
         ]);
     }
 
@@ -158,11 +163,11 @@ class ValidateIndicatorActionTest extends TestCase
     {
         IndicatorValidation::create([
             'submission_period_id' => $this->period->id,
-            'mapping_id'           => $this->mapping->id,
-            'status'               => 'approved',
-            'validated_by'         => $this->pj->id,
-            'validated_at'         => now(),
-            'note'                 => 'Catatan sebelumnya.',
+            'mapping_id' => $this->mapping->id,
+            'status' => 'approved',
+            'validated_by' => $this->pj->id,
+            'validated_at' => now(),
+            'note' => 'Catatan sebelumnya.',
         ]);
 
         $this->actingAs($this->pj);
@@ -192,17 +197,17 @@ class ValidateIndicatorActionTest extends TestCase
 
     public function test_mapping_unit_lain_tidak_bisa_divalidasi(): void
     {
-        $otherUnit    = Unit::factory()->create();
-        $otherBook    = Book::factory()->create(['year' => now()->year]);
-        $otherInd     = Indicator::factory()->create();
-        $otherBi      = BookIndicator::create([
-            'book_id'       => $otherBook->id,
-            'indicator_id'  => $otherInd->id,
+        $otherUnit = Unit::factory()->create();
+        $otherBook = Book::factory()->create(['year' => now()->year]);
+        $otherInd = Indicator::factory()->create();
+        $otherBi = BookIndicator::create([
+            'book_id' => $otherBook->id,
+            'indicator_id' => $otherInd->id,
             'snapshot_data' => $otherInd->toArray(),
         ]);
         $otherMapping = IndicatorUnitMapping::create([
             'book_indicator_id' => $otherBi->id,
-            'unit_id'           => $otherUnit->id,
+            'unit_id' => $otherUnit->id,
         ]);
 
         $this->actingAs($this->pj);

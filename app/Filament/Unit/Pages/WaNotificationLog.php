@@ -191,7 +191,7 @@ class WaNotificationLog extends Page implements HasTable
             str_starts_with($errorMessage, 'rate_limit') => 'Batas pengiriman tercapai.',
             $errorMessage === 'expired' => 'Perangkat WA terputus.',
             in_array($errorMessage, ['invalid', 'target invalid'], true) => 'Nomor tidak valid.',
-            $errorMessage === 'insufficient quota' => 'Kuota Fonnte habis.',
+            $errorMessage === 'insufficient quota' => 'Kuota layanan WhatsApp habis.',
             $errorMessage === 'token invalid' => 'Token API tidak valid.',
             str_contains($errorMessage, 'disconnected device') => 'Perangkat WA terputus saat pengiriman.',
             default => $errorMessage,

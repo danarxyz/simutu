@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources;
 use App\Filament\Admin\Resources\SignatureRoleResource\Pages;
 use App\Models\SignatureRole;
 use App\Models\User;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -17,11 +18,17 @@ use Filament\Tables\Table;
 class SignatureRoleResource extends Resource
 {
     protected static ?string $model = SignatureRole::class;
+
     protected static \BackedEnum|string|null $navigationIcon = 'heroicon-o-identification';
+
     protected static ?string $navigationLabel = 'Daftar Penanda Tangan';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Ekspor & TTD';
+
     protected static ?int $navigationSort = 3;
+
     protected static ?string $modelLabel = 'Slot Penanda Tangan';
+
     protected static ?string $pluralModelLabel = 'Daftar Penanda Tangan';
 
     public static function canAccess(): bool
@@ -38,8 +45,7 @@ class SignatureRoleResource extends Resource
                 ->required()
                 ->maxLength(20)
                 ->regex('/^[a-z_]+$/')
-                ->unique(ignoreRecord: true, modifyRuleUsing: fn ($rule, $get) =>
-                    $rule->where('applies_to', $get('applies_to'))
+                ->unique(ignoreRecord: true, modifyRuleUsing: fn ($rule, $get) => $rule->where('applies_to', $get('applies_to'))
                 ),
 
             TextInput::make('label_jabatan')
@@ -58,9 +64,9 @@ class SignatureRoleResource extends Resource
             Select::make('applies_to')
                 ->label('Berlaku untuk Tipe Laporan')
                 ->options([
-                    'all'  => 'Semua laporan (unit & RS)',
+                    'all' => 'Semua laporan (unit & RS)',
                     'unit' => 'Laporan Unit saja',
-                    'rs'   => 'Laporan RS saja',
+                    'rs' => 'Laporan RS saja',
                 ])
                 ->required()
                 ->default('all'),
@@ -87,15 +93,15 @@ class SignatureRoleResource extends Resource
                     ->label('Berlaku untuk')
                     ->badge()
                     ->formatStateUsing(fn (string $state) => match ($state) {
-                        'all'  => 'Semua',
+                        'all' => 'Semua',
                         'unit' => 'Laporan Unit',
-                        'rs'   => 'Laporan RS',
+                        'rs' => 'Laporan RS',
                         default => $state,
                     })
                     ->color(fn (string $state) => match ($state) {
-                        'all'  => 'success',
+                        'all' => 'success',
                         'unit' => 'info',
-                        'rs'   => 'warning',
+                        'rs' => 'warning',
                         default => 'gray',
                     }),
                 TextColumn::make('active_since')->label('Berlaku Sejak')->date('d M Y')->sortable(),
@@ -109,7 +115,7 @@ class SignatureRoleResource extends Resource
             ->emptyStateDescription('Tambahkan slot untuk mengatur siapa yang menandatangani setiap laporan PDF.')
             ->emptyStateIcon('heroicon-o-identification')
             ->emptyStateActions([
-                \Filament\Actions\Action::make('create')
+                Action::make('create')
                     ->label('Tambah Slot TTD')
                     ->url(static::getUrl('create'))
                     ->icon('heroicon-m-plus')
@@ -120,9 +126,9 @@ class SignatureRoleResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => Pages\ListSignatureRoles::route('/'),
+            'index' => Pages\ListSignatureRoles::route('/'),
             'create' => Pages\CreateSignatureRole::route('/create'),
-            'edit'   => Pages\EditSignatureRole::route('/{record}/edit'),
+            'edit' => Pages\EditSignatureRole::route('/{record}/edit'),
         ];
     }
 }

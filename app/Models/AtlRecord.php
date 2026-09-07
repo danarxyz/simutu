@@ -6,11 +6,13 @@ namespace App\Models;
 
 use App\Enums\RecordStatus;
 use App\Models\Scopes\MappingUnitScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 #[ScopedBy([MappingUnitScope::class])]
@@ -39,18 +41,19 @@ class AtlRecord extends Model
         return LogOptions::defaults()->useLogName('data')->logAll()->logOnlyDirty();
     }
 
-    public function tapActivity(\Spatie\Activitylog\Models\Activity $activity, string $_eventName): void
+    public function tapActivity(Activity $activity, string $_eventName): void
     {
         $activity->properties = $activity->properties->put(
             'subject_label',
-            'Tindak Lanjut ' . \Carbon\Carbon::create(2000, $this->period_month, 1)->locale('id')->translatedFormat('F') . ' ' . $this->period_year
+            'Tindak Lanjut '.Carbon::create(2000, $this->period_month, 1)->locale('id')->translatedFormat('F').' '.$this->period_year
         );
     }
+
     protected function casts(): array
     {
         return [
             'submitted_at' => 'datetime',
-            'status'       => RecordStatus::class,
+            'status' => RecordStatus::class,
         ];
     }
 

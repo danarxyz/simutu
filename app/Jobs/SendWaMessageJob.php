@@ -7,7 +7,7 @@ namespace App\Jobs;
 use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\WaSendLog;
-use App\Services\FonnteApiService;
+use App\Services\KaiwaApiService;
 use App\Services\Wa\WaCircuitBreaker;
 use App\Services\Wa\WaFailureClassifier;
 use App\Services\Wa\WaMetrics;
@@ -70,12 +70,12 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
         WaSendLog::where('id', $this->logId)
             ->whereNotIn('status', ['queued', 'sent', 'cancelled'])
             ->update([
-                'status'        => 'failed',
+                'status' => 'failed',
                 'error_message' => 'max_retries_exceeded: '.$e->getMessage(),
             ]);
     }
 
-    public function handle(FonnteApiService $fonnte, WaQuotaService $quotaService, WaCircuitBreaker $breaker): void
+    public function handle(KaiwaApiService $wa, WaQuotaService $quotaService, WaCircuitBreaker $breaker): void
     {
         $log = WaSendLog::find($this->logId);
 
@@ -101,7 +101,7 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
         $log->update(['status' => 'sending', 'error_message' => null]);
 
         try {
-            $result = $fonnte->send($this->phone, $this->message);
+            $result = $wa->send($this->phone, $this->message);
         } catch (ConnectionException $e) {
             $log->update(['status' => 'failed', 'error_message' => 'connection_error: '.$e->getMessage()]);
             Redis::set('wa_log_last_updated', now()->toISOString());
@@ -110,17 +110,19 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
             throw $e;
         }
 
-        if ($result['status'] === true) {
+        if ($result['ok']) {
             if (! $log->is_test) {
                 $quotaService->increment();
                 $quotaService->incrementRecipient($this->phone);
             }
 
-            $fonnteId = $result['id'][0] ?? null;
+            if ($result['quota_remaining'] !== null) {
+                $quotaService->rememberProviderQuota($result['quota_remaining']);
+            }
 
             $log->update([
                 'status' => 'queued',
-                'fonnte_message_id' => $fonnteId,
+                'provider_message_id' => $result['message_id'],
                 'sent_at' => now(),
             ]);
 
@@ -129,7 +131,7 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
             $cooldownSeconds = (int) Setting::get(SettingKey::WaCooldownHours) * 3600;
             Redis::setex("wa_cooldown:{$this->phone}", $cooldownSeconds, '1');
         } else {
-            $errorMsg = $result['reason'] ?? 'unknown_error';
+            $errorMsg = $result['error'] ?? 'unknown_error';
             $log->update(['status' => 'failed', 'error_message' => $errorMsg]);
             Redis::set('wa_log_last_updated', now()->toISOString());
 
@@ -137,7 +139,7 @@ class SendWaMessageJob implements PreparesForDispatch, ShouldQueue
                 $breaker->recordFailure();
             }
 
-            throw new \RuntimeException("Fonnte error: {$errorMsg}");
+            throw new \RuntimeException("WhatsApp API error: {$errorMsg}");
         }
     }
 }

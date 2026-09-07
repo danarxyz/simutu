@@ -24,8 +24,9 @@ enum SettingKey: string
     case WaStaggerSeconds = 'wa_stagger_seconds';
     case WaCooldownHours = 'wa_cooldown_hours';
     case WaCancelWindowSeconds = 'wa_cancel_window_seconds';
-    case FonnteToken = 'fonnte_token';
-    case FonnteWebhookSecret = 'fonnte_webhook_secret';
+    case KaiwaApiKey = 'kaiwa_api_key';
+    case KaiwaDeviceId = 'kaiwa_device_id';
+    case WaWebhookSecret = 'wa_webhook_secret';
     case DiskUsageWarnPercent = 'disk_usage_warn_percent';
     case DiskUsageDangerPercent = 'disk_usage_danger_percent';
     case LogFileSizeAlertMb = 'log_file_size_alert_mb';
@@ -56,8 +57,9 @@ enum SettingKey: string
             self::WaStaggerSeconds => 120,
             self::WaCooldownHours => 6,
             self::WaCancelWindowSeconds => 120,
-            self::FonnteToken => '',
-            self::FonnteWebhookSecret => '',
+            self::KaiwaApiKey => '',
+            self::KaiwaDeviceId => '',
+            self::WaWebhookSecret => '',
             self::DiskUsageWarnPercent => 80,
             self::DiskUsageDangerPercent => 90,
             self::LogFileSizeAlertMb => 1024,

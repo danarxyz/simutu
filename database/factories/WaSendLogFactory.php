@@ -15,13 +15,13 @@ class WaSendLogFactory extends Factory
     {
         return [
             'wa_notification_rule_id' => WaNotificationRule::factory(),
-            'unit_id'                 => Unit::factory(),
-            'recipient_phone'         => '628' . fake()->numerify('#########'),
-            'recipient_name'          => fake()->name(),
-            'message_sent'            => fake()->paragraph(),
-            'status'                  => 'sent',
-            'error_message'           => null,
-            'sent_at'                 => now(),
+            'unit_id' => Unit::factory(),
+            'recipient_phone' => '628'.fake()->numerify('#########'),
+            'recipient_name' => fake()->name(),
+            'message_sent' => fake()->paragraph(),
+            'status' => 'sent',
+            'error_message' => null,
+            'sent_at' => now(),
         ];
     }
 

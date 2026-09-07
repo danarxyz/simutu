@@ -14,6 +14,7 @@ class RbacPanelBoundaryTest extends TestCase
     use RefreshDatabase;
 
     protected bool $seed = true;
+
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
     private function makeUser(string $role): User
@@ -23,6 +24,7 @@ class RbacPanelBoundaryTest extends TestCase
         if (in_array($role, ['pengisi_data_unit', 'penanggungjawab_unit'])) {
             $user->units()->attach(Unit::factory()->create());
         }
+
         return $user;
     }
 
@@ -80,7 +82,7 @@ class RbacPanelBoundaryTest extends TestCase
         $user->assignRole('admin');
 
         $adminPanel = Filament::getPanel('admin');
-        $unitPanel  = Filament::getPanel('unit');
+        $unitPanel = Filament::getPanel('unit');
 
         $this->assertFalse($user->canAccessPanel($adminPanel));
         $this->assertFalse($user->canAccessPanel($unitPanel));

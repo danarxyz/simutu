@@ -16,8 +16,8 @@ class BookIndicatorFactory extends Factory
         $indicator = Indicator::factory()->create();
 
         return [
-            'book_id'       => Book::factory(),
-            'indicator_id'  => $indicator->id,
+            'book_id' => Book::factory(),
+            'indicator_id' => $indicator->id,
             'snapshot_data' => $indicator->toArray(),
         ];
     }

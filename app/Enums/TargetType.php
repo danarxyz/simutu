@@ -11,7 +11,7 @@ enum TargetType: string implements HasLabel
 
     public function getLabel(): string
     {
-        return match($this) {
+        return match ($this) {
             self::Maximize => 'Maximize (≥ Target)',
             self::Minimize => 'Minimize (≤ Target)',
         };
@@ -19,7 +19,7 @@ enum TargetType: string implements HasLabel
 
     public function symbol(): string
     {
-        return match($this) {
+        return match ($this) {
             self::Maximize => '≥',
             self::Minimize => '≤',
         };
@@ -27,7 +27,7 @@ enum TargetType: string implements HasLabel
 
     public function isAchieved(float $value, float $target): bool
     {
-        return match($this) {
+        return match ($this) {
             self::Maximize => $value >= $target,
             self::Minimize => $value <= $target,
         };

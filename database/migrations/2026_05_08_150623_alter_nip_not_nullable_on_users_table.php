@@ -15,7 +15,7 @@ return new class extends Migration
         // Backfill placeholder untuk row yang belum punya NIP
         DB::table('users')->whereNull('nip')->orderBy('id')->each(function ($user) {
             DB::table('users')->where('id', $user->id)->update([
-                'nip' => 'NIP-' . str_pad((string) $user->id, 4, '0', STR_PAD_LEFT),
+                'nip' => 'NIP-'.str_pad((string) $user->id, 4, '0', STR_PAD_LEFT),
             ]);
         });
 

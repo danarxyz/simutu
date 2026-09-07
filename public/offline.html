@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#F3900F">
+    <title>Tidak Ada Koneksi: SIMUTU</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            background: linear-gradient(to bottom right, #78350f, #030712);
+            font-family: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        .card {
+            width: 100%;
+            max-width: 28rem;
+            padding: 2.5rem 2rem;
+            border-radius: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.97);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            text-align: center;
+        }
+        img { height: 5rem; width: auto; }
+        .wordmark {
+            margin: 0.75rem 0 0;
+            font-size: 1.875rem;
+            font-weight: 900;
+            line-height: 1;
+            letter-spacing: -0.025em;
+            color: #111827;
+        }
+        .wordmark span { color: #d97706; }
+        h1 {
+            margin: 2rem 0 0.5rem;
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #111827;
+        }
+        p {
+            margin: 0;
+            font-size: 0.875rem;
+            line-height: 1.5;
+            color: #6b7280;
+        }
+        button {
+            margin-top: 2rem;
+            width: 100%;
+            padding: 0.75rem;
+            border: 0;
+            border-radius: 0.5rem;
+            background: #d97706;
+            font-family: inherit;
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: #fff;
+            cursor: pointer;
+        }
+        button:hover { background: #f59e0b; }
+        button:focus-visible { outline: 2px solid #111827; outline-offset: 2px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <img src="/images/logo-prima.webp" alt="RS Prima Medika" width="192" height="160">
+        <p class="wordmark">SI<span>MUTU</span></p>
+
+        <h1>Tidak ada koneksi</h1>
+        <p>Perangkat Anda sedang offline. Data mutu tidak dapat dimuat sampai koneksi kembali tersambung.</p>
+
+        <button type="button" onclick="location.reload()">Coba Lagi</button>
+    </div>
+</body>
+</html>

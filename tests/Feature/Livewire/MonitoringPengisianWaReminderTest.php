@@ -25,7 +25,7 @@ class MonitoringPengisianWaReminderTest extends TestCase
         $this->seed(RolesAndPermissionsSeeder::class);
         Http::fake();
         Queue::fake();
-        config(['services.fonnte.token' => 'test-token']);
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
     }
 
     public function test_manual_reminder_records_admin_as_sender_and_renders_app_url(): void
@@ -43,7 +43,7 @@ class MonitoringPengisianWaReminderTest extends TestCase
 
         WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create([
             'is_active' => true,
-            'body' => "Reminder {{unit_name}} cek {{app_url}}",
+            'body' => 'Reminder {{unit_name}} cek {{app_url}}',
         ]);
 
         Livewire::test(MonitoringPengisian::class)
