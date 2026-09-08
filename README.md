@@ -33,7 +33,7 @@ SIMUTU dirancang untuk dapat dijalankan secara instan menggunakan Docker. Pastik
 
 ### 1. Kloning Repositori
 ```bash
-git clone https://github.com/danarxyz/simutu.git
+git clone https://gitlab.com/tuusuad/simutu.git
 cd simutu
 ```
 
