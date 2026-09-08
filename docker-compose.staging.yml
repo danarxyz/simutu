@@ -38,7 +38,13 @@ services:
 
   webserver:
     volumes: !override
-      - ./public:/var/www/public:ro
+      # TANPA :ro. Volume vite_build di-mount di dalam direktori ini, dan Docker
+      # harus membuat titik mount `build/` lebih dulu — di host direktori itu
+      # tidak ada karena di-gitignore. Dengan :ro pembuatannya ditolak dan nginx
+      # gagal start: "mkdirat /var/www/public/build: read-only file system".
+      # Docker membuatnya otomatis sebagai direktori kosong di host; nginx sendiri
+      # tidak pernah menulis apa pun ke sini.
+      - ./public:/var/www/public
       - vite_build:/var/www/public/build:ro
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
 
