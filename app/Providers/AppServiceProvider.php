@@ -52,7 +52,7 @@ class AppServiceProvider extends ServiceProvider
         // request membuat host dan skema aset mengikuti cara aplikasi diakses.
         // Harus di register(): paket mengevaluasi URL-nya saat boot.
         if (! $this->app->runningInConsole() && ! config('app.asset_url')) {
-            URL::useAssetOrigin($this->app['request']->getSchemeAndHttpHost());
+            URL::useAssetOrigin($this->requestOrigin());
         }
 
         $this->app->bind(CalculationStrategy::class, RateCalculation::class);
@@ -60,6 +60,41 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(LogoutResponseContract::class, LogoutResponse::class);
 
         $this->registerTelescope();
+    }
+
+    /**
+     * Asal request berikut skema yang SEBENARNYA dipakai klien.
+     *
+     * TLS diterminasi di Cloudflare Tunnel, lalu diteruskan ke nginx sebagai HTTP
+     * polos. Yang menerjemahkan itu kembali adalah middleware TrustProxies —
+     * tapi middleware baru berjalan setelah seluruh service provider selesai,
+     * sedangkan asal aset harus dikunci di register(). Pada titik itu
+     * $request->getScheme() masih 'http' walau klien datang lewat HTTPS.
+     *
+     * Akibatnya seluruh aset dirujuk sebagai http:// di halaman yang dimuat lewat
+     * https://, dan CSP `script-src 'self'` — yang mencocokkan skema juga —
+     * memblokir semuanya. Filament kehilangan select.js, sehingga dropdown
+     * tampil kosong dan tidak bisa dibuka. Pendaftaran service worker juga gagal
+     * karena origin-nya dianggap berbeda.
+     *
+     * Karena itu header X-Forwarded-Proto dibaca langsung di sini. Aman: aplikasi
+     * memang sudah menyetel trustProxies(at: '*') di bootstrap/app.php, jadi
+     * kepercayaan pada header ini bukan hal baru.
+     */
+    private function requestOrigin(): string
+    {
+        $request = $this->app['request'];
+
+        // Bisa berupa daftar dipisah koma kalau melewati lebih dari satu proxy;
+        // yang berlaku adalah nilai pertama, yaitu skema yang dipakai klien.
+        $forwarded = $request->header('X-Forwarded-Proto');
+        $scheme = $forwarded ? trim(explode(',', $forwarded)[0]) : $request->getScheme();
+
+        if (! in_array($scheme, ['http', 'https'], true)) {
+            $scheme = $request->getScheme();
+        }
+
+        return $scheme.'://'.$request->getHttpHost();
     }
 
     /**
