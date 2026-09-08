@@ -254,7 +254,35 @@ return [
         ],
     ],
 
+    // Nama kunci di sini HARUS cocok dengan APP_ENV. Horizon mencarinya lewat
+    // ProvisioningPlan::deploy(); kalau tidak ketemu ia berhenti diam-diam tanpa
+    // menjalankan satu supervisor pun — Horizon hidup, dashboard tampil, tapi
+    // tidak ada job yang pernah diproses dan tidak ada error yang muncul.
+    //
+    // docker-compose.staging.yml menyetel APP_ENV=staging untuk staging maupun
+    // production, jadi kunci `staging` wajib ada.
     'environments' => [
+        // Dipakai deploy nyata lewat docker-compose.staging.yml.
+        // Puncak 17 proses PHP (~70 MB masing-masing, ~1,2 GB) — hanya tercapai
+        // saat antrean padat, karena balance `auto` menaikkan proses sesuai beban.
+        // Turunkan angka di sini kalau server berbagi memori dengan aplikasi lain.
+        'staging' => [
+            'supervisor-1' => [
+                'maxProcesses' => 10,
+                'balanceMaxShift' => 1,
+                'balanceCooldown' => 3,
+            ],
+            'supervisor-exports' => [
+                'maxProcesses' => 2,
+            ],
+            'supervisor-scheduled' => [
+                'maxProcesses' => 2,
+            ],
+            'supervisor-wa' => [
+                'maxProcesses' => 3,
+            ],
+        ],
+
         'production' => [
             'supervisor-1' => [
                 'maxProcesses' => 10,
