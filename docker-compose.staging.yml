@@ -5,11 +5,31 @@
 #   - image production (tanpa bind-mount source, storage di named volume)
 #   - queue worker diganti Horizon penuh: 4 supervisor, timeout per antrean,
 #     dashboard di /horizon. Di lokal itu berlebihan, di sini perlu.
+#
+# Tiga hal di bawah wajib di-override, dan ketiganya pernah membuat deploy gagal
+# dengan gejala yang tidak menunjuk penyebabnya:
+#
+#   entrypoint — compose dasar memasang penjaga stale bind mount yang MENIMPA
+#     ENTRYPOINT image. Tanpa dikembalikan, docker/entrypoint.sh tidak pernah
+#     jalan: tidak ada migrate, tidak ada filament:optimize, tidak ada
+#     storage:link. Penjaga itu memang tidak berguna di sini karena source tidak
+#     di-bind-mount.
+#
+#   .env — dikecualikan .dockerignore (benar, secret tidak boleh masuk image),
+#     jadi harus di-mount. Tanpa ini Laravel boot tanpa APP_KEY dan kredensial:
+#     app membalas HTTP 500, worker dan scheduler restart loop.
+#
+#   public/build — aset Vite dibangun di dalam image dan di-gitignore, jadi
+#     ./public di host tidak memilikinya. Di-share ke nginx lewat named volume
+#     yang disegarkan entrypoint tiap start.
 services:
   app:
     build:
       target: production
+    entrypoint: ["entrypoint"]
     volumes: !override
+      - ./.env:/var/www/.env:ro
+      - vite_build:/var/www/public/build
       - storage_data:/var/www/storage
       - bootstrap_cache:/var/www/bootstrap/cache
     command: php-fpm
@@ -19,12 +39,15 @@ services:
   webserver:
     volumes: !override
       - ./public:/var/www/public:ro
+      - vite_build:/var/www/public/build:ro
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
 
   worker:
     build:
       target: production
+    entrypoint: ["entrypoint"]
     volumes: !override
+      - ./.env:/var/www/.env:ro
       - storage_data:/var/www/storage
       - bootstrap_cache:/var/www/bootstrap/cache
     command: php artisan horizon
@@ -34,7 +57,9 @@ services:
   scheduler:
     build:
       target: production
+    entrypoint: ["entrypoint"]
     volumes: !override
+      - ./.env:/var/www/.env:ro
       - storage_data:/var/www/storage
       - bootstrap_cache:/var/www/bootstrap/cache
     command: php artisan schedule:work
@@ -44,3 +69,4 @@ services:
 volumes:
   storage_data:
   bootstrap_cache:
+  vite_build:

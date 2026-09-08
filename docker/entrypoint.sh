@@ -1,5 +1,16 @@
 #!/bin/sh
 set -e
+
+# public/build di-share ke nginx lewat named volume (lihat docker-compose.staging.yml).
+# Docker hanya mengisi named volume sekali, saat volume masih kosong — build image
+# berikutnya TIDAK menyegarkannya. Tanpa penyalinan ulang di sini, deploy kedua dan
+# seterusnya menyajikan aset Vite lama bersama kode baru, dan gejalanya berupa
+# halaman rusak yang tidak menunjuk penyebabnya sama sekali.
+if [ -d /opt/vite-build ]; then
+    rm -rf /var/www/public/build/*
+    cp -a /opt/vite-build/. /var/www/public/build/
+fi
+
 php artisan package:discover --ansi
 # config/route/view cache dilewati di luar production: config:cache membekukan
 # DB_CONNECTION dkk ke .env saat cache dibuat, sehingga override runtime

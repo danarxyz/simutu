@@ -78,6 +78,13 @@ COPY --chown=www-data:www-data . .
 COPY --from=vendor --chown=www-data:www-data /var/www/vendor ./vendor
 COPY --from=assets --chown=www-data:www-data /app/public/build ./public/build
 
+# Salinan kedua aset Vite di luar public/. Di staging/production public/build
+# di-share ke nginx lewat named volume, dan named volume TIDAK ikut disegarkan
+# saat image dibangun ulang — Docker hanya mengisinya sekali, saat volume masih
+# kosong. Tanpa salinan ini, deploy berikutnya menyajikan aset lama bersama kode
+# baru. entrypoint menyalin ulang dari sini tiap start.
+COPY --from=assets --chown=www-data:www-data /app/public/build /opt/vite-build
+
 RUN chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
