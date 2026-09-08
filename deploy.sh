@@ -183,11 +183,28 @@ fi
 
 http_port="$(grep -E '^HTTP_PORT=' .env | cut -d= -f2- | tr -d '\r' || true)"
 http_port="${http_port:-8014}"
-code="$(curl -sS -o /dev/null -m 30 -w '%{http_code}' "http://127.0.0.1:${http_port}/login" || echo 000)"
+
+# Dicoba beberapa kali, bukan sekali.
+#
+# nginx TIDAK ikut di-recreate saat hanya kode PHP yang berubah, sehingga
+# koneksi upstream-nya masih menunjuk proses php-fpm lama selama beberapa detik
+# setelah container app diganti. Request pertama ke sana membalas 502 walau
+# aplikasinya sehat. Sekali gagal lalu dilaporkan sebagai peringatan hanya
+# melatih orang mengabaikan peringatan.
+code=000
+for attempt in 1 2 3 4 5 6; do
+    code="$(curl -sS -o /dev/null -m 30 -w '%{http_code}' "http://127.0.0.1:${http_port}/login" 2>/dev/null || echo 000)"
+    [ "$code" = '200' ] && break
+    [ "$attempt" -lt 6 ] && sleep 3
+done
+
 if [ "$code" = '200' ]; then
     ok "Halaman login menjawab HTTP 200 (port ${http_port})"
 else
-    warn "Halaman login menjawab HTTP ${code}"
+    warn "Halaman login menjawab HTTP ${code} setelah 6 percobaan"
+    if [ "$code" = '502' ]; then
+        warn 'nginx tidak dapat menghubungi php-fpm. Coba: '"${COMPOSE[*]}"' restart webserver'
+    fi
     verify_failed=1
 fi
 
