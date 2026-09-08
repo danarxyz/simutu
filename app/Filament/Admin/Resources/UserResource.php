@@ -74,9 +74,9 @@ class UserResource extends Resource
                                     ->maxLength(50),
                                 TextInput::make('nip')
                                     ->label('NIP')
-                                    ->helperText('Nomor Induk Pegawai, maksimal 10 digit angka. Bisa digunakan sebagai alternatif login.')
+                                    ->helperText('Nomor Induk Pegawai, 5 sampai 10 digit angka. Bisa digunakan sebagai alternatif login.')
                                     ->required()
-                                    ->rule('digits_between:1,10')
+                                    ->rule('digits_between:5,10')
                                     ->maxLength(10)
                                     ->extraInputAttributes([
                                         'maxlength' => 10,
