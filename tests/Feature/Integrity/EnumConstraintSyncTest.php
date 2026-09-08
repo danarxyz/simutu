@@ -36,7 +36,13 @@ class EnumConstraintSyncTest extends TestCase
     {
         // phpunit.xml override DB_DATABASE=:memory: (untuk koneksi sqlite default test suite)
         // ikut kebaca oleh config pgsql karena share env key yang sama. Timpa balik ke nama
-        // database pgsql asli (POSTGRES_DB di docker-compose.yml) supaya koneksi eksplisit ini benar.
+        // database pgsql asli supaya koneksi eksplisit ini benar.
+        //
+        // Sengaja TIDAK memakai env('DB_DATABASE'): kunci itulah yang ditimpa
+        // phpunit.xml, jadi hasilnya akan ':memory:'. POSTGRES_DB sudah tidak ada
+        // di berkas .env mana pun (SIMUTU memakai Postgres milik shared-infrastructure,
+        // bukan container sendiri), sehingga fallback 'simutu' yang dipakai —
+        // sama dengan DB_DATABASE di seluruh berkas .env.
         config(['database.connections.pgsql.database' => env('POSTGRES_DB', 'simutu')]);
         DB::purge('pgsql');
 

@@ -53,8 +53,10 @@ echo "---"
 redis_pass="$(get REDIS_PASSWORD)"
 [[ -n "$redis_pass" && "$redis_pass" != "null" ]] && check 5.9 "REDIS_PASSWORD di-set" pass || check 5.9 "REDIS_PASSWORD kosong/null" fail
 
-pg_pass="$(get POSTGRES_PASSWORD)"
-[[ ${#pg_pass} -ge 24 ]] && check 5.10 "POSTGRES_PASSWORD >= 24 karakter" pass || check 5.10 "POSTGRES_PASSWORD terlalu pendek (${#pg_pass} karakter, minimal 24)" fail
+# SIMUTU tidak menjalankan Postgres sendiri; yang dipegangnya adalah kredensial
+# user `simutu_user` ke Postgres milik shared-infrastructure.
+db_pass="$(get DB_PASSWORD)"
+[[ ${#db_pass} -ge 24 ]] && check 5.10 "DB_PASSWORD >= 24 karakter" pass || check 5.10 "DB_PASSWORD terlalu pendek (${#db_pass} karakter, minimal 24)" fail
 
 [[ -n "$(get KAIWA_API_KEY)" ]] && check 5.11 "KAIWA_API_KEY di-isi" pass || check 5.11 "KAIWA_API_KEY kosong" warn
 
