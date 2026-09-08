@@ -94,4 +94,33 @@ class WaConnectionConnectTest extends TestCase
         $this->assertFalse($result['connected']);
         $this->assertSame('new-key', Setting::get(SettingKey::KaiwaApiKey));
     }
+
+    public function test_connect_names_the_api_key_as_the_problem(): void
+    {
+        Http::fake([
+            'kaiwa.test/api/v1/devices/*/health' => Http::response(['status' => 'error'], 401),
+            'kaiwa.test/api/v1/auth/verify' => Http::response(['status' => 'error', 'message' => 'Unauthorized'], 401),
+        ]);
+
+        $result = app(WaConnectionService::class)->connect('kunci-salah', '01HZDEVICE0000000000000000');
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame('API key tidak dikenali', $result['title']);
+    }
+
+    public function test_connect_names_the_device_id_as_the_problem(): void
+    {
+        // API key diterima, tapi device tidak ditemukan — dulu kedua kasus ini
+        // menghasilkan pesan yang sama dan admin tidak tahu mana yang salah.
+        Http::fake([
+            'kaiwa.test/api/v1/devices/*/health' => Http::response(['status' => 'error'], 404),
+            'kaiwa.test/api/v1/auth/verify' => Http::response(['status' => 'success', 'client' => 'Internal'], 200),
+        ]);
+
+        $result = app(WaConnectionService::class)->connect('kunci-benar', '01HZSALAH00000000000000000');
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame('ID perangkat tidak dikenali', $result['title']);
+        $this->assertStringContainsString('Internal', $result['message']);
+    }
 }

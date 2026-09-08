@@ -46,7 +46,15 @@ class KaiwaApiService
 
     private function headers(?string $apiKey = null): array
     {
-        return ['X-API-Key' => $apiKey ?: self::apiKey()];
+        return [
+            'X-API-Key' => $apiKey ?: self::apiKey(),
+            // Kalau SIMUTU dipasang di luar server Kaiwa, request lewat Cloudflare
+            // lebih dulu, dan Browser Integrity Check menolak User-Agent yang
+            // dianggap bot dengan 403 berisi HTML — bukan JSON, jadi gejalanya
+            // menyamar sebagai "API-nya rusak". User-Agent yang menyebut diri
+            // lolos; di jalur satu server header ini tidak berpengaruh apa pun.
+            'User-Agent' => 'SIMUTU/1.0 (+'.config('app.url').')',
+        ];
     }
 
     /**
@@ -147,6 +155,33 @@ class KaiwaApiService
             'status' => $data['status'] ?? null,
             'expires_in' => isset($data['expires_in']) ? (int) $data['expires_in'] : null,
             'error' => $ok ? ($body['message'] ?? null) : ($body['message'] ?? 'unknown_error'),
+            'http_status' => $response->status(),
+        ];
+    }
+
+    /**
+     * Periksa API key saja, tanpa menyentuh device.
+     *
+     * Berguna untuk memisahkan dua penyebab yang gejalanya sama: API key salah,
+     * atau API key benar tapi device id-nya keliru. Bentuk responsnya datar
+     * (bukan di dalam `data`), beda dari endpoint lain.
+     *
+     * @return array{ok: bool, client: ?string, plan: ?string, error: ?string, http_status: int}
+     */
+    public function verifyApiKey(?string $apiKey = null): array
+    {
+        $response = Http::timeout(15)
+            ->withHeaders($this->headers($apiKey))
+            ->get(self::baseUrl().'/auth/verify');
+
+        $body = $response->json() ?? [];
+        $ok = $response->successful() && ($body['status'] ?? null) === 'success';
+
+        return [
+            'ok' => $ok,
+            'client' => $body['client'] ?? null,
+            'plan' => $body['plan'] ?? null,
+            'error' => $ok ? null : ($body['message'] ?? 'unknown_error'),
             'http_status' => $response->status(),
         ];
     }

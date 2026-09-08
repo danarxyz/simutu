@@ -15,12 +15,48 @@ use Illuminate\Support\Facades\Redis;
 
 class WaWebhookController extends Controller
 {
+    /**
+     * Satu alamat untuk semua event.
+     *
+     * Dashboard KaiwaAI hanya menyediakan SATU "Webhook URL" per perangkat,
+     * dengan seluruh event dicentang ke alamat yang sama — dua alamat terpisah
+     * tidak muat di sana. Ini alamat yang dipasang lewat dashboard; /status dan
+     * /device tetap dilayani supaya registrasi lama tidak putus.
+     */
+    public function handle(Request $request, string $secret): JsonResponse
+    {
+        if ($rejection = $this->guard($request, $secret)) {
+            return $rejection;
+        }
+
+        $event = (string) $request->input('event', '');
+
+        if (str_starts_with($event, 'device.')) {
+            return $this->handleDevice($request);
+        }
+
+        // SIMUTU mengirim notifikasi satu arah dan tidak memproses pesan masuk,
+        // tapi "Message received" bisa saja ikut dicentang di dashboard. Diterima
+        // dan diabaikan, supaya KaiwaAI tidak menghitungnya sebagai kegagalan
+        // kirim yang lama-lama menonaktifkan webhook.
+        if ($event === 'message.received') {
+            return response()->json(['ok' => true]);
+        }
+
+        return $this->handleStatus($request);
+    }
+
     public function status(Request $request, string $secret): JsonResponse
     {
         if ($rejection = $this->guard($request, $secret)) {
             return $rejection;
         }
 
+        return $this->handleStatus($request);
+    }
+
+    private function handleStatus(Request $request): JsonResponse
+    {
         $event = (string) $request->input('event', '');
         $data = (array) $request->input('data', []);
 
@@ -86,6 +122,11 @@ class WaWebhookController extends Controller
             return $rejection;
         }
 
+        return $this->handleDevice($request);
+    }
+
+    private function handleDevice(Request $request): JsonResponse
+    {
         $event = (string) $request->input('event', '');
         $data = (array) $request->input('data', []);
 

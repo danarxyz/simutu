@@ -16,8 +16,14 @@ class ShowWaWebhookUrls extends Command
         $result = $connection->webhookUrls();
 
         $this->info($result['message']);
-        $this->line('Status pesan : '.$result['status_url']);
-        $this->line('Status device: '.$result['device_url']);
+        $this->newLine();
+        $this->line('Webhook URL : '.$result['url']);
+        $this->line('Event       : message.sent, message.delivered, message.read, message.failed,');
+        $this->line('              device.connected, device.disconnected');
+        $this->newLine();
+        $this->comment('Alamat lama (dua endpoint terpisah, masih dilayani):');
+        $this->line('  '.$result['status_url']);
+        $this->line('  '.$result['device_url']);
 
         return self::SUCCESS;
     }

@@ -15,6 +15,10 @@ getent hosts kaiwa.primamedika.com
 | IP privat, mis. `172.31.0.21` | Di server yang sama dengan Kaiwa | [dalam-server.md](dalam-server.md) |
 | IP publik, mis. `172.67.x.x` (Cloudflare) | Di hosting luar | [dari-server-luar.md](dari-server-luar.md) |
 
+> Mengatur SIMUTU sendiri? [konfigurasi-simutu.md](konfigurasi-simutu.md)
+> menerjemahkan kedua panduan itu ke variabel `.env` dan nama container SIMUTU,
+> untuk production maupun lokal.
+
 Konfirmasi tambahan kalau ragu:
 
 ```bash

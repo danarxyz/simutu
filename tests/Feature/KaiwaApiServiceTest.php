@@ -152,4 +152,33 @@ class KaiwaApiServiceTest extends TestCase
             && str_contains($req->url(), '01HZOTHER0000000000000000')
         );
     }
+
+    public function test_verify_api_key_reports_client(): void
+    {
+        Http::fake([
+            'kaiwa.test/api/v1/auth/verify' => Http::response([
+                'status' => 'success',
+                'client' => 'Internal',
+                'plan' => 'enterprise',
+            ], 200),
+        ]);
+
+        $result = $this->service->verifyApiKey();
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('Internal', $result['client']);
+        Http::assertSent(fn ($req) => $req->header('X-API-Key')[0] === 'test-key');
+    }
+
+    public function test_verify_api_key_reports_rejection(): void
+    {
+        Http::fake([
+            'kaiwa.test/api/v1/auth/verify' => Http::response(['status' => 'error', 'message' => 'Unauthorized'], 401),
+        ]);
+
+        $result = $this->service->verifyApiKey();
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame('Unauthorized', $result['error']);
+    }
 }

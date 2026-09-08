@@ -69,8 +69,14 @@ services:
     volumes:
       - ./:/var/www
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    # shared_infra_net di sini untuk arah sebaliknya: KaiwaAI yang memanggil
+    # SIMUTU. Webhook dikirim ke http://simutu_nginx/webhook/wa/... kalau
+    # KAIWA_WEBHOOK_BASE_URL diisi, dan hanya container ini yang bicara HTTP —
+    # `app` adalah php-fpm di :9000 (FastCGI), jadi tidak bisa jadi target
+    # webhook. Tanpa ini KaiwaAI tidak punya alamat SIMUTU selain domain publik.
     networks:
       - simutu_network
+      - shared_infra_net
     depends_on:
       - app
 

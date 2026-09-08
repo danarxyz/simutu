@@ -304,4 +304,54 @@ class WaWebhookTest extends TestCase
             $body,
         )->assertStatus(401);
     }
+
+    public function test_unified_endpoint_routes_message_events_to_status_handling(): void
+    {
+        $log = WaSendLog::factory()->create([
+            'status' => 'queued',
+            'provider_message_id' => '01HZUNI001',
+        ]);
+
+        $this->postJson(
+            "/webhook/wa/{$this->secret}",
+            $this->statusPayload('message.delivered', ['message_id' => '01HZUNI001', 'status' => 'delivered'])
+        )->assertOk();
+
+        $this->assertDatabaseHas('wa_send_logs', ['id' => $log->id, 'status' => 'sent']);
+    }
+
+    public function test_unified_endpoint_routes_device_events_to_device_handling(): void
+    {
+        $this->postJson(
+            "/webhook/wa/{$this->secret}",
+            ['event' => 'device.disconnected', 'data' => ['device_id' => $this->deviceId, 'reason' => 'logout']]
+        )->assertOk();
+
+        $this->assertSame('disconnected', Redis::get('wa:device:status'));
+    }
+
+    public function test_unified_endpoint_accepts_incoming_message_without_touching_logs(): void
+    {
+        $log = WaSendLog::factory()->create([
+            'status' => 'queued',
+            'provider_message_id' => '01HZUNI002',
+        ]);
+
+        // Kalau "Message received" ikut dicentang di dashboard, event ini harus
+        // dijawab 200 — bukan error yang lama-lama menonaktifkan webhook.
+        $this->postJson(
+            "/webhook/wa/{$this->secret}",
+            ['event' => 'message.received', 'data' => ['sender' => '628123', 'type' => 'text', 'content' => 'halo']]
+        )->assertOk();
+
+        $this->assertDatabaseHas('wa_send_logs', ['id' => $log->id, 'status' => 'queued']);
+    }
+
+    public function test_unified_endpoint_rejects_wrong_secret(): void
+    {
+        $this->postJson(
+            '/webhook/wa/secret-salah',
+            $this->statusPayload('message.sent', ['message_id' => '01HZUNI003', 'status' => 'sent'])
+        )->assertStatus(403);
+    }
 }

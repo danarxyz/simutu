@@ -77,7 +77,7 @@ class WaConnectionService
      * alamat webhook SIMUTU. Dipakai untuk ditampilkan ke admin maupun sebagai
      * sumber alamat saat registerWebhooks() mendaftarkannya ke KaiwaAI.
      *
-     * @return array{ok: bool, title: string, message: string, status_url?: string, device_url?: string}
+     * @return array{ok: bool, title: string, message: string, url?: string, status_url?: string, device_url?: string}
      */
     public function webhookUrls(): array
     {
@@ -100,7 +100,11 @@ class WaConnectionService
         return [
             'ok' => true,
             'title' => 'Alamat webhook SIMUTU',
-            'message' => 'Pasang kedua alamat ini di dashboard KaiwaAI supaya status pesan dan status perangkat ikut berubah di SIMUTU.',
+            'message' => 'Salin alamat ini ke kolom "Webhook URL" pada Device settings di dashboard KaiwaAI, lalu centang semua event. Satu alamat menangani status pesan sekaligus status perangkat.',
+            // Dashboard KaiwaAI hanya punya satu kolom Webhook URL per perangkat,
+            // jadi ini yang dipakai. Dua alamat di bawah hanya untuk registrasi
+            // lama yang terlanjur memisahkan kedua jenis event.
+            'url' => "{$baseUrl}/webhook/wa/{$secret}",
             'status_url' => "{$baseUrl}/webhook/wa/{$secret}/status",
             'device_url' => "{$baseUrl}/webhook/wa/{$secret}/device",
         ];
@@ -152,14 +156,16 @@ class WaConnectionService
             }
         }
 
+        // Satu pendaftaran untuk semua event, sejalan dengan Device settings di
+        // dashboard KaiwaAI yang hanya menyediakan satu Webhook URL per perangkat.
+        // message.received tidak diminta: SIMUTU mengirim notifikasi satu arah.
         $targets = [
-            'status pesan' => [
-                $urls['status_url'],
-                ['message.sent', 'message.delivered', 'message.read', 'message.failed'],
-            ],
-            'status perangkat' => [
-                $urls['device_url'],
-                ['device.connected', 'device.disconnected'],
+            'status pesan dan perangkat' => [
+                $urls['url'],
+                [
+                    'message.sent', 'message.delivered', 'message.read', 'message.failed',
+                    'device.connected', 'device.disconnected',
+                ],
             ],
         ];
 
@@ -248,8 +254,14 @@ class WaConnectionService
      */
     private function removeSupersededWebhooks(KaiwaApiService $api, array $existingByUrl, array $currentUrls): int
     {
-        $baseUrl = rtrim((string) config('app.url'), '/');
-        $pattern = '#^'.preg_quote($baseUrl, '#').'/webhook/wa/[^/]+/(status|device)$#';
+        // Harus memakai resolusi base URL yang sama dengan webhookUrls(), kalau
+        // tidak alamat yang kita daftarkan sendiri tak akan pernah cocok saat
+        // KAIWA_WEBHOOK_BASE_URL dipakai.
+        $baseUrl = rtrim((string) (config('services.kaiwa.webhook_base_url') ?: config('app.url')), '/');
+
+        // Cocokkan bentuk terpadu (/webhook/wa/{secret}) maupun dua alamat lama
+        // (/status, /device), supaya sisa registrasi model lama ikut dibersihkan.
+        $pattern = '#^'.preg_quote($baseUrl, '#').'/webhook/wa/[^/]+(/(status|device))?$#';
         $removed = 0;
 
         foreach ($existingByUrl as $url => $webhook) {
@@ -352,6 +364,33 @@ class WaConnectionService
         }
 
         if (! $health['ok']) {
+            // Kegagalan device health punya dua sebab yang gejalanya sama.
+            // /auth/verify memeriksa API key saja, jadi bisa dipisahkan dan admin
+            // tahu isian mana yang perlu diperbaiki.
+            $auth = null;
+
+            try {
+                $auth = $api->verifyApiKey($apiKey);
+            } catch (\Throwable) {
+                // Biarkan null: jatuh ke pesan umum di bawah.
+            }
+
+            if ($auth !== null && ! $auth['ok']) {
+                return [
+                    'ok' => false,
+                    'title' => 'API key tidak dikenali',
+                    'message' => 'KaiwaAI menolak API key ini. Salin ulang dari dashboard KaiwaAI menu API Keys. Tidak ada perubahan yang disimpan.',
+                ];
+            }
+
+            if ($auth !== null && $auth['ok']) {
+                return [
+                    'ok' => false,
+                    'title' => 'ID perangkat tidak dikenali',
+                    'message' => 'API key valid (client: '.($auth['client'] ?? '-').'), tapi ID perangkat tidak ditemukan. Salin ulang dari menu Devices di dashboard KaiwaAI. Tidak ada perubahan yang disimpan.',
+                ];
+            }
+
             return [
                 'ok' => false,
                 'title' => 'API key atau ID perangkat tidak dikenali',

@@ -41,29 +41,28 @@ class WaRegisterWebhooksTest extends TestCase
         Http::fake([
             'kaiwa.test/api/v1/webhooks' => Http::sequence()
                 ->push(['status' => 'success', 'data' => []], 200)
-                ->push(['status' => 'success', 'data' => ['id' => '01HZWH1']], 201)
-                ->push(['status' => 'success', 'data' => ['id' => '01HZWH2']], 201),
+                ->push(['status' => 'success', 'data' => ['id' => '01HZWH1']], 201),
         ]);
 
         $result = app(WaConnectionService::class)->registerWebhooks();
 
         $this->assertTrue($result['ok']);
 
-        // 1x list + 2x daftar
-        Http::assertSentCount(3);
+        // 1x list + 1x daftar: dashboard KaiwaAI hanya punya satu Webhook URL
+        // per perangkat, jadi semua event masuk ke satu alamat.
+        Http::assertSentCount(2);
 
-        Http::assertSent(fn ($req) => ($req['url'] ?? null) === "https://simutu.test/webhook/wa/{$secret}/status"
+        Http::assertSent(fn ($req) => ($req['url'] ?? null) === "https://simutu.test/webhook/wa/{$secret}"
             && $req['secret'] === $secret
             && $req['is_active'] === true
             && in_array('message.sent', $req['events'], true)
             && in_array('message.failed', $req['events'], true)
-        );
-
-        Http::assertSent(fn ($req) => ($req['url'] ?? null) === "https://simutu.test/webhook/wa/{$secret}/device"
-            && $req['secret'] === $secret
             && in_array('device.connected', $req['events'], true)
             && in_array('device.disconnected', $req['events'], true)
         );
+
+        // message.received tidak diminta: SIMUTU tidak memproses pesan masuk.
+        Http::assertSent(fn ($req) => ! in_array('message.received', $req['events'] ?? [], true));
     }
 
     public function test_does_not_register_a_webhook_that_already_exists(): void
@@ -73,26 +72,19 @@ class WaRegisterWebhooksTest extends TestCase
         Http::fake([
             'kaiwa.test/api/v1/webhooks' => Http::sequence()
                 ->push(['status' => 'success', 'data' => [
-                    ['id' => '01HZWH1', 'url' => "https://simutu.test/webhook/wa/{$secret}/status"],
-                ]], 200)
-                ->push(['status' => 'success', 'data' => ['id' => '01HZWH2']], 201),
+                    ['id' => '01HZWH1', 'url' => "https://simutu.test/webhook/wa/{$secret}"],
+                ]], 200),
         ]);
 
         $result = app(WaConnectionService::class)->registerWebhooks();
 
         $this->assertTrue($result['ok']);
-        $this->assertStringContainsString('status pesan', $result['message']);
+        $this->assertStringContainsString('Sudah terpasang', $result['message']);
 
-        // 1x list + 1x daftar (hanya webhook device), tidak didaftarkan dobel.
-        Http::assertSentCount(2);
+        // Hanya 1x list; tidak ada pendaftaran ulang.
+        Http::assertSentCount(1);
 
-        Http::assertSent(fn ($req) => $req->method() === 'POST'
-            && ($req['url'] ?? null) === "https://simutu.test/webhook/wa/{$secret}/device"
-        );
-
-        Http::assertNotSent(fn ($req) => $req->method() === 'POST'
-            && ($req['url'] ?? null) === "https://simutu.test/webhook/wa/{$secret}/status"
-        );
+        Http::assertNotSent(fn ($req) => $req->method() === 'POST');
     }
 
     public function test_reports_failure_when_provider_rejects_registration(): void
@@ -124,8 +116,7 @@ class WaRegisterWebhooksTest extends TestCase
 
         Http::fake([
             'kaiwa.test/api/v1/webhooks' => Http::response(['status' => 'success', 'data' => [
-                ['id' => '01HZWH1', 'url' => "https://simutu.test/webhook/wa/{$secret}/status", 'is_active' => false],
-                ['id' => '01HZWH2', 'url' => "https://simutu.test/webhook/wa/{$secret}/device", 'is_active' => true],
+                ['id' => '01HZWH1', 'url' => "https://simutu.test/webhook/wa/{$secret}", 'is_active' => false],
             ]], 200),
             'kaiwa.test/api/v1/webhooks/01HZWH1' => Http::response(['status' => 'success'], 200),
         ]);
@@ -156,8 +147,7 @@ class WaRegisterWebhooksTest extends TestCase
                     ['id' => '01HZOLD', 'url' => 'https://simutu.test/webhook/wa/rahasia-usang/status'],
                     ['id' => '01HZLAIN', 'url' => 'https://aplikasi-lain.test/webhook/masuk'],
                 ]], 200)
-                ->push(['status' => 'success', 'data' => ['id' => '01HZWH1']], 201)
-                ->push(['status' => 'success', 'data' => ['id' => '01HZWH2']], 201),
+                ->push(['status' => 'success', 'data' => ['id' => '01HZWH1']], 201),
             'kaiwa.test/api/v1/webhooks/*' => Http::response(['status' => 'success'], 200),
         ]);
 
@@ -185,15 +175,14 @@ class WaRegisterWebhooksTest extends TestCase
         Http::fake([
             'kaiwa.test/api/v1/webhooks' => Http::sequence()
                 ->push(['status' => 'success', 'data' => []], 200)
-                ->push(['status' => 'success', 'data' => ['id' => '01HZWH1']], 201)
-                ->push(['status' => 'success', 'data' => ['id' => '01HZWH2']], 201),
+                ->push(['status' => 'success', 'data' => ['id' => '01HZWH1']], 201),
         ]);
 
         app(WaConnectionService::class)->registerWebhooks();
 
         $secret = Setting::get(SettingKey::WaWebhookSecret);
 
-        Http::assertSent(fn ($req) => ($req['url'] ?? null) === "http://simutu_nginx/webhook/wa/{$secret}/status");
+        Http::assertSent(fn ($req) => ($req['url'] ?? null) === "http://simutu_nginx/webhook/wa/{$secret}");
         Http::assertNotSent(fn ($req) => str_starts_with((string) ($req['url'] ?? ''), 'https://simutu.test/'));
     }
 }

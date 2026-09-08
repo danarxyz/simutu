@@ -217,6 +217,11 @@ Route::withoutMiddleware(PreventRequestForgery::class)
     ->prefix('webhook/wa/{secret}')
     ->controller(WaWebhookController::class)
     ->group(function () {
+        // Alamat utama: dashboard KaiwaAI hanya punya satu Webhook URL per
+        // perangkat, jadi semua event masuk ke sini dan dipilah dari field `event`.
+        Route::post('/', 'handle')->name('webhook.wa.handle');
+
+        // Dipertahankan untuk registrasi lama yang memisahkan kedua jenis event.
         Route::post('status', 'status')->name('webhook.wa.status');
         Route::post('device', 'device')->name('webhook.wa.device');
     });
