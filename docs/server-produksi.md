@@ -108,9 +108,34 @@ wajib: tanpa itu psql mencoba menyambung ke database bernama sama dengan user,
 yang tidak ada, dan gagal dengan pesan yang menyesatkan
 (`database "postgres_admin" does not exist`).
 
-Kalau database `simutu` atau user `simutu_user` belum ada, minta pengelola
-`shared-infrastructure-rspm` membuatnya — **jangan** menambah container Postgres
-baru untuk SIMUTU.
+#### Penghuni `shared_postgres` (8 September 2026)
+
+| Database | Owner | Aplikasi |
+|---|---|---|
+| `sso_karyawan` | `sso_karyawan_user` | SSO Karyawan |
+| `sso_pasien` | `sso_pasien_user` | SSO Pasien |
+| `simutu` | `simutu_user` | **SIMUTU** |
+
+Konvensinya: setiap aplikasi punya database `<app>` yang **dimiliki** user
+`<app>_user`. Ikuti pola ini untuk aplikasi berikutnya.
+
+Superuser instance adalah `postgres_admin` (bukan `postgres`), dan
+`POSTGRES_DB=postgres`. Hanya tiga aplikasi memakai Postgres — sisanya MySQL —
+dan pemakaiannya baru ~76 MB dari limit 4 GB.
+
+Kalau database SIMUTU belum ada, buat dengan dua perintah ini (murni menambah,
+tidak menyentuh database lain):
+
+```sql
+CREATE USER simutu_user WITH PASSWORD '<32-karakter-acak>';
+CREATE DATABASE simutu OWNER simutu_user;
+```
+
+`OWNER` wajib. Sejak PostgreSQL 15 schema `public` tidak lagi bisa ditulis semua
+user secara default; tanpa kepemilikan itu `php artisan migrate` berhenti di
+migrasi pertama dengan `permission denied for schema public`.
+
+**Jangan** menambah container Postgres baru untuk SIMUTU.
 
 ---
 
