@@ -99,9 +99,14 @@ Memeriksa database dan user SIMUTU (superuser-nya **bukan** `postgres`, jadi
 ambil dari variabel milik container):
 
 ```bash
-docker exec shared_postgres sh -c 'psql -U "$POSTGRES_USER" -c "\l"'  | grep -i simutu
-docker exec shared_postgres sh -c 'psql -U "$POSTGRES_USER" -c "\du"' | grep -i simutu
+docker exec shared_postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\l"'  | grep -i simutu
+docker exec shared_postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\du"' | grep -i simutu
 ```
+
+Superuser di server ini adalah **`postgres_admin`**, bukan `postgres`. `-d` juga
+wajib: tanpa itu psql mencoba menyambung ke database bernama sama dengan user,
+yang tidak ada, dan gagal dengan pesan yang menyesatkan
+(`database "postgres_admin" does not exist`).
 
 Kalau database `simutu` atau user `simutu_user` belum ada, minta pengelola
 `shared-infrastructure-rspm` membuatnya — **jangan** menambah container Postgres
@@ -228,23 +233,46 @@ docker ps -a --format '{{.Names}}\t{{.Status}}' | grep -viE 'Up '
 df -h /
 ```
 
-### Catatan 8 September 2026
+### Jangan percaya `docker stats --no-stream` untuk satu sampel
 
-Dua hal yang terlihat saat verifikasi dan **belum ditangani** (bukan milik
-SIMUTU, tapi memengaruhi seluruh host):
+Pembacaan sesaat pernah menunjukkan `karir_rspm_redis` di **2,49 GiB / 812% CPU**
+dan sempat disimpulkan sebagai proses liar. Pemeriksaan langsung membantahnya:
 
-- **`karir_rspm_redis`: 2,49 GiB RAM, 812% CPU.** Sekitar 8 dari 16 core
-  terpakai terus-menerus. Tidak wajar untuk Redis — bandingkan `shared_redis`
-  yang melayani banyak aplikasi hanya dengan 3,8 MB. Diduga penyebab
-  `Swap: 3.6Gi` terpakai padahal RAM masih tersisa 19 GiB.
-- **`dashboard_rspm_queue` dan `dashboard_rspm_redis` menunjukkan `0B / 0B`** —
-  container tidak berjalan.
+```
+used_memory_human:1.42M     connected_clients:1     keys:12-14     ~1 req/detik
+```
 
-Penelusuran (read-only):
+Dua sebab salah baca:
+
+- **CPU%** pada `--no-stream` dihitung dari delta yang sangat pendek, sehingga
+  satu sampel bisa melenceng jauh.
+- **MEM USAGE** adalah `memory.current` cgroup, yang **termasuk page cache** —
+  bukan memori yang benar-benar dipegang prosesnya.
+
+Untuk menilai beban Redis, tanya Redis-nya sendiri:
 
 ```bash
-docker exec karir_rspm_redis redis-cli INFO clients
-docker exec karir_rspm_redis redis-cli INFO memory | grep -E 'used_memory_human|maxmemory'
-docker logs --tail 50 karir_rspm_redis
-docker ps -a --format '{{.Names}}\t{{.Status}}' | grep dashboard_rspm
+docker exec <redis> redis-cli INFO memory | grep used_memory_human
+docker exec <redis> redis-cli INFO clients
+docker exec <redis> redis-cli --stat        # Ctrl-C untuk berhenti
 ```
+
+Untuk CPU proses, ambil beberapa sampel: `docker stats` tanpa `--no-stream`,
+atau `top -p $(pgrep -d, -f <proses>)`.
+
+### Swap terpakai belum tentu tekanan memori
+
+`Swap: 3.6Gi` terpakai sementara `available` masih 19 GiB adalah kondisi wajar
+pada server yang lama hidup: halaman lama yang pernah ditukar dan tidak pernah
+disentuh lagi. Yang menandakan tekanan sesungguhnya adalah **`available` yang
+mengecil** atau swap yang aktif keluar-masuk (`vmstat 1`, kolom `si`/`so`).
+
+### Catatan 8 September 2026
+
+- **`dashboard_rspm_queue` dan `dashboard_rspm_redis` menunjukkan `0B / 0B`** —
+  container tidak berjalan. Bukan milik SIMUTU; dicatat agar tidak dikira
+  bagian dari masalah lain.
+
+  ```bash
+  docker ps -a --format '{{.Names}}\t{{.Status}}' | grep dashboard_rspm
+  ```
