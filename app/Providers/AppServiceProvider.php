@@ -58,6 +58,32 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(CalculationStrategy::class, RateCalculation::class);
         $this->app->bind(LoginResponseContract::class, LoginResponse::class);
         $this->app->bind(LogoutResponseContract::class, LogoutResponse::class);
+
+        $this->registerTelescope();
+    }
+
+    /**
+     * Telescope ada di require-dev, jadi TIDAK terpasang di image production yang
+     * dibangun dengan `composer install --no-dev`.
+     *
+     * Karena itu providernya tidak boleh dicantumkan di bootstrap/providers.php:
+     * Laravel akan mencoba mendaftarkannya, gagal karena kelas induknya hilang,
+     * lalu membatalkan SELURUH pendaftaran provider. Yang terlihat kemudian bukan
+     * "Telescope tidak ada", melainkan "Target class [auth] does not exist" —
+     * korban pertama dari container yang kosong. Aplikasi restart loop tanpa satu
+     * pun petunjuk ke penyebab sebenarnya.
+     *
+     * Didaftarkan di sini, dijaga class_exists(), sehingga hadir saat tersedia dan
+     * diabaikan diam-diam saat tidak.
+     */
+    private function registerTelescope(): void
+    {
+        if (! class_exists(\Laravel\Telescope\TelescopeServiceProvider::class)) {
+            return;
+        }
+
+        $this->app->register(\Laravel\Telescope\TelescopeServiceProvider::class);
+        $this->app->register(TelescopeServiceProvider::class);
     }
 
     public function boot(): void
