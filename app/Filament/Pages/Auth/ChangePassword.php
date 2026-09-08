@@ -63,7 +63,7 @@ class ChangePassword extends Page
         }
 
         $rules = [
-            'new_password' => ['required', 'min:10', 'confirmed'],
+            'new_password' => ['required', 'min:'.config('auth.password_min_length'), 'confirmed'],
         ];
 
         if (! $this->isTempPassword) {

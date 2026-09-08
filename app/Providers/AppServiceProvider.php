@@ -149,7 +149,7 @@ class AppServiceProvider extends ServiceProvider
                 ->modalCancelActionLabel('Tidak, Batal');
         });
 
-        Password::defaults(fn () => Password::min(10));
+        Password::defaults(fn () => Password::min(config('auth.password_min_length')));
 
         if ($this->app->isProduction()) {
             KeyGenerateCommand::prohibit();

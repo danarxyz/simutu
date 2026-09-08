@@ -42,17 +42,41 @@ class ChangePasswordTest extends TestCase
             ->assertOk();
     }
 
-    public function test_change_password_requires_minimum_10_chars(): void
+    public function test_change_password_enforces_the_configured_minimum_length(): void
     {
+        $min = (int) config('auth.password_min_length');
+
         $user = User::factory()->passwordChangeRequired()->create(['is_active' => true]);
         $user->assignRole('admin');
         $this->actingAs($user);
 
+        // Satu karakter di bawah batas harus ditolak.
+        $tooShort = str_repeat('a', $min - 1);
+
         Livewire::test(ChangePassword::class)
-            ->set('new_password', 'short')
-            ->set('new_password_confirmation', 'short')
+            ->set('new_password', $tooShort)
+            ->set('new_password_confirmation', $tooShort)
             ->call('save')
             ->assertHasErrors(['new_password']);
+    }
+
+    public function test_change_password_accepts_exactly_the_configured_minimum_length(): void
+    {
+        // Menguji batasnya dari kedua sisi. Tanpa ini, aturan yang tidak sengaja
+        // dinaikkan tetap lolos karena test di atas hanya menguji yang terlalu pendek.
+        $min = (int) config('auth.password_min_length');
+
+        $user = User::factory()->passwordChangeRequired()->create(['is_active' => true]);
+        $user->assignRole('admin');
+        $this->actingAs($user);
+
+        $atLimit = str_repeat('a', $min);
+
+        Livewire::test(ChangePassword::class)
+            ->set('new_password', $atLimit)
+            ->set('new_password_confirmation', $atLimit)
+            ->call('save')
+            ->assertHasNoErrors(['new_password']);
     }
 
     public function test_change_password_requires_confirmation_match(): void

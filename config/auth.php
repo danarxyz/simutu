@@ -133,6 +133,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Panjang Minimum Password
+    |--------------------------------------------------------------------------
+    |
+    | Satu sumber untuk seluruh aturan panjang password: Password::defaults()
+    | di AppServiceProvider, form ganti password, dan form pembuatan user di
+    | panel admin. Sebelumnya angkanya ditulis terpisah di ketiga tempat itu,
+    | sehingga bisa berbeda tanpa ada yang menyadarinya.
+    |
+    */
+
+    'password_min_length' => (int) env('PASSWORD_MIN_LENGTH', 6),
+
+    /*
+    |--------------------------------------------------------------------------
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
     |
