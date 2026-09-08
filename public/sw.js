@@ -1,4 +1,4 @@
-const VERSION = 'simutu-v1';
+const VERSION = 'simutu-v2';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE = [
@@ -34,10 +34,21 @@ self.addEventListener('fetch', (event) => {
 
     if (url.origin !== self.location.origin) return;
 
-    const isHashedAsset = url.pathname.startsWith('/build/assets/');
+    // /build/assets/ SENGAJA tidak di-intercept.
+    //
+    // Vite menerbitkan <link rel="modulepreload"> untuk setiap chunk. Kalau
+    // permintaannya dilayani respondWith(), preload berada di "world" berbeda
+    // dari fetch yang dilayani service worker, sehingga tidak pernah cocok:
+    // browser membuangnya lalu mengambil berkasnya sekali lagi. Console penuh
+    // "cross-world service worker resource mismatch" dan setiap aset diunduh dua
+    // kali.
+    //
+    // Tidak ada yang hilang. Nama berkasnya mengandung hash isi dan nginx
+    // menyajikannya dengan Cache-Control: immutable selama setahun, jadi cache
+    // HTTP browser sudah menanganinya lebih baik daripada service worker.
     const isStaticImage = url.pathname.startsWith('/images/');
 
-    if (isHashedAsset || isStaticImage) {
+    if (isStaticImage) {
         event.respondWith(
             caches.match(request).then((hit) => {
                 if (hit) return hit;
