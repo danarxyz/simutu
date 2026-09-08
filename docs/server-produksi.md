@@ -157,11 +157,20 @@ dengan aplikasi lain: cache, session, dan antrean saling menimpa tanpa
 melempar error. Gejalanya muncul belakangan sebagai user tiba-tiba ter-logout
 atau job milik aplikasi lain diproses worker yang salah.
 
-Melihat slot yang sudah terpakai:
+Slot yang terpakai per 8 September 2026: **db2, db3, db4, db5, db8**.
+`db14` dan `db15` kosong, jadi aman untuk SIMUTU.
+
+Melihat slot terkini — `redis-cli` membaca `REDISCLI_AUTH` secara bawaan,
+sehingga password tidak pernah muncul di daftar proses:
 
 ```bash
-docker exec shared_redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning INFO keyspace'
+cd ~/sites/shared-infrastructure-rspm
+docker exec -e REDISCLI_AUTH="$(grep -E '^REDIS_PASSWORD=' .env | cut -d= -f2-)" \
+  shared_redis redis-cli INFO keyspace
 ```
+
+`INFO keyspace` hanya menampilkan database yang **berisi key**; slot kosong tidak
+muncul sama sekali. Jadi ketiadaan `db14` di daftar berarti slot itu bebas.
 
 Daftar alokasi resmi ada di `shared-infrastructure-rspm/docs/01-OPERATIONS.md`.
 
