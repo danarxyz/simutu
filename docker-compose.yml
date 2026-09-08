@@ -25,6 +25,14 @@ name: simutu
 #   cd ../shared-infrastructure-rspm && docker compose up -d
 # ==========================================
 
+# Penyiapan izin di `command` tiap layanan sengaja best-effort (`|| true`), bukan
+# dirantai dengan `&&`. Docker Desktop menolak chmod pada sebagian direktori yang
+# dibuat dari host — misalnya sisa scratch test di storage/framework/testing —
+# dan dengan `&&` satu kegagalan kecil itu membuat php-fpm tidak pernah jalan.
+# Yang terlihat kemudian bukan "chmod gagal", melainkan restart loop dan
+# "Target class [hash] does not exist", yang tidak menunjuk penyebabnya sama
+# sekali. Kalau izinnya memang salah, Laravel akan mengeluh soal storage yang
+# tidak bisa ditulis — pesan yang jauh lebih mudah ditelusuri.
 # Ketiga layanan PHP memakai image, bind mount, dan network yang sama persis.
 x-php: &php
   build:
@@ -57,7 +65,7 @@ services:
   app:
     <<: *php
     container_name: simutu_app
-    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && php-fpm"
+    command: sh -c "mkdir -p /var/www/storage/logs /var/www/bootstrap/cache; chmod -R 775 /var/www/storage /var/www/bootstrap/cache 2>/dev/null || true; chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache 2>/dev/null || true; exec php-fpm"
 
   # ─── Nginx Web Server ──────────────────────────────────────────
   webserver:
@@ -91,7 +99,7 @@ services:
   worker:
     <<: *php
     container_name: simutu_worker
-    command: sh -c "mkdir -p /var/www/storage/logs && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && exec su-exec www-data php artisan queue:work redis --queue=wa,scheduled,default,exports --timeout=660 --tries=3 --sleep=3 --max-time=3600"
+    command: sh -c "mkdir -p /var/www/storage/logs; chmod -R 775 /var/www/storage /var/www/bootstrap/cache 2>/dev/null || true; exec su-exec www-data php artisan queue:work redis --queue=wa,scheduled,default,exports --timeout=660 --tries=3 --sleep=3 --max-time=3600"
     depends_on:
       - app
 
@@ -101,7 +109,7 @@ services:
   scheduler:
     <<: *php
     container_name: simutu_scheduler
-    command: sh -c "mkdir -p /var/www/storage/logs && chmod -R 775 /var/www/storage /var/www/bootstrap/cache && exec su-exec www-data php artisan schedule:work"
+    command: sh -c "mkdir -p /var/www/storage/logs; chmod -R 775 /var/www/storage /var/www/bootstrap/cache 2>/dev/null || true; exec su-exec www-data php artisan schedule:work"
     depends_on:
       - app
 

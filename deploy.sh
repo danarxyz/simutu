@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+#
+# Deploy SIMUTU ke server produksi.
+#
+#   ./deploy.sh              tarik perubahan, build ulang, verifikasi
+#   ./deploy.sh --no-build   hanya restart (untuk perubahan .env atau nginx)
+#   ./deploy.sh --no-pull    build ulang dari kode yang sudah ada
+#
+# YANG TIDAK PERNAH DILAKUKAN SKRIP INI:
+#   - menghapus volume (`down -v`, `docker volume rm`) — storage dan
+#     bootstrap/cache ada di sana
+#   - migrate:fresh, migrate:reset, migrate:refresh, db:wipe
+#   - db:seed — AdminUserSeeder memakai firstOrCreate() dengan username 'admin';
+#     karena akun admin sudah diganti namanya, seeding ulang akan membuat user
+#     admin KEDUA dengan password acak yang tidak pernah ditampilkan
+#   - menyentuh .env
+#
+# Migrasi TIDAK dijalankan skrip ini, melainkan oleh docker/entrypoint.sh saat
+# container start (`migrate --force --isolated`). Lock atomiknya memastikan
+# hanya satu dari app/worker/scheduler yang menjalankannya.
+
+set -euo pipefail
+
+COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.staging.yml)
+PHP_SERVICES=(app worker scheduler)
+
+DO_BUILD=1
+DO_PULL=1
+
+for arg in "$@"; do
+    case "$arg" in
+        --no-build) DO_BUILD=0 ;;
+        --no-pull)  DO_PULL=0 ;;
+        -h|--help)  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Argumen tidak dikenal: $arg (pakai --help)" >&2; exit 2 ;;
+    esac
+done
+
+if [ -t 1 ]; then
+    R=$'\e[31m'; G=$'\e[32m'; Y=$'\e[33m'; B=$'\e[1m'; N=$'\e[0m'
+else
+    R=''; G=''; Y=''; B=''; N=''
+fi
+
+step() { printf '\n%s==> %s%s\n' "$B" "$1" "$N"; }
+ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$1"; }
+warn() { printf '  %s!%s %s\n' "$Y" "$N" "$1"; }
+fail() { printf '\n  %sGAGAL:%s %s\n\n' "$R" "$N" "$1" >&2; exit 1; }
+
+cd "$(dirname "$0")"
+
+# ─────────────────────────────────────────────────────────────────
+# 1. Preflight — semua diperiksa SEBELUM ada yang diubah
+# ─────────────────────────────────────────────────────────────────
+step 'Pemeriksaan awal'
+
+[ -f artisan ] && [ -f docker-compose.staging.yml ] \
+    || fail 'Bukan direktori root SIMUTU.'
+
+[ -f .env ] || fail '.env tidak ada. Salin dari .env.staging.example lalu isi nilainya.'
+
+# Container berjalan sebagai www-data (uid 82) dan bukan pemilik berkas di host.
+# .env bermode 600/640 tidak terbaca, dan Laravel TIDAK mengeluh — ia diam-diam
+# memakai seluruh nilai default, lalu setiap halaman membalas HTTP 500 dengan
+# RedisException seolah Redis yang bermasalah.
+env_mode="$(stat -c '%a' .env 2>/dev/null || true)"
+if [[ "$env_mode" =~ ^[0-7]{3,4}$ ]]; then
+    if [ "$(( 8#$env_mode & 0004 ))" -eq 0 ]; then
+        fail ".env bermode ${env_mode}, tidak terbaca container (berjalan sebagai uid 82).
+         Perbaiki: chmod 644 .env"
+    fi
+    ok ".env terbaca container (mode ${env_mode})"
+else
+    # stat -c hanya ada di coreutils GNU. Kalau tidak bisa dibaca, jangan
+    # diam-diam dianggap lolos — pemeriksaan ini menjaga penyebab 500 yang
+    # gejalanya menyesatkan.
+    warn 'Izin .env tidak dapat diperiksa di sistem ini. Pastikan mode 644.'
+fi
+
+# `sudo git pull` membuat berkas .git milik root, sehingga git tanpa sudo gagal
+# selamanya dan orang menambah sudo lagi — makin dalam.
+if [ "$(stat -c '%U' .git)" != "$(id -un)" ]; then
+    warn "Direktori .git milik $(stat -c '%U' .git), bukan $(id -un). Kemungkinan pernah dijalankan dengan sudo."
+    warn "Perbaiki: sudo chown -R $(id -un):$(id -gn) ."
+fi
+
+docker network inspect shared_infra_net >/dev/null 2>&1 \
+    || fail 'Network shared_infra_net tidak ada. Jalankan stack shared-infrastructure-rspm lebih dulu.'
+ok 'shared_infra_net tersedia'
+
+app_env="$(grep -E '^APP_ENV=' .env | cut -d= -f2- | tr -d '\r')"
+
+# Skrip ini memakai overlay produksi: image production, tanpa bind-mount source,
+# Horizon menggantikan queue:work. Dijalankan di mesin pengembangan, ia akan
+# me-recreate container dev dengan konfigurasi yang sama sekali berbeda.
+if [ "$app_env" = 'local' ]; then
+    fail "APP_ENV=local — ini mesin pengembangan, bukan server.
+         Untuk lokal pakai: docker compose up -d"
+fi
+
+if [ "$app_env" != 'production' ]; then
+    warn "APP_ENV=${app_env}. Di luar 'production', pengaman berikut TIDAK aktif:"
+    warn '  migrate:fresh/db:wipe tidak diblokir, key:generate tidak diblokir,'
+    warn '  worker mati saat Redis putus sesaat, dan config/route/view cache dilewati.'
+fi
+
+if [ "$DO_PULL" -eq 1 ] && ! git diff --quiet; then
+    fail 'Ada perubahan lokal yang belum di-commit. Simpan dulu (git stash) supaya tidak tertimpa.'
+fi
+
+previous_commit="$(git rev-parse --short HEAD)"
+ok "Commit saat ini: ${previous_commit}"
+
+# ─────────────────────────────────────────────────────────────────
+# 2. Tarik perubahan
+# ─────────────────────────────────────────────────────────────────
+if [ "$DO_PULL" -eq 1 ]; then
+    step 'Menarik perubahan'
+    # --ff-only: menolak kalau riwayat menyimpang, alih-alih membuat commit
+    # merge tak terduga di server.
+    git pull --ff-only origin main || fail 'git pull gagal. Riwayat lokal menyimpang dari origin/main.'
+    ok "Sekarang di $(git rev-parse --short HEAD)"
+fi
+
+# ─────────────────────────────────────────────────────────────────
+# 3. Build dan jalankan
+# ─────────────────────────────────────────────────────────────────
+step 'Menjalankan container'
+if [ "$DO_BUILD" -eq 1 ]; then
+    "${COMPOSE[@]}" up -d --build
+else
+    "${COMPOSE[@]}" up -d
+fi
+
+# ─────────────────────────────────────────────────────────────────
+# 4. Tunggu sampai stabil
+# ─────────────────────────────────────────────────────────────────
+# Entrypoint menjalankan migrasi saat start; container butuh waktu sebelum
+# statusnya bisa dipercaya. Restart loop baru terlihat setelah beberapa detik.
+step 'Menunggu container stabil'
+for _ in $(seq 1 30); do
+    sleep 2
+    restarting="$("${COMPOSE[@]}" ps --format '{{.Name}} {{.State}}' 2>/dev/null | grep -ci restarting || true)"
+    [ "$restarting" -eq 0 ] && break
+done
+
+if [ "${restarting:-0}" -ne 0 ]; then
+    "${COMPOSE[@]}" ps
+    printf '\n'
+    "${COMPOSE[@]}" logs --tail 40 app
+    fail "Ada container yang restart loop. Log di atas menunjukkan sebabnya.
+         Rollback: git reset --hard ${previous_commit} && ./deploy.sh --no-pull"
+fi
+ok 'Semua container berjalan'
+
+# ─────────────────────────────────────────────────────────────────
+# 5. Verifikasi — kerusakan harus ketahuan sekarang, bukan besok
+# ─────────────────────────────────────────────────────────────────
+step 'Verifikasi'
+
+verify_failed=0
+
+# Database dan Redis dari dalam container. Keduanya penyebab paling sering
+# halaman 500, dan keduanya diam kalau .env tidak terbaca.
+if "${COMPOSE[@]}" exec -T app php artisan tinker --execute='
+    Illuminate\Support\Facades\Redis::connection()->ping();
+    DB::connection()->getPdo();
+' >/dev/null 2>&1; then
+    ok 'Database dan Redis terhubung'
+else
+    warn 'Database atau Redis TIDAK terhubung'
+    verify_failed=1
+fi
+
+# Migrasi tertunda menandakan entrypoint tidak sempat menyelesaikannya.
+pending="$("${COMPOSE[@]}" exec -T app php artisan migrate:status 2>/dev/null | grep -c Pending || true)"
+if [ "$pending" -eq 0 ]; then
+    ok 'Tidak ada migrasi tertunda'
+else
+    warn "${pending} migrasi masih tertunda"
+    verify_failed=1
+fi
+
+http_port="$(grep -E '^HTTP_PORT=' .env | cut -d= -f2- | tr -d '\r' || true)"
+http_port="${http_port:-8014}"
+code="$(curl -sS -o /dev/null -m 30 -w '%{http_code}' "http://127.0.0.1:${http_port}/login" || echo 000)"
+if [ "$code" = '200' ]; then
+    ok "Halaman login menjawab HTTP 200 (port ${http_port})"
+else
+    warn "Halaman login menjawab HTTP ${code}"
+    verify_failed=1
+fi
+
+# Perangkat WhatsApp tidak menghalangi deploy, tapi kalau terputus pesan hanya
+# ditahan di antrean tanpa ada yang menyadarinya.
+wa="$("${COMPOSE[@]}" exec -T app php artisan tinker --execute='
+    echo app(App\Services\Wa\WaHealthService::class)->isDeviceAlive() ? "OK" : "MATI";
+' 2>/dev/null | tail -1 | tr -d '\r' || true)"
+case "$wa" in
+    *OK*)   ok 'Perangkat WhatsApp terhubung' ;;
+    *MATI*) warn 'Perangkat WhatsApp terputus — pesan akan ditahan, bukan terkirim' ;;
+    *)      warn 'Status WhatsApp tidak dapat dibaca' ;;
+esac
+
+# ─────────────────────────────────────────────────────────────────
+# 6. Ringkasan
+# ─────────────────────────────────────────────────────────────────
+printf '\n'
+if [ "$verify_failed" -eq 0 ]; then
+    printf '%s  Deploy selesai — %s%s\n\n' "$G" "$(git rev-parse --short HEAD)" "$N"
+else
+    printf '%s  Deploy selesai dengan peringatan.%s\n' "$Y" "$N"
+    printf '  Periksa: %s logs --tail 60 app\n' "docker compose -f docker-compose.yml -f docker-compose.staging.yml"
+    printf '  Rollback: git reset --hard %s && ./deploy.sh --no-pull\n\n' "$previous_commit"
+    exit 1
+fi
