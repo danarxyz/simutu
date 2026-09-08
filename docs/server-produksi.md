@@ -1,0 +1,250 @@
+# Kondisi Server Produksi (`serverbackup`)
+
+Catatan operasional untuk maintenance SIMUTU di server bersama RSPM.
+Diverifikasi **8 September 2026**. Angka pemakaian memori bersifat sesaat;
+yang penting dan stabil adalah **alokasi slot** di bawah.
+
+> Dokumen ini menjelaskan lingkungan tempat SIMUTU berjalan, bukan cara
+> memasangnya. Untuk pemasangan lihat [integrasi-kaiwa/konfigurasi-simutu.md](integrasi-kaiwa/konfigurasi-simutu.md).
+
+---
+
+## 1. Spesifikasi
+
+| | |
+|---|---|
+| Host | `serverbackup` (Ubuntu) |
+| CPU | 16 core |
+| RAM | 31 GiB |
+| Disk | 394 GB, terpakai 131 GB (35%) |
+| Aplikasi | ±20 sistem RSPM berbagi satu host |
+
+Server ini **padat**. Setiap aplikasi baru menambah tekanan pada memori dan
+CPU yang sama, jadi periksa `free -h` dan `docker stats` sebelum menaikkan
+jumlah proses apa pun.
+
+---
+
+## 2. Alokasi port — periksa sebelum menambah aplikasi
+
+Diambil dari `docker ps` pada 8 September 2026.
+
+| Rentang | Status |
+|---|---|
+| `8001`–`8011` | **terpakai** |
+| `8012`, `8013` | bebas |
+| **`8014`** | **SIMUTU** (nginx) |
+| `8015` | Kaiwa / `wa-app` — hanya `127.0.0.1` |
+| `8080`, `8081`, `8088`, `8095` | terpakai |
+| `443`, `4434`–`4436` | terpakai |
+| `3306`, `3307`–`3310`, `3312`, `3320` | MySQL (beberapa instance) |
+| `5432` | `shared_postgres` — hanya `127.0.0.1` |
+| `6380`, `6382` | Redis milik aplikasi tertentu |
+| `5173` | Vite dev server |
+| `11112` | DICOM router |
+
+Cek ulang sebelum memakai port baru:
+
+```bash
+sudo ss -tlnp | grep ':<port>\b' || echo 'BEBAS'
+docker ps --format '{{.Names}}\t{{.Ports}}' | grep -oE '[0-9.]+:[0-9]+->' | sort -u
+```
+
+Port yang di-bind ke `127.0.0.1` (bukan `0.0.0.0`) **tidak** bisa dijangkau dari
+luar server maupun dari dalam container lain — hanya oleh proses yang berjalan
+langsung di host.
+
+---
+
+## 3. Infrastruktur bersama
+
+`shared_infra_net` adalah network Docker eksternal yang menghubungkan seluruh
+aplikasi RSPM ke layanan bersama. Dikelola stack `shared-infrastructure-rspm`
+dan **harus sudah jalan** sebelum aplikasi lain di-start.
+
+| Layanan | Container | Dipakai SIMUTU |
+|---|---|---|
+| PostgreSQL 16 | `shared_postgres` | ✅ `DB_HOST` |
+| Redis 7.4 | `shared_redis` | ✅ `REDIS_HOST` |
+| MySQL (internal) | `shared_mysql_internal` | ❌ |
+| MySQL (analytic) | `shared_mysql_analytic` | ❌ |
+
+Anggota `shared_infra_net` per 8 September 2026 (25 container): `antrean_*`,
+`dashboard_rspm_*`, `data_bridging_*`, `humas_app`, `mcu-*`, `prima_*_prod`,
+`sso-pasien-*`, `wa-*`, dan keempat layanan bersama di atas.
+
+> **Beberapa aplikasi menjalankan Redis sendiri** (`wa-redis`, `antrean_redis`,
+> `sistem_sdm_redis`, `karir_rspm_redis`, `dashboard_rspm_redis`,
+> `medical-pathway-redis-1`). SIMUTU sengaja **tidak** — memakai `shared_redis`
+> dengan slot terpisah, supaya tidak menambah proses baru.
+
+### SIMUTU memakai PostgreSQL, bukan MySQL
+
+Mudah tertukar, karena sebagian besar aplikasi RSPM di server ini memang MySQL
+(`shared_mysql_internal`, `shared_mysql_analytic`, `antrean_db`, `sistem_sdm_db`,
+`karir_rspm_db`, `dashboard_rspm_db`). SIMUTU berbeda dan **tidak bisa** dipindah
+ke MySQL tanpa menulis ulang migrasinya:
+
+| Berkas | SQL yang dipakai | Padanan MySQL |
+|---|---|---|
+| `..._create_daily_inputs_table` | `ADD CONSTRAINT chk_...` | tidak ada (komentar aslinya: "PostgreSQL only") |
+| `..._optimize_activity_log_table` | `ALTER COLUMN properties TYPE jsonb` | tidak ada tipe `jsonb` |
+| `..._add_expired_to_revision_requests_status_check` | `ADD CONSTRAINT ... CHECK` | perilaku berbeda |
+
+Delapan migrasi memakai `DB::statement` dengan sintaks Postgres, dan
+`config/database.php` menetapkan `'default' => env('DB_CONNECTION', 'pgsql')`.
+Dengan `DB_CONNECTION=mysql`, `php artisan migrate` berhenti di migrasi keempat.
+
+Memeriksa database dan user SIMUTU (superuser-nya **bukan** `postgres`, jadi
+ambil dari variabel milik container):
+
+```bash
+docker exec shared_postgres sh -c 'psql -U "$POSTGRES_USER" -c "\l"'  | grep -i simutu
+docker exec shared_postgres sh -c 'psql -U "$POSTGRES_USER" -c "\du"' | grep -i simutu
+```
+
+Kalau database `simutu` atau user `simutu_user` belum ada, minta pengelola
+`shared-infrastructure-rspm` membuatnya — **jangan** menambah container Postgres
+baru untuk SIMUTU.
+
+---
+
+## 4. Slot Redis SIMUTU — jangan dipakai aplikasi lain
+
+`shared_redis` dipakai bersama, jadi pemisahan dilakukan lewat nomor database
+dan prefiks. Nilai ini ada di `.env` SIMUTU dan **wajib diisi**:
+
+```dotenv
+REDIS_DB=14
+REDIS_CACHE_DB=15
+REDIS_SESSION_DB=14
+REDIS_PREFIX=simutu:
+HORIZON_PREFIX=simutu_horizon:
+```
+
+Tanpa ini SIMUTU memakai database `0` tanpa prefiks dan **bertabrakan diam-diam**
+dengan aplikasi lain: cache, session, dan antrean saling menimpa tanpa
+melempar error. Gejalanya muncul belakangan sebagai user tiba-tiba ter-logout
+atau job milik aplikasi lain diproses worker yang salah.
+
+Melihat slot yang sudah terpakai:
+
+```bash
+docker exec shared_redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning INFO keyspace'
+```
+
+Daftar alokasi resmi ada di `shared-infrastructure-rspm/docs/01-OPERATIONS.md`.
+
+---
+
+## 5. Kaiwa (WhatsApp Gateway) — satu server dengan SIMUTU
+
+| | |
+|---|---|
+| Container | `wa-app`, `wa-horizon`, `wa-scheduler`, `wa-reverb`, `wa-engine`, `wa-redis` |
+| Dari container lain | `http://kaiwa.primamedika.com` atau `http://wa-app` |
+| Dari host | `http://127.0.0.1:8015` |
+
+**Gunakan `http://`, bukan `https://`.** Di dalam server tidak ada TLS, dan
+`https://` ke alamat internal gagal handshake.
+
+`getent hosts kaiwa.primamedika.com` **dari host** mengembalikan IP Cloudflare —
+itu normal, bukan tanda kesalahan. Resolusi internal `172.x` hanya berlaku di
+dalam container yang tergabung `shared_infra_net`:
+
+```bash
+docker exec <container-anda> getent hosts kaiwa.primamedika.com   # harus 172.x
+docker exec <container-anda> curl -sS -o /dev/null -w '%{http_code}\n' \
+  http://kaiwa.primamedika.com/api/health                          # harus 200
+```
+
+Webhook Kaiwa → SIMUTU memakai nama container (`http://simutu_nginx/...`), bukan
+domain publik, karena resolver server membelokkan `*.primamedika.com` ke
+`103.229.73.23` yang tidak punya vhost Kaiwa.
+
+---
+
+## 6. Container SIMUTU
+
+| Container | Peran | Perlu `shared_infra_net` |
+|---|---|---|
+| `simutu_nginx` | HTTP :80, publikasi ke host :8014 | ✅ tujuan webhook dari Kaiwa |
+| `simutu_app` | php-fpm :9000 (FastCGI, **bukan HTTP**) | ✅ memanggil API Kaiwa |
+| `simutu_worker` | Horizon | ✅ mengirim pesan WA |
+| `simutu_scheduler` | `schedule:work` | ✅ polling device |
+| `simutu_gotenberg` | render PDF | ❌ |
+
+Dua hal yang mudah salah:
+
+1. **`simutu_app` tidak bisa jadi tujuan webhook.** Ia php-fpm di `:9000`
+   (FastCGI), bukan HTTP. Yang melayani HTTP adalah `simutu_nginx`.
+2. **Menyambungkan `simutu_app` saja tidak cukup.** Pesan WA dikirim dari
+   antrean, jadi `simutu_worker` dan `simutu_scheduler` juga harus tergabung —
+   kalau tidak, uji koneksi di panel admin berhasil tapi pesan tidak pernah
+   terkirim, tanpa error yang menjelaskan kenapa.
+
+Verifikasi keempatnya:
+
+```bash
+for c in simutu_app simutu_worker simutu_scheduler simutu_nginx; do
+  printf '%-20s ' "$c"
+  docker inspect "$c" --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+done
+```
+
+---
+
+## 7. Horizon: `APP_ENV` harus cocok dengan `config/horizon.php`
+
+`docker-compose.staging.yml` menyetel `APP_ENV=staging`, jadi
+`config('horizon.environments')` **wajib** punya kunci `staging`.
+
+Horizon mencocokkan `APP_ENV` dengan kunci itu lewat `ProvisioningPlan::deploy()`.
+Kalau tidak ketemu, method itu berhenti tanpa menjalankan satu supervisor pun:
+Horizon hidup, dashboard tampil normal, tapi **tidak ada job yang pernah
+diproses** dan tidak ada error yang muncul. Dijaga oleh
+`tests/Feature/HorizonEnvironmentTest.php`.
+
+Puncak 17 proses PHP (~1,2 GB). `balance: auto` hanya menaikkannya saat antrean
+padat. Kalau memori server ketat, turunkan `maxProcesses` di
+`config/horizon.php` — ini pengungkit resource yang paling berdampak untuk
+SIMUTU.
+
+---
+
+## 8. Pemeriksaan berkala
+
+```bash
+# Memori & swap. Swap terpakai banyak padahal RAM sisa = ada yang menekan memori.
+free -h
+
+# Pemakaian per container — cari yang jauh di atas kebiasaannya
+docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
+
+# Container mati atau restart loop
+docker ps -a --format '{{.Names}}\t{{.Status}}' | grep -viE 'Up '
+
+# Disk
+df -h /
+```
+
+### Catatan 8 September 2026
+
+Dua hal yang terlihat saat verifikasi dan **belum ditangani** (bukan milik
+SIMUTU, tapi memengaruhi seluruh host):
+
+- **`karir_rspm_redis`: 2,49 GiB RAM, 812% CPU.** Sekitar 8 dari 16 core
+  terpakai terus-menerus. Tidak wajar untuk Redis — bandingkan `shared_redis`
+  yang melayani banyak aplikasi hanya dengan 3,8 MB. Diduga penyebab
+  `Swap: 3.6Gi` terpakai padahal RAM masih tersisa 19 GiB.
+- **`dashboard_rspm_queue` dan `dashboard_rspm_redis` menunjukkan `0B / 0B`** —
+  container tidak berjalan.
+
+Penelusuran (read-only):
+
+```bash
+docker exec karir_rspm_redis redis-cli INFO clients
+docker exec karir_rspm_redis redis-cli INFO memory | grep -E 'used_memory_human|maxmemory'
+docker logs --tail 50 karir_rspm_redis
+docker ps -a --format '{{.Names}}\t{{.Status}}' | grep dashboard_rspm
+```
