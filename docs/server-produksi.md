@@ -203,7 +203,50 @@ domain publik, karena resolver server membelokkan `*.primamedika.com` ke
 
 ---
 
-## 6. Container SIMUTU
+## 6. Nama service generik berbahaya di `shared_infra_net`
+
+Docker memberi setiap container alias DNS sesuai **nama service**-nya di setiap
+network yang diikutinya. Karena puluhan aplikasi RSPM berbagi
+`shared_infra_net`, dan banyak di antaranya menamai service-nya `app`, `web`,
+`redis`, atau `db`, nama-nama itu teresolusi **bergiliran ke container milik
+aplikasi lain**.
+
+Ini pernah membuat SIMUTU tampak rusak total. nginx memakai `fastcgi_pass
+app:9000`, dan request diteruskan ke php-fpm aplikasi lain yang tentu tidak
+punya berkas SIMUTU. Yang muncul di browser hanyalah `File not found`, dan di
+log nginx terlihat beberapa IP upstream berbeda untuk satu nama:
+
+```
+upstream: "fastcgi://172.31.0.12:9000"   connection refused
+upstream: "fastcgi://172.31.0.19:9000"   Primary script unknown
+upstream: "fastcgi://172.31.0.6:9000"    connection refused
+```
+
+**Aturannya: setiap alamat antar-container harus memakai `container_name`, bukan
+nama service.** `container_name` unik di seluruh host, jadi tidak bisa tertukar.
+
+| Salah | Benar |
+|---|---|
+| `fastcgi_pass app:9000` | `fastcgi_pass simutu_app:9000` |
+| `http://gotenberg:3000` | `http://simutu_gotenberg:3000` |
+
+Layanan bersama sudah aman karena namanya memang unik: `shared_postgres`,
+`shared_redis`. Alamat Kaiwa (`kaiwa.primamedika.com` / `wa-app`) juga aman.
+
+Memeriksa apakah sebuah nama ambigu:
+
+```bash
+docker exec simutu_nginx getent hosts app     # >1 baris = ambigu, berbahaya
+docker exec simutu_nginx getent hosts simutu_app
+```
+
+> Aplikasi RSPM lain di server ini kemungkinan besar punya kerentanan yang sama
+> dan belum menyadarinya, karena gejalanya baru muncul ketika ada dua container
+> beralias sama yang sama-sama hidup.
+
+---
+
+## 7. Container SIMUTU
 
 | Container | Peran | Perlu `shared_infra_net` |
 |---|---|---|
@@ -233,7 +276,7 @@ done
 
 ---
 
-## 7. Horizon: `APP_ENV` harus cocok dengan `config/horizon.php`
+## 8. Horizon: `APP_ENV` harus cocok dengan `config/horizon.php`
 
 `docker-compose.staging.yml` menyetel `APP_ENV=staging`, jadi
 `config('horizon.environments')` **wajib** punya kunci `staging`.
@@ -251,7 +294,7 @@ SIMUTU.
 
 ---
 
-## 8. Pemeriksaan berkala
+## 9. Pemeriksaan berkala
 
 ```bash
 # Memori & swap. Swap terpakai banyak padahal RAM sisa = ada yang menekan memori.
