@@ -29,7 +29,6 @@ use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
-use Illuminate\Cache\Console\ClearCommand as CacheClearCommand;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Console\KeyGenerateCommand;
 use Illuminate\Http\Request;
@@ -188,7 +187,12 @@ class AppServiceProvider extends ServiceProvider
 
         if ($this->app->isProduction()) {
             KeyGenerateCommand::prohibit();
-            CacheClearCommand::prohibit();
+            // CacheClearCommand::prohibit() TIDAK ADA. Hanya command yang memakai
+            // trait Illuminate\Console\Prohibitable yang punya method itu —
+            // KeyGenerateCommand dan db:dump — sementara cache:clear tidak.
+            // Memanggilnya melempar BadMethodCallException yang menggagalkan boot
+            // seluruh aplikasi. Tidak pernah ketahuan karena blok ini hanya jalan
+            // saat APP_ENV=production, dan deploy sebelumnya memakai `staging`.
             // Blokir migrate:fresh, migrate:reset, migrate:refresh, db:wipe di production
             // meski dijalankan dengan --force — mencegah wipe data tidak sengaja.
             DB::prohibitDestructiveCommands();
