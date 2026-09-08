@@ -265,6 +265,42 @@ Dua hal yang mudah salah:
    kalau tidak, uji koneksi di panel admin berhasil tapi pesan tidak pernah
    terkirim, tanpa error yang menjelaskan kenapa.
 
+### `.env` harus terbaca oleh uid 82 di dalam container
+
+Container berjalan sebagai `www-data` (**uid 82**), bukan sebagai pemilik berkas
+di host. `.env` bermode `600` atau `640` karena itu **tidak terbaca**, dan Laravel
+tidak mengeluh — ia diam-diam memakai seluruh nilai default.
+
+Gejalanya menyesatkan total: `REDIS_HOST` menjadi `127.0.0.1`, sehingga muncul
+`RedisException: Connection refused` dan setiap halaman membalas HTTP 500,
+seolah-olah Redis yang bermasalah. Padahal SIMUTU sedang mencari Redis di dalam
+dirinya sendiri. `DB_HOST` ikut jatuh ke `127.0.0.1` dengan cara yang sama.
+
+```bash
+ls -l .env                     # harus -rw-r--r-- (644)
+docker compose exec app sh -c 'cat /var/www/.env >/dev/null 2>&1 && echo BISA || echo TIDAK BISA'
+
+# Nilai yang BENAR-BENAR dibaca Laravel — bukan isi berkasnya
+docker compose exec app php artisan tinker --execute='
+echo config("database.redis.default.host")." / ".config("database.connections.pgsql.host").PHP_EOL;'
+```
+
+Kalau yang muncul `127.0.0.1 / 127.0.0.1`, `.env` tidak terbaca.
+
+```bash
+sudo chown "$USER:$USER" .env && chmod 644 .env
+docker compose -f docker-compose.yml -f docker-compose.staging.yml restart app worker scheduler
+```
+
+`644` membuat `.env` terbaca semua user di host. Itu kompromi yang disengaja:
+uid `www-data` di dalam container tidak sama dengan grup mana pun di host, jadi
+tidak ada mode yang membatasi ke container saja tanpa menyamakan uid.
+Pembatasan sebenarnya ada di izin direktori induk — jangan lebih longgar dari `755`.
+
+> Jangan menjalankan `git` di direktori ini dengan `sudo`. Berkas `.git/` menjadi
+> milik root dan `git pull` berikutnya gagal `Permission denied`, lalu orang
+> menambah sudo lagi dan keadaannya makin dalam.
+
 Verifikasi keempatnya:
 
 ```bash
