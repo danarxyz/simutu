@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\Scopes\UnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Cache;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -66,6 +68,21 @@ class Indicator extends Model
                 default => "{$n} / {$d} × 100%",
             };
         });
+
+        // Figura Mutu caches indicator wording and targets per unit for an hour.
+        // Without this, correcting a typo or a target leaves the stale text on
+        // screen and in the downloaded PDF, which reads as the edit being lost.
+        static::saved(fn (self $indicator) => $indicator->flushFiguraCache());
+        static::deleted(fn (self $indicator) => $indicator->flushFiguraCache());
+    }
+
+    private function flushFiguraCache(): void
+    {
+        IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->whereHas('bookIndicator', fn ($query) => $query->where('indicator_id', $this->id))
+            ->distinct()
+            ->pluck('unit_id')
+            ->each(fn ($unitId) => Cache::tags(["figura-rows-{$unitId}"])->flush());
     }
 
     protected function casts(): array

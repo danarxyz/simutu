@@ -54,10 +54,25 @@ class Book extends Model
         }
     }
 
+    public const AVAILABLE_YEARS_CACHE_KEY = 'books.available_years';
+
+    /**
+     * Every year filter in the app reads this list, so a book missing from it
+     * makes that whole year unreachable: the Tahun dropdown omits it and
+     * ValidatesReportFilters rejects it as "tahun tidak tersedia". Invalidated
+     * on save and delete, because an hour of staleness on a freshly created
+     * book reads as the app ignoring data that was just entered.
+     */
     public static function availableYears(): array
     {
-        return Cache::remember('books.available_years', now()->addHour(), fn () => static::orderByDesc('year')->pluck('year', 'year')->all()
+        return Cache::remember(self::AVAILABLE_YEARS_CACHE_KEY, now()->addHour(), fn () => static::orderByDesc('year')->pluck('year', 'year')->all()
         );
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget(self::AVAILABLE_YEARS_CACHE_KEY));
+        static::deleted(fn () => Cache::forget(self::AVAILABLE_YEARS_CACHE_KEY));
     }
 
     public function indicators(): BelongsToMany
