@@ -242,7 +242,23 @@ fi
 # sehat, situs tetap 200, dan satu-satunya jejaknya adalah baris Pending di
 # sini. Karena itu nama berkasnya dicetak: menjalankan ulang migrasi tanpa
 # tahu isinya bukan sesuatu yang boleh dilakukan otomatis di produksi.
-pending_list="$("${COMPOSE[@]}" exec -T app php artisan migrate:status 2>/dev/null | grep Pending || true)"
+#
+# Dicocokkan ke kolom status di ujung baris, bukan ke seluruh baris. Ada
+# migrasi bernama `add_unique_pending_per_period_to_revision_requests`; mencari
+# kata "pending" di mana saja membuat migrasi yang sudah jalan terhitung
+# tertunda selamanya.
+#
+# Diulang beberapa kali, bukan sekali. Entrypoint menjalankan migrasi saat
+# container start dan prosesnya tidak berstatus "restarting", jadi pemeriksaan
+# stabilitas di atas bisa lolos sementara migrasinya masih berjalan. Sekali
+# periksa lalu dilaporkan tertunda hanya melatih orang mengabaikan peringatan.
+pending_list=''
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pending_list="$("${COMPOSE[@]}" exec -T app php artisan migrate:status 2>/dev/null         | grep -E 'Pending[[:space:]]*$' || true)"
+    [ -z "$pending_list" ] && break
+    sleep 5
+done
+
 pending="$(printf '%s' "$pending_list" | grep -c . || true)"
 
 if [ "${pending:-0}" -eq 0 ]; then
