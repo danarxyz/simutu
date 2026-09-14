@@ -86,6 +86,37 @@ class ValidationServiceTest extends TestCase
         $this->assertEmpty($progress['missing_dates']);
     }
 
+    public function test_inputable_mapping_query_includes_indicators_added_mid_month(): void
+    {
+        $unit = Unit::factory()->create();
+        [$year, $month] = [2026, 4];
+        $periodStart = Carbon::create($year, $month, 1);
+
+        $early = $this->createMappingWithYear($unit->id, $year, [
+            'created_at' => $periodStart->copy()->subDay(),
+        ]);
+        $midMonth = $this->createMappingWithYear($unit->id, $year, [
+            'created_at' => $periodStart->copy()->addDays(5),
+        ]);
+        $nextMonth = $this->createMappingWithYear($unit->id, $year, [
+            'created_at' => $periodStart->copy()->addMonth()->addDays(3),
+        ]);
+
+        $inputable = $this->service->getInputableMappingQuery($unit->id, $year, $month)
+            ->pluck('indicator_unit_mappings.id');
+
+        $this->assertContains($early->id, $inputable);
+        $this->assertContains($midMonth->id, $inputable, 'mid-month mapping must be inputable for that month');
+        $this->assertNotContains($nextMonth->id, $inputable);
+
+        // Reporting set stays frozen at the period start
+        $reported = $this->service->getActiveMappingQuery($unit->id, $year, $month)
+            ->pluck('indicator_unit_mappings.id');
+
+        $this->assertContains($early->id, $reported);
+        $this->assertNotContains($midMonth->id, $reported);
+    }
+
     public function test_get_period_progress_counts_n0_d0_as_filled(): void
     {
         $unit = Unit::factory()->create();

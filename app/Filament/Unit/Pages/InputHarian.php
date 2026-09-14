@@ -507,7 +507,7 @@ class InputHarian extends Page
         $date = Carbon::parse($this->selectedDate);
 
         $mappings = app(ValidationService::class)
-            ->getActiveMappingQuery($this->selectedUnitId, $date->year, $date->month)
+            ->getInputableMappingQuery($this->selectedUnitId, $date->year, $date->month)
             ->join('indicators', 'indicators.id', '=', 'book_indicators.indicator_id')
             ->join('units', 'units.id', '=', 'indicator_unit_mappings.unit_id')
             ->select([

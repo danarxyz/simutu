@@ -693,4 +693,51 @@ class InputHarianTest extends TestCase
             ->assertSee('terkunci')
             ->assertSee('Ajukan Buka Periode');
     }
+
+    public function test_indicator_mapped_mid_month_can_be_listed_and_saved_for_that_month(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 20, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        // Mapped on the 15th, well after the month started
+        $mapping = $this->createMappingWithYear($unit->id, 2026, [
+            'created_at' => Carbon::create(2026, 7, 15, 10),
+        ]);
+
+        SubmissionPeriod::factory()->create([
+            'unit_id' => $unit->id,
+            'period_month' => 7,
+            'period_year' => 2026,
+            'is_open' => true,
+            'validation_status' => 'pending',
+        ]);
+
+        $this->actingAs($pengisi);
+
+        Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->call('selectDate', '2026-07-16')
+            ->assertSet("inputs.{$mapping->id}.n", '')
+            ->call('selectMapping', $mapping->id)
+            ->assertSet('selectedMappingId', $mapping->id)
+            ->set("inputs.{$mapping->id}.n", '7')
+            ->set("inputs.{$mapping->id}.d", '10')
+            ->call('requestConfirm', $mapping->id, '7', '10')
+            ->assertSet("inputs.{$mapping->id}.error", '')
+            ->assertSet('showConfirmModal', true)
+            ->call('saveOne');
+
+        $this->assertDatabaseHas('daily_inputs', [
+            'mapping_id' => $mapping->id,
+            'input_date' => '2026-07-16 00:00:00',
+            'numerator_value' => 7,
+            'denominator_value' => 10,
+        ]);
+
+        Carbon::setTestNow();
+    }
 }

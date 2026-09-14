@@ -25,6 +25,11 @@ class ValidationService
      * Base query for mappings that were active at the start of the given period.
      * Joins through book_indicators → books and scopes to the correct annual book.
      * No ->select() — callers add their own.
+     *
+     * This is the reporting/validation view: the set of indicators a period is
+     * judged against is frozen at the period start so completeness and validation
+     * cannot shift under an operator mid-month. For the data entry screen use
+     * getInputableMappingQuery() instead.
      */
     public function getActiveMappingQuery(int $unitId, int $year, int $month): Builder
     {
@@ -37,6 +42,32 @@ class ValidationService
             ->where('indicator_unit_mappings.unit_id', $unitId)
             ->where('books.year', $year)
             ->where('indicator_unit_mappings.created_at', '<=', $periodStart);
+    }
+
+    /**
+     * Mappings an operator may enter data for in the given period.
+     *
+     * Widens getActiveMappingQuery() to the end of the period so an indicator
+     * mapped mid-month is still inputable for that month. Gating entry on the
+     * period start hid those indicators from Input Harian entirely, which reads
+     * as "this indicator refuses input" rather than "not configured yet", and
+     * left a permanent hole in the month they were added.
+     *
+     * Deliberately NOT used for progress, validation or reminders: those keep
+     * the period-start set so an indicator added late cannot retroactively mark
+     * an already complete month as incomplete.
+     */
+    public function getInputableMappingQuery(int $unitId, int $year, int $month): Builder
+    {
+        $periodEnd = Carbon::create($year, $month, 1)->endOfMonth()->endOfDay();
+
+        return IndicatorUnitMapping::join(
+            'book_indicators', 'book_indicators.id', '=', 'indicator_unit_mappings.book_indicator_id'
+        )
+            ->join('books', 'books.id', '=', 'book_indicators.book_id')
+            ->where('indicator_unit_mappings.unit_id', $unitId)
+            ->where('books.year', $year)
+            ->where('indicator_unit_mappings.created_at', '<=', $periodEnd);
     }
 
     /**
