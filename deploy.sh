@@ -175,18 +175,22 @@ else
     "${COMPOSE[@]}" up -d
 fi
 
-# Konfigurasi nginx di-bind-mount dari repo, jadi `up -d` tidak melihatnya
-# sebagai perubahan dan membiarkan container lama berjalan dengan konfigurasi
-# yang sudah dibaca saat start. Perubahan seperti batas ukuran unggahan akan
-# tampak sudah ter-deploy padahal belum aktif sama sekali.
+# Konfigurasi nginx di-bind-mount dari repo, dan `up -d` tidak menganggapnya
+# perubahan, jadi container lama dibiarkan jalan.
+#
+# `nginx -s reload` saja TIDAK cukup dan pernah menyesatkan: git mengganti
+# berkas alih-alih menulis di tempat, sehingga bind mount container lama masih
+# menunjuk inode sebelum pull. Reload berhasil, melaporkan sukses, tapi yang
+# dimuat adalah konfigurasi lama — perubahan tampak ter-deploy padahal tidak
+# pernah aktif. Container harus dibuat ulang supaya mount menunjuk berkas baru.
+"${COMPOSE[@]}" up -d --force-recreate webserver >/dev/null 2>&1     || fail 'Gagal membuat ulang container nginx.'
+
 if "${COMPOSE[@]}" exec -T webserver nginx -t >/dev/null 2>&1; then
-    if "${COMPOSE[@]}" exec -T webserver nginx -s reload >/dev/null 2>&1; then
-        ok 'Konfigurasi nginx dimuat ulang'
-    else
-        warn 'Gagal memuat ulang nginx. Jalankan: '"${COMPOSE[*]}"' restart webserver'
-    fi
+    ok 'Konfigurasi nginx dimuat ulang'
 else
-    fail 'Konfigurasi nginx tidak valid. Perubahan TIDAK dimuat dan container lama masih melayani.'
+    "${COMPOSE[@]}" exec -T webserver nginx -t || true
+    fail 'Konfigurasi nginx tidak valid. Situs sedang TIDAK dilayani.
+         Perbaiki docker/nginx/default.conf lalu ulangi.'
 fi
 
 # ─────────────────────────────────────────────────────────────────
@@ -230,11 +234,25 @@ else
 fi
 
 # Migrasi tertunda menandakan entrypoint tidak sempat menyelesaikannya.
-pending="$("${COMPOSE[@]}" exec -T app php artisan migrate:status 2>/dev/null | grep -c Pending || true)"
-if [ "$pending" -eq 0 ]; then
+#
+# `migrate --isolated` memakai atomic lock supaya app/worker/scheduler yang
+# start bersamaan tidak saling menimpa. Kalau lock dari percobaan sebelumnya
+# belum dilepas — misalnya container mati di tengah migrasi — perintahnya
+# DILEWATI tanpa pesan apa pun dan tanpa exit code gagal. Container tetap
+# sehat, situs tetap 200, dan satu-satunya jejaknya adalah baris Pending di
+# sini. Karena itu nama berkasnya dicetak: menjalankan ulang migrasi tanpa
+# tahu isinya bukan sesuatu yang boleh dilakukan otomatis di produksi.
+pending_list="$("${COMPOSE[@]}" exec -T app php artisan migrate:status 2>/dev/null | grep Pending || true)"
+pending="$(printf '%s' "$pending_list" | grep -c . || true)"
+
+if [ "${pending:-0}" -eq 0 ]; then
     ok 'Tidak ada migrasi tertunda'
 else
-    warn "${pending} migrasi masih tertunda"
+    warn "${pending} migrasi masih tertunda:"
+    printf '%s
+' "$pending_list" | sed 's/^/      /'
+    warn 'Periksa isinya lebih dulu, lalu jalankan bila aman:'
+    warn "  ${COMPOSE[*]} exec -T app php artisan migrate --force"
     verify_failed=1
 fi
 
