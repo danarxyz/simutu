@@ -1,5 +1,14 @@
 @php $doc = $this->documents[$type] ?? null; @endphp
-<div class="py-4 flex items-start gap-4">
+{{-- A file rejected by nginx (413) or dropped by PHP never reaches the
+     component, so no server-side error is ever set and the upload just stops.
+     These browser events are the only signal that it happened. --}}
+<div
+    x-data="{ uploadError: '' }"
+    x-on:livewire-upload-start="uploadError = ''"
+    x-on:livewire-upload-finish="uploadError = ''"
+    x-on:livewire-upload-error="uploadError = 'Berkas ditolak sebelum sampai ke aplikasi. Penyebab paling sering adalah ukurannya melebihi batas unggah server, atau koneksi terputus di tengah unggahan. Pastikan berkas di bawah 10 MB lalu coba lagi.'"
+    class="py-4 flex items-start gap-4"
+>
     <div class="mt-0.5 shrink-0">
         @if ($doc)
             <x-filament::icon icon="heroicon-o-check-circle" class="h-5 w-5 text-success-500" />
@@ -35,6 +44,10 @@
             <p class="text-sm text-danger-700">{{ $message }}</p>
         </div>
         @enderror
+
+        <div x-cloak x-show="uploadError" class="mt-2 rounded-md bg-danger-50 border border-danger-200 px-3 py-2">
+            <p class="text-sm text-danger-700" x-text="uploadError"></p>
+        </div>
     </div>
     @unless ($this->isReadOnly)
     <div class="shrink-0 flex gap-2" wire:loading.remove wire:target="{{ $tmpProp }}">
