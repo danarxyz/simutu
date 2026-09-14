@@ -24,7 +24,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
     'metode_pengumpulan_data', 'sumber_data', 'instrumen_pengambilan_data', 'besar_sample',
     'cara_pengambilan_sample', 'periode_pengumpulan_data', 'penyajian_data',
     'periode_analisa_dan_pelaporan', 'penanggung_jawab',
-    'is_active', 'draft_data',
+    'is_active', 'draft_data', 'draft_owner_id',
 ])]
 class Indicator extends Model
 {

@@ -368,4 +368,96 @@ class IndicatorResourceTest extends TestCase
                 Indicator::where('judul_indikator', 'Indikator Setengah Jadi')->get()
             );
     }
+
+    /**
+     * Draft dulu ditandai lewat sesi browser, sehingga login ulang membuatnya
+     * yatim: barisnya tetap ada tetapi form terbuka kosong dan pengguna
+     * melihat pekerjaannya seolah hilang.
+     */
+    public function test_draft_survives_logging_out_and_back_in(): void
+    {
+        $judul = 'Keberhasilan Pengolahan Limbah Padat Berbahaya';
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', $judul)
+            ->set('data.sumber_data', 'Logbook Harian')
+            ->call('saveDraft');
+
+        auth()->logout();
+        session()->flush();
+        $this->actingAs($this->admin);
+
+        Livewire::test(CreateIndicator::class)
+            ->assertSet('data.judul_indikator', $judul)
+            ->assertSet('data.sumber_data', 'Logbook Harian');
+    }
+
+    public function test_one_user_draft_is_not_loaded_for_another_user(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Draft Milik Admin Pertama')
+            ->call('saveDraft');
+
+        $lain = User::factory()->create(['is_active' => true]);
+        $lain->assignRole('admin');
+        $this->actingAs($lain);
+
+        Livewire::test(CreateIndicator::class)
+            ->assertSet('data.judul_indikator', null);
+    }
+
+    public function test_draft_can_be_discarded_to_start_a_new_indicator(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Draft Yang Akan Dibuang')
+            ->call('saveDraft');
+
+        Livewire::test(CreateIndicator::class)
+            ->assertSet('data.judul_indikator', 'Draft Yang Akan Dibuang')
+            ->call('discardDraft')
+            ->assertSet('data.judul_indikator', null);
+
+        $this->assertDatabaseMissing('indicators', [
+            'judul_indikator' => 'Draft Yang Akan Dibuang',
+        ]);
+    }
+
+    public function test_draft_is_removed_once_the_indicator_is_finally_saved(): void
+    {
+        $judul = 'Persentase Petugas Security Bersertifikat';
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', $judul)
+            ->call('saveDraft');
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', $judul)
+            ->set('data.definisi_operasional', 'Definisi')
+            ->set('data.layer', 'unit')
+            ->set('data.dimensi_mutu', 'efektif')
+            ->set('data.jenis_indikator', 'proses')
+            ->set('data.satuan_pengukur', 'persentase')
+            ->set('data.periode_analisa_dan_pelaporan', 'bulanan')
+            ->set('data.numerator', 'Jumlah A')
+            ->set('data.denominator', 'Jumlah B')
+            ->set('data.target_pencapaian', 80)
+            ->set('data.target_type', 'maximize')
+            ->set('data.dasar_pemikiran', 'Dasar')
+            ->set('data.tujuan_peningkatan_mutu', 'Tujuan')
+            ->set('data.kriteria_inklusi', 'Semua')
+            ->set('data.kriteria_eksklusi', 'Tidak Ada')
+            ->set('data.metode_pengumpulan_data', 'retrospektif')
+            ->set('data.sumber_data', 'Rekam Medis')
+            ->set('data.instrumen_pengambilan_data', 'Lembar Observasi')
+            ->set('data.besar_sample', 'Total populasi')
+            ->set('data.cara_pengambilan_sample', 'Total Populasi')
+            ->set('data.periode_pengumpulan_data', 'bulanan')
+            ->set('data.penyajian_data', ['tabel'])
+            ->set('data.penanggung_jawab', 'Kepala Unit')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(0, Indicator::whereNotNull('draft_data')->count());
+        $this->assertSame(1, Indicator::where('judul_indikator', $judul)->count());
+    }
 }
