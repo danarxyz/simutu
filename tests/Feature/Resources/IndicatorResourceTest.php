@@ -313,4 +313,59 @@ class IndicatorResourceTest extends TestCase
             'penanggung_jawab' => 'PJ Sangat Baru',
         ]);
     }
+
+    /**
+     * Draft disimpan sebagai baris indicators sungguhan. Sebelum diperbaiki,
+     * "Simpan Draft" membuat judulnya sendiri bentrok sehingga penyimpanan
+     * final ditolak dengan "sudah digunakan" yang menunjuk draft milik
+     * pengguna itu sendiri, tanpa jalan keluar dari layar tersebut.
+     */
+    public function test_saving_a_draft_does_not_block_saving_the_same_indicator(): void
+    {
+        $judul = 'Persentase Petugas Security yang bersertifikat';
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', $judul)
+            ->set('data.layer', 'unit')
+            ->call('saveDraft');
+
+        $this->assertDatabaseHas('indicators', ['judul_indikator' => $judul]);
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', $judul)
+            ->call('create')
+            ->assertHasNoFormErrors(['judul_indikator']);
+    }
+
+    public function test_two_real_indicators_still_cannot_share_a_title(): void
+    {
+        Indicator::factory()->create([
+            'judul_indikator' => 'Kepatuhan Kebersihan Tangan',
+            'draft_data' => null,
+        ]);
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Kepatuhan Kebersihan Tangan')
+            ->call('create')
+            ->assertHasFormErrors(['judul_indikator']);
+    }
+
+    public function test_unfinished_drafts_are_hidden_from_the_indicator_list(): void
+    {
+        Indicator::factory()->create([
+            'judul_indikator' => 'Indikator Selesai',
+            'draft_data' => null,
+        ]);
+
+        Indicator::factory()->create([
+            'judul_indikator' => 'Indikator Setengah Jadi',
+            'draft_data' => ['judul_indikator' => 'Indikator Setengah Jadi'],
+        ]);
+
+        Livewire::test(ListIndicators::class)
+            ->assertCanSeeTableRecords(Indicator::where('judul_indikator', 'Indikator Selesai')->get())
+            ->assertCanNotSeeTableRecords(
+                Indicator::where('judul_indikator', 'Indikator Setengah Jadi')->get()
+            );
+    }
 }

@@ -35,6 +35,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\HtmlString;
+use Illuminate\Validation\Rules\Unique;
 
 class IndicatorResource extends Resource
 {
@@ -226,7 +227,17 @@ class IndicatorResource extends Resource
                         ->schema([
                             TextInput::make('judul_indikator')->label('Judul Indikator')->required()->maxLength(150)
                                 ->columnSpanFull()
-                                ->unique(Indicator::class, 'judul_indikator', ignoreRecord: true)
+                                // Draft disimpan sebagai baris indicators sungguhan, jadi tanpa
+                                // pengecualian ini "Simpan Draft" membuat judulnya sendiri bentrok:
+                                // penyimpanan final ditolak dengan "sudah digunakan" yang menunjuk
+                                // draft milik pengguna itu sendiri, dan tidak ada jalan keluar dari
+                                // layar tersebut.
+                                ->unique(
+                                    Indicator::class,
+                                    'judul_indikator',
+                                    ignoreRecord: true,
+                                    modifyRuleUsing: fn (Unique $rule) => $rule->whereNull('draft_data'),
+                                )
                                 ->placeholder('Contoh: Kepatuhan Kebersihan Tangan')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Judul resmi indikator sesuai kamus mutu.')
                                 ->live(onBlur: true),
@@ -611,7 +622,12 @@ class IndicatorResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->withoutGlobalScopes([SoftDeletingScope::class]);
+        // Draft yang belum selesai disimpan sebagai baris indicators sungguhan.
+        // Tanpa disaring, isian setengah jadi muncul di Kamus Indikator sebagai
+        // indikator resmi dan ikut terbawa ke buku.
+        return parent::getEloquentQuery()
+            ->withoutGlobalScopes([SoftDeletingScope::class])
+            ->whereNull('draft_data');
     }
 
     public static function getRecordRouteBindingEloquentQuery(): Builder
