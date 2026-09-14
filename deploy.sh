@@ -77,12 +77,34 @@ else
     warn 'Izin .env tidak dapat diperiksa di sistem ini. Pastikan mode 644.'
 fi
 
-# `sudo git pull` membuat berkas .git milik root, sehingga git tanpa sudo gagal
-# selamanya dan orang menambah sudo lagi — makin dalam.
-if [ "$(stat -c '%U' .git)" != "$(id -un)" ]; then
-    warn "Direktori .git milik $(stat -c '%U' .git), bukan $(id -un). Kemungkinan pernah dijalankan dengan sudo."
-    warn "Perbaiki: sudo chown -R $(id -un):$(id -gn) ."
+# `sudo git pull` membuat berkas di .git milik root. Git berikutnya tanpa sudo
+# gagal menulis object, orang menambah sudo lagi, dan kondisinya makin dalam.
+# Memeriksa .git paling luar saja tidak cukup: direktori induk bisa tetap milik
+# user sementara object di dalamnya sudah milik root, dan itulah yang bikin
+# `git pull` mati dengan "insufficient permission for adding an object".
+me="$(id -un)"
+foreign="$(find . -name node_modules -prune -o -not -user "$me" -print -quit 2>/dev/null || true)"
+
+if [ -n "$foreign" ]; then
+    owner="$(stat -c '%U' "$foreign" 2>/dev/null || echo '?')"
+    warn "Ada berkas milik ${owner}, bukan ${me} (contoh: ${foreign})."
+    warn 'Kemungkinan pernah dijalankan dengan sudo. Mengembalikan kepemilikan...'
+
+    # Hanya mengubah metadata pemilik. Tidak ada isi berkas yang tersentuh.
+    if sudo -n chown -R "${me}:$(id -gn)" . 2>/dev/null; then
+        ok 'Kepemilikan dikembalikan'
+    elif sudo chown -R "${me}:$(id -gn)" .; then
+        ok 'Kepemilikan dikembalikan'
+    else
+        fail "Gagal mengembalikan kepemilikan. Jalankan manual lalu ulangi:
+         sudo chown -R ${me}:$(id -gn) $(pwd)"
+    fi
 fi
+
+# Container berjalan sebagai uid 82 dan menulis ke dua direktori ini. Setelah
+# chown di atas, berkasnya milik user host — yang menjaga container tetap bisa
+# menulis adalah bit tulis grup, bukan pemiliknya.
+chmod -R g+w storage bootstrap/cache 2>/dev/null || true
 
 docker network inspect shared_infra_net >/dev/null 2>&1 \
     || fail 'Network shared_infra_net tidak ada. Jalankan stack shared-infrastructure-rspm lebih dulu.'
@@ -118,7 +140,28 @@ if [ "$DO_PULL" -eq 1 ]; then
     step 'Menarik perubahan'
     # --ff-only: menolak kalau riwayat menyimpang, alih-alih membuat commit
     # merge tak terduga di server.
-    git pull --ff-only origin main || fail 'git pull gagal. Riwayat lokal menyimpang dari origin/main.'
+    # Keluaran git ditangkap supaya sebabnya bisa dibedakan. Melaporkan setiap
+    # kegagalan pull sebagai "riwayat menyimpang" pernah mengirim orang
+    # memperbaiki hal yang sama sekali tidak rusak.
+    if ! pull_log="$(git pull --ff-only origin main 2>&1)"; then
+        printf '%s
+' "$pull_log"
+        case "$pull_log" in
+            *'insufficient permission'*|*'Permission denied'*|*'failed to write object'*)
+                fail "Git tidak bisa menulis ke .git — masalah kepemilikan berkas, bukan riwayat.
+         JANGAN pakai sudo git; itu yang menyebabkannya. Perbaiki lalu ulangi:
+         sudo chown -R $(id -un):$(id -gn) $(pwd)" ;;
+            *'Could not resolve host'*|*'unable to access'*|*'Connection timed out'*)
+                fail 'Tidak bisa menghubungi GitLab. Periksa jaringan server.' ;;
+            *'Authentication failed'*|*'could not read Username'*)
+                fail 'Kredensial GitLab ditolak. Perbarui token akses.' ;;
+            *'non-fast-forward'*|*'diverged'*|*'Not possible to fast-forward'*)
+                fail "Riwayat lokal menyimpang dari origin/main. Ada commit di server yang tidak ada di remote.
+         Periksa dengan: git log --oneline origin/main..HEAD" ;;
+            *)
+                fail 'git pull gagal. Sebabnya tercetak di atas.' ;;
+        esac
+    fi
     ok "Sekarang di $(git rev-parse --short HEAD)"
 fi
 
