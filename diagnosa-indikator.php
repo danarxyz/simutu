@@ -38,7 +38,7 @@ if (! $activeBook) {
         echo '  Perbaikan: buat buku tahun ini di panel admin, lalu aktifkan.', PHP_EOL;
     } else {
         foreach ($any as $b) {
-            echo "  Buku #{$b->id} tahun {$b->year} status={$b->status}", PHP_EOL;
+            echo "  Buku #{$b->id} tahun {$b->year} status={$b->status->value}", PHP_EOL;
         }
         echo '  Perbaikan: aktifkan buku tersebut di panel admin.', PHP_EOL;
     }
@@ -77,11 +77,10 @@ foreach ($units as $unit) {
     if (! $period) {
         echo '  Periode    : TIDAK ADA  <- tidak ada yang bisa diisi bulan ini', PHP_EOL;
         echo '               Perbaikan: php artisan app:sync-submission-periods', PHP_EOL;
+    } elseif ($period->is_effectively_open) {
+        echo '  Periode    : terbuka', PHP_EOL;
     } else {
-        echo "  Periode    : {$period->status}";
-        echo in_array($period->status, ['open', 'draft'], true)
-            ? PHP_EOL
-            : '  <- tidak terbuka, input ditolak'.PHP_EOL;
+        echo '  Periode    : TERTUTUP  <- input ditolak', PHP_EOL;
     }
 
     $maps = IndicatorUnitMapping::withoutGlobalScopes()
