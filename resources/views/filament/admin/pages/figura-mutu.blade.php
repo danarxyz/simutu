@@ -10,8 +10,14 @@
     </x-filament::section>
 
     @if(! $selectedUnitId)
-        <div class="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center text-gray-400 text-sm shadow-sm">
-            Pilih unit untuk melihat figura mutu.
+        <div class="rounded-xl border border-gray-200 bg-white px-6 py-10 text-center text-sm shadow-sm">
+            @if($this->backgroundPreview)
+                <img src="{{ $this->backgroundPreview }}" alt="Background Figura Mutu yang sedang aktif"
+                     class="mx-auto mb-4 max-h-80 rounded-lg border border-gray-200">
+                <p class="text-gray-500">Background aktif. Pilih unit dan tahun di atas, lalu klik Tampilkan untuk melihat figura lengkap.</p>
+            @else
+                <p class="text-gray-400">Pilih unit untuk melihat figura mutu.</p>
+            @endif
         </div>
     @elseif(count($this->indicatorRows) === 0)
         <div class="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center text-gray-400 text-sm shadow-sm">

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\SettingKey;
+use App\Filament\Admin\Pages\FiguraMutu as FiguraMutuPage;
 use App\Filament\Pages\Auth\Login;
 use App\Http\Controllers\Admin\KamusDocumentController;
 use App\Http\Controllers\WaWebhookController;
@@ -169,15 +170,7 @@ Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
     $tmpPath = storage_path('app/private/tmp_figura_'.uniqid().'.pdf');
     @mkdir(dirname($tmpPath), 0755, true);
 
-    $bgDataUri = null;
-    $bgPath = Setting::get(SettingKey::FiguraMutuBg);
-    if ($bgPath) {
-        $fullPath = storage_path('app/public/'.$bgPath);
-        if (file_exists($fullPath)) {
-            $mime = mime_content_type($fullPath);
-            $bgDataUri = 'data:'.$mime.';base64,'.base64_encode(file_get_contents($fullPath));
-        }
-    }
+    $bgDataUri = FiguraMutuPage::backgroundDataUri();
 
     $contentLayout = [
         'x' => Setting::get(SettingKey::FiguraMutuContentX),

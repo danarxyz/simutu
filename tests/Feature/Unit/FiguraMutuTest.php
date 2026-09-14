@@ -2,13 +2,17 @@
 
 namespace Tests\Feature\Unit;
 
+use App\Enums\SettingKey;
 use App\Filament\Admin\Pages\FiguraMutu as AdminFiguraMutu;
 use App\Filament\Unit\Pages\FiguraMutu as UnitFiguraMutu;
+use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class FiguraMutuTest extends TestCase
@@ -138,5 +142,69 @@ class FiguraMutuTest extends TestCase
         $this->assertStringContainsString("background-image: url('data:image/png;base64,abc')", $html);
         $this->assertStringContainsString('left:24mm;top:42mm;width:150mm;height:210mm;transform:scale(0.850);', $html);
         $this->assertStringNotContainsString('opacity: 0.08', $html);
+    }
+
+    // ─── Jalan buntu ─────────────────────────────────────────────────────────
+
+    /**
+     * Unit baru dibuat nonaktif sampai punya PIC dan indikator (ADR-022), jadi
+     * daftar unit kosong adalah keadaan yang wajar terjadi. Tanpa penjelasan,
+     * halaman ini tampak rusak: daftar unit lengkap di Master Data, tapi tidak
+     * satu pun muncul di sini.
+     */
+    public function test_filter_unit_menjelaskan_ketika_tidak_ada_unit_aktif(): void
+    {
+        Unit::factory()->create(['is_active' => false]);
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel('admin');
+
+        Livewire::test(AdminFiguraMutu::class)
+            ->assertSee('Tidak ada unit aktif')
+            ->assertSee('Daftar Unit');
+    }
+
+    public function test_filter_unit_diam_ketika_ada_unit_aktif(): void
+    {
+        Unit::factory()->create(['is_active' => true]);
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel('admin');
+
+        Livewire::test(AdminFiguraMutu::class)
+            ->assertDontSee('Tidak ada unit aktif');
+    }
+
+    /**
+     * Background hanya terlihat di dalam modal unggah, sedangkan pratinjau PDF
+     * butuh unit terpilih. Ketika belum ada unit aktif, admin yang baru saja
+     * mengunggah background tidak punya satu pun cara melihat hasilnya.
+     */
+    public function test_background_terlihat_sebelum_unit_dipilih(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('figura-mutu/bg.png', 'PNGDATA');
+
+        Setting::create([
+            'key' => SettingKey::FiguraMutuBg->value,
+            'value' => 'figura-mutu/bg.png',
+            'description' => 'Background image untuk Figura Mutu PDF',
+        ]);
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel('admin');
+
+        Livewire::test(AdminFiguraMutu::class)
+            ->assertSet('selectedUnitId', null)
+            ->assertSee('Background aktif');
     }
 }

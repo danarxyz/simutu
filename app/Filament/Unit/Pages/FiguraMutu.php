@@ -106,7 +106,10 @@ class FiguraMutu extends Page implements HasForms
                 Select::make('unit_id')
                     ->label('Unit Kerja')
                     ->options($unitOptions)
-                    ->visible($unitOptions->count() > 1)
+                    ->visible($unitOptions->count() !== 1)
+                    ->helperText($unitOptions->isEmpty()
+                        ? 'Akun Anda belum ditugaskan ke unit mana pun. Hubungi admin agar unit Anda ditugaskan.'
+                        : null)
                     ->columnSpan(3)
                     ->live(),
 

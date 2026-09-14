@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Enums\SettingKey;
+use App\Filament\Admin\Resources\UnitResource;
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Models\Book;
 use App\Models\IndicatorUnitMapping;
@@ -23,6 +24,7 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 
@@ -98,6 +100,12 @@ class FiguraMutu extends Page implements HasForms
                     ->placeholder('Pilih unit...')
                     ->searchable()
                     ->options(Unit::where('is_active', true)->orderBy('name')->pluck('name', 'id'))
+                    ->helperText(fn () => Unit::where('is_active', true)->exists()
+                        ? null
+                        : new HtmlString(
+                            'Tidak ada unit aktif. Unit baru dibuat nonaktif sampai punya PIC dan indikator yang dipetakan di buku aktif. '
+                            .'<a href="'.UnitResource::getUrl('index').'" class="font-medium underline">Buka Daftar Unit</a> untuk melengkapinya.'
+                        ))
                     ->columnSpan(3)
                     ->live(),
 
@@ -168,7 +176,28 @@ class FiguraMutu extends Page implements HasForms
     public function refresh(): void
     {
         $this->refreshKey++;
-        unset($this->indicatorRows, $this->selectedUnit);
+        unset($this->indicatorRows, $this->selectedUnit, $this->backgroundPreview);
+    }
+
+    #[Computed]
+    public function backgroundPreview(): ?string
+    {
+        return self::backgroundDataUri();
+    }
+
+    public static function backgroundDataUri(): ?string
+    {
+        $path = Setting::get(SettingKey::FiguraMutuBg);
+        if (! $path) {
+            return null;
+        }
+
+        $disk = Storage::disk('local');
+        if (! $disk->exists($path)) {
+            return null;
+        }
+
+        return 'data:'.($disk->mimeType($path) ?: 'image/png').';base64,'.base64_encode($disk->get($path));
     }
 
     protected function getHeaderActions(): array
@@ -204,17 +233,16 @@ class FiguraMutu extends Page implements HasForms
                     $fields = [];
 
                     if ($hasBg) {
-                        $bgPath = Setting::get(SettingKey::FiguraMutuBg);
-                        $url = Storage::disk('public')->url($bgPath);
                         $fields[] = View::make('filament.schemas.figura-bg-image')
-                            ->viewData(['url' => $url]);
+                            ->viewData(['url' => self::backgroundDataUri()]);
                     }
 
                     $fields[] = FileUpload::make('bg_image')
                         ->label($hasBg ? 'Ganti dengan Gambar Baru' : 'Gambar Background PDF')
                         ->helperText('PNG/JPG/WEBP portrait, maks 3 MB. Gambar menjadi frame halaman penuh di belakang konten.')
                         ->image()
-                        ->disk('public')
+                        ->disk('local')
+                        ->visibility('private')
                         ->directory('figura-mutu')
                         ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                         ->maxSize(3072)
@@ -226,7 +254,7 @@ class FiguraMutu extends Page implements HasForms
                     if ($hasBg) {
                         $old = Setting::get(SettingKey::FiguraMutuBg);
                         if ($old) {
-                            Storage::disk('public')->delete($old);
+                            Storage::disk('local')->delete($old);
                         }
                     }
 
@@ -349,7 +377,7 @@ class FiguraMutu extends Page implements HasForms
                 ->action(function () {
                     $setting = Setting::where('key', SettingKey::FiguraMutuBg->value)->first();
                     if ($setting) {
-                        Storage::disk('public')->delete($setting->value);
+                        Storage::disk('local')->delete($setting->value);
                         $setting->delete();
                     }
                     Notification::make()->title('Background Figura Mutu dihapus')->duration(3000)->success()->send();
