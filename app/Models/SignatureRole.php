@@ -30,13 +30,28 @@ class SignatureRole extends Model
         return static::where('slot', $slot)->where('applies_to', $appliesTo)->first();
     }
 
-    /** Returns all slots applicable to a given export type, ordered by sort_order. */
+    /**
+     * Returns all slots applicable to a given export type, ordered by sort_order.
+     *
+     * Uniqueness is only (slot, applies_to), so one slot code can exist twice:
+     * once scoped to this export type and once as the catch-all "all". Both used
+     * to be returned, and since ExportSignature is keyed on (export_id, slot),
+     * which one survived depended on row order and could ask the wrong official
+     * to sign. The narrower row wins, because choosing a specific type is an
+     * explicit override of the catch-all.
+     */
     public static function forExportType(string $type): Collection
     {
-        return static::with('user')
+        $roles = static::with('user')
             ->where(fn ($q) => $q->where('applies_to', $type)->orWhere('applies_to', 'all'))
             ->orderBy('sort_order')
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->sortBy(fn (self $role) => $role->applies_to === 'all' ? 1 : 0)
+            ->unique('slot')
+            ->sortBy([['sort_order', 'asc'], ['id', 'asc']])
+            ->values();
+
+        return new Collection($roles->all());
     }
 }
