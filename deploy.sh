@@ -132,6 +132,20 @@ else
     "${COMPOSE[@]}" up -d
 fi
 
+# Konfigurasi nginx di-bind-mount dari repo, jadi `up -d` tidak melihatnya
+# sebagai perubahan dan membiarkan container lama berjalan dengan konfigurasi
+# yang sudah dibaca saat start. Perubahan seperti batas ukuran unggahan akan
+# tampak sudah ter-deploy padahal belum aktif sama sekali.
+if "${COMPOSE[@]}" exec -T webserver nginx -t >/dev/null 2>&1; then
+    if "${COMPOSE[@]}" exec -T webserver nginx -s reload >/dev/null 2>&1; then
+        ok 'Konfigurasi nginx dimuat ulang'
+    else
+        warn 'Gagal memuat ulang nginx. Jalankan: '"${COMPOSE[*]}"' restart webserver'
+    fi
+else
+    fail 'Konfigurasi nginx tidak valid. Perubahan TIDAK dimuat dan container lama masih melayani.'
+fi
+
 # ─────────────────────────────────────────────────────────────────
 # 4. Tunggu sampai stabil
 # ─────────────────────────────────────────────────────────────────
@@ -178,6 +192,25 @@ if [ "$pending" -eq 0 ]; then
     ok 'Tidak ada migrasi tertunda'
 else
     warn "${pending} migrasi masih tertunda"
+    verify_failed=1
+fi
+
+# Batas unggah ada di dua lapisan yang keduanya menolak berkas SEBELUM aplikasi
+# melihatnya, tanpa menghasilkan pesan kesalahan di layar. Kalau salah satu
+# tertinggal di nilai lama, unggahan dokumen Kamus berhenti diam-diam dan tidak
+# ada yang bisa menghubungkannya dengan deploy ini.
+php_upload="$("${COMPOSE[@]}" exec -T app php -r 'echo (int) ini_get("upload_max_filesize");' 2>/dev/null | tr -dc '0-9' || echo 0)"
+if [ "${php_upload:-0}" -ge 12 ]; then
+    ok "Batas unggah PHP ${php_upload}M"
+else
+    warn "Batas unggah PHP ${php_upload}M, seharusnya minimal 12M. Image belum di-build ulang."
+    verify_failed=1
+fi
+
+if "${COMPOSE[@]}" exec -T webserver grep -qE 'client_max_body_size[[:space:]]+(1[2-9]|[2-9][0-9])M' /etc/nginx/conf.d/default.conf 2>/dev/null; then
+    ok 'Batas unggah nginx memadai'
+else
+    warn 'Batas unggah nginx masih di bawah 12M. Unggahan Kamus akan ditolak tanpa pesan.'
     verify_failed=1
 fi
 
