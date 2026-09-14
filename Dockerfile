@@ -24,9 +24,16 @@ WORKDIR /var/www
 #
 # realpath_cache dinaikkan karena alasan yang sama: resolusi path adalah
 # operasi yang paling mahal di 9p, dan Filament menyentuh ribuan file.
+#
+# upload_max_filesize/post_max_size: default PHP 2M/8M menolak unggahan Kamus
+# (cover, lembar pengesahan, peraturan direktur) yang divalidasi aplikasi
+# sampai 10 MB. PHP membuang berkasnya sebelum Laravel melihatnya, jadi tidak
+# ada pesan kesalahan sama sekali dan unggahan tampak berhenti begitu saja.
 RUN { \
       echo 'memory_limit=512M'; \
       echo 'max_execution_time=120'; \
+      echo 'upload_max_filesize=12M'; \
+      echo 'post_max_size=13M'; \
       echo 'opcache.enable=1'; \
       echo 'opcache.memory_consumption=256'; \
       echo 'opcache.interned_strings_buffer=16'; \
