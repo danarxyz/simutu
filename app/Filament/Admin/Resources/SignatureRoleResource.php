@@ -11,6 +11,8 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -41,20 +43,40 @@ class SignatureRoleResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('slot')
-                ->label('Kode Slot')
-                ->helperText('Identifier unik, huruf kecil + underscore. Contoh: verifikasi, mengetahui, direktur')
+            Select::make('slot')
+                ->label('Peran Tanda Tangan')
+                ->helperText('Menentukan kotak tanda tangan di PDF. Kotak "Disusun Oleh" (Ka. Unit) terisi otomatis, tidak perlu ditambahkan di sini.')
+                ->options(fn (?SignatureRole $record): array => static::slotOptions($record))
                 ->required()
-                ->maxLength(20)
-                ->regex('/^[a-z_]+$/')
-                ->unique(ignoreRecord: true, modifyRuleUsing: fn ($rule, $get) => $rule->where('applies_to', $get('applies_to'))
-                ),
+                ->live()
+                ->afterStateUpdated(function (?string $state, Get $get, Set $set): void {
+                    $default = SignatureRole::ROLES[$state]['default_jabatan'] ?? null;
+                    $current = $get('label_jabatan');
 
-            TextInput::make('label_jabatan')
-                ->label('Label Jabatan')
-                ->helperText('Teks yang muncul di dokumen PDF. Contoh: Ka. Komite Mutu')
+                    // Isi jabatan bawaan hanya bila kosong atau masih bawaan peran lain,
+                    // supaya jabatan yang sudah diketik admin tidak tertimpa.
+                    if ($default && (blank($current) || in_array($current, array_column(SignatureRole::ROLES, 'default_jabatan'), true))) {
+                        $set('label_jabatan', $default);
+                    }
+                })
+                ->unique(ignoreRecord: true, modifyRuleUsing: fn ($rule, $get) => $rule->where('applies_to', $get('applies_to'))
+                )
+                ->validationMessages([
+                    'unique' => 'Peran ini sudah diatur untuk dokumen yang sama. Ubah baris yang sudah ada, atau pilih dokumen lain.',
+                ]),
+
+            Select::make('applies_to')
+                ->label('Berlaku untuk Dokumen')
+                ->helperText('Pilih "Semua dokumen", kecuali ada dokumen yang butuh pejabat berbeda untuk peran yang sama.')
+                ->options([
+                    'all' => 'Semua dokumen (laporan & kamus)',
+                    'unit' => 'Laporan Unit saja',
+                    'rs' => 'Laporan RS saja',
+                    'kamus_rs' => 'Kamus RS saja',
+                    'kamus_unit' => 'Kamus Unit saja',
+                ])
                 ->required()
-                ->maxLength(50),
+                ->default('all'),
 
             Select::make('user_id')
                 ->label('Pejabat Saat Ini')
@@ -69,27 +91,12 @@ class SignatureRoleResource extends Resource
                 ->searchable()
                 ->required(),
 
-            Select::make('applies_to')
-                ->label('Berlaku untuk Tipe Laporan')
-                ->options([
-                    'all' => 'Semua dokumen (laporan & kamus)',
-                    'unit' => 'Laporan Unit saja',
-                    'rs' => 'Laporan RS saja',
-                    'kamus_rs' => 'Kamus RS saja',
-                    'kamus_unit' => 'Kamus Unit saja',
-                ])
+            TextInput::make('label_jabatan')
+                ->label('Label Jabatan')
+                ->helperText('Teks jabatan yang tercetak di PDF. Terisi otomatis saat memilih peran; pilih dari saran atau ketik sendiri.')
+                ->datalist(fn (): array => static::jabatanSuggestions())
                 ->required()
-                ->default('all'),
-
-            TextInput::make('sort_order')
-                ->label('Urutan Tampil')
-                ->helperText('Urutan di dokumen PDF (kiri ke kanan). Lebih kecil = lebih kiri. Duplikat diurutkan berdasarkan urutan pembuatan.')
-                ->numeric()
-                ->integer()
-                ->minValue(0)
-                ->maxValue(255)
-                ->default(0)
-                ->required(),
+                ->maxLength(50),
         ]);
     }
 
@@ -97,8 +104,11 @@ class SignatureRoleResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('sort_order')->label('#')->sortable()->width('50px'),
-                TextColumn::make('slot')->label('Kode Slot')->badge()->color('gray'),
+                TextColumn::make('slot')
+                    ->label('Peran')
+                    ->badge()
+                    ->color(fn (string $state) => isset(SignatureRole::ROLES[$state]) ? 'gray' : 'danger')
+                    ->formatStateUsing(fn (string $state) => SignatureRole::ROLES[$state]['label'] ?? $state.' (tidak tercetak)'),
                 TextColumn::make('label_jabatan')->label('Jabatan')->searchable(),
                 TextColumn::make('user.name')->label('Pejabat Saat Ini')->searchable(),
                 TextColumn::make('applies_to')
@@ -145,6 +155,39 @@ class SignatureRoleResource extends Resource
                     ->button()
                     ->visible(fn () => ! static::hasEligibleSigners()),
             ]);
+    }
+
+    /**
+     * Only roles the PDF templates print are offered. A row saved earlier with a
+     * free-typed code stays selectable on its edit page, flagged, so the admin
+     * can open it and switch it to a printed role instead of hitting a blank select.
+     *
+     * @return array<string, string>
+     */
+    protected static function slotOptions(?SignatureRole $record = null): array
+    {
+        $options = collect(SignatureRole::ROLES)
+            ->mapWithKeys(fn (array $role, string $slot) => [$slot => "{$role['label']} ({$role['position']})"])
+            ->all();
+
+        if ($record && ! isset($options[$record->slot])) {
+            $options[$record->slot] = $record->slot.' (tidak tercetak di PDF, pilih peran lain)';
+        }
+
+        return $options;
+    }
+
+    /** @return array<int, string> */
+    protected static function jabatanSuggestions(): array
+    {
+        return collect(SignatureRole::ROLES)
+            ->pluck('default_jabatan')
+            ->merge(SignatureRole::query()->distinct()->pluck('label_jabatan'))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
     }
 
     /**

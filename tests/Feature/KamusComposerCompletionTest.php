@@ -300,9 +300,46 @@ class KamusComposerCompletionTest extends TestCase
         ))->render();
 
         $this->assertStringContainsString($indicator->judul_indikator, $html);
-        $this->assertStringContainsString('D. Indikator Mutu Unit IGD', $html);
+        // Tanpa IMP-RS & IMP-Unit, huruf bab harus berurutan: A (INM) lalu B (Unit).
+        $this->assertStringContainsString('A. Indikator Mutu Nasional (INM)', $html);
+        $this->assertStringContainsString('B. Indikator Mutu Unit IGD', $html);
+        $this->assertStringNotContainsString('D. Indikator Mutu Unit IGD', $html);
+        $this->assertStringNotContainsString('Indikator Mutu Prioritas Rumah Sakit', $html);
         $this->assertStringNotContainsString('PERATURAN DIREKTUR UNIT', $html);
         $this->assertStringNotContainsString('Lembar Pengesahan', $html);
+    }
+
+    public function test_kamus_unit_pdf_huruf_bab_mengikuti_kategori_yang_dimiliki_unit(): void
+    {
+        $unit = Unit::factory()->create(['name' => 'Farmasi', 'is_active' => true]);
+        $this->mapIndicatorToUnit($this->book, $unit, ['layer' => 'nasional']);
+        $this->mapIndicatorToUnit($this->book, $unit, ['layer' => 'prioritas_unit']);
+        $this->mapIndicatorToUnit($this->book, $unit, ['layer' => 'unit']);
+
+        $html = view('exports.kamus-unit-pdf', array_merge(
+            app(KamusService::class)->buildUnitData($this->book, $unit),
+            [
+                'signers' => collect(),
+                'manualSections' => [],
+                'generatedAt' => now()->format('d/m/Y H:i'),
+            ],
+        ))->render();
+
+        // Tanpa IMP-RS: A INM, B langsung IMP-Unit, C Indikator Unit — di daftar isi dan di judul bab.
+        $expected = [
+            'A. Indikator Mutu Nasional (INM)',
+            'B. Indikator Mutu Prioritas Unit Pelayanan (IMP-Unit)',
+            'C. Indikator Mutu Unit Farmasi',
+        ];
+
+        foreach ($expected as $heading) {
+            $this->assertSame(2, substr_count($html, $heading), "Judul '{$heading}' harus muncul di daftar isi dan di isi.");
+        }
+
+        $this->assertLessThan(strpos($html, $expected[1]), strpos($html, $expected[0]));
+        $this->assertLessThan(strpos($html, $expected[2]), strpos($html, $expected[1]));
+        $this->assertStringNotContainsString('Indikator Mutu Prioritas Rumah Sakit', $html);
+        $this->assertStringNotContainsString('D. Indikator', $html);
     }
 
     /**

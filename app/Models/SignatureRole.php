@@ -12,6 +12,27 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['slot', 'user_id', 'label_jabatan', 'sort_order', 'applies_to', 'active_since'])]
 class SignatureRole extends Model
 {
+    /**
+     * Peran yang benar-benar dicetak template PDF (laporan-unit-ttd, laporan-rs-pdf,
+     * kamus-rs-pdf) pada posisi tetap. Kode lain tetap membuat ExportSignature dan
+     * masuk Antrian TTD, tetapi tidak pernah tercetak, jadi form hanya menawarkan
+     * peran ini. Slot "disusun_oleh" diisi otomatis dari PJ unit saat ekspor.
+     */
+    public const ROLES = [
+        'verifikasi' => [
+            'label' => 'Verifikasi',
+            'position' => 'kotak kiri',
+            'sort_order' => 1,
+            'default_jabatan' => 'Ketua Komite Mutu (PMKP)',
+        ],
+        'mengetahui' => [
+            'label' => 'Mengetahui',
+            'position' => 'kotak tengah',
+            'sort_order' => 2,
+            'default_jabatan' => 'Direktur RS Prima Medika',
+        ],
+    ];
+
     protected function casts(): array
     {
         return [

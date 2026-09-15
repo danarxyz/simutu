@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources\SignatureRoleResource\Pages;
 
 use App\Filament\Admin\Resources\SignatureRoleResource;
 use App\Filament\Concerns\HasOrderedFormActions;
+use App\Models\SignatureRole;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateSignatureRole extends CreateRecord
@@ -22,6 +23,8 @@ class CreateSignatureRole extends CreateRecord
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $data['active_since'] = now();
+        // Urutan mengikuti posisi peran di PDF, bukan diinput manual.
+        $data['sort_order'] = SignatureRole::ROLES[$data['slot']]['sort_order'] ?? 0;
 
         return $data;
     }
