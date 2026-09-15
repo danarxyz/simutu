@@ -20,6 +20,8 @@ use App\Services\KamusUnitPdfService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -148,6 +150,36 @@ class KamusComposerCompletionTest extends TestCase
             'document_type' => 'cover',
             'status' => 'active',
             'original_name' => 'cover-unit.pdf',
+        ]);
+    }
+
+    public function test_kamus_unit_menerima_cover_dari_word_atau_canva(): void
+    {
+        Storage::fake('local');
+        Process::fake(function (PendingProcess $process) {
+            $output = $process->command[array_search('-o', $process->command, true) + 1];
+            copy(base_path('tests/Fixtures/minimal.pdf'), $output);
+
+            return Process::result();
+        });
+
+        $mappedUnit = Unit::factory()->create(['name' => 'ICU', 'is_active' => true]);
+        $this->mapIndicatorToUnit($this->book, $mappedUnit);
+        $file = UploadedFile::fake()->createWithContent('cover-icu.pdf', file_get_contents(base_path('tests/Fixtures/xref-stream.pdf')));
+
+        Livewire::actingAs($this->admin)
+            ->test(KamusUnitComposer::class, [
+                'bookId' => $this->book->id,
+                'unitId' => $mappedUnit->id,
+            ])
+            ->set('tmpCover', $file)
+            ->assertHasNoErrors('upload_cover')
+            ->assertSet('isReadyToPublish', true);
+
+        $this->assertDatabaseHas('book_kamus_documents', [
+            'unit_id' => $mappedUnit->id,
+            'document_type' => 'cover',
+            'page_count' => 1,
         ]);
     }
 

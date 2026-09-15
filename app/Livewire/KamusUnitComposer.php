@@ -11,6 +11,7 @@ use App\Models\Export;
 use App\Models\Unit;
 use App\Services\KamusService;
 use App\Services\KamusUnitPdfService;
+use App\Services\PdfNormalizer;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -25,7 +26,6 @@ use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Livewire\WithFileUploads;
-use setasign\Fpdi\Fpdi;
 
 class KamusUnitComposer extends Component
 {
@@ -231,7 +231,7 @@ class KamusUnitComposer extends Component
             return;
         }
 
-        if (! $this->isValidPdf($tmpFile->getRealPath())) {
+        if (app(PdfNormalizer::class)->ensureReadable($tmpFile->getRealPath()) === null) {
             $this->addError('upload_cover', 'Cover gagal diunggah. File harus berupa PDF yang dapat dibuka.');
             $this->tmpCover = null;
 
@@ -265,7 +265,7 @@ class KamusUnitComposer extends Component
             return;
         }
 
-        $pageCount = $this->countPdfPages($this->tmpCover->getRealPath());
+        $pageCount = app(PdfNormalizer::class)->ensureReadable($this->tmpCover->getRealPath());
         $storagePath = $this->buildStoragePath();
 
         Storage::disk('local')->putFileAs(dirname($storagePath), $this->tmpCover, basename($storagePath));
@@ -295,7 +295,7 @@ class KamusUnitComposer extends Component
 
     private function processUpload($tmpFile): void
     {
-        $pageCount = $this->countPdfPages($tmpFile->getRealPath());
+        $pageCount = app(PdfNormalizer::class)->ensureReadable($tmpFile->getRealPath());
         $storagePath = $this->buildStoragePath();
 
         Storage::disk('local')->putFileAs(dirname($storagePath), $tmpFile, basename($storagePath));
@@ -329,26 +329,6 @@ class KamusUnitComposer extends Component
         $filename = now()->format('Ymd-His').'-'.$uuid8.'.pdf';
 
         return "kamus/documents/{$this->bookId}/unit/{$this->selectedUnitId}/cover/{$filename}";
-    }
-
-    private function isValidPdf(string $filePath): bool
-    {
-        try {
-            (new Fpdi)->setSourceFile($filePath);
-
-            return true;
-        } catch (\Throwable) {
-            return false;
-        }
-    }
-
-    private function countPdfPages(string $filePath): ?int
-    {
-        try {
-            return (new Fpdi)->setSourceFile($filePath);
-        } catch (\Throwable) {
-            return null;
-        }
     }
 
     public function previewGabungan(): void

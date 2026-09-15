@@ -291,6 +291,16 @@ else
     verify_failed=1
 fi
 
+# PDF dari Word/Canva hanya bisa diterima setelah ditulis ulang Ghostscript
+# (PdfNormalizer). Tanpa gs, unggahan cover kembali ditolak sebagai "PDF yang
+# tidak dapat dibuka" padahal berkasnya utuh.
+if "${COMPOSE[@]}" exec -T app gs --version >/dev/null 2>&1; then
+    ok 'Ghostscript tersedia untuk unggahan Kamus'
+else
+    warn 'Ghostscript tidak ada di container. Cover/pengesahan dari Word atau Canva akan ditolak.'
+    verify_failed=1
+fi
+
 http_port="$(grep -E '^HTTP_PORT=' .env | cut -d= -f2- | tr -d '\r' || true)"
 http_port="${http_port:-8014}"
 

@@ -10,6 +10,7 @@ use App\Models\BookKamusDocument;
 use App\Models\Export;
 use App\Services\KamusPdfAssembler;
 use App\Services\KamusService;
+use App\Services\PdfNormalizer;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -23,7 +24,6 @@ use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Livewire\WithFileUploads;
-use setasign\Fpdi\Fpdi;
 
 class KamusRsAssemblyPanel extends Component
 {
@@ -166,7 +166,7 @@ class KamusRsAssemblyPanel extends Component
             return;
         }
 
-        if (! $this->isValidPdf($tmpFile->getRealPath())) {
+        if (app(PdfNormalizer::class)->ensureReadable($tmpFile->getRealPath()) === null) {
             $this->addError('upload_'.$type, $this->errorMsg($type));
             $this->clearTmp($type);
 
@@ -201,7 +201,7 @@ class KamusRsAssemblyPanel extends Component
             return;
         }
 
-        $pageCount = $this->countPdfPages($tmpFile->getRealPath());
+        $pageCount = app(PdfNormalizer::class)->ensureReadable($tmpFile->getRealPath());
         $storagePath = $this->buildStoragePath($this->replacingType);
 
         Storage::disk('local')->putFileAs(dirname($storagePath), $tmpFile, basename($storagePath));
@@ -285,7 +285,7 @@ class KamusRsAssemblyPanel extends Component
 
     private function processUpload(string $type, $tmpFile): void
     {
-        $pageCount = $this->countPdfPages($tmpFile->getRealPath());
+        $pageCount = app(PdfNormalizer::class)->ensureReadable($tmpFile->getRealPath());
         $storagePath = $this->buildStoragePath($type);
 
         Storage::disk('local')->putFileAs(dirname($storagePath), $tmpFile, basename($storagePath));
@@ -317,26 +317,6 @@ class KamusRsAssemblyPanel extends Component
         $filename = now()->format('Ymd-His').'-'.$uuid8.'.pdf';
 
         return "kamus/documents/{$this->bookId}/rs/{$type}/{$filename}";
-    }
-
-    private function isValidPdf(string $filePath): bool
-    {
-        try {
-            (new Fpdi)->setSourceFile($filePath);
-
-            return true;
-        } catch (\Throwable) {
-            return false;
-        }
-    }
-
-    private function countPdfPages(string $filePath): ?int
-    {
-        try {
-            return (new Fpdi)->setSourceFile($filePath);
-        } catch (\Throwable) {
-            return null;
-        }
     }
 
     private function clearTmp(string $type): void

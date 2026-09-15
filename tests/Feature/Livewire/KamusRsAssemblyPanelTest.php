@@ -9,6 +9,8 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -114,6 +116,57 @@ class KamusRsAssemblyPanelTest extends TestCase
         Livewire::actingAs($manajemen)
             ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
             ->assertSet('isReadOnly', true);
+    }
+
+    public function test_cover_saved_with_cross_reference_streams_is_normalised_and_accepted(): void
+    {
+        // PDF dari Word, Canva, atau alat kompres ditolak parser gratis FPDI.
+        // Ghostscript dipalsukan di sini supaya test tidak bergantung pada binernya.
+        Process::fake(function (PendingProcess $process) {
+            $output = $process->command[array_search('-o', $process->command, true) + 1];
+            copy(base_path('tests/Fixtures/minimal.pdf'), $output);
+
+            return Process::result();
+        });
+        $file = UploadedFile::fake()->createWithContent('COVER KAMUS PROFIL MUTU 2026.pdf', file_get_contents(base_path('tests/Fixtures/xref-stream.pdf')));
+
+        Livewire::actingAs($this->admin)
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->set('tmpCover', $file)
+            ->assertHasNoErrors('upload_cover');
+
+        $this->assertDatabaseHas('book_kamus_documents', [
+            'book_id' => $this->book->id,
+            'document_type' => 'cover',
+            'status' => 'active',
+            'page_count' => 1,
+        ]);
+        Process::assertRan(fn (PendingProcess $process) => $process->command[0] === 'gs');
+    }
+
+    public function test_readable_pdf_is_stored_without_calling_ghostscript(): void
+    {
+        Process::fake();
+        $file = UploadedFile::fake()->createWithContent('cover.pdf', file_get_contents(base_path('tests/Fixtures/minimal.pdf')));
+
+        Livewire::actingAs($this->admin)
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->set('tmpCover', $file);
+
+        Process::assertNothingRan();
+    }
+
+    public function test_pdf_that_cannot_be_repaired_is_still_rejected(): void
+    {
+        Process::fake(['*' => Process::result(errorOutput: 'Unrecoverable error', exitCode: 1)]);
+        $file = UploadedFile::fake()->createWithContent('rusak.pdf', '%PDF-1.7 terpotong');
+
+        Livewire::actingAs($this->admin)
+            ->test(KamusRsAssemblyPanel::class, ['bookId' => $this->book->id])
+            ->set('tmpApproval', $file)
+            ->assertHasErrors('upload_approval');
+
+        $this->assertDatabaseMissing('book_kamus_documents', ['document_type' => 'approval']);
     }
 
     private function makeDoc(string $type): BookKamusDocument
