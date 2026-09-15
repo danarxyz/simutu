@@ -56,7 +56,11 @@ class PemetaanMatrix extends Component
     #[Computed]
     public function units(): Collection
     {
-        return Unit::where('is_active', true)->orderBy('name')->get();
+        // Unit nonaktif ikut tampil. Unit baru selalu dibuat nonaktif dan baru
+        // boleh diaktifkan setelah punya pemetaan (ADR-022), sementara EditUnit
+        // mengarahkan admin ke matrix ini. Menyembunyikannya membuat unit baru
+        // tidak pernah bisa dipetakan dari sini.
+        return Unit::orderByDesc('is_active')->orderBy('name')->get();
     }
 
     #[Computed]

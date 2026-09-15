@@ -147,6 +147,9 @@
                                 <div class="flex flex-col items-center gap-0.5">
                                     <span class="font-bold">{{ $unit->code }}</span>
                                     <span class="font-normal text-gray-500 dark:text-gray-400 leading-tight max-w-24 truncate" title="{{ $unit->name }}">{{ $unit->name }}</span>
+                                    @unless ($unit->is_active)
+                                        <span class="text-[10px] font-medium uppercase tracking-wide text-gray-400">Nonaktif</span>
+                                    @endunless
                                 </div>
                             </th>
                         @endforeach

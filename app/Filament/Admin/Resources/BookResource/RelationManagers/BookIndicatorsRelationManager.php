@@ -190,10 +190,17 @@ class BookIndicatorsRelationManager extends RelationManager
                     ->form([
                         CheckboxList::make('unit_ids')
                             ->label('Unit yang dipetakan')
+                            // Unit nonaktif tetap ditawarkan: pemetaan adalah syarat
+                            // mengaktifkannya (ADR-022). Tanpa ini unit baru tidak ada di
+                            // daftar sama sekali, sehingga tidak pernah bisa dipetakan dari
+                            // sini padahal EditUnit menolak aktivasi sampai ia dipetakan.
                             ->options(
-                                Unit::where('is_active', true)
+                                Unit::orderByDesc('is_active')
                                     ->orderBy('name')
-                                    ->pluck('name', 'id')
+                                    ->get(['id', 'name', 'is_active'])
+                                    ->mapWithKeys(fn (Unit $unit): array => [
+                                        $unit->id => $unit->is_active ? $unit->name : "{$unit->name} (nonaktif)",
+                                    ])
                                     ->toArray()
                             )
                             ->bulkToggleable()

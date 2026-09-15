@@ -74,18 +74,22 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                         Select::make('unit_id')
                             ->label('Unit')
                             ->options(function () {
-                                return Unit::where('is_active', true)
+                                // Unit nonaktif ikut ditawarkan: unit baru baru bisa
+                                // diaktifkan setelah punya pemetaan (ADR-022).
+                                return Unit::query()
                                     ->withCount(['mappings as indicator_count' => fn ($q) => $q
                                         ->when($this->selectedBookId, fn ($q) => $q->whereHas('bookIndicator', fn ($q2) => $q2->where('book_id', $this->selectedBookId)
                                         )
                                         ),
                                     ])
+                                    ->orderByDesc('is_active')
                                     ->orderBy('name')
                                     ->get()
                                     ->mapWithKeys(fn (Unit $unit) => [
-                                        $unit->id => $unit->indicator_count > 0
+                                        $unit->id => ($unit->indicator_count > 0
                                             ? "{$unit->name} — {$unit->indicator_count} indikator"
-                                            : "{$unit->name} — belum dipetakan",
+                                            : "{$unit->name} — belum dipetakan")
+                                            .($unit->is_active ? '' : ' (nonaktif)'),
                                     ]);
                             })
                             ->searchable()
