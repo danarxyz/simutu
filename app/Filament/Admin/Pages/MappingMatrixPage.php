@@ -189,7 +189,8 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                             // Auto-create BookIndicator with snapshot if not exists
                             $bookIndicator = BookIndicator::firstOrCreate(
                                 ['book_id' => $this->selectedBookId, 'indicator_id' => $indicatorId],
-                                ['snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR)],
+                                // Di-cast 'array' oleh model; jangan json_encode sendiri.
+                                ['snapshot_data' => $indicator->toArray()],
                             );
 
                             IndicatorUnitMapping::firstOrCreate([

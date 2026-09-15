@@ -88,7 +88,7 @@ class BookResourceTest extends TestCase
         $bookIndicator = BookIndicator::create([
             'book_id' => $book->id,
             'indicator_id' => $indicator->id,
-            'snapshot_data' => json_encode($indicator->toArray()),
+            'snapshot_data' => $indicator->toArray(),
         ]);
         IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
@@ -109,7 +109,7 @@ class BookResourceTest extends TestCase
         $bookIndicator = BookIndicator::create([
             'book_id' => $book->id,
             'indicator_id' => $indicator->id,
-            'snapshot_data' => json_encode($indicator->toArray()),
+            'snapshot_data' => $indicator->toArray(),
         ]);
         IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
@@ -166,7 +166,7 @@ class BookResourceTest extends TestCase
         $bookIndicator = BookIndicator::create([
             'book_id' => $book->id,
             'indicator_id' => $indicator->id,
-            'snapshot_data' => json_encode($indicator->toArray()),
+            'snapshot_data' => $indicator->toArray(),
         ]);
         IndicatorUnitMapping::create([
             'book_indicator_id' => $bookIndicator->id,
@@ -379,6 +379,9 @@ class BookResourceTest extends TestCase
             ->assertHasNoTableActionErrors();
 
         $this->assertSame(1, $targetBook->bookIndicators()->count());
+        // Snapshot hasil salin harus tetap array; string JSON membuat semua
+        // pembaca $snapshot['judul_indikator'] gagal.
+        $this->assertSame($indicator->judul_indikator, $targetBook->bookIndicators()->first()->snapshot_data['judul_indikator']);
         $this->assertSame(
             0,
             IndicatorUnitMapping::whereIn(

@@ -407,7 +407,10 @@ class BookResource extends Resource
                 $targetBI = BookIndicator::create([
                     'book_id' => $target->id,
                     'indicator_id' => $indicator->id,
-                    'snapshot_data' => json_encode($indicator->toArray(), JSON_THROW_ON_ERROR),
+                    // Kolom ini di-cast 'array'; json_encode di sini membuatnya
+                    // tersimpan sebagai string JSON, dan setiap pembaca
+                    // $snapshot['judul_indikator'] berhenti dengan TypeError.
+                    'snapshot_data' => $indicator->toArray(),
                 ]);
                 $targetBIId = $targetBI->id;
                 $existingTargetBIMap->put($indicator->id, $targetBIId);
