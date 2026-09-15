@@ -11,6 +11,7 @@ use App\Models\Indicator;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -65,6 +66,25 @@ class IndicatorResourceTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas('indicators', ['judul_indikator' => 'Kepatuhan Identifikasi Pasien']);
+    }
+
+    public function test_longest_texts_the_form_accepts_fit_their_columns(): void
+    {
+        // Postgres menolak isian di atas varchar(255) dengan galat umum, tapi sqlite
+        // tidak menegakkan panjang varchar sama sekali. Yang bisa dijaga di sini
+        // adalah tipe kolomnya.
+        foreach (['formula', 'besar_sample', 'cara_pengambilan_sample'] as $column) {
+            $this->assertSame('text', Schema::getColumnType('indicators', $column), "Kolom {$column} harus text.");
+        }
+
+        $indicator = Indicator::factory()->create([
+            'satuan_pengukur' => 'persentase',
+            'numerator' => str_repeat('n', 250),
+            'denominator' => str_repeat('d', 250),
+        ]);
+
+        // 250 + " / " + 250 + " × 100%"
+        $this->assertSame(510, mb_strlen($indicator->fresh()->formula));
     }
 
     public function test_judul_and_definisi_are_required(): void
@@ -348,6 +368,51 @@ class IndicatorResourceTest extends TestCase
             ->set('data.judul_indikator', 'Kepatuhan Kebersihan Tangan')
             ->call('create')
             ->assertHasFormErrors(['judul_indikator']);
+    }
+
+    public function test_title_differing_only_in_letter_case_is_rejected(): void
+    {
+        Indicator::factory()->create([
+            'judul_indikator' => 'Kepatuhan Kebersihan Tangan',
+            'draft_data' => null,
+        ]);
+
+        Livewire::test(CreateIndicator::class)
+            ->set('data.judul_indikator', 'Kepatuhan kebersihan tangan ')
+            ->call('create')
+            ->assertHasFormErrors(['judul_indikator']);
+    }
+
+    public function test_editing_an_indicator_may_change_the_case_of_its_own_title(): void
+    {
+        $indicator = Indicator::factory()->create(['judul_indikator' => 'Kepatuhan kebersihan tangan']);
+
+        Livewire::test(EditIndicator::class, ['record' => $indicator->getRouteKey()])
+            ->set('data.judul_indikator', 'Kepatuhan Kebersihan Tangan')
+            ->call('save')
+            ->assertHasNoFormErrors(['judul_indikator']);
+    }
+
+    public function test_collection_method_outside_the_standard_options_is_accepted(): void
+    {
+        // Kamus profil 2026 memakai "SIMRS Farmasi", "Sertifikasi", dan sejenisnya.
+        Livewire::test(CreateIndicator::class)
+            ->set('data.metode_pengumpulan_data', 'SIMRS Farmasi')
+            ->call('create')
+            ->assertHasNoFormErrors(['metode_pengumpulan_data']);
+    }
+
+    public function test_daily_and_semester_reporting_periods_are_accepted(): void
+    {
+        Livewire::test(CreateIndicator::class)
+            ->set('data.periode_analisa_dan_pelaporan', ['harian', 'bulanan', 'semesteran', 'tahunan'])
+            ->call('create')
+            ->assertHasNoErrors([
+                'data.periode_analisa_dan_pelaporan.0',
+                'data.periode_analisa_dan_pelaporan.1',
+                'data.periode_analisa_dan_pelaporan.2',
+                'data.periode_analisa_dan_pelaporan.3',
+            ]);
     }
 
     public function test_unfinished_drafts_are_hidden_from_the_indicator_list(): void

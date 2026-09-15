@@ -30,7 +30,7 @@
             'harian' => 'Harian', 'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan',
             'semesteran' => 'Semesteran', 'tahunan' => 'Tahunan',
         ],
-        'periode_analisa_dan_pelaporan' => ['bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan'],
+        'periode_analisa_dan_pelaporan' => ['harian' => 'Harian', 'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'semesteran' => 'Semesteran', 'tahunan' => 'Tahunan'],
         'penyajian_data' => ['tabel' => 'Tabel', 'run_chart' => 'Run Chart', 'bar_chart' => 'Bar Chart', 'pie_chart' => 'Pie Chart'],
     ];
 

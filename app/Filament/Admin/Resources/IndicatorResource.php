@@ -6,6 +6,7 @@ use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\IndicatorResource\Pages;
 use App\Models\Indicator;
 use App\Models\User;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -194,7 +195,10 @@ class IndicatorResource extends Resource
                             if (! $state) {
                                 return '—';
                             }
-                            $labels = ['bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan'];
+                            $labels = [
+                                'harian' => 'Harian', 'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan',
+                                'semesteran' => 'Semesteran', 'tahunan' => 'Tahunan',
+                            ];
                             $arr = is_array($state) ? $state : [$state];
 
                             return implode(', ', array_map(fn ($v) => $labels[$v] ?? ucfirst($v), $arr));
@@ -232,12 +236,22 @@ class IndicatorResource extends Resource
                                 // penyimpanan final ditolak dengan "sudah digunakan" yang menunjuk
                                 // draft milik pengguna itu sendiri, dan tidak ada jalan keluar dari
                                 // layar tersebut.
-                                ->unique(
-                                    Indicator::class,
-                                    'judul_indikator',
-                                    ignoreRecord: true,
-                                    modifyRuleUsing: fn (Unique $rule) => $rule->whereNull('draft_data'),
-                                )
+                                //
+                                // Dibandingkan tanpa beda huruf besar/kecil. unique() biasa di
+                                // Postgres meloloskan "Kepatuhan kebersihan Tangan" di samping
+                                // "Kepatuhan Kebersihan Tangan", lalu keduanya masuk buku sebagai
+                                // dua indikator yang berbeda.
+                                ->rule(fn (?Indicator $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                                    $taken = Indicator::withTrashed()
+                                        ->whereNull('draft_data')
+                                        ->whereRaw('lower(judul_indikator) = ?', [mb_strtolower(trim((string) $value))])
+                                        ->when($record, fn (Builder $query) => $query->whereKeyNot($record->getKey()))
+                                        ->exists();
+
+                                    if ($taken) {
+                                        $fail('Judul Indikator sudah digunakan.');
+                                    }
+                                })
                                 ->placeholder('Contoh: Kepatuhan Kebersihan Tangan')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Judul resmi indikator sesuai kamus mutu.')
                                 ->live(onBlur: true),
@@ -273,7 +287,13 @@ class IndicatorResource extends Resource
                                 ->placeholder('Pilih Satuan Pengukur...')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Satuan hasil akhir capaian. Mayoritas indikator mutu memakai Persentase.'),
                             CheckboxList::make('periode_analisa_dan_pelaporan')->label('Periode Analisa & Pelaporan')
-                                ->options(['bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan', 'tahunan' => 'Tahunan'])
+                                // Harian dan Semesteran dipakai kamus profil 2026 (Kepuasan
+                                // Pasien, PPRA, SDM, Limbah, Marketing); tanpa keduanya
+                                // indikator itu tidak bisa disimpan sesuai kamus resminya.
+                                ->options([
+                                    'harian' => 'Harian', 'bulanan' => 'Bulanan', 'triwulanan' => 'Triwulanan',
+                                    'semesteran' => 'Semesteran', 'tahunan' => 'Tahunan',
+                                ])
                                 ->required()
                                 ->columns(['default' => 1, 'md' => 3])
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Pilih semua periode yang berlaku. Sesuai kamus indikator, umumnya Bulanan, Triwulanan, dan Tahunan.'),
@@ -477,13 +497,41 @@ class IndicatorResource extends Resource
 
                             // ── Metode & sumber ───────────────────────────────
                             Select::make('metode_pengumpulan_data')->label('Metode Pengumpulan')
-                                ->options([
-                                    'retrospektif' => 'Retrospektif',
-                                    'observasi' => 'Observasi',
-                                    'survei' => 'Survei',
-                                    'prospektif' => 'Prospektif',
-                                    'concurrent' => 'Concurrent',
+                                // Kamus resmi memakai metode di luar lima pilihan baku
+                                // ("SIMRS", "Sertifikasi", "Stock opname fisik di gudang").
+                                // Tanpa isian bebas, indikator itu ditolak sebagai "pilihan
+                                // tidak valid" dan tidak bisa disimpan sesuai kamusnya.
+                                ->options(function (Get $get): array {
+                                    $options = [
+                                        'retrospektif' => 'Retrospektif',
+                                        'observasi' => 'Observasi',
+                                        'survei' => 'Survei',
+                                        'prospektif' => 'Prospektif',
+                                        'concurrent' => 'Concurrent',
+                                    ];
+
+                                    $used = Indicator::whereNotNull('metode_pengumpulan_data')
+                                        ->whereNotIn('metode_pengumpulan_data', array_keys($options))
+                                        ->distinct()
+                                        ->pluck('metode_pengumpulan_data', 'metode_pengumpulan_data')
+                                        ->all();
+
+                                    $state = $get('metode_pengumpulan_data');
+                                    if (filled($state) && ! isset($options[$state])) {
+                                        $used[$state] = $state;
+                                    }
+
+                                    return $options + $used;
+                                })
+                                ->searchable()
+                                ->createOptionForm([
+                                    TextInput::make('name')
+                                        ->label('Metode Pengumpulan Lain')
+                                        ->required()
+                                        ->maxLength(255)
+                                        ->placeholder('Contoh: SIMRS, Review dokumen pengadaan'),
                                 ])
+                                ->createOptionUsing(fn (array $data): string => $data['name'])
                                 ->required()
                                 ->placeholder('Pilih Metode Pengumpulan...')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Retrospektif: review data lampau. Observasi: pengamatan langsung. Survei: kuesioner.')
