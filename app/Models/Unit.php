@@ -17,7 +17,7 @@ use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
-#[Fillable(['name', 'code', 'pic_user_id', 'is_active'])]
+#[Fillable(['name', 'code', 'pic_user_id', 'atasan_user_id', 'jabatan_atasan', 'is_active'])]
 class Unit extends Model
 {
     use HasFactory;
@@ -42,6 +42,15 @@ class Unit extends Model
     public function picUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'pic_user_id')->withTrashed();
+    }
+
+    /**
+     * Atasan langsung unit (Kabid atau Kabag) yang menandatangani kotak
+     * "Disetujui oleh" pada laporan mutu bulanan unit ini.
+     */
+    public function atasanUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'atasan_user_id')->withTrashed();
     }
 
     public function users(): BelongsToMany

@@ -312,6 +312,20 @@ class ExportHistory extends Page implements HasTable
                         ];
 
                         if ($isUnit) {
+                            $sections[] = Section::make('Disetujui Oleh')
+                                ->columns(2)
+                                ->schema([
+                                    Select::make('user_disetujui')
+                                        ->label('Penandatangan')
+                                        ->options($signerOptions)
+                                        ->default($existing->get('disetujui')?->user_id)
+                                        ->nullable()->searchable(),
+                                    TextInput::make('jabatan_disetujui')
+                                        ->label('Jabatan')
+                                        ->default($existing->get('disetujui')?->label_jabatan ?? 'Atasan Langsung')
+                                        ->required(),
+                                ]);
+
                             $sections[] = Section::make('Disusun Oleh')
                                 ->columns(2)
                                 ->schema([
@@ -338,6 +352,7 @@ class ExportHistory extends Page implements HasTable
                         ];
 
                         if ($isUnit) {
+                            $slots['disetujui'] = ['user_id' => $data['user_disetujui'] ?? null, 'label' => $data['jabatan_disetujui'] ?? 'Atasan Langsung'];
                             $slots['disusun_oleh'] = ['user_id' => $data['user_disusun_oleh'] ?? null, 'label' => $data['jabatan_disusun_oleh'] ?? 'Ka./Ko. Unit'];
                         }
 

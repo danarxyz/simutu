@@ -57,6 +57,25 @@ class UnitResourceTest extends TestCase
         $this->assertDatabaseHas('units', ['id' => $unit->id, 'name' => 'Baru']);
     }
 
+    public function test_admin_can_assign_atasan_langsung(): void
+    {
+        $unit = Unit::factory()->create(['name' => 'ICU', 'code' => 'ICU-2']);
+        $atasan = User::factory()->create(['name' => 'dr. Kabid Yanmed']);
+
+        Livewire::test(EditUnit::class, ['record' => $unit->getRouteKey()])
+            ->set('data.atasan_user_id', $atasan->id)
+            ->set('data.jabatan_atasan', 'Kabid Pelayanan Medik')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        // Dipakai untuk kotak "Disetujui oleh" di laporan bulanan unit ini.
+        $this->assertDatabaseHas('units', [
+            'id' => $unit->id,
+            'atasan_user_id' => $atasan->id,
+            'jabatan_atasan' => 'Kabid Pelayanan Medik',
+        ]);
+    }
+
     public function test_admin_can_soft_delete_unit(): void
     {
         $unit = Unit::factory()->create();

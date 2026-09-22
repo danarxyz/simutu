@@ -69,13 +69,13 @@
         page-break-inside: avoid; break-inside: avoid;
     }
     .ttd-row { display: flex; justify-content: space-between; }
-    .ttd-block { flex: 1; text-align: center; padding: 0 12px; font-size: 12px; }
+    .ttd-block { flex: 1; text-align: center; padding: 0 7px; font-size: 10.5px; }
     .ttd-block:not(:last-child) { border-right: 1px solid #ddd; }
     .ttd-role { font-weight: bold; margin-bottom: 4px; }
-    .ttd-title { color: #444; margin-bottom: 8px; font-size: 12px; }
+    .ttd-title { color: #444; margin-bottom: 8px; font-size: 10.5px; }
     .ttd-space { height: 72px; display: flex; align-items: center; justify-content: center; }
     .ttd-space img { max-height: 65px; max-width: 130px; object-fit: contain; mix-blend-mode: multiply; }
-    .ttd-name { font-weight: bold; font-size: 12px; border-top: 1px solid #000; padding-top: 5px; margin-top: 5px; }
+    .ttd-name { font-weight: bold; font-size: 10.5px; border-top: 1px solid #000; padding-top: 5px; margin-top: 5px; }
     .ttd-date { font-size: 11px; color: #444; margin-top: 3px; }
 
     /* ===== SECTION HEADERS (Section 2 & 3) ===== */

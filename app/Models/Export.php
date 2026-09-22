@@ -157,9 +157,33 @@ class Export extends Model
         $sigs = $this->signatures()->with('user')->get()->keyBy('slot');
 
         return [
-            'verifikasi' => $sigs->get('verifikasi'),
             'mengetahui' => $sigs->get('mengetahui'),
+            'verifikasi' => $sigs->get('verifikasi'),
+            'disetujui' => $sigs->get('disetujui'),
             'disusun_oleh' => $sigs->get('disusun_oleh'),
         ];
+    }
+
+    /**
+     * Slot yang benar-benar menahan dokumen sampai ditandatangani. Verifikator dan
+     * Mengetahui sengaja tidak termasuk: keduanya cukup diberi tahu bahwa laporan
+     * sudah terbit, supaya dokumen tidak menumpuk menunggu jajaran manajemen.
+     * Tanda tangannya tetap dicetak bila mereka menandatanganinya belakangan.
+     */
+    public const REQUIRED_SIGNATURE_SLOTS = ['disusun_oleh', 'disetujui'];
+
+    public function hasAllRequiredSignatures(): bool
+    {
+        $pending = $this->signatures()->whereNull('signed_at');
+
+        // Pelonggaran hanya berlaku untuk laporan mutu bulanan unit. Dokumen lain
+        // (laporan RS, kamus) tetap menunggu seluruh penanda tangan yang ditunjuk,
+        // karena tidak ada keluhan penumpukan di sana dan melonggarkannya diam-diam
+        // akan menandai dokumen sebagai selesai padahal belum.
+        if ($this->type === 'laporan_unit_pdf') {
+            $pending->whereIn('slot', self::REQUIRED_SIGNATURE_SLOTS);
+        }
+
+        return $pending->doesntExist();
     }
 }

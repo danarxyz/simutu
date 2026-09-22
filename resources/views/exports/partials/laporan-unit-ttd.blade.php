@@ -1,42 +1,28 @@
 @php
-    $verifikasi  = $signers['verifikasi'] ?? null;
-    $mengetahui  = $signers['mengetahui'] ?? null;
-    $disusunOleh = $signers['disusun_oleh'] ?? null;
+    // Urutan kotak dari kiri: Mengetahui, Verifikator, Disetujui oleh, Disusun oleh.
+    // Keempatnya selalu dicetak, termasuk ketika penanda tangannya belum ditunjuk:
+    // kotak kosong masih bisa ditandatangani di atas kertas, sedangkan kotak yang
+    // hilang membuat laporan tidak sah tanpa sebab yang terlihat.
+    $kotak = [
+        ['slot' => 'mengetahui', 'peran' => 'Mengetahui', 'jabatan' => 'Direktur'],
+        ['slot' => 'verifikasi', 'peran' => 'Verifikator', 'jabatan' => 'Ketua Komite Mutu'],
+        ['slot' => 'disetujui', 'peran' => 'Disetujui oleh', 'jabatan' => 'Atasan Langsung'],
+        ['slot' => 'disusun_oleh', 'peran' => 'Disusun oleh', 'jabatan' => 'Ka./Ko. Unit '.strtoupper($unitName ?? '')],
+    ];
 @endphp
 
 <div class="ttd-row">
-
-    <div class="ttd-block">
-        <div class="ttd-role">Verifikasi :</div>
-        <div class="ttd-title">{{ $verifikasi?->label_jabatan ?? 'Ka. Komite Mutu' }}</div>
-        <div class="ttd-space">
-            @if(!empty($verifikasi?->signature_data_uri))
-                <img src="{{ $verifikasi->signature_data_uri }}" alt="ttd">
-            @endif
+    @foreach ($kotak as $k)
+        @php $signer = $signers[$k['slot']] ?? null; @endphp
+        <div class="ttd-block">
+            <div class="ttd-role">{{ $k['peran'] }} :</div>
+            <div class="ttd-title">{{ $signer?->label_jabatan ?: $k['jabatan'] }}</div>
+            <div class="ttd-space">
+                @if (! empty($signer?->signature_data_uri))
+                    <img src="{{ $signer->signature_data_uri }}" alt="ttd">
+                @endif
+            </div>
+            <div class="ttd-name">{{ $signer?->user?->name ?? '________________________________' }}</div>
         </div>
-        <div class="ttd-name">{{ $verifikasi?->user?->name ?? '________________________________' }}</div>
-    </div>
-
-    <div class="ttd-block">
-        <div class="ttd-role">Mengetahui :</div>
-        <div class="ttd-title">{{ $mengetahui?->label_jabatan ?? 'Kabid Yanmed' }}</div>
-        <div class="ttd-space">
-            @if(!empty($mengetahui?->signature_data_uri))
-                <img src="{{ $mengetahui->signature_data_uri }}" alt="ttd">
-            @endif
-        </div>
-        <div class="ttd-name">{{ $mengetahui?->user?->name ?? '________________________________' }}</div>
-    </div>
-
-    <div class="ttd-block">
-        <div class="ttd-role">Disusun Oleh :</div>
-        <div class="ttd-title">{{ $disusunOleh?->label_jabatan ?? ('Ka./Ko. Unit ' . strtoupper($unitName ?? '')) }}</div>
-        <div class="ttd-space">
-            @if(!empty($disusunOleh?->signature_data_uri))
-                <img src="{{ $disusunOleh->signature_data_uri }}" alt="ttd">
-            @endif
-        </div>
-        <div class="ttd-name">{{ $disusunOleh?->user?->name ?? '________________________________' }}</div>
-    </div>
-
+    @endforeach
 </div>

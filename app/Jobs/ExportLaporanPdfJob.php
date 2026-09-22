@@ -111,7 +111,8 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
     {
         if ($this->type === 'unit') {
             $unitId = $this->filters['unit_id'] ?? null;
-            $unitName = Unit::find($unitId)?->name ?? '';
+            $unit = Unit::find($unitId);
+            $unitName = $unit?->name ?? '';
 
             // Resolve the unit PIC regardless of who triggered the export.
             // The exporter could be an admin, but disusun_oleh must reflect the
@@ -125,6 +126,33 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
                 ?->units()->where('unit_id', $unitId)->first()
                 ?->pivot->jabatan_ttd
                 ?? 'Ka./Ko. Unit '.strtoupper($unitName);
+
+            // "Disetujui oleh" adalah atasan langsung unit (Kabid atau Kabag). Atasannya
+            // berbeda tiap unit, sementara SignatureRole hanya mengenal cakupan unit/rs/all,
+            // jadi penunjuknya diambil dari master Unit. Slotnya tetap dibuat walau atasannya
+            // belum ditunjuk, supaya kotaknya tetap tercetak untuk ditandatangani manual.
+            $slotAtasan = ExportSignature::firstOrCreate(
+                ['export_id' => $this->exportId, 'slot' => 'disetujui'],
+                [
+                    'user_id' => $unit?->atasan_user_id,
+                    'label_jabatan' => $unit?->jabatan_atasan ?: 'Atasan Langsung',
+                    'sort_order' => 9000,
+                    'signed_at' => null,
+                    'signed_by_id' => null,
+                ],
+            );
+
+            if ($slotAtasan->wasRecentlyCreated && $unit?->atasanUser) {
+                Notification::make()
+                    ->title('Anda Ditunjuk sebagai Penanda Tangan')
+                    ->body("Laporan mutu {$unitName} menunggu persetujuan Anda sebagai {$slotAtasan->label_jabatan}.")
+                    ->actions([
+                        NotificationAction::make('lihat')
+                            ->label('Buka Antrian TTD')
+                            ->url(url('/admin/antrian-ttd')),
+                    ])
+                    ->sendToDatabase($unit->atasanUser);
+            }
 
             // disusun_oleh: signed manually from unit Export History, not auto-signed
             ExportSignature::firstOrCreate(
@@ -154,9 +182,11 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
             );
 
             if ($signature->wasRecentlyCreated && $role->user) {
+                // Verifikator dan Mengetahui tidak menahan dokumen, jadi pesannya
+                // memberitahukan terbitnya laporan, bukan menagih persetujuan.
                 Notification::make()
-                    ->title('Anda Ditunjuk sebagai Penanda Tangan')
-                    ->body("Dokumen laporan perlu tanda tangan Anda sebagai {$role->label_jabatan}.")
+                    ->title('Laporan Baru Terbit')
+                    ->body("Laporan sudah terbit dan bisa Anda tanda tangani sebagai {$role->label_jabatan}. Tanda tangan ini tidak menahan penyelesaian dokumen.")
                     ->actions([
                         NotificationAction::make('lihat')
                             ->label('Buka Antrian TTD')

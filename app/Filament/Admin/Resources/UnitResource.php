@@ -106,6 +106,18 @@ class UnitResource extends Resource
                             ->searchable()
                             ->preload()
                             ->nullable(),
+                        Select::make('atasan_user_id')
+                            ->label('Atasan Langsung')
+                            ->helperText('Penanda tangan kotak "Disetujui oleh" pada laporan mutu bulanan unit ini, biasanya Kabid atau Kabag.')
+                            ->relationship('atasanUser', 'name', fn (Builder $query) => $query->whereNull('deleted_at'))
+                            ->searchable()
+                            ->preload()
+                            ->nullable(),
+                        TextInput::make('jabatan_atasan')
+                            ->label('Jabatan Atasan Langsung')
+                            ->helperText('Tercetak di bawah kotak "Disetujui oleh". Dikosongkan berarti tertulis "Atasan Langsung".')
+                            ->maxLength(100)
+                            ->placeholder('Contoh: Kabid Pelayanan Medik'),
                         Callout::make('Unit baru dibuat nonaktif, jadi boleh disimpan dulu tanpa PIC. Tapi PIC wajib diisi sebelum unit ini bisa diaktifkan, karena notifikasi WA otomatis (pengingat, PDSA, ATL, dll) dikirim ke PIC.')
                             ->info(),
                     ])

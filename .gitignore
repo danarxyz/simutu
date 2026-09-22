@@ -88,3 +88,9 @@ jurnaluntuklaporanmagang/
 .env.bak*
 .env.*.bak
 *.env.bak
+
+# Dump database mentah — berisi data pegawai asli (NIK, NPWP, gaji, BPJS)
+docs/simutu.sql
+docs/users.sql
+docs/relasi_jabatans.sql
+docs/isi-berdasarkan-database.md

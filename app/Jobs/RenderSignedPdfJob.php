@@ -74,11 +74,11 @@ class RenderSignedPdfJob implements ShouldQueue
         Storage::disk('local')->put($signedPath, file_get_contents($tmpPath));
         @unlink($tmpPath);
 
-        $allAssignedSigned = $export->signatures()->whereNull('signed_at')->doesntExist();
-
+        // Verifikator dan Mengetahui tidak ikut menahan dokumen; lihat
+        // Export::REQUIRED_SIGNATURE_SLOTS.
         $export->update([
             'signed_file_path' => $signedPath,
-            'status' => $allAssignedSigned ? ExportStatus::Signed : ExportStatus::Ready,
+            'status' => $export->hasAllRequiredSignatures() ? ExportStatus::Signed : ExportStatus::Ready,
         ]);
     }
 
