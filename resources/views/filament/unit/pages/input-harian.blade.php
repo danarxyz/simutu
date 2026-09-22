@@ -695,12 +695,42 @@
                 </div>
             </button>
 
+            {{-- Profil indikator dibaca di layar yang sama dengan tempat angkanya
+                 diisi, supaya definisi dan kriteria tidak ditafsirkan berbeda antar unit. --}}
+            @php $profil = $this->profilIndikator; @endphp
+            @if ($profil)
+                <div x-data="{ open: false }" class="bg-white rounded-xl border border-gray-200 shadow-sm">
+                    <button type="button" x-on:click="open = ! open" :aria-expanded="open"
+                        class="flex w-full items-center justify-between gap-3 p-4 text-left">
+                        <span class="text-sm font-semibold text-gray-700">Profil Indikator</span>
+                        <span class="text-xs text-gray-400" x-text="open ? 'Tutup' : 'Lihat definisi dan kriteria'"></span>
+                    </button>
+                    <div x-show="open" x-cloak class="space-y-3 border-t border-gray-100 p-4 text-sm">
+                        @foreach ([
+                            'Definisi Operasional' => $profil['definisi_operasional'],
+                            'Pembilang (Numerator)' => $profil['numerator'],
+                            'Penyebut (Denumerator)' => $profil['denominator'],
+                            'Kriteria Inklusi' => $profil['kriteria_inklusi'],
+                            'Kriteria Eksklusi' => $profil['kriteria_eksklusi'],
+                            'Sumber Data' => $profil['sumber_data'],
+                        ] as $label => $value)
+                            @if (filled(trim(strip_tags((string) $value))))
+                                <div>
+                                    <p class="text-xs font-semibold uppercase tracking-wide text-gray-400">{{ $label }}</p>
+                                    <div class="mt-0.5 text-gray-700 [&_ol]:list-decimal [&_ul]:list-disc [&_ol]:pl-5 [&_ul]:pl-5">{!! $value !!}</div>
+                                </div>
+                            @endif
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
             {{-- N/D + notes --}}
             @if (! $isNoPatient)
                 <div class="bg-white rounded-xl border border-gray-200 p-4 space-y-3 shadow-sm">
                     <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Pembilang (N)</label>
+                            <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Pembilang (N = Numerator)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 id="input-n-{{ $selectedMappingId }}"
                                 wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.n"
@@ -712,7 +742,7 @@
                                 placeholder="—">
                         </div>
                         <div>
-                            <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Penyebut (D)</label>
+                            <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Penyebut (D = Denumerator)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 id="input-d-{{ $selectedMappingId }}"
                                 wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.d"

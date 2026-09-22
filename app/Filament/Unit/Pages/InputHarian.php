@@ -18,6 +18,7 @@ use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 
 class InputHarian extends Page
@@ -784,6 +785,37 @@ class InputHarian extends Page
                 ? 'Pengajuan validasi berhasil. Menunggu penanggung jawab unit. Notifikasi WhatsApp sedang diproses.'
                 : 'Pengajuan validasi berhasil dan tersimpan. Notifikasi WhatsApp ke penanggung jawab unit sedang tertahan (nomor pengirim bermasalah), admin akan mengirim begitu nomor siap kembali.')
             ->success()->send();
+    }
+
+    /**
+     * Profil indikator yang sedang diisi, dimuat hanya untuk indikator terpilih.
+     * Definisi operasional dan kriterianya harus terbaca di layar yang sama dengan
+     * tempat angkanya diisi; tanpa itu tiap unit menafsirkan indikator sendiri.
+     *
+     * @return array<string, ?string>|null
+     */
+    #[Computed]
+    public function profilIndikator(): ?array
+    {
+        if (! $this->selectedMappingId) {
+            return null;
+        }
+
+        $indicator = IndicatorUnitMapping::with('bookIndicator.indicator')
+            ->find($this->selectedMappingId)?->bookIndicator?->indicator;
+
+        if (! $indicator) {
+            return null;
+        }
+
+        return [
+            'definisi_operasional' => $indicator->definisi_operasional,
+            'numerator' => $indicator->numerator,
+            'denominator' => $indicator->denominator,
+            'kriteria_inklusi' => $indicator->kriteria_inklusi,
+            'kriteria_eksklusi' => $indicator->kriteria_eksklusi,
+            'sumber_data' => $indicator->sumber_data,
+        ];
     }
 
     private function computeStatus(?float $capaian, mixed $target, ?string $targetType): ?string
