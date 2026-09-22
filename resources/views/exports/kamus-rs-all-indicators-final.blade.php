@@ -35,9 +35,9 @@ table.profil .col-description { width: 62%; }
 <div class="lampiran">
     <table>
         <tr><td colspan="3"><strong>Lampiran Peraturan Direktur Rumah Sakit Umum Prima Medika</strong></td></tr>
-        <tr><td class="key">Tanggal</td><td class="sep">:</td><td></td></tr>
-        <tr><td class="key">Nomor</td><td class="sep">:</td><td></td></tr>
-        <tr><td class="key">Tentang</td><td class="sep">:</td><td></td></tr>
+        <tr><td class="key">Tanggal</td><td class="sep">:</td><td>{{ $peraturanTanggal?->translatedFormat('d F Y') ?? '-' }}</td></tr>
+        <tr><td class="key">Nomor</td><td class="sep">:</td><td>{{ $peraturanNomor ?: '-' }}</td></tr>
+        <tr><td class="key">Tentang</td><td class="sep">:</td><td>{{ $peraturanTentang ?: '-' }}</td></tr>
     </table>
 </div>
 

@@ -89,6 +89,9 @@ class KamusPdfAssembler
             'impRs' => $impRs,
             'impUnit' => $impUnit,
             'startPage' => $allStartPage,
+            'peraturanNomor' => $book->peraturan_nomor,
+            'peraturanTanggal' => $book->peraturan_tanggal,
+            'peraturanTentang' => $book->peraturan_tentang,
         ], $allFinalPath);
         $mergeOrder[] = $allFinalPath;
 

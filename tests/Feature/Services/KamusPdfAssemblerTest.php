@@ -4,6 +4,7 @@ namespace Tests\Feature\Services;
 
 use App\Models\Book;
 use App\Services\KamusPdfAssembler;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -38,5 +39,33 @@ class KamusPdfAssemblerTest extends TestCase
         $this->assertEquals(7, $assembler->nextStartAfter([1, 3, 4], [2, 1, 3]));
         // empty => 1
         $this->assertEquals(1, $assembler->nextStartAfter([], []));
+    }
+
+    public function test_lampiran_shows_dash_when_peraturan_not_filled(): void
+    {
+        $html = view('exports.kamus-rs-all-indicators-final', [
+            'inm' => collect(), 'impRs' => collect(), 'impUnit' => [],
+            'startPage' => 1,
+            'peraturanNomor' => null, 'peraturanTanggal' => null, 'peraturanTentang' => null,
+        ])->render();
+
+        $this->assertStringContainsString('Tanggal</td><td class="sep">:</td><td>-</td>', $html);
+        $this->assertStringContainsString('Nomor</td><td class="sep">:</td><td>-</td>', $html);
+        $this->assertStringContainsString('Tentang</td><td class="sep">:</td><td>-</td>', $html);
+    }
+
+    public function test_lampiran_shows_peraturan_when_filled(): void
+    {
+        $html = view('exports.kamus-rs-all-indicators-final', [
+            'inm' => collect(), 'impRs' => collect(), 'impUnit' => [],
+            'startPage' => 1,
+            'peraturanNomor' => '001/PER-DIR/RSPM/I/2026',
+            'peraturanTanggal' => Carbon::parse('2026-01-15'),
+            'peraturanTentang' => 'Indikator Mutu Rumah Sakit Tahun 2026',
+        ])->render();
+
+        $this->assertStringContainsString('001/PER-DIR/RSPM/I/2026', $html);
+        $this->assertStringContainsString('Indikator Mutu Rumah Sakit Tahun 2026', $html);
+        $this->assertStringContainsString('15 Januari 2026', $html);
     }
 }

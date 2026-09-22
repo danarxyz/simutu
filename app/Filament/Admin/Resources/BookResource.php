@@ -13,6 +13,7 @@ use App\Services\SubmissionPeriodService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -127,6 +128,25 @@ class BookResource extends Resource
                         ->required()
                         ->maxLength(100)
                         ->placeholder('Contoh: Buku Indikator Mutu 2026'),
+                ])
+                ->columns(2),
+
+            Section::make('Peraturan Direktur')
+                ->description('Dicetak di halaman lampiran PDF Kamus RS (Tanggal, Nomor, Tentang). Diisi sekali per tahun buku, tidak wajib untuk menyimpan buku.')
+                ->columnSpanFull()
+                ->schema([
+                    TextInput::make('peraturan_nomor')
+                        ->label('Nomor')
+                        ->maxLength(100)
+                        ->placeholder('Contoh: 001/PER-DIR/RSPM/I/2026'),
+                    DatePicker::make('peraturan_tanggal')
+                        ->label('Tanggal')
+                        ->displayFormat('d/m/Y'),
+                    TextInput::make('peraturan_tentang')
+                        ->label('Tentang')
+                        ->maxLength(255)
+                        ->placeholder('Contoh: Indikator Mutu Rumah Sakit Tahun 2026')
+                        ->columnSpanFull(),
                 ])
                 ->columns(2),
 

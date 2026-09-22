@@ -59,6 +59,37 @@ class BookResourceTest extends TestCase
             ->assertHasFormErrors(['year', 'title']);
     }
 
+    public function test_admin_can_fill_peraturan_direktur(): void
+    {
+        $book = Book::factory()->create(['year' => 2026]);
+
+        // Data ini dicetak di lampiran PDF Kamus RS (Tanggal, Nomor, Tentang),
+        // yang sebelumnya selalu kosong karena tidak ada form untuk mengisinya.
+        Livewire::test(EditBook::class, ['record' => $book->getRouteKey()])
+            ->set('data.peraturan_nomor', '001/PER-DIR/RSPM/I/2026')
+            ->set('data.peraturan_tanggal', '2026-01-15')
+            ->set('data.peraturan_tentang', 'Indikator Mutu Rumah Sakit Tahun 2026')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('books', [
+            'id' => $book->id,
+            'peraturan_nomor' => '001/PER-DIR/RSPM/I/2026',
+            'peraturan_tentang' => 'Indikator Mutu Rumah Sakit Tahun 2026',
+        ]);
+    }
+
+    public function test_peraturan_direktur_is_optional(): void
+    {
+        Livewire::test(CreateBook::class)
+            ->set('data.year', 2027)
+            ->set('data.title', 'Buku Indikator 2027')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('books', ['year' => 2027, 'peraturan_nomor' => null]);
+    }
+
     public function test_list_page_uses_draft_status_label_consistently(): void
     {
         Book::factory()->create(['title' => 'Buku Draft', 'status' => 'draft']);

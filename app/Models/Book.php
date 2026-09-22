@@ -15,7 +15,7 @@ use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
-#[Fillable(['year', 'title', 'status'])]
+#[Fillable(['year', 'title', 'status', 'peraturan_nomor', 'peraturan_tanggal', 'peraturan_tentang'])]
 class Book extends Model
 {
     use HasFactory;
@@ -25,7 +25,10 @@ class Book extends Model
 
     protected function casts(): array
     {
-        return ['status' => BookStatus::class];
+        return [
+            'status' => BookStatus::class,
+            'peraturan_tanggal' => 'date',
+        ];
     }
 
     public function getActivitylogOptions(): LogOptions
