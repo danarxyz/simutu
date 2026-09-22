@@ -75,6 +75,3 @@ docker compose exec app php artisan migrate --seed
 > Berkas konfigurasi sensitif (`.env`), telemetry agent (`.agents`, `.claude`), berkas penunjang magang (`jurnaluntuklaporanmagang/`), serta berkas cache terabaikan secara permanen oleh `.gitignore` demi menjaga keamanan kode publik.
 
 ---
-
-## ⚖️ Lisensi
-Aplikasi ini dikembangkan untuk kebutuhan internal **RSU Prima Medika** dan dilindungi hak cipta.
