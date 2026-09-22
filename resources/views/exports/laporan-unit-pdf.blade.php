@@ -63,6 +63,7 @@
     .col-standar { width: 58px; text-align: center; font-weight: bold; }
 
     /* ===== TTD ===== */
+    .nd-legend { font-size: 10px; color: #444; margin: 4px 0 10px; }
     .ttd-wrapper {
         border: 1.5px solid #000; padding: 14px 18px; margin-top: -1.5px;
         page-break-inside: avoid; break-inside: avoid;
@@ -226,6 +227,8 @@
             @endforelse
         </tbody>
     </table>
+
+    <div class="nd-legend">N = Numerator (pembilang) &middot; D = Denumerator (penyebut)</div>
 
     @if(!$hasCharts)
     <div class="ttd-wrapper">
@@ -412,6 +415,8 @@
                 </tr>
             </tbody>
         </table>
+
+        <div class="nd-legend">N = Numerator (pembilang) &middot; D = Denumerator (penyebut)</div>
 
         @if(!empty($row['pdsa_quarters']))
             @foreach($row['pdsa_quarters'] as $qData)
