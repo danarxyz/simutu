@@ -134,13 +134,21 @@
     ];
 @endphp
 
-<div class="indicator-number">{{ $number ?? '' }}. {{ $indicator->judul_indikator }}</div>
-
+{{-- Judul indikator dan baris kepala berada di dalam <thead> supaya keduanya ikut
+     terulang di halaman lanjutan ketika tabel profil (21 baris) terpotong. Sebagai
+     elemen terpisah di atas tabel, judulnya bisa tertinggal sendirian di halaman
+     sebelumnya karena page-break-after: avoid tidak selalu dipatuhi perender PDF. --}}
 <table class="profil">
-    <tr class="hdr">
-        <td class="col-standard" style="background: {{ $theme['header_background'] }};">Standar</td>
-        <td class="col-description" style="background: {{ $theme['header_background'] }};">Deskripsi</td>
-    </tr>
+    <thead style="display: table-header-group;">
+        <tr class="judul-indikator">
+            <td colspan="2" style="border: none; padding: 0 0 4px; font-weight: bold; text-align: left;">{{ $number ?? '' }}. {{ $indicator->judul_indikator }}</td>
+        </tr>
+        <tr class="hdr">
+            <td class="col-standard" style="background: {{ $theme['header_background'] }};">Standar</td>
+            <td class="col-description" style="background: {{ $theme['header_background'] }};">Deskripsi</td>
+        </tr>
+    </thead>
+    <tbody>
     @foreach ($rows as [$label, $value, $isRich])
         <tr>
             <td class="lbl" style="background: {{ $theme['label_background'] }};"><strong>{{ $label }}</strong></td>
@@ -157,4 +165,5 @@
             </td>
         </tr>
     @endforeach
+    </tbody>
 </table>
