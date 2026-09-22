@@ -205,12 +205,19 @@
                 </x-slot>
 
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-                    @foreach([
-                        ['A', 'Indikator Mutu Nasional', 'INM', $this->unitData['inm']],
-                        ['B', 'Indikator Mutu Prioritas RS', 'IMP-RS', $this->unitData['imp_rs']],
-                        ['C', 'Indikator Mutu Prioritas Unit', 'IMP-Unit', $this->unitData['imp_unit']],
-                        ['D', 'Indikator Mutu Unit', 'Indikator Unit', $this->unitData['unit_indicators']],
-                    ] as [$letter, $title, $shortTitle, $indicators])
+                    @php
+                        // Bab kosong disembunyikan dan hurufnya diberikan berurutan hanya
+                        // untuk bab yang berisi, mengikuti PDF kamus unit: tidak semua unit
+                        // punya indikator INM atau IMP-RS.
+                        $babUnit = collect([
+                            ['Indikator Mutu Nasional', 'INM', $this->unitData['inm']],
+                            ['Indikator Mutu Prioritas RS', 'IMP-RS', $this->unitData['imp_rs']],
+                            ['Indikator Mutu Prioritas Unit', 'IMP-Unit', $this->unitData['imp_unit']],
+                            ['Indikator Mutu Unit', 'Indikator Unit', $this->unitData['unit_indicators']],
+                        ])->filter(fn (array $bab) => $bab[2]->isNotEmpty())->values();
+                    @endphp
+                    @forelse($babUnit as [$title, $shortTitle, $indicators])
+                        @php $letter = chr(ord('A') + $loop->index); @endphp
                         <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
@@ -232,7 +239,11 @@
                                 @endif
                             </div>
                         </div>
-                    @endforeach
+                    @empty
+                        <p class="col-span-full text-sm text-gray-500 dark:text-gray-400">
+                            Belum ada indikator yang dipetakan ke unit ini.
+                        </p>
+                    @endforelse
                 </div>
             </x-filament::section>
         @endif
