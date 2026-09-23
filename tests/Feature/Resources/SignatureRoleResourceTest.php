@@ -81,7 +81,7 @@ class SignatureRoleResourceTest extends TestCase
             'slot' => 'mengetahui',
             'label_jabatan' => 'Direktur',
             'user_id' => $signer->id,
-            'sort_order' => 2,
+            'sort_order' => 1,
         ]);
     }
 
@@ -165,7 +165,7 @@ class SignatureRoleResourceTest extends TestCase
             ->call('create')
             ->assertHasNoFormErrors();
 
-        $this->assertDatabaseHas('signature_roles', ['slot' => 'verifikasi', 'applies_to' => 'rs', 'sort_order' => 1]);
+        $this->assertDatabaseHas('signature_roles', ['slot' => 'verifikasi', 'applies_to' => 'rs', 'sort_order' => 2]);
     }
 
     public function test_admin_can_edit_signature_role(): void
@@ -205,7 +205,7 @@ class SignatureRoleResourceTest extends TestCase
             ->call('save')
             ->assertHasNoFormErrors();
 
-        $this->assertDatabaseHas('signature_roles', ['id' => $role->id, 'slot' => 'mengetahui', 'sort_order' => 2]);
+        $this->assertDatabaseHas('signature_roles', ['id' => $role->id, 'slot' => 'mengetahui', 'sort_order' => 1]);
     }
 
     public function test_legacy_free_typed_slot_can_still_be_opened_and_fixed(): void
@@ -227,7 +227,7 @@ class SignatureRoleResourceTest extends TestCase
             ->call('save')
             ->assertHasNoFormErrors();
 
-        $this->assertDatabaseHas('signature_roles', ['id' => $role->id, 'slot' => 'mengetahui', 'sort_order' => 2]);
+        $this->assertDatabaseHas('signature_roles', ['id' => $role->id, 'slot' => 'mengetahui', 'sort_order' => 1]);
     }
 
     public function test_admin_can_delete_signature_role(): void

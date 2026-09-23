@@ -19,17 +19,17 @@ class SignatureRole extends Model
      * peran ini. Slot "disusun_oleh" diisi otomatis dari PJ unit saat ekspor.
      */
     public const ROLES = [
-        'verifikasi' => [
-            'label' => 'Verifikasi',
-            'position' => 'kotak kiri',
-            'sort_order' => 1,
-            'default_jabatan' => 'Ketua Komite Mutu (PMKP)',
-        ],
         'mengetahui' => [
             'label' => 'Mengetahui',
-            'position' => 'kotak tengah',
-            'sort_order' => 2,
+            'position' => 'kotak paling kiri',
+            'sort_order' => 1,
             'default_jabatan' => 'Direktur RS Prima Medika',
+        ],
+        'verifikasi' => [
+            'label' => 'Verifikasi',
+            'position' => 'kotak kedua',
+            'sort_order' => 2,
+            'default_jabatan' => 'Ketua Komite Mutu (PMKP)',
         ],
     ];
 
