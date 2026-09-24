@@ -8,6 +8,7 @@ use App\Filament\Pages\Auth\ChangePassword;
 use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Http\Middleware\FilamentAuthenticate;
+use Filament\Actions\Action;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -16,6 +17,7 @@ use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Filament\Widgets\FilamentInfoWidget;
@@ -51,6 +53,22 @@ class AdminPanelProvider extends PanelProvider
             ->darkMode(false)
             ->spa()
             ->databaseNotifications()
+            // Tombol "Buku Panduan" di menu pengguna: hanya tautan ke panduan statis
+            // di public/panduan, membuka panduan sesuai peran di tab baru.
+            ->userMenuItems([
+                Action::make('buku-panduan')
+                    ->label('Buku Panduan')
+                    ->icon(Heroicon::OutlinedBookOpen)
+                    ->url(fn (): string => asset('panduan/'.match (true) {
+                        auth()->user()?->hasRole('admin') => 'admin',
+                        auth()->user()?->hasRole('manajemen') => 'manajemen',
+                        auth()->user()?->hasRole('penanggungjawab_unit') => 'penanggung-jawab',
+                        auth()->user()?->hasRole('pengisi_data_unit') => 'pengisi-data',
+                        default => '.',
+                    }.'/index.html'))
+                    ->openUrlInNewTab()
+                    ->sort(0),
+            ])
             ->unsavedChangesAlerts()
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
             ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\Filament\Admin\Pages')

@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta name="description" content="Buku Panduan SIMUTU untuk Pengisi Data. Langkah bergambar untuk mengisi, menyimpan, dan memeriksa data mutu harian.">
+  <title>Buku Panduan SIMUTU untuk Pengisi Data</title>
+  <link rel="icon" href="../shared/brand/favicon-32.png">
+  <script src="../shared/theme.js"></script>
+  <link rel="stylesheet" href="../shared/styles.css">
+  <script src="../shared/guide.js" defer></script>
+  <script src="../shared/vendor/minisearch.min.js" defer></script>
+  <script src="../shared/vendor/sastrawi.min.js" defer></script>
+  <script src="../shared/search-lexicon.js" defer></script>
+  <script src="search-data.js" defer></script>
+  <script src="../shared/search-engine.js" defer></script>
+  <script src="../shared/search.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#isi">Langsung ke panduan</a>
+  <header class="site-header">
+    <div class="brand-wrap"><a class="brand" href="#awal" aria-label="Kembali ke awal panduan"><img class="brand-logo" src="../shared/brand/logo-prima.png" alt="" width="34" height="28"><span class="brand-word">SI<span>MUTU</span></span></a>
+      <details class="role-switch">
+        <summary><span class="visually-hidden">Panduan untuk: </span>Pengisi Data</summary>
+        <div class="role-menu">
+          <p>Panduan untuk</p>
+          <a href="../pengisi-data/index.html" aria-current="page"><strong>Pengisi Data</strong><span>Isi data mutu harian</span></a>
+          <a href="../penanggung-jawab/index.html"><strong>Penanggung Jawab Unit</strong><span>Validasi, laporan, PDSA</span></a>
+          <a href="../admin/index.html"><strong>Admin</strong><span>Komite Mutu dan tim IT</span></a>
+          <a href="../manajemen/index.html"><strong>Manajemen</strong><span>Laporan RS dan tanda tangan</span></a>
+        </div>
+      </details></div>
+    <div class="header-actions"><button class="search-trigger" type="button" data-open-search aria-keyshortcuts="Control+K Meta+K /"><svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Cari</span><kbd class="search-kbd">Ctrl K</kbd></button><button class="toc-button" id="toc-toggle" type="button" aria-expanded="false" aria-controls="side-nav">Daftar isi</button><button class="print-button" id="print-guide" type="button">Cetak</button></div>
+  </header>
+
+  <div class="layout">
+    <aside class="side-nav" id="side-nav" aria-label="Navigasi panduan">
+      <p class="nav-caption">Langkah kerja</p>
+      <nav>
+        <a href="#mulai">Mulai di sini</a>
+        <a href="#pertama-kali">Pertama kali masuk</a>
+        <a href="#batas-waktu">Batas waktu</a>
+        <a href="#masuk">Masuk</a>
+        <a href="#tanggal">Pilih tanggal</a>
+        <a href="#indikator">Pilih indikator</a>
+        <a href="#nd">Isi N dan D</a>
+        <a href="#tanpa-pasien">Tidak ada pasien</a>
+        <a href="#simpan">Simpan data</a>
+        <a href="#rekapan">Periksa di Rekapan</a>
+        <a href="#cek">Cek sebelum selesai</a>
+        <span class="nav-group">Jika diperlukan</span>
+        <a href="#validasi">Ajukan validasi</a>
+        <a href="#terkunci">Periode terkunci</a>
+        <span class="nav-group">Referensi</span>
+        <a href="#kamus-menu">Kamus Indikator</a>
+        <a href="#whatsapp">Notifikasi dan WhatsApp</a>
+        <a href="#pesan-wa">Arti pesan WhatsApp</a>
+        <a href="#profil">Profil dan keluar</a>
+        <span class="nav-group">Jika ada masalah</span>
+        <a href="#kendala" data-short="Kendala">Kendala dan solusinya</a>
+      </nav>
+    </aside>
+
+    <main id="isi">
+      <section class="cover" id="awal" aria-labelledby="cover-title">
+        <div class="cover-text">
+          <p class="cover-org">RS Prima Medika</p>
+          <h1 id="cover-title">Panduan Pengisi Data</h1>
+          <p class="cover-summary">Langkah bergambar untuk mengisi, menyimpan, dan memeriksa data mutu harian.</p>
+          <p class="cover-for">Untuk petugas unit yang mencatat data harian.</p>
+          <div class="status-notice" role="note"><strong>Status SIMUTU saat ini (24 September 2026)</strong><p>SIMUTU sedang dalam tahap <b>deployment ke server produksi RS</b>.</p><p>Data master <b>Kamus Indikator</b> masih dalam proses pengisian dan belum lengkap untuk seluruh unit. Sebagian indikator mungkin belum muncul atau belum lengkap sampai proses ini selesai.</p><p>Jika indikator unit Anda belum muncul di Input Harian, itu bukan kesalahan Anda. Sampaikan ke PIC mutu unit agar diteruskan ke admin Komite Mutu.</p></div>
+          <a class="start-link" href="#mulai">Mulai panduan</a>
+          <p class="cover-version">Versi 1.1, <time datetime="2026-09-24">24 September 2026</time>. Sesuai SIMUTU versi 4c728ad. <a href="../CHANGELOG.html">Riwayat perubahan</a></p>
+        </div>
+      </section>
+
+      <section class="quick-start" id="mulai" aria-labelledby="mulai-title">
+        <p class="eyebrow">Mulai di sini</p>
+        <h2 id="mulai-title">Apa yang ingin Anda lakukan?</h2>
+        <ul class="situation-list"><li><a href="#pertama-kali"><strong>Saya baru pertama kali pakai</strong><small>Masuk dan ganti password awal.</small></a></li><li><a href="#alur"><strong>Saya mau mengisi data hari ini</strong><small>Lima langkah kerja harian (langkah 1 sampai 5).</small></a></li><li><a href="#terkunci"><strong>Saya mau memperbaiki data bulan lalu</strong><small>Ajukan buka periode yang terkunci.</small></a></li><li><a href="#pesan-wa"><strong>Saya dapat pesan WhatsApp dari SIMUTU</strong><small>Arti pesan dan yang perlu dilakukan.</small></a></li><li><a href="#kendala"><strong>Ada yang salah atau tidak bisa</strong><small>Cari pesan yang muncul di layar.</small></a></li></ul>
+        <button class="search-hero" type="button" data-open-search><svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Cari masalah atau langkah</span></button>
+        <h3 class="sub-title" id="alur">Alur kerja harian</h3>
+        <ol class="flow-list">
+          <li><a href="#masuk"><span class="flow-no">1</span><span><strong>Masuk</strong><small>Gunakan akun Pengisi Data.</small></span></a></li>
+          <li><a href="#tanggal"><span class="flow-no">2</span><span><strong>Pilih tanggal</strong><small>Buka tanggal yang akan diisi.</small></span></a></li>
+          <li><a href="#indikator"><span class="flow-no">3</span><span><strong>Pilih indikator</strong><small>Pilih indikator yang belum diisi.</small></span></a></li>
+          <li><a href="#nd"><span class="flow-no">4</span><span><strong>Isi data</strong><small>Masukkan N dan D, atau tandai tidak ada pasien.</small></span></a></li>
+          <li><a href="#simpan"><span class="flow-no">5</span><span><strong>Simpan &amp; cek</strong><small>Simpan, lalu periksa hasilnya di Rekapan.</small></span></a></li>
+        </ol>
+      </section>
+
+      <section class="task task-text" id="pertama-kali" aria-labelledby="pertama-kali-title">
+        <p class="eyebrow">Sebelum mulai</p>
+        <h2 id="pertama-kali-title">Pertama kali masuk</h2>
+        <p class="context">Akun dibuat oleh admin. Anda tidak perlu mendaftar sendiri. Admin memberikan username dan password awal kepada Anda. Masuk dengan keduanya (lihat <a href="#masuk">Masuk ke SIMUTU</a>), lalu ganti password:</p>
+        <ol class="steps"><li>Ketuk avatar di kanan atas, lalu pilih <strong>Profil</strong>.</li></ol>
+        <figure class="capture capture-narrow"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Menu avatar terbuka dengan pilihan Profil"><span class="shot-window" data-width="286" data-crop="0,178"><img src="assets/pd-avatar-menu.jpg" alt="Menu avatar terbuka dengan pilihan Profil" width="286" height="178" loading="lazy"><span class="pin" data-at="232,34" aria-hidden="true">1</span><span class="pin" data-at="32,82" aria-hidden="true">1</span></span></button></figure>
+        <ol class="steps" start="2" style="counter-reset: step 1"><li>Pada bagian <strong>Keamanan Akun</strong>, isi password baru dan konfirmasinya.</li><li>Ketuk <strong>Simpan Perubahan</strong>.</li></ol>
+        <figure class="capture capture-narrow"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Bagian Keamanan Akun di Profil: Kata sandi baru, Konfirmasi, dan tombol Simpan Perubahan"><span class="shot-window" data-width="377" data-crop="0,796"><img src="assets/pd-profil-password.jpg" alt="Bagian Keamanan Akun di Profil: Kata sandi baru, Konfirmasi, dan tombol Simpan Perubahan" width="377" height="796" loading="lazy"><span class="pin" data-at="54,249" aria-hidden="true">2</span><span class="pin" data-at="54,343" aria-hidden="true">2</span><span class="pin" data-at="136,753" aria-hidden="true">3</span></span></button></figure>
+        <div class="callout callout-ok"><p class="callout-label">Tanda berhasil</p><p>Perubahan tersimpan. Berikutnya, masuk dengan password baru.</p></div>
+        <h3 class="sub-title" id="password-sementara">Jika admin me-reset password Anda</h3>
+        <p class="note">Anda menerima pesan WhatsApp berisi <strong>password sementara</strong> yang berlaku 30 hari. Masuk dengan username dan password sementara itu.</p>
+        <ol class="steps"><li>Halaman ganti password terbuka otomatis. Isi <strong>Password Saat Ini</strong> dengan password sementara, lalu isi <strong>Password Baru</strong> dan <strong>Konfirmasi Password Baru</strong> dengan isian yang sama.</li><li>Ketuk <strong>Simpan Password</strong>.</li></ol>
+        <figure class="capture capture-narrow"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Halaman ganti password: Password Saat Ini, Password Baru, Konfirmasi Password Baru, dan tombol Simpan Password"><span class="shot-window" data-width="390" data-crop="0,844"><img src="assets/pd-ganti-password.jpg" alt="Halaman ganti password: Password Saat Ini, Password Baru, Konfirmasi Password Baru, dan tombol Simpan Password" width="390" height="844" loading="lazy"><span class="pin" data-at="47,353" aria-hidden="true">1</span><span class="pin" data-at="47,438" aria-hidden="true">1</span><span class="pin" data-at="47,523" aria-hidden="true">1</span><span class="pin" data-at="21,612" aria-hidden="true">2</span></span></button></figure>
+        <dl class="callout callout-fallback">
+          <div><dt>Jika password baru ditolak</dt><dd>Password baru minimal <strong>6 karakter</strong> dan harus berbeda dari password sementara. Label di halaman Ganti Password masih bertuliskan &ldquo;minimal 10 karakter&rdquo;; aturan yang berlaku di sistem saat ini 6 karakter. Demi keamanan, sebaiknya tetap gunakan 10 karakter atau lebih.</dd></div>
+          <div><dt>Jika pesan WhatsApp tidak datang</dt><dd>Hubungi admin. Nomor WhatsApp di akun Anda mungkin belum diisi atau salah; admin dapat memberikan password sementara secara langsung.</dd></div>
+        </dl>
+        <div class="callout callout-warn"><p class="callout-label">Penting</p><p>Jangan bagikan password kepada siapa pun, termasuk rekan satu unit. Setiap perubahan data tercatat atas nama akun yang dipakai.</p></div>
+      </section>
+
+      <section class="task task-text" id="batas-waktu" aria-labelledby="batas-waktu-title">
+        <p class="eyebrow">Sebelum mulai</p>
+        <h2 id="batas-waktu-title">Batas waktu pengisian</h2>
+        <p class="context">Data satu bulan masih bisa diisi dan diperbaiki sampai beberapa hari setelah bulan itu berakhir. Masa ini disebut <strong>masa tenggang</strong>. Setelah itu, periode terkunci otomatis.</p>
+        <table class="info-table">
+          <caption>Contoh dengan masa tenggang 5 hari</caption>
+          <thead><tr><th scope="col">Data bulan</th><th scope="col">Masih bisa diisi sampai</th><th scope="col">Terkunci mulai</th></tr></thead>
+          <tbody>
+            <tr><td>September</td><td>5 Oktober</td><td>6 Oktober</td></tr>
+            <tr><td>Oktober</td><td>5 November</td><td>6 November</td></tr>
+          </tbody>
+        </table>
+        <div class="callout callout-warn"><p class="callout-label">Penting</p><p>Isi setiap hari, jangan menunggu akhir bulan. Setelah periode terkunci, data hanya bisa diubah lewat <a href="#terkunci">pengajuan buka periode</a> yang harus disetujui admin.</p></div>
+        <p class="note">Lama masa tenggang diatur admin dan bisa berubah. Tiga hari sebelum periode terkunci, PIC unit menerima pengingat WhatsApp.</p>
+      </section>
+
+      <section class="task" id="masuk" aria-labelledby="masuk-title">
+        <header class="task-head"><p class="eyebrow">Mengisi data, langkah 1 dari 5</p>
+        <h2 id="masuk-title">Masuk ke SIMUTU</h2><p class="context">Buka tautan SIMUTU yang diberikan rumah sakit.</p></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot halaman masuk">
+            <span class="shot-window" data-width="390" data-crop="245,635">
+              <img src="assets/login.png" alt="Form login dengan username terisi, kata sandi tersamarkan, dan tombol Masuk aktif" width="390" height="842">
+              <span class="pin" data-at="342,380" aria-hidden="true">1</span><span class="pin" data-at="342,470" aria-hidden="true">2</span><span class="pin" data-at="342,541" aria-hidden="true">3</span>
+            </span>
+          </button>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Masukkan username atau NIP.</li><li>Masukkan password.</li><li>Ketuk <strong>Masuk</strong>.</li></ol>
+        <div class="callout callout-ok"><p class="callout-label">Tanda berhasil</p><p>Untuk akun Pengisi Data, halaman <strong>Input Harian Mutu</strong> terbuka otomatis.</p></div><dl class="callout callout-fallback"><div><dt>Jika tidak masuk</dt><dd>Periksa username dan password. Jika lupa, lihat <a href="#k-lupa-password">Lupa password</a>. Jika muncul pesan akun dikunci, lihat <a href="#kendala">Jika menemui kendala</a>.</dd></div></dl></div>
+        </div>
+      </section>
+
+      <section class="task" id="tanggal" aria-labelledby="tanggal-title">
+        <header class="task-head"><p class="eyebrow">Mengisi data, langkah 2 dari 5</p>
+        <h2 id="tanggal-title">Pilih tanggal</h2></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot kalender">
+            <span class="shot-window" data-width="380" data-crop="145,680">
+              <img src="assets/calendar.png" alt="Kalender Input Harian dengan kartu hari ini dan tanggal 22 yang dipilih" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="365,203" aria-hidden="true">1</span><span class="pin" data-at="130,530" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Ketuk kartu hari ini untuk mengisi hari ini.</li><li>Untuk tanggal lain, ketuk tanggalnya di kalender.</li></ol>
+        <div class="callout callout-ok"><p class="callout-label">Tanda berhasil</p><p>Daftar Indikator terbuka dengan tanggal pilihan di bagian atas. Periksa tanggal itu sebelum melanjutkan.</p></div><dl class="callout callout-fallback"><div><dt>Jika tanggal tidak dapat dipilih</dt><dd>Periksa apakah tanggalnya berada di masa depan atau periodenya <strong>TERKUNCI</strong>. Untuk periode terkunci, lihat <a href="#terkunci">cara mengajukan pembukaan</a>.</dd></div></dl></div>
+        </div>
+      </section>
+
+      <section class="task" id="indikator" aria-labelledby="indikator-title">
+        <header class="task-head"><p class="eyebrow">Mengisi data, langkah 3 dari 5</p>
+        <h2 id="indikator-title">Pilih indikator</h2></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot daftar indikator">
+            <span class="shot-window" data-width="390" data-crop="225,690">
+              <img src="assets/indicators.png" alt="Daftar indikator dengan filter Belum Diisi, indikator APD, dan targetnya" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="208,285" aria-hidden="true">1</span><span class="pin" data-at="347,493" aria-hidden="true">2</span><span class="pin" data-at="156,540" aria-hidden="true">3</span>
+            </span>
+          </button>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Ketuk <strong>Belum Diisi</strong>.</li><li>Pilih indikator yang akan diisi.</li><li>Periksa nama indikator dan target pada kartu.</li></ol>
+        <p class="note"><strong>Sudah Diisi</strong> hanya menandakan data tersimpan. Capaian terhadap target terlihat di Rekapan.</p>
+        <div class="callout callout-ok"><p class="callout-label">Tanda berhasil</p><p>Formulir <strong>Input Data</strong> untuk indikator yang dipilih terbuka.</p></div><dl class="callout callout-fallback"><div><dt>Jika daftar kosong</dt><dd>Periksa tanggal dan filter <strong>Semua / Belum Diisi / Sudah Diisi</strong>. Jika indikator unit tetap tidak ada, hubungi Penanggung Jawab Unit (PIC).</dd></div></dl></div>
+        </div>
+      </section>
+
+      <section class="task" id="nd" aria-labelledby="nd-title">
+        <header class="task-head"><p class="eyebrow">Mengisi data, langkah 4 dari 5 (isi data)</p>
+        <h2 id="nd-title">Isi N dan D</h2><p class="context">Contoh indikator APD: 10 tenaga kesehatan diamati dan 9 menggunakan APD sesuai indikasi.</p></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot kolom N dan D">
+            <span class="shot-window" data-width="380" data-crop="365,700">
+              <img src="assets/form-filled.png" alt="Kolom Pembilang berisi 9 dan Penyebut berisi 10" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="178,536" aria-hidden="true">1</span><span class="pin" data-at="351,536" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Masukkan <strong>9</strong> pada Pembilang (N).</li><li>Masukkan <strong>10</strong> pada Penyebut (D).</li></ol>
+        <p class="result"><strong>N = 9</strong><strong>D = 10</strong><strong>Capaian = 90%</strong></p>
+        <div class="callout callout-warn"><p class="callout-label">Penting</p><p>N tidak boleh lebih besar dari D. Jika ragu, buka <strong>Profil Indikator</strong> pada formulir untuk membaca definisi dan kriterianya.</p></div>
+        <p class="note">Jika N melebihi D, aplikasi menandai kolom merah dan menampilkan pesan kesalahan. Perbaiki angkanya sebelum menyimpan. <a href="#kendala">Lihat contoh pesan</a>.</p></div>
+        </div>
+      </section>
+
+      <section class="task" id="tanpa-pasien" aria-labelledby="tanpa-pasien-title">
+        <header class="task-head"><p class="eyebrow">Mengisi data, langkah 4 dari 5 (jika tidak ada pasien)</p>
+        <h2 id="tanpa-pasien-title">Jika tidak ada pasien</h2><p class="context">Gunakan pilihan ini jika tidak ada pasien yang relevan untuk indikator berbasis pasien, seperti Kepatuhan Identifikasi Pasien.</p></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot Tidak Ada Pasien aktif">
+            <span class="shot-window" data-width="390" data-crop="375,780">
+              <img src="assets/guide-no-patient-patient.jpg" alt="Formulir Kepatuhan Identifikasi Pasien dengan pilihan Tidak Ada Pasien Hari Ini aktif dan tombol Simpan, Tidak Ada Pasien" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="350,510" aria-hidden="true">1</span><span class="pin" data-at="342,710" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot konfirmasi tanpa pasien">
+            <span class="shot-window" data-width="390" data-crop="430,820">
+              <img src="assets/guide-no-patient-patient-confirm.jpg" alt="Dialog Kepatuhan Identifikasi Pasien menampilkan Tidak Ada Pasien, N sama dengan 0, D sama dengan 0, dan tombol Simpan" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="342,550" aria-hidden="true">3</span><span class="pin" data-at="337,690" aria-hidden="true">4</span>
+            </span>
+          </button>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Aktifkan <strong>Tidak Ada Pasien Hari Ini</strong>.</li><li>Ketuk <strong>Simpan, Tidak Ada Pasien</strong>.</li><li>Periksa ringkasan <strong>Tidak Ada Pasien</strong> pada dialog.</li><li>Ketuk <strong>Simpan</strong> untuk memastikan.</li></ol>
+        <div class="callout callout-ok"><p class="callout-label">Tanda berhasil</p><p>Muncul pesan <strong>Data berhasil disimpan</strong> dan indikator berpindah ke <strong>Sudah Diisi</strong>. Hari tercatat tanpa masuk perhitungan capaian bulanan.</p></div><dl class="callout callout-fallback"><div><dt>Jika belum muncul</dt><dd>Saklar yang aktif saja belum menyimpan data. Periksa kembali dialog dan pesan hasil; jangan tinggalkan formulir sebelum yakin tersimpan.</dd></div></dl></div>
+        </div>
+      </section>
+
+      <section class="task" id="simpan" aria-labelledby="simpan-title">
+        <header class="task-head"><p class="eyebrow">Mengisi data, langkah 5 dari 5 (simpan)</p>
+        <h2 id="simpan-title">Simpan data</h2></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot form siap disimpan">
+            <span class="shot-window" data-width="380" data-crop="430,790">
+              <img src="assets/form-filled.png" alt="N berisi 9 dan D berisi 10 sebelum tombol Simpan Data diketuk" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="365,537" aria-hidden="true">1</span><span class="pin" data-at="366,754" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot dialog konfirmasi simpan">
+            <span class="shot-window" data-width="380" data-crop="400,802">
+              <img src="assets/guide-save-confirm.jpg" alt="Dialog konfirmasi APD menampilkan tanggal 23 September, N 9, D 10, capaian 90 persen, serta pilihan Simpan dan Simpan dan Lanjut" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="350,535" aria-hidden="true">3</span><span class="pin" data-at="340,690" aria-hidden="true">4</span>
+            </span>
+          </button>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Periksa kembali N dan D.</li><li>Ketuk <strong>Simpan Data</strong>.</li><li>Periksa tanggal, indikator, N, dan D pada dialog.</li><li>Ketuk <strong>Simpan</strong>.</li></ol>
+        <p class="note">Jika masih ada indikator berikutnya, <strong>Simpan &amp; Lanjut</strong> menyimpan data ini lalu membuka indikator berikutnya. <strong>Batal</strong> menutup dialog tanpa menyimpan.</p>
+        <div class="callout callout-ok"><p class="callout-label">Tanda berhasil</p><p>Pesan <strong>Data berhasil disimpan</strong> muncul; indikator menjadi <strong>Sudah Diisi</strong>. Cek lagi di Rekapan.</p></div><dl class="callout callout-fallback"><div><dt>Jika pesan tidak muncul</dt><dd>Jangan anggap tersimpan. Periksa pesan kesalahan dan status indikator. Jika belum tercatat, coba simpan kembali; bila tetap gagal, lihat <a href="#kendala">langkah kendala</a>.</dd></div></dl></div>
+        </div>
+      </section>
+
+      <section class="task" id="rekapan" aria-labelledby="rekapan-title">
+        <header class="task-head"><p class="eyebrow">Mengisi data, langkah 5 dari 5 (cek di Rekapan)</p>
+        <h2 id="rekapan-title">Periksa di Rekapan</h2></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot tombol menu aplikasi">
+            <span class="shot-window" data-width="390" data-crop="0,70">
+              <img src="assets/guide-input-home.jpg" alt="Bagian atas Input Harian dengan tombol menu di kiri atas" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="70,34" aria-hidden="true">1</span>
+            </span>
+          </button>
+        </figure><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot menu Rekapan Harian">
+            <span class="shot-window" data-width="390" data-crop="105,255">
+              <img src="assets/guide-menu-open.jpg" alt="Menu Pengisian Harian terbuka dengan pilihan Rekapan Harian" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="292,216" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot filter Rekapan">
+            <span class="shot-window" data-width="380" data-crop="145,345">
+              <img src="assets/recap-filter.png" alt="Filter bulan dan tahun pada Rekapan Harian" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="350,296" aria-hidden="true">3</span>
+            </span>
+          </button>
+        </figure><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot contoh data tersimpan di Rekapan">
+            <span class="shot-window" data-width="380" data-crop="330,590">
+              <img src="assets/recap-saved.png" alt="Contoh indikator Kepatuhan Kebersihan Tangan dengan capaian 100 persen dan data tanggal 22" width="380" height="821" loading="lazy">
+              <span class="pin" data-at="367,362" aria-hidden="true">4</span><span class="pin" data-at="153,520" aria-hidden="true">5</span>
+            </span>
+          </button>
+          <figcaption>Contoh Rekapan dari indikator lain yang sudah tersimpan.</figcaption>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Ketuk menu ☰ di kiri atas.</li><li>Pilih <strong>Rekapan Harian</strong> pada <strong>Pengisian Harian</strong>.</li><li>Pilih bulan dan tahun yang sesuai.</li><li>Cari indikator yang sudah diisi.</li><li>Periksa capaian dan tanggal yang terisi.</li></ol>
+        <div class="callout callout-ok"><p class="callout-label">Tanda berhasil</p><p>Kartu indikator memperlihatkan capaian dan tanggal yang tercatat. Cocokkan dengan input yang baru disimpan.</p></div><dl class="callout callout-fallback"><div><dt>Jika data tidak ditemukan</dt><dd>Periksa bulan, tahun, tanggal, dan indikator. Jika pesan simpan tidak pernah muncul dan data tetap tidak ada, kembali ke Input Harian untuk memeriksa atau menyimpan ulang.</dd></div></dl></div>
+        </div>
+      </section>
+      <section class="task task-checklist" id="cek" aria-labelledby="cek-title">
+        <p class="eyebrow">Mengisi data, penutup</p>
+        <h2 id="cek-title">Cek sebelum selesai</h2>
+        <ul class="checklist" data-key="pengisi-data-cek">
+          <li>Tanggal dan indikator sudah benar.</li>
+          <li>Jika ada pasien, N dan D sesuai definisi; N tidak melebihi D.</li>
+          <li>Jika tidak ada pasien, ringkasan <strong>Tidak Ada Pasien</strong> sudah dikonfirmasi dengan <strong>Simpan</strong>.</li>
+          <li>Pesan <strong>Data berhasil disimpan</strong> sudah muncul.</li>
+          <li>Status indikator berubah menjadi <strong>Sudah Diisi</strong>.</li>
+          <li>Data terlihat di Rekapan pada tanggal yang benar.</li>
+        </ul>
+        <p class="note">Jika salah input dan periode masih terbuka, buka kembali tanggal dan indikator tersebut, lalu simpan perbaikannya.</p>
+        <a class="back-top" href="#alur">Kembali ke alur kerja</a>
+      </section>
+
+      <section class="task" id="validasi" aria-labelledby="validasi-title">
+        <header class="task-head"><p class="eyebrow">Jika diperlukan</p>
+        <h2 id="validasi-title">Ajukan data untuk divalidasi</h2><p class="context">Lakukan dari <strong>Input Harian</strong> setelah seluruh tanggal pada bulan yang sudah lewat lengkap.</p></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot bulan lengkap dan tombol Ajukan Validasi">
+            <span class="shot-window" data-width="390" data-crop="165,749">
+              <img src="assets/validation-ready.png" alt="Agustus 2026 menunjukkan 31 dari 31 hari terisi dan tombol Ajukan Validasi" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="88,208" aria-hidden="true">1</span><span class="pin" data-at="182,643" aria-hidden="true">2</span><span class="pin" data-at="371,705" aria-hidden="true">3</span>
+            </span>
+          </button>
+          <figcaption>Contoh saat seluruh hari pada bulan sebelumnya sudah lengkap.</figcaption>
+        </figure><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot dialog konfirmasi validasi">
+            <span class="shot-window" data-width="390" data-crop="567,816">
+              <img src="assets/validation-confirm.png" alt="Dialog pengajuan validasi dengan tombol Ajukan Validasi" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="367,772" aria-hidden="true">4</span>
+            </span>
+          </button>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Ketuk panah kiri pada kalender sampai bulan yang akan diajukan.</li><li>Pastikan seluruh hari bertanda lengkap.</li><li>Ketuk <strong>Ajukan Validasi</strong>.</li><li>Konfirmasi pada dialog jika bulan dan ringkasannya benar.</li></ol>
+        <div class="callout callout-ok"><p class="callout-label">Tanda berhasil</p><p>Pesan <strong>Validasi diajukan</strong> muncul dan status menjadi <strong>Menunggu</strong>. Penanggung Jawab Unit (PIC) akan memeriksa data. Status pengiriman WhatsApp ke PIC tampil di layar yang sama.</p></div><dl class="callout callout-fallback"><div><dt>Jika tombol tidak ada</dt><dd>Periksa apakah bulannya sudah lewat, seluruh hari lengkap, dan pengajuan belum berstatus Menunggu atau disetujui.</dd></div><div><dt>Jika ditolak</dt><dd>Buka tanggal yang perlu diperbaiki, simpan perbaikannya, lalu pilih <strong>Ajukan Ulang Validasi</strong>. Jika muncul <strong>Tidak dapat mengajukan validasi</strong>, baca alasannya sebelum mencoba lagi.</dd></div></dl></div>
+        </div>
+      </section>
+
+      <section class="task" id="terkunci" aria-labelledby="terkunci-title">
+        <header class="task-head"><p class="eyebrow">Jika diperlukan</p>
+        <h2 id="terkunci-title">Periode terkunci?</h2><p class="context">Jika data lama perlu diperbaiki, ajukan pembukaan periode. Tombol <strong>Ajukan Buka Periode</strong> pada peringatan Input Harian juga menuju formulir yang sama.</p></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot tombol menu aplikasi">
+            <span class="shot-window" data-width="390" data-crop="0,70">
+              <img src="assets/guide-input-home.jpg" alt="Bagian atas aplikasi dengan tombol menu di kiri atas" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="70,34" aria-hidden="true">1</span>
+            </span>
+          </button>
+        </figure><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot menu Pengajuan Buka Periode">
+            <span class="shot-window" data-width="390" data-crop="420,550">
+              <img src="assets/guide-menu-open.jpg" alt="Menu Ruang Kerja Mutu dengan pilihan Pengajuan Buka Periode" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="290,501" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot daftar pengajuan">
+            <span class="shot-window" data-width="390" data-crop="92,213">
+              <img src="assets/guide-revision-list.jpg" alt="Halaman Pengajuan Buka Periode dengan tombol Ajukan Buka Periode" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="225,170" aria-hidden="true">3</span>
+            </span>
+          </button>
+        </figure><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot form pengajuan buka periode">
+            <span class="shot-window" data-width="390" data-crop="135,650">
+              <img src="assets/unlock-form.png" alt="Form Ajukan Buka Periode dengan pilihan unit, periode, alasan, dan tombol Kirim Pengajuan" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="370,220" aria-hidden="true">4</span><span class="pin" data-at="370,310" aria-hidden="true">5</span><span class="pin" data-at="357,480" aria-hidden="true">6</span><span class="pin" data-at="301,596" aria-hidden="true">7</span>
+            </span>
+          </button>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Ketuk menu ☰ di kiri atas.</li><li>Pilih <strong>Pengajuan Buka Periode</strong> pada <strong>Ruang Kerja Mutu</strong>.</li><li>Ketuk <strong>Ajukan Buka Periode</strong>.</li><li>Pilih unit.</li><li>Pilih periode yang terkunci.</li><li>Tulis alasan perbaikan.</li><li>Ketuk <strong>Kirim Pengajuan</strong>.</li></ol>
+        <div class="callout callout-ok"><p class="callout-label">Tanda berhasil</p><p>Kembali ke daftar pengajuan. Periksa kolom <strong>Status</strong> dengan menggeser tabel ke samping pada ponsel. Status awal <strong>Menunggu</strong>; periode tetap terkunci sampai admin menyetujui.</p></div><dl class="callout callout-fallback"><div><dt>Jika periode tidak tersedia</dt><dd>Periksa apakah sudah ada pengajuan <strong>Menunggu</strong> untuk periode itu. Jika layar menyebut <strong>Periode input sedang disiapkan</strong>, muat ulang sebentar lagi. Tulisan itu tidak menandakan pengajuan disetujui.</dd></div><div><dt>Jika status berubah</dt><dd><strong>Disetujui</strong>: baca catatan admin dan batas waktunya, lalu buka Input Harian saat periode sudah terbuka. <strong>Ditolak</strong>: baca catatan admin sebelum mengajukan lagi.</dd></div></dl>
+        <figure class="capture outcome-capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot contoh status pengajuan yang disetujui">
+            <span class="shot-window" data-width="390" data-crop="275,418">
+              <img src="assets/guide-revision-status.jpg" alt="Kolom Status pada tabel Pengajuan Buka Periode menampilkan contoh Disetujui" width="390" height="843" loading="lazy">
+            </span>
+          </button>
+          <figcaption>Contoh setelah disetujui; tepat setelah mengirim, statusnya Menunggu.</figcaption>
+        </figure></div>
+        </div>
+      </section>
+
+
+      <section class="task" id="kamus-menu" aria-labelledby="kamus-menu-title">
+        <header class="task-head"><p class="eyebrow">Referensi</p>
+        <h2 id="kamus-menu-title">Kamus Indikator dan definisi</h2></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot tombol menu aplikasi">
+            <span class="shot-window" data-width="390" data-crop="0,70">
+              <img src="assets/guide-input-home.jpg" alt="Tombol menu di kiri atas aplikasi" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="70,34" aria-hidden="true">1</span>
+            </span>
+          </button>
+        </figure><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot menu Kamus Indikator">
+            <span class="shot-window" data-width="380" data-crop="245,430">
+              <img src="assets/navigation.png" alt="Menu Pelaporan dan Dokumen dengan tautan Kamus Indikator" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="209,326" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot daftar di Kamus Indikator">
+            <span class="shot-window" data-width="390" data-crop="250,610">
+              <img src="assets/dictionary.png" alt="Kamus Profil Indikator Mutu dengan daftar judul indikator yang dapat dibuka" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="350,445" aria-hidden="true">3</span>
+            </span>
+          </button>
+        </figure><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot definisi indikator terbuka">
+            <span class="shot-window" data-width="380" data-crop="100,800">
+              <img src="assets/guide-dictionary-detail.jpg" alt="Definisi indikator APD terbuka dan menampilkan Numerator, Denumerator, target, dan kriteria" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="346,568" aria-hidden="true">4</span>
+            </span>
+          </button>
+          <figcaption>Contoh definisi indikator APD yang sudah dibuka.</figcaption>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Ketuk menu ☰ di kiri atas.</li><li>Pilih <strong>Kamus Indikator</strong> pada <strong>Pelaporan &amp; Dokumen</strong>.</li></ol>
+        <p class="note">Halaman <strong>Kamus Profil Indikator Mutu</strong> terbuka dengan daftar judul indikator.</p><ol class="steps" start="3" style="counter-reset: step 2"><li>Ketuk judul indikator.</li><li>Periksa definisi Pembilang, Penyebut, dan kriteria yang relevan sebelum mengisi.</li></ol>
+        <p class="note">Jika rincian tidak terbuka, ketuk judul atau ikon panah pada baris indikator sekali lagi.</p></div>
+        </div>
+      </section>
+
+      <section class="task" id="whatsapp" aria-labelledby="whatsapp-title">
+        <header class="task-head"><p class="eyebrow">Referensi</p>
+        <h2 id="whatsapp-title">Notifikasi dan riwayat WhatsApp</h2></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot tombol menu aplikasi">
+            <span class="shot-window" data-width="390" data-crop="0,70">
+              <img src="assets/guide-input-home.jpg" alt="Tombol menu di kiri atas aplikasi" width="390" height="843" loading="lazy">
+              <span class="pin" data-at="70,34" aria-hidden="true">1</span>
+            </span>
+          </button>
+        </figure><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot menu Log WhatsApp">
+            <span class="shot-window" data-width="380" data-crop="260,415">
+              <img src="assets/navigation.png" alt="Menu Pelaporan dan Dokumen dengan tautan Log WhatsApp" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="188,372" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot Log WhatsApp">
+            <span class="shot-window" data-width="390" data-crop="90,505">
+              <img src="assets/wa-log.png" alt="Halaman Log WhatsApp yang saat contoh diambil belum memiliki riwayat" width="390" height="843" loading="lazy">
+            </span>
+          </button>
+          <figcaption>Jika kosong, belum ada riwayat yang ditampilkan.</figcaption>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Ketuk menu ☰ di kiri atas.</li><li>Pilih <strong>Log WhatsApp</strong> pada <strong>Pelaporan &amp; Dokumen</strong>.</li></ol>
+        <p class="note">Riwayat yang tampil adalah status pesan yang tercatat. Jika halaman kosong, tidak ada riwayat yang ditampilkan; jangan menyimpulkan validasi gagal hanya dari halaman ini. Periksa status pengajuannya.</p><h3 class="sub-title">Notifikasi di aplikasi</h3><ol class="steps"><li>Ketuk ikon lonceng di bagian atas aplikasi.</li></ol><figure class="capture capture-medium">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot ikon lonceng">
+            <span class="shot-window" data-width="380" data-crop="0,70">
+              <img src="assets/bell-before.png" alt="Bagian atas aplikasi dengan ikon lonceng notifikasi" width="380" height="821" loading="lazy">
+              <span class="pin" data-at="188,34" aria-hidden="true">1</span>
+            </span>
+          </button>
+        </figure><figure class="capture capture-medium">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot notifikasi kosong">
+            <span class="shot-window" data-width="390" data-crop="0,175">
+              <img src="assets/notification-empty.png" alt="Panel notifikasi kosong bertuliskan Tidak ada notifikasi" width="390" height="842" loading="lazy">
+            </span>
+          </button>
+          <figcaption>Contoh ketika belum ada notifikasi.</figcaption>
+        </figure>
+        <p class="note"><strong>Tidak ada notifikasi</strong> hanya berarti panel kosong. Untuk memastikan data tersimpan, periksa status di Input Harian atau Rekapan.</p></div>
+        </div>
+      </section>
+
+      <section class="task task-text" id="pesan-wa" aria-labelledby="pesan-wa-title">
+        <p class="eyebrow">Referensi</p>
+        <h2 id="pesan-wa-title">Pesan WhatsApp yang mungkin Anda terima</h2>
+        <p class="context">Pesan dikirim dari nomor SIMUTU ke nomor WhatsApp di <a href="#profil">profil akun</a>.</p>
+        <table class="info-table info-table-wide">
+          <thead><tr><th scope="col">Isi pesan</th><th scope="col">Yang perlu dilakukan</th></tr></thead>
+          <tbody>
+            <tr><td>Password sementara dari admin</td><td>Masuk dengan password itu, lalu ganti password. Lihat <a href="#password-sementara">Jika admin me-reset password Anda</a>.</td></tr>
+            <tr><td>Validasi disetujui</td><td>Tidak perlu tindakan. Data bulan itu sudah diterima.</td></tr>
+            <tr><td>Validasi ditolak</td><td>Baca alasannya, perbaiki tanggal yang disebut, lalu pilih <strong>Ajukan Ulang Validasi</strong>. Lihat <a href="#validasi">Ajukan data untuk divalidasi</a>.</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Pengingat batas waktu, pemberitahuan periode dikunci, dan pemberitahuan data diubah admin hanya dikirim ke <strong>PIC unit</strong>. Jika PIC meneruskan pesan seperti itu, lihat <a href="#batas-waktu">Batas waktu pengisian</a> atau <a href="#terkunci">Periode terkunci</a>. Penerima pesan diatur admin dan bisa berbeda.</p>
+      </section>
+
+      <section class="task" id="profil" aria-labelledby="profil-title">
+        <header class="task-head"><p class="eyebrow">Referensi</p>
+        <h2 id="profil-title">Profil dan keluar akun</h2></header>
+        <div class="task-grid">
+          <div class="task-shots"><figure class="capture capture-secondary">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot menu akun">
+            <span class="shot-window" data-width="380" data-crop="0,155">
+              <img src="assets/account-menu.png" alt="Menu akun dengan pilihan Profil dan Keluar" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="365,34" aria-hidden="true">1</span><span class="pin" data-at="320,80" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure><figure class="capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot profil dengan nomor disamarkan">
+            <span class="shot-window" data-width="380" data-crop="0,430">
+              <img src="assets/profile-redacted.png" alt="Informasi Pribadi pada profil, termasuk label Nomor WhatsApp; nomor pada contoh disamarkan" width="380" height="580" loading="lazy">
+              <span class="pin" data-at="350,369" aria-hidden="true">3</span>
+            </span>
+          </button>
+          <figcaption>Nomor WhatsApp pada contoh disamarkan untuk privasi.</figcaption>
+        </figure></div>
+          <div class="task-body"><ol class="steps"><li>Ketuk avatar di kanan atas.</li><li>Pilih <strong>Profil</strong>.</li><li>Periksa <strong>Nomor WhatsApp</strong>.</li></ol>
+        <p class="note">Jika nomor salah, ubah pada profil, gulir ke bawah, lalu ketuk <strong>Simpan Perubahan</strong>. Periksa juga bagian <strong>Notifikasi WhatsApp</strong> pada halaman yang sama.</p><h3 class="sub-title">Keluar dari akun</h3><ol class="steps"><li>Ketuk avatar di kanan atas.</li><li>Ketuk <strong>Keluar</strong>.</li></ol><figure class="capture capture-medium">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot tombol Keluar di menu akun">
+            <span class="shot-window" data-width="380" data-crop="0,340">
+              <img src="assets/account-menu.png" alt="Menu akun terbuka dengan pilihan Keluar" width="380" height="822" loading="lazy">
+              <span class="pin" data-at="365,34" aria-hidden="true">1</span><span class="pin" data-at="320,125" aria-hidden="true">2</span>
+            </span>
+          </button>
+        </figure>
+        <p class="note">Halaman masuk muncul kembali. Keluar setelah selesai, terutama pada perangkat yang dipakai bersama.</p></div>
+        </div>
+      </section>
+
+      <section class="task task-text" id="kendala" aria-labelledby="kendala-title">
+        <p class="eyebrow">Jika ada masalah</p>
+        <h2 id="kendala-title">Jika menemui kendala</h2>
+        <p class="context">Pilih kelompok sesuai layar tempat Anda tersangkut. Setiap masalah diberi tanda siapa yang bisa menyelesaikannya.</p>
+        <nav class="problem-jump" aria-label="Kelompok kendala"><a href="#kg-akun">Masuk dan akun</a><a href="#kg-indikator">Indikator atau kalender kosong</a><a href="#kg-periode">Tanggal dan periode</a><a href="#kg-isi">Mengisi dan menyimpan</a><a href="#kg-rekapan">Rekapan dan validasi</a></nav>
+        <div class="problem-group" id="kg-akun"><h3 class="problem-group-title">Masuk dan akun</h3><div class="problem-list"><details class="problem" id="k-lupa-password"><summary>Lupa password</summary><div class="problem-body"><p class="actor actor-admin">Perlu admin</p><p>Ketuk <strong>Lupa password?</strong> di halaman masuk. Nomor WhatsApp admin akan tampil; hubungi admin untuk meminta password sementara. Password sementara dikirim lewat WhatsApp dan harus diganti saat masuk. Lihat <a href="#password-sementara">langkahnya</a>.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Halaman masuk dengan petunjuk Hubungi admin untuk reset password di bawah tautan Lupa password"><span class="shot-window" data-width="306" data-crop="0,344"><img src="assets/kendala-login-lupa.jpg" alt="Halaman masuk dengan petunjuk Hubungi admin untuk reset password di bawah tautan Lupa password" width="306" height="344" loading="lazy"></span></button></figure></div></details><details class="problem" id="k-dikunci-sementara"><summary>Muncul pesan “Akun dikunci sementara”</summary><div class="problem-body"><p class="actor actor-self">Bisa Anda selesaikan sendiri</p><p>Terlalu banyak percobaan masuk yang gagal. Tunggu sampai jam yang disebut di pesan, lalu coba lagi dengan hati-hati. Jika lupa password, jangan terus mencoba; <a href="#k-lupa-password">minta password sementara</a> ke admin.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Pesan merah Terlalu banyak percobaan gagal, akun dikunci sementara, coba lagi setelah pukul tertentu"><span class="shot-window" data-width="306" data-crop="0,400"><img src="assets/kendala-login-kunci.jpg" alt="Pesan merah Terlalu banyak percobaan gagal, akun dikunci sementara, coba lagi setelah pukul tertentu" width="306" height="400" loading="lazy"></span></button></figure></div></details><details class="problem" id="k-dikunci"><summary>Muncul pesan “Akun Anda dikunci”</summary><div class="problem-body"><p class="actor actor-admin">Perlu admin</p><p>Akun ini tidak bisa dipakai sampai admin membukanya kembali. Menunggu tidak akan membukanya. Hubungi admin.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Pesan merah Akun Anda dikunci, hubungi admin unit"><span class="shot-window" data-width="306" data-crop="0,380"><img src="assets/kendala-login-blokir.jpg" alt="Pesan merah Akun Anda dikunci, hubungi admin unit" width="306" height="380" loading="lazy"></span></button></figure></div></details><details class="problem" id="k-password-kedaluwarsa"><summary>Muncul pesan “Password sementara sudah tidak berlaku”</summary><div class="problem-body"><p class="actor actor-admin">Perlu admin</p><p>Password sementara hanya berlaku 30 hari. Minta admin mengirim password sementara yang baru.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Pesan merah Password sementara sudah tidak berlaku, hubungi admin unit"><span class="shot-window" data-width="306" data-crop="0,400"><img src="assets/kendala-login-kedaluwarsa.jpg" alt="Pesan merah Password sementara sudah tidak berlaku, hubungi admin unit" width="306" height="400" loading="lazy"></span></button></figure></div></details></div></div>
+        <div class="problem-group" id="kg-indikator"><h3 class="problem-group-title">Indikator atau kalender kosong</h3><div class="problem-list"><details class="problem" id="k-unit-kosong"><summary>Muncul tulisan “Unit ini belum memiliki indikator”</summary><div class="problem-body"><p class="actor actor-admin">Perlu admin</p><p>Indikator untuk unit Anda belum diatur, jadi belum ada yang bisa diisi. Minta admin mengatur indikator unit.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Input Harian dengan kotak Unit ini belum memiliki indikator dan label BELUM DIKONFIGURASI di kalender"><span class="shot-window" data-width="390" data-crop="0,560"><img src="assets/kendala-unit-kosong.jpg" alt="Input Harian dengan kotak Unit ini belum memiliki indikator dan label BELUM DIKONFIGURASI di kalender" width="390" height="560" loading="lazy"></span></button></figure></div></details><details class="problem" id="k-rekapan-kosong"><summary>Rekapan menulis “Belum ada indikator aktif untuk periode ini”</summary><div class="problem-body"><p class="actor actor-admin">Perlu admin</p><p>Periksa dulu bulan dan tahun pada filter. Jika sudah benar dan tulisan ini tetap muncul, indikator unit untuk periode itu belum diatur. Hubungi admin.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Rekapan Harian dengan filter September 2026 dan tulisan Belum ada indikator aktif untuk periode ini"><span class="shot-window" data-width="390" data-crop="0,485"><img src="assets/kendala-rekapan-kosong.jpg" alt="Rekapan Harian dengan filter September 2026 dan tulisan Belum ada indikator aktif untuk periode ini" width="390" height="485" loading="lazy"></span></button></figure></div></details></div></div>
+        <div class="problem-group" id="kg-periode"><h3 class="problem-group-title">Tanggal dan periode</h3><div class="problem-list"><details class="problem" id="k-terkunci"><summary>Tanggal tidak bisa diisi karena “Periode terkunci”</summary><div class="problem-body"><p class="actor actor-admin">Perlu admin</p><p>Masa pengisian bulan itu sudah lewat. Data belum dapat diubah. <a href="#terkunci">Ajukan buka periode</a>; periode baru terbuka setelah admin menyetujui. Agar tidak terulang, lihat <a href="#batas-waktu">Batas waktu pengisian</a>.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Kalender April 2026 berlabel TERKUNCI dengan pesan terkunci sejak 06 April dan tautan Ajukan Buka Periode"><span class="shot-window" data-width="390" data-crop="0,580"><img src="assets/kendala-periode-terkunci.jpg" alt="Kalender April 2026 berlabel TERKUNCI dengan pesan terkunci sejak 06 April dan tautan Ajukan Buka Periode" width="390" height="580" loading="lazy"></span></button></figure></div></details><details class="problem" id="k-disiapkan"><summary>Muncul pesan “Periode input sedang disiapkan”</summary><div class="problem-body"><p class="actor actor-pic">Perlu PIC unit</p><p>Muat ulang setelah beberapa saat. Jika tetap muncul, sampaikan ke PIC unit. Ini berbeda dari periode yang memang terkunci.</p><figure class="capture evidence-capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot periode input sedang disiapkan">
+            <span class="shot-window" data-width="380" data-crop="160,332">
+              <img src="assets/guide-period-preparing.jpg" alt="Pesan Periode input sedang disiapkan pada Input Harian" width="380" height="822" loading="lazy">
+            </span>
+          </button>
+          <figcaption>Pesan ini bukan bukti bahwa permintaan buka periode sudah disetujui.</figcaption>
+        </figure></div></details><details class="problem" id="k-sudah-divalidasi"><summary>Muncul pesan “Pengisian sudah divalidasi”</summary><div class="problem-body"><p class="actor actor-admin">Perlu admin</p><p>Data bulan ini sudah dinyatakan valid, jadi tidak bisa diubah lagi dari Input Harian. Jika memang ada yang salah, <a href="#terkunci">ajukan buka periode</a> ke admin dan tulis alasannya.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Pemberitahuan Pengisian sudah divalidasi di atas daftar indikator"><span class="shot-window" data-width="390" data-crop="0,425"><img src="assets/kendala-sudah-divalidasi.jpg" alt="Pemberitahuan Pengisian sudah divalidasi di atas daftar indikator" width="390" height="425" loading="lazy"></span></button></figure></div></details><details class="problem" id="k-kemarin-kosong"><summary>Muncul pengingat “kemarin masih kosong”</summary><div class="problem-body"><p class="actor actor-self">Bisa Anda selesaikan sendiri</p><p>Data tanggal kemarin belum diisi. Ketuk pengingat itu untuk langsung membuka tanggal kemarin, lalu isi seperti biasa.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Pengingat 22 September kemarin masih kosong di bawah kalender"><span class="shot-window" data-width="386" data-crop="0,97"><img src="assets/kendala-kemarin-kosong.jpg" alt="Pengingat 22 September kemarin masih kosong di bawah kalender" width="386" height="97" loading="lazy"></span></button></figure></div></details></div></div>
+        <div class="problem-group" id="kg-isi"><h3 class="problem-group-title">Mengisi dan menyimpan</h3><div class="problem-list"><details class="problem" id="k-simpan-nonaktif"><summary>Tombol Simpan Data tidak bisa diketuk</summary><div class="problem-body"><p class="actor actor-self">Bisa Anda selesaikan sendiri</p><p>Isi N dan D terlebih dahulu, atau aktifkan <strong>Tidak Ada Pasien Hari Ini</strong> jika memang sesuai kondisinya. Petunjuk yang sama tertulis di bawah tombol.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Formulir dengan kolom N dan D kosong, tombol Simpan Data pucat, dan petunjuk Isi Pembilang dan Penyebut dulu"><span class="shot-window" data-width="390" data-crop="0,390"><img src="assets/kendala-simpan-nonaktif.jpg" alt="Formulir dengan kolom N dan D kosong, tombol Simpan Data pucat, dan petunjuk Isi Pembilang dan Penyebut dulu" width="390" height="390" loading="lazy"></span></button></figure></div></details><details class="problem" id="k-n-lebih-d"><summary>Muncul pesan “Pembilang tidak boleh melebihi penyebut”</summary><div class="problem-body"><p class="actor actor-self">Bisa Anda selesaikan sendiri</p><p>Data belum tersimpan. Periksa angka dan <strong>Profil Indikator</strong>, lalu pastikan N tidak melebihi D.</p><figure class="capture evidence-capture">
+          <button class="capture-button" type="button" aria-label="Perbesar screenshot kesalahan N lebih besar dari D">
+            <span class="shot-window" data-width="380" data-crop="437,705">
+              <img src="assets/guide-error-n-gt-d.jpg" alt="Kolom N berisi 11 dan D berisi 10 ditandai merah dengan pesan Pembilang tidak boleh melebihi penyebut" width="380" height="822" loading="lazy">
+            </span>
+          </button>
+          <figcaption>Contoh pesan yang perlu diperbaiki sebelum menyimpan.</figcaption>
+        </figure></div></details><details class="problem" id="k-penyebut-nol"><summary>Muncul pesan “Penyebut tidak boleh 0 jika pembilang diisi”</summary><div class="problem-body"><p class="actor actor-self">Bisa Anda selesaikan sendiri</p><p>D berisi 0 padahal N diisi. Jika memang ada pasien, isi D dengan jumlah yang benar. Jika tidak ada pasien sama sekali, aktifkan <a href="#tanpa-pasien">Tidak Ada Pasien Hari Ini</a>.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Kolom N berisi 3 dan D berisi 0 ditandai merah dengan pesan Penyebut tidak boleh 0 jika pembilang diisi"><span class="shot-window" data-width="390" data-crop="0,280"><img src="assets/kendala-penyebut-nol.jpg" alt="Kolom N berisi 3 dan D berisi 0 ditandai merah dengan pesan Penyebut tidak boleh 0 jika pembilang diisi" width="390" height="280" loading="lazy"></span></button></figure></div></details><details class="problem" id="k-pulihkan"><summary>Muncul pertanyaan “Perubahan belum disimpan”</summary><div class="problem-body"><p class="actor actor-self">Bisa Anda selesaikan sendiri</p><p>Sebelumnya Anda mengisi angka tetapi belum menyimpannya, misalnya karena halaman tertutup. Isian itu disimpan sementara di perangkat selama 4 jam. Ketuk <strong>Pulihkan Isian</strong> untuk melanjutkan, periksa angkanya, lalu simpan. Ketuk <strong>Buang Isian</strong> jika tidak diperlukan.</p><figure class="capture evidence-capture"><button class="capture-button" type="button" aria-label="Perbesar screenshot: Dialog Perubahan belum disimpan dengan tombol Pulihkan Isian dan Buang Isian"><span class="shot-window" data-width="390" data-crop="0,260"><img src="assets/kendala-pulihkan-isian.jpg" alt="Dialog Perubahan belum disimpan dengan tombol Pulihkan Isian dan Buang Isian" width="390" height="260" loading="lazy"></span></button></figure></div></details><details class="problem" id="k-data-berubah"><summary>Muncul pesan “Data sudah berubah”</summary><div class="problem-body"><p class="actor actor-self">Bisa Anda selesaikan sendiri</p><p>Layar diperbarui karena ada perubahan dari sesi lain, misalnya akun yang sama dibuka di perangkat lain. Periksa kembali nilainya sebelum menyimpan lagi.</p></div></details><details class="problem" id="k-tanpa-pesan"><summary>Sudah ketuk Simpan, tapi tidak ada pesan apa pun</summary><div class="problem-body"><p class="actor actor-self">Bisa Anda selesaikan sendiri</p><p>Periksa status <strong>Sudah Diisi</strong> dan Rekapan. Jika keduanya masih kosong, coba sekali lagi setelah memeriksa koneksi. Jangan mengisi berulang-ulang tanpa memeriksa hasilnya.</p></div></details></div></div>
+        <div class="problem-group" id="kg-rekapan"><h3 class="problem-group-title">Rekapan dan validasi</h3><div class="problem-list"><details class="problem" id="k-tidak-di-rekapan"><summary>Sudah disimpan, tapi data tidak ada di Rekapan</summary><div class="problem-body"><p class="actor actor-self">Bisa Anda selesaikan sendiri</p><p>Periksa bulan, tahun, tanggal, dan indikator. Pastikan pesan <strong>Data berhasil disimpan</strong> pernah muncul.</p></div></details><details class="problem" id="k-diubah-admin"><summary>Data saya berubah, padahal tidak saya ubah</summary><div class="problem-body"><p class="actor actor-pic">Perlu PIC unit</p><p>Admin atau Komite Mutu dapat mengoreksi data dari halaman monitoring, dan PIC unit menerima pemberitahuannya. Tanyakan ke PIC unit sebelum mengubahnya kembali.</p></div></details><details class="problem" id="k-wa-validasi"><summary>Setelah mengajukan validasi, status WhatsApp bermasalah</summary><div class="problem-body"><p class="actor actor-admin">Perlu admin</p><p>Setelah <strong>Ajukan Validasi</strong>, SIMUTU mengirim WhatsApp ke PIC unit dan menampilkan status pengirimannya. Tulisan seperti <strong>Nomor tidak terdaftar di WhatsApp</strong>, <strong>Nomor WA penerima belum diisi</strong>, atau <strong>Unit belum memiliki penanggung jawab</strong> adalah status pesan ke PIC. Pengajuan Anda tetap tercatat. Beri tahu PIC secara langsung bahwa data sudah diajukan, dan laporkan ke admin agar nomor atau PIC unit diperbaiki.</p></div></details></div></div>
+        <div class="callout callout-warn"><p class="callout-label">Penting</p><p>Jika tetap gagal atau tampak seperti bug, catat tanggal, indikator, waktu, dan bunyi pesan untuk PIC/admin. Jangan kirim password atau identitas pasien.</p></div>
+      </section>
+      <footer class="guide-footer" aria-labelledby="penutup-title">
+        <div class="footer-actions"><a class="footer-top" href="#awal">&uarr; Kembali ke atas</a><button type="button" data-print>Cetak panduan (A4)</button><a href="../index.html">Pilih panduan lain</a></div>
+        <div class="guide-footer-grid">
+          <div class="footer-roles"><h2 id="penutup-title">Panduan peran lain</h2><ul><li><a href="../penanggung-jawab/index.html">Panduan Penanggung Jawab Unit</a></li><li><a href="../admin/index.html">Panduan Admin</a></li><li><a href="../manajemen/index.html">Panduan Manajemen</a></li></ul></div>
+          <div><h2>Butuh bantuan?</h2><p>Tanyakan dulu ke PIC mutu unit Anda. Untuk akun, password, atau periode terkunci, PIC atau Anda sendiri dapat menghubungi admin Komite Mutu.</p><p>Saat melapor, sebutkan halaman, waktu, dan bunyi pesan di layar. Jangan kirim password atau identitas pasien.</p></div>
+        </div>
+        <p class="footer-meta">Buku Panduan SIMUTU untuk Pengisi Data &middot; RS Prima Medika &middot; Versi 1.1, 24 September 2026 &middot; Sesuai SIMUTU versi 4c728ad &middot; <a href="../CHANGELOG.html">Riwayat perubahan</a></p>
+      </footer>
+    </main>
+  </div>
+
+  <dialog class="search-dialog" id="search-dialog" aria-label="Cari di panduan">
+    <div class="search-head" role="search">
+      <label class="visually-hidden" for="cari">Cari masalah atau langkah</label>
+      <div class="search-field"><svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="cari" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ketik pertanyaan Anda, misalnya: cara isi data" role="combobox" aria-expanded="false" aria-controls="cari-hasil" aria-autocomplete="list"><button class="search-clear" type="button" aria-label="Hapus pencarian" hidden>×</button></div>
+      <button class="search-close" type="button">Tutup</button>
+    </div>
+    <div class="search-suggest"><p>Contoh pencarian</p><button type="button">data tidak ada di Rekapan</button><button type="button">tombol simpan tidak bisa diketuk</button><button type="button">ubah data bulan lalu</button><button type="button">hari ini tidak ada pasien</button></div>
+    <div class="search-results" id="cari-hasil" aria-live="polite"></div>
+    <p class="search-keys"><span><kbd>↑</kbd><kbd>↓</kbd> pilih</span><span><kbd>Enter</kbd> buka</span><span><kbd>Esc</kbd> tutup</span></p>
+  </dialog>
+
+  <dialog class="image-dialog" id="image-dialog" aria-label="Perbesar screenshot aplikasi">
+    <button class="dialog-close" type="button" aria-label="Tutup gambar">Tutup ×</button>
+    <img src="" alt="">
+    <p>Screenshot aplikasi SIMUTU. Ketuk Tutup untuk kembali ke panduan.</p>
+  </dialog>
+</body>
+</html>

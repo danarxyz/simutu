@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\ExportStatus;
+use App\Enums\WaEventType;
+use App\Services\WaNotificationService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -224,8 +226,8 @@ class Export extends Model
             return;
         }
 
-        app(\App\Services\WaNotificationService::class)->dispatchForUnit(
-            \App\Enums\WaEventType::LaporanUnitSiapDisetujui,
+        app(WaNotificationService::class)->dispatchForUnit(
+            WaEventType::LaporanUnitSiapDisetujui,
             $unit,
             [
                 'atasan_name' => $unit->atasanUser->name,

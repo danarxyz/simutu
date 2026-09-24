@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Buku panduan SIMUTU untuk setiap peran di RS Prima Medika.">
+<title>Buku Panduan SIMUTU</title>
+<link rel="icon" href="shared/brand/favicon-32.png">
+  <script src="shared/theme.js"></script>
+  <link rel="stylesheet" href="shared/styles.css">
+<style>
+  /* Beranda berdiri sendiri: tidak memakai tata letak halaman panduan (main, .layout). */
+  body { background: var(--surface); color: var(--ink); }
+  .home { box-sizing: border-box; width: 100%; max-width: 552px; margin: 0 auto; padding-inline: 16px; padding-block: 24px 48px; }
+  .home-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .home-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 800; font-size: 15px; letter-spacing: 0.02em; text-decoration: none; }
+  .home-brand .brand-mark { width: 4px; height: 18px; background: var(--orange); }
+
+  .home-intro { margin-top: 48px; }
+  .home-intro h1 { margin: 0; font-size: 34px; line-height: 1.15; letter-spacing: -0.015em; text-wrap: balance; }
+  .home-intro p { margin: 12px 0 0; max-width: 46ch; color: var(--muted); font-size: 17px; line-height: 1.5; }
+
+  .home-roles { margin: 32px 0 0; padding: 0; list-style: none; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .home-roles li + li { border-top: 1px solid var(--line); }
+  .home-roles a { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 16px; padding: 18px 20px 18px 24px; color: var(--ink); text-decoration: none; }
+  .home-roles a:hover { background: var(--orange-wash); }
+  .home-roles a:focus-visible { outline: 2px solid var(--orange-ink); outline-offset: -2px; }
+  .home-roles strong { display: block; font-size: 18px; line-height: 1.3; }
+  .home-roles span { display: block; margin-top: 2px; color: var(--muted); font-size: 15px; line-height: 1.4; }
+  .home-roles a::after { content: ""; grid-column: 2; grid-row: 1 / span 2; width: 9px; height: 9px; margin-right: 4px; border-top: 2px solid var(--orange-ink); border-right: 2px solid var(--orange-ink); transform: rotate(45deg); }
+
+  .home-help { margin: 24px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+  .home-help b { color: var(--ink); }
+  .home-foot { margin: 40px 0 0; color: var(--faint); font-size: 13px; line-height: 1.5; }
+  .home-foot a { color: var(--orange-ink); }
+
+  @media (max-width: 480px) {
+    .home-intro { margin-top: 32px; }
+    .home-intro h1 { font-size: 28px; }
+    .home-roles a { padding: 16px 16px 16px 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="home">
+  <div class="home-top"><a class="home-brand" href="index.html"><img class="brand-logo" src="shared/brand/logo-prima.png" alt="" width="34" height="28"><span class="brand-word">SI<span>MUTU</span></span></a></div>
+
+  <div class="home-intro">
+    <h1>Buku Panduan SIMUTU</h1>
+    <p>Panduan pemakaian SIMUTU di RS Prima Medika. Pilih peran Anda.</p>
+    <div class="status-notice" role="note"><strong>Status SIMUTU saat ini (24 September 2026)</strong><p>SIMUTU sedang dalam tahap <b>deployment ke server produksi RS</b>.</p><p>Data master <b>Kamus Indikator</b> masih dalam proses pengisian dan belum lengkap untuk seluruh unit. Sebagian indikator mungkin belum muncul atau belum lengkap sampai proses ini selesai.</p></div>
+  </div>
+
+  <ul class="home-roles" aria-label="Pilih panduan sesuai peran">
+    <li><a href="pengisi-data/index.html"><strong>Pengisi Data</strong><span>Petugas unit yang mencatat data harian</span></a></li>
+    <li><a href="penanggung-jawab/index.html"><strong>Penanggung Jawab Unit</strong><span>Kepala ruangan atau PIC mutu unit</span></a></li>
+    <li><a href="admin/index.html"><strong>Admin</strong><span>Komite Mutu dan tim IT</span></a></li>
+    <li><a href="manajemen/index.html"><strong>Manajemen</strong><span>Direktur, Kabid, dan Kabag</span></a></li>
+  </ul>
+
+  <p class="home-help"><b>Tidak yakin peran Anda?</b> Masuk ke SIMUTU, lalu lihat tulisan di bawah nama Anda di pojok kanan atas.</p>
+
+  <p class="home-foot">Versi 1.1, 24 September 2026. Sesuai SIMUTU versi 4c728ad. <a href="CHANGELOG.html">Riwayat perubahan</a></p>
+</div>
+</body>
+</html>

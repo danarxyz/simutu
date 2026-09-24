@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Enums\ExportStatus;
+use App\Enums\WaEventType;
 use App\Models\Export;
 use App\Models\ExportSignature;
 use App\Models\SignatureRole;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\LaporanService;
+use App\Services\WaNotificationService;
 use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
@@ -222,8 +224,8 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
             return;
         }
 
-        app(\App\Services\WaNotificationService::class)->dispatchToRoles(
-            \App\Enums\WaEventType::LaporanRsTerbit,
+        app(WaNotificationService::class)->dispatchToRoles(
+            WaEventType::LaporanRsTerbit,
             ['manajemen'],
             [
                 'layer_label' => $layerLabel,
