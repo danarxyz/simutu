@@ -56,6 +56,18 @@ class AntrianTtd extends Page
         return Action::make('sign')
             ->label('Tanda Tangani')
             ->icon('heroicon-o-check-badge')
+            ->disabled(function (array $arguments): bool {
+                $sig = ExportSignature::find($arguments['signatureId'] ?? null);
+
+                return $sig && ! $sig->export->isSlotSignable($sig->slot);
+            })
+            ->tooltip(function (array $arguments): ?string {
+                $sig = ExportSignature::find($arguments['signatureId'] ?? null);
+
+                return ($sig && ! $sig->export->isSlotSignable($sig->slot))
+                    ? 'Menunggu tanda tangan Kepala Unit ("Disusun oleh") terlebih dahulu.'
+                    : null;
+            })
             ->modalContent(fn (array $arguments) => $this->buildSignModalContentFromSignature($arguments))
             ->schema([
                 TextInput::make('password')
@@ -108,6 +120,15 @@ class AntrianTtd extends Page
                         ->body('Tunggu beberapa detik lalu coba lagi.')
                         ->duration(5000)->warning()
                         ->send();
+
+                    return;
+                }
+
+                if (! $sig->export->isSlotSignable($sig->slot)) {
+                    Notification::make()
+                        ->title('Belum bisa ditandatangani')
+                        ->body('Kepala Unit belum menandatangani laporan ini. Menunggu tanda tangan "Disusun oleh" terlebih dahulu.')
+                        ->persistent()->warning()->send();
 
                     return;
                 }

@@ -117,6 +117,12 @@ class ExportPreview extends Component
             return;
         }
 
+        if (! $sig->export->isSlotSignable($sig->slot)) {
+            $this->errorMsg = 'Kepala Unit belum menandatangani laporan ini. Menunggu tanda tangan "Disusun oleh" terlebih dahulu.';
+
+            return;
+        }
+
         $sig->update([
             'signed_at' => now(),
             'signed_by_id' => $user->id,
@@ -135,6 +141,8 @@ class ExportPreview extends Component
             ->log('ttd_'.$sig->slot);
 
         RenderSignedPdfJob::dispatch($sig->export_id);
+
+        $sig->export->notifyAtasanIfDisusunOlehSigned($sig->slot);
 
         $this->waitingForRender = true;
         $this->closeModal();

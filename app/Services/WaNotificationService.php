@@ -12,6 +12,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\WaNotificationRule;
 use App\Models\WaSendLog;
+use App\Models\WaTemplate;
 use App\Services\Wa\WaCircuitBreaker;
 use App\Services\Wa\WaFailureGuidanceService;
 use Carbon\Carbon;
@@ -161,6 +162,78 @@ class WaNotificationService
                 }
                 $dispatchIndex++;
             }
+        }
+
+        return $created;
+    }
+
+    /**
+     * Dispatch untuk event level rumah sakit (laporan INM/IMP-RS), yang penerimanya
+     * ditentukan oleh role (mis. manajemen), bukan PIC satu unit tertentu — jadi tidak
+     * memakai dispatchForUnit() yang mengharuskan sebuah Unit sebagai konteks.
+     *
+     * @return WaSendLog[]
+     */
+    public function dispatchToRoles(WaEventType $event, array $roles, array $context, ?int $triggeredByUserId = null): array
+    {
+        if (! $this->isProviderConfigured()) {
+            Log::warning('WaNotificationService: KaiwaAI API key / device id not configured');
+
+            return [];
+        }
+
+        $context = array_merge([
+            'app_url' => $event->appUrl(),
+            'admin_url' => $event->appUrl(),
+        ], $context);
+
+        $template = WaTemplate::where('event_type', $event->value)->where('is_active', true)->first();
+        if (! $template) {
+            return [];
+        }
+
+        $renderedMessage = $this->renderTemplate($template->body, $context);
+        $periodKey = ($context['periode'] ?? now()->format('Y-m'));
+        $created = [];
+
+        foreach (User::role($roles)->where('wa_opt_out', false)->get() as $user) {
+            if (empty($user->phone_number) || ! $user->wa_confirmed_at) {
+                $created[] = WaSendLog::create([
+                    'trigger_label' => $event->value,
+                    'triggered_by_user_id' => $triggeredByUserId,
+                    'recipient_phone' => $this->normalizePhone($user->phone_number ?? ''),
+                    'recipient_name' => $user->name,
+                    'message_sent' => $renderedMessage,
+                    'status' => 'skipped',
+                    'error_message' => empty($user->phone_number) ? 'no_phone_number' : 'wa_not_confirmed',
+                ]);
+
+                continue;
+            }
+
+            $phone = $this->normalizePhone($user->phone_number);
+            $idempotencyKey = "wa_sent:{$event->value}:{$phone}:{$periodKey}";
+
+            if (Redis::exists($idempotencyKey)) {
+                continue;
+            }
+
+            Redis::setex($idempotencyKey, 86400, '1');
+
+            $log = WaSendLog::create([
+                'trigger_label' => $event->value,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'period_key' => $periodKey,
+                'recipient_phone' => $phone,
+                'recipient_name' => $user->name,
+                'message_sent' => $renderedMessage,
+                'status' => 'pending',
+                'scheduled_at' => now(),
+            ]);
+
+            SendWaMessageJob::dispatch($log->id, $phone, $renderedMessage)->allowWhenCircuitOpen(true);
+
+            $created[] = $log;
         }
 
         return $created;
@@ -392,6 +465,7 @@ class WaNotificationService
 
         return match ($type) {
             'pic' => $this->resolvePicRecipient($unit),
+            'atasan_unit' => $this->resolveAtasanUnit($unit),
             'all_unit_users' => $this->resolveAllUnitUsers($unit),
             'role' => $this->resolveByRole($unit, $rule->recipients['roles'] ?? []),
             'admin_role' => $this->resolveAdminUsers($rule->recipients['roles'] ?? ['admin']),
@@ -413,6 +487,22 @@ class WaNotificationService
         }
 
         return [['user' => $pic, 'error' => null]];
+    }
+
+    private function resolveAtasanUnit(Unit $unit): array
+    {
+        if (! $unit->atasan_user_id) {
+            return [['user' => null, 'error' => 'no_atasan']];
+        }
+
+        $unit->loadMissing('atasanUser');
+        $atasan = $unit->atasanUser;
+
+        if ($atasan?->wa_opt_out) {
+            return [];
+        }
+
+        return [['user' => $atasan, 'error' => null]];
     }
 
     private function resolveAllUnitUsers(Unit $unit): array

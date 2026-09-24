@@ -23,6 +23,8 @@ enum WaEventType: string
     case AtlApproved = 'atl_approved';
     case AtlReturned = 'atl_returned';
     case SubmissionComplete = 'submission_complete';
+    case LaporanUnitSiapDisetujui = 'laporan_unit_siap_disetujui';
+    case LaporanRsTerbit = 'laporan_rs_terbit';
 
     public function label(): string
     {
@@ -46,6 +48,8 @@ enum WaEventType: string
             self::AtlApproved => 'ATL Disetujui',
             self::AtlReturned => 'ATL Dikembalikan',
             self::SubmissionComplete => 'Data Bulan Lengkap',
+            self::LaporanUnitSiapDisetujui => 'Laporan Unit Siap Disetujui Atasan',
+            self::LaporanRsTerbit => 'Laporan INM/IMP-RS Terbit',
         };
     }
 
@@ -80,6 +84,8 @@ enum WaEventType: string
             self::AtlApproved => ['unit_name', 'pic_name', 'periode', 'app_url'],
             self::AtlReturned => ['unit_name', 'pic_name', 'periode', 'admin_note', 'app_url'],
             self::SubmissionComplete => ['unit_name', 'pic_name', 'month_year', 'app_url'],
+            self::LaporanUnitSiapDisetujui => ['unit_name', 'atasan_name', 'periode', 'app_url'],
+            self::LaporanRsTerbit => ['layer_label', 'periode', 'app_url'],
         };
     }
 
@@ -105,6 +111,8 @@ enum WaEventType: string
             self::AtlApproved => 'Dikirim otomatis ke unit_manager saat admin memverifikasi dokumen ATL.',
             self::AtlReturned => 'Dikirim otomatis ke unit_manager saat admin mengembalikan ATL karena perlu diperbaiki.',
             self::SubmissionComplete => 'Dikirim otomatis ke penanggung jawab unit saat semua hari dalam periode sudah terisi — pengingat satu kali untuk segera ajukan validasi.',
+            self::LaporanUnitSiapDisetujui => 'Dikirim otomatis ke Atasan Langsung unit saat Kepala Unit selesai menandatangani laporan mutu bulanan, menandakan giliran persetujuan atasan. Direktur dan Ketua Komite Mutu tidak menerima notifikasi untuk laporan unit biasa.',
+            self::LaporanRsTerbit => 'Dikirim otomatis ke Direktur dan Ketua Komite Mutu saat laporan INM atau IMP-RS terbit — wajib ditandatangani langsung oleh mereka, tidak dapat diwakilkan admin.',
         };
     }
 
@@ -130,6 +138,8 @@ enum WaEventType: string
             self::AtlApproved => "SIMUTU RS Prima Medika\n\nYth. {{pic_name}},\ndokumen ATL unit {{unit_name}} periode {{periode}} sudah disetujui.\n\nLihat dokumen di SIMUTU:\n{{app_url}}",
             self::AtlReturned => "SIMUTU RS Prima Medika\n\nYth. {{pic_name}},\ndokumen ATL unit {{unit_name}} periode {{periode}} perlu diperbaiki.\n\nCatatan admin:\n{{admin_note}}\n\nSilakan cek di SIMUTU:\n{{app_url}}",
             self::SubmissionComplete => "SIMUTU RS Prima Medika\n\nYth. {{pic_name}},\ndata harian unit {{unit_name}} periode {{month_year}} sudah terisi lengkap.\n\nJika data sudah final, silakan ajukan validasi melalui SIMUTU:\n{{app_url}}",
+            self::LaporanUnitSiapDisetujui => "SIMUTU RS Prima Medika\n\nYth. {{atasan_name}},\nlaporan mutu unit {{unit_name}} periode {{periode}} sudah ditandatangani Kepala Unit dan menunggu persetujuan Anda.\n\nSilakan tinjau di SIMUTU:\n{{app_url}}",
+            self::LaporanRsTerbit => "SIMUTU RS Prima Medika\n\nLaporan {{layer_label}} periode {{periode}} sudah terbit dan menunggu tanda tangan Anda.\n\nTanda tangan ini wajib dilakukan langsung, tidak dapat diwakilkan.\n\nSilakan tinjau di SIMUTU:\n{{app_url}}",
         };
     }
 
@@ -147,6 +157,8 @@ enum WaEventType: string
             self::AtlSubmitted => '/admin/atl-records',
             self::AtlApproved,
             self::AtlReturned => '/unit/atl-records',
+            self::LaporanUnitSiapDisetujui,
+            self::LaporanRsTerbit => '/admin/antrian-ttd',
             default => '/unit/input-harian',
         };
     }
@@ -180,6 +192,8 @@ enum WaEventType: string
             'periode' => ['Periode',                 'Triwulan 2 2026'],
             'submitter_name' => ['Nama Pengumpul',          'Siti Aminah'],
             'admin_note' => ['Catatan Admin',           'Bagian Plan perlu lebih spesifik.'],
+            'atasan_name' => ['Nama Atasan Langsung',   'dr. Bambang'],
+            'layer_label' => ['Jenis Laporan',            'INM'],
             'app_url' => ['Tautan',  config('app.url').$this->appPath()],
         ];
 

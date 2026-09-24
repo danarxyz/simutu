@@ -93,6 +93,8 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
         // Supersede previous exports for same type + periode + unit
         $this->supersedePreviousExports($this->exportId);
 
+        $this->notifyManajemenIfLayerRequiresIt($export);
+
         $panelPath = $this->type === 'unit' ? '/unit/export-history' : '/admin/export-history';
 
         Notification::make()
@@ -195,6 +197,40 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
                     ->sendToDatabase($role->user);
             }
         }
+    }
+
+    /**
+     * Laporan INM/IMP-RS wajib menjangkau Direktur & Ketua Komite Mutu lewat WA
+     * (tidak seperti laporan unit biasa, yang notifikasinya berhenti di Atasan
+     * Langsung — lihat Export::notifyAtasanIfDisusunOlehSigned()). Admin tetap
+     * boleh membantu tanda tangan atas nama mereka bila diperlukan, sama seperti
+     * laporan unit biasa — permintaan ini hanya soal notifikasi, bukan TTD.
+     */
+    private function notifyManajemenIfLayerRequiresIt(Export $export): void
+    {
+        if ($this->type !== 'rs') {
+            return;
+        }
+
+        $layerLabel = match ($this->layerFilter) {
+            'nasional' => 'INM',
+            'prioritas_rs' => 'IMP-RS',
+            default => null,
+        };
+
+        if (! $layerLabel) {
+            return;
+        }
+
+        app(\App\Services\WaNotificationService::class)->dispatchToRoles(
+            \App\Enums\WaEventType::LaporanRsTerbit,
+            ['manajemen'],
+            [
+                'layer_label' => $layerLabel,
+                'periode' => $export->getPeriodeLabel(),
+            ],
+            triggeredByUserId: $this->userId,
+        );
     }
 
     private function supersedePreviousExports(int $currentExportId): void

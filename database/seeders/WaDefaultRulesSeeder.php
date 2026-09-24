@@ -72,6 +72,18 @@ class WaDefaultRulesSeeder extends Seeder
                 'timing' => null,
                 'conditions' => null,
             ],
+
+            // Alur TTD laporan mutu
+            WaEventType::LaporanUnitSiapDisetujui->value => [
+                'recipients' => ['type' => 'atasan_unit'],
+                'timing' => null,
+                'conditions' => null,
+            ],
+            WaEventType::LaporanRsTerbit->value => [
+                'recipients' => ['type' => 'admin_role', 'roles' => ['manajemen']],
+                'timing' => null,
+                'conditions' => null,
+            ],
         ];
 
         $created = 0;

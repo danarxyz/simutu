@@ -98,11 +98,14 @@
                             @php
                                 $user = auth()->user();
                                 $canSign = $user->hasRole('admin') || $sig->user_id === $user->id;
+                                $signable = $export->isSlotSignable($sig->slot);
                             @endphp
                             @if($canSign)
                                 <button
                                     wire:click="openModal({{ $sig->id }})"
-                                    class="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary-600 hover:bg-primary-700 text-white transition-colors">
+                                    @disabled(! $signable)
+                                    @if(! $signable) title="Menunggu tanda tangan Kepala Unit (&quot;Disusun oleh&quot;) terlebih dahulu." @endif
+                                    class="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors {{ $signable ? 'bg-primary-600 hover:bg-primary-700 text-white' : 'bg-gray-100 text-gray-400 cursor-not-allowed' }}">
                                     <svg class="w-3.5 h-3.5" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
                                     </svg>

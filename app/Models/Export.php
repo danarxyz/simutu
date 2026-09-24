@@ -186,4 +186,52 @@ class Export extends Model
 
         return $pending->doesntExist();
     }
+
+    /**
+     * Untuk laporan unit, "disetujui" (Atasan Langsung) baru boleh ditandatangani
+     * setelah "disusun_oleh" (Kepala Unit) selesai — validasi internal unit harus
+     * lebih dulu daripada persetujuan atasan, seperti alur berjenjang pengajuan cuti.
+     * Slot lain (verifikasi/mengetahui) dan tipe dokumen lain tidak digerbang.
+     */
+    public function isSlotSignable(string $slot): bool
+    {
+        if ($this->type !== 'laporan_unit_pdf' || $slot !== 'disetujui') {
+            return true;
+        }
+
+        return $this->signatures()
+            ->where('slot', 'disusun_oleh')
+            ->whereNotNull('signed_at')
+            ->exists();
+    }
+
+    /**
+     * Dipanggil sesaat setelah slot "disusun_oleh" ditandatangani Kepala Unit,
+     * supaya Atasan Langsung diberi tahu gilirannya tiba — WA sengaja tidak
+     * dikirim ke Direktur/Ketua Komite Mutu untuk laporan unit biasa (lihat
+     * WaEventType::LaporanUnitSiapDisetujui).
+     */
+    public function notifyAtasanIfDisusunOlehSigned(string $signedSlot): void
+    {
+        if ($this->type !== 'laporan_unit_pdf' || $signedSlot !== 'disusun_oleh') {
+            return;
+        }
+
+        $unitId = $this->filters['unit_id'] ?? null;
+        $unit = $unitId ? Unit::find($unitId) : null;
+
+        if (! $unit?->atasanUser) {
+            return;
+        }
+
+        app(\App\Services\WaNotificationService::class)->dispatchForUnit(
+            \App\Enums\WaEventType::LaporanUnitSiapDisetujui,
+            $unit,
+            [
+                'atasan_name' => $unit->atasanUser->name,
+                'periode' => $this->getPeriodeLabel(),
+            ],
+            triggeredByUserId: $this->signatures()->where('slot', 'disusun_oleh')->value('signed_by_id'),
+        );
+    }
 }
