@@ -7,6 +7,7 @@ use App\Http\Responses\LoginResponse;
 use App\Http\Responses\LogoutResponse;
 use App\Listeners\InvalidateLaporanCacheListener;
 use App\Listeners\LogAuthEvent;
+use App\Listeners\NotifyAdminOfBackupProblem;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\SubmissionPeriod;
@@ -40,6 +41,9 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Spatie\Activitylog\Models\Activity;
+use Spatie\Backup\Events\BackupHasFailed;
+use Spatie\Backup\Events\CleanupHasFailed;
+use Spatie\Backup\Events\UnhealthyBackupWasFound;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -197,7 +201,8 @@ class AppServiceProvider extends ServiceProvider
             // meski dijalankan dengan --force — mencegah wipe data tidak sengaja.
             DB::prohibitDestructiveCommands();
             // Worker tetap alive saat Redis putus sesaat — Docker restart Redis otomatis.
-            // BAHAYA: jika Redis mati permanen, queue stuck tanpa alert. Pasang external monitoring.
+            // BAHAYA: jika Redis mati permanen, queue stuck — alert internal ikut mati. Yang
+            // menangkapnya adalah HeartbeatJob → monitor eksternal (HEARTBEAT_URL).
             Worker::$stopOnLostConnection = false;
         }
 
@@ -211,6 +216,9 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, [LogAuthEvent::class, 'handleLogin']);
         Event::listen(Failed::class, [LogAuthEvent::class, 'handleFailed']);
         Event::listen(Logout::class, [LogAuthEvent::class, 'handleLogout']);
+        Event::listen(BackupHasFailed::class, [NotifyAdminOfBackupProblem::class, 'onBackupFailed']);
+        Event::listen(CleanupHasFailed::class, [NotifyAdminOfBackupProblem::class, 'onCleanupFailed']);
+        Event::listen(UnhealthyBackupWasFound::class, [NotifyAdminOfBackupProblem::class, 'onUnhealthyBackup']);
 
         Activity::creating(function (Activity $activity) {
             $extra = [];

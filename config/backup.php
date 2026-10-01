@@ -75,7 +75,10 @@ return [
     ],
 
     'notifications' => [
-        // Email tidak dipakai di SIMUTU — cek status backup manual via Horizon/log.
+        // Kanal spatie (mail/slack/discord) sengaja dikosongkan: SIMUTU tidak punya
+        // mailer. Kegagalan backup diteruskan ke admin (lonceng + WA) oleh
+        // App\Listeners\NotifyAdminOfBackupProblem, yang mendengarkan event spatie
+        // langsung (didaftarkan di AppServiceProvider).
         'notifications' => [
             BackupHasFailedNotification::class => [],
             UnhealthyBackupWasFoundNotification::class => [],
@@ -110,7 +113,9 @@ return [
             'name' => env('APP_NAME', 'simutu'),
             'disks' => ['local'],
             'health_checks' => [
-                MaximumAgeInDays::class => 2,
+                // backup:run jalan 02:45 dan backup:monitor 07:00. Dengan batas 1 hari,
+                // satu malam backup gagal sudah memicu alert di pagi yang sama.
+                MaximumAgeInDays::class => 1,
                 MaximumStorageInMegabytes::class => 5000,
             ],
         ],

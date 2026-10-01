@@ -4,6 +4,7 @@ use App\Enums\SettingKey;
 use App\Filament\Admin\Pages\FiguraMutu as FiguraMutuPage;
 use App\Filament\Pages\Auth\Login;
 use App\Http\Controllers\Admin\KamusDocumentController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\WaWebhookController;
 use App\Livewire\ExportPreview;
 use App\Models\Export;
@@ -70,6 +71,10 @@ Route::get('/', function () {
 
 Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/ping-session', fn () => response()->json(['ok' => true]));
+
+    Route::post('/push/subscribe', [PushSubscriptionController::class, 'store'])->middleware('throttle:20,1')->name('push.subscribe');
+    Route::post('/push/unsubscribe', [PushSubscriptionController::class, 'destroy'])->middleware('throttle:20,1')->name('push.unsubscribe');
+    Route::post('/push/test', [PushSubscriptionController::class, 'test'])->middleware('throttle:6,1')->name('push.test');
 
     Route::get('/exports/{export}/download', function (Export $export) {
         if (! $export->canBeAccessedBy(Auth::user())) {

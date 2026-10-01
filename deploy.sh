@@ -5,6 +5,7 @@
 #   ./deploy.sh              tarik perubahan, build ulang, verifikasi
 #   ./deploy.sh --no-build   hanya restart (untuk perubahan .env atau nginx)
 #   ./deploy.sh --no-pull    build ulang dari kode yang sudah ada
+#   ./deploy.sh --no-backup  lewati backup database pra-deploy (darurat saja)
 #
 # YANG TIDAK PERNAH DILAKUKAN SKRIP INI:
 #   - menghapus volume (`down -v`, `docker volume rm`) — storage dan
@@ -26,11 +27,13 @@ PHP_SERVICES=(app worker scheduler)
 
 DO_BUILD=1
 DO_PULL=1
+DO_BACKUP=1
 
 for arg in "$@"; do
     case "$arg" in
         --no-build) DO_BUILD=0 ;;
         --no-pull)  DO_PULL=0 ;;
+        --no-backup) DO_BACKUP=0 ;;
         -h|--help)  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Argumen tidak dikenal: $arg (pakai --help)" >&2; exit 2 ;;
     esac
@@ -163,6 +166,34 @@ if [ "$DO_PULL" -eq 1 ]; then
         esac
     fi
     ok "Sekarang di $(git rev-parse --short HEAD)"
+fi
+
+# ─────────────────────────────────────────────────────────────────
+# 2b. Backup database sebelum container diganti
+# ─────────────────────────────────────────────────────────────────
+# Migrasi dijalankan entrypoint OTOMATIS saat container baru start, dan
+# `git reset --hard` di pesan rollback hanya mengembalikan kode — bukan skema
+# atau data. Tanpa dump di titik ini, migrasi yang merusak hanya bisa dipulihkan
+# dari backup 02:45, dan semua input sejak pagi hilang.
+#
+# Dijalankan di container app yang MASIH lama (sebelum `up`), memakai konfigurasi
+# spatie/laravel-backup yang sama dengan backup harian. Awalan nama "pre-deploy-"
+# membuatnya mudah dibedakan dari backup harian, dan backup:clean
+# menghapusnya bersama backup lama lainnya.
+if [ "$DO_BACKUP" -eq 1 ]; then
+    step 'Backup database pra-deploy'
+    if "${COMPOSE[@]}" ps --status running --services 2>/dev/null | grep -qx app; then
+        backup_name="pre-deploy-$(date +%Y-%m-%d-%H-%M-%S)-${previous_commit}.zip"
+        if "${COMPOSE[@]}" exec -T app php artisan backup:run --only-db --disable-notifications --filename="$backup_name" >/dev/null 2>&1; then
+            ok "Database tercadangkan: ${backup_name}"
+        else
+            fail "Backup pra-deploy GAGAL, deploy dibatalkan sebelum ada yang diubah.
+         Lihat sebabnya: ${COMPOSE[*]} exec -T app php artisan backup:run --only-db
+         Kalau benar-benar darurat dan backup semalam masih baik: ./deploy.sh --no-backup"
+        fi
+    else
+        warn 'Container app belum berjalan (deploy pertama?). Backup pra-deploy dilewati.'
+    fi
 fi
 
 # ─────────────────────────────────────────────────────────────────

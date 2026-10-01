@@ -50,6 +50,12 @@ class EnumConstraintSyncTest extends TestCase
             $connection = DB::connection('pgsql');
             $connection->getPdo();
         } catch (\Throwable $e) {
+            // Di CI (job postgres-integrity) Postgres WAJIB ada: skip diam-diam di
+            // sana berarti audit ini tidak pernah jalan sama sekali.
+            if (filter_var(env('REQUIRE_PGSQL_TESTS', false), FILTER_VALIDATE_BOOL)) {
+                $this->fail('REQUIRE_PGSQL_TESTS=1 tetapi PostgreSQL tidak dapat dijangkau: '.$e->getMessage());
+            }
+
             $this->markTestSkipped(
                 'PostgreSQL tidak dapat dijangkau untuk audit CHECK constraint ('.$e->getMessage().'). '.
                 'Test ini butuh koneksi pgsql langsung karena SQLite (default test suite) tidak support ALTER TABLE ADD/DROP CONSTRAINT.'

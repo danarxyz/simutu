@@ -1,16 +1,20 @@
 <?php
 
+use App\Enums\SettingKey;
 use App\Jobs\CheckWaScheduleJob;
 use App\Jobs\CleanupExpiredExportsJob;
 use App\Jobs\ExpireRevisionRequestsJob;
 use App\Jobs\GenerateAtlRecordsJob;
 use App\Jobs\GeneratePdsaRecordsJob;
+use App\Jobs\HeartbeatJob;
 use App\Jobs\LockSubmissionPeriodsJob;
 use App\Jobs\MonitorDiskSpaceJob;
 use App\Jobs\MonitorQueueHealthJob;
 use App\Jobs\PollWaDevice;
 use App\Jobs\ReconcileQueuedWaMessages;
 use App\Jobs\ReconcileStuckWaSending;
+use App\Jobs\SendDailyInputReminderJob;
+use App\Models\Setting;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Artisan;
@@ -42,5 +46,24 @@ Schedule::job(new ReconcileQueuedWaMessages)->everyFiveMinutes()->withoutOverlap
 Schedule::job(new ExpireRevisionRequestsJob)->dailyAt('01:00')->withoutOverlapping();
 Schedule::exec("timeout 300 {$phpBinary} {$artisan} backup:clean")->dailyAt('02:30')->withoutOverlapping();
 Schedule::exec("timeout 1800 {$phpBinary} {$artisan} backup:run")->dailyAt('02:45')->withoutOverlapping();
+// Periksa umur & ukuran backup (config backup.monitor_backups). Hasil buruk memicu
+// UnhealthyBackupWasFound → NotifyAdminOfBackupProblem → lonceng + WA admin.
+Schedule::exec("timeout 300 {$phpBinary} {$artisan} backup:monitor")->dailyAt('07:00')->withoutOverlapping();
 Schedule::job(new MonitorDiskSpaceJob)->everyFiveMinutes()->withoutOverlapping();
 Schedule::job(new MonitorQueueHealthJob)->everyFiveMinutes()->withoutOverlapping();
+// Dead man's switch: ping ke monitor EKSTERNAL. Kalau scheduler, Redis, atau Horizon
+// mati, ping berhenti dan monitor luar yang berteriak — alert internal di atas ikut
+// mati bersama mereka. No-op selama HEARTBEAT_URL kosong.
+Schedule::job(new HeartbeatJob)->everyFiveMinutes()->withoutOverlapping();
+
+// Jam pengingat dapat digeser admin lewat Pengaturan. Dibaca lewat rescue() karena
+// berkas ini ikut dimuat saat `artisan migrate` pertama kali, ketika tabel settings
+// belum ada dan kegagalan di sini akan menggagalkan boot container.
+$reminderHour = fn (SettingKey $key): int => rescue(fn () => (int) Setting::get($key), (int) $key->default(), report: false);
+
+Schedule::job(new SendDailyInputReminderJob('pertama'))
+    ->dailyAt(sprintf('%02d:00', $reminderHour(SettingKey::PushReminderFirstHour)))
+    ->withoutOverlapping();
+Schedule::job(new SendDailyInputReminderJob('kedua'))
+    ->dailyAt(sprintf('%02d:00', $reminderHour(SettingKey::PushReminderSecondHour)))
+    ->withoutOverlapping();
