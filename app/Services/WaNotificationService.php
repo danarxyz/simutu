@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Enums\SettingKey;
 use App\Enums\WaEventType;
+use App\Jobs\SendPushNotificationJob;
 use App\Jobs\SendWaMessageJob;
 use App\Models\Setting;
 use App\Models\Unit;
@@ -16,6 +17,7 @@ use App\Models\WaTemplate;
 use App\Services\Wa\WaCircuitBreaker;
 use App\Services\Wa\WaFailureGuidanceService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 
@@ -75,18 +77,23 @@ class WaNotificationService
             'admin_url' => $event->appUrl(),
         ], $context);
 
-        if (! $this->isProviderConfigured()) {
-            Log::warning('WaNotificationService: KaiwaAI API key / device id not configured');
-
-            return [];
-        }
-
         $rules = WaNotificationRule::query()
             ->where('is_active', true)
             ->when($ruleId, fn ($query) => $query->whereKey($ruleId))
             ->whereHas('template', fn ($q) => $q->where('event_type', $event->value)->where('is_active', true))
             ->with('template')
             ->get();
+
+        // Dikirim lebih dulu dan tanpa syarat: notifikasi aplikasi tidak memakai
+        // KaiwaAI, jadi justru saat WhatsApp mati, kehabisan kuota, atau tertahan
+        // circuit breaker, jalur inilah yang masih memberi tahu penggunanya.
+        $this->mirrorToPush($event, $rules, $unit, $context);
+
+        if (! $this->isProviderConfigured()) {
+            Log::warning('WaNotificationService: KaiwaAI API key / device id not configured');
+
+            return [];
+        }
 
         $isTier1 = $this->isTier1($event);
 
@@ -176,19 +183,31 @@ class WaNotificationService
      */
     public function dispatchToRoles(WaEventType $event, array $roles, array $context, ?int $triggeredByUserId = null): array
     {
-        if (! $this->isProviderConfigured()) {
-            Log::warning('WaNotificationService: KaiwaAI API key / device id not configured');
-
-            return [];
-        }
-
         $context = array_merge([
             'app_url' => $event->appUrl(),
             'admin_url' => $event->appUrl(),
         ], $context);
 
+        // Template yang dimatikan admin berarti event ini sengaja dibungkam, di kanal
+        // mana pun, jadi pengecekannya harus mendahului notifikasi aplikasi.
         $template = WaTemplate::where('event_type', $event->value)->where('is_active', true)->first();
         if (! $template) {
+            return [];
+        }
+
+        // Sama seperti dispatchForUnit(): notifikasi aplikasi lebih dulu dan tanpa
+        // syarat KaiwaAI. Penerimanya role yang sama, tapi wa_opt_out diabaikan
+        // karena hanya menolak WhatsApp.
+        $this->queuePush(
+            $event,
+            User::role($roles)->pluck('id')->all(),
+            $context,
+            'roles:'.implode(',', $roles),
+        );
+
+        if (! $this->isProviderConfigured()) {
+            Log::warning('WaNotificationService: KaiwaAI API key / device id not configured');
+
             return [];
         }
 
@@ -459,21 +478,26 @@ class WaNotificationService
         return filled(KaiwaApiService::apiKey()) && filled(KaiwaApiService::deviceId());
     }
 
-    private function resolveRecipients(WaNotificationRule $rule, Unit $unit): array
+    /**
+     * @param  bool  $ignoreOptOut  dipakai cermin notifikasi aplikasi: wa_opt_out hanya
+     *                              menyatakan penolakan pesan WhatsApp, bukan penolakan
+     *                              notifikasi di dalam aplikasi.
+     */
+    private function resolveRecipients(WaNotificationRule $rule, Unit $unit, bool $ignoreOptOut = false): array
     {
         $type = $rule->recipients['type'] ?? 'pic';
 
         return match ($type) {
-            'pic' => $this->resolvePicRecipient($unit),
-            'atasan_unit' => $this->resolveAtasanUnit($unit),
-            'all_unit_users' => $this->resolveAllUnitUsers($unit),
-            'role' => $this->resolveByRole($unit, $rule->recipients['roles'] ?? []),
-            'admin_role' => $this->resolveAdminUsers($rule->recipients['roles'] ?? ['admin']),
+            'pic' => $this->resolvePicRecipient($unit, $ignoreOptOut),
+            'atasan_unit' => $this->resolveAtasanUnit($unit, $ignoreOptOut),
+            'all_unit_users' => $this->resolveAllUnitUsers($unit, $ignoreOptOut),
+            'role' => $this->resolveByRole($unit, $rule->recipients['roles'] ?? [], $ignoreOptOut),
+            'admin_role' => $this->resolveAdminUsers($rule->recipients['roles'] ?? ['admin'], $ignoreOptOut),
             default => [],
         };
     }
 
-    private function resolvePicRecipient(Unit $unit): array
+    private function resolvePicRecipient(Unit $unit, bool $ignoreOptOut = false): array
     {
         if (! $unit->pic_user_id) {
             return [['user' => null, 'error' => 'no_pic']];
@@ -482,14 +506,14 @@ class WaNotificationService
         $unit->loadMissing('picUser');
         $pic = $unit->picUser;
 
-        if ($pic?->wa_opt_out) {
+        if ($pic?->wa_opt_out && ! $ignoreOptOut) {
             return [];
         }
 
         return [['user' => $pic, 'error' => null]];
     }
 
-    private function resolveAtasanUnit(Unit $unit): array
+    private function resolveAtasanUnit(Unit $unit, bool $ignoreOptOut = false): array
     {
         if (! $unit->atasan_user_id) {
             return [['user' => null, 'error' => 'no_atasan']];
@@ -498,37 +522,39 @@ class WaNotificationService
         $unit->loadMissing('atasanUser');
         $atasan = $unit->atasanUser;
 
-        if ($atasan?->wa_opt_out) {
+        if ($atasan?->wa_opt_out && ! $ignoreOptOut) {
             return [];
         }
 
         return [['user' => $atasan, 'error' => null]];
     }
 
-    private function resolveAllUnitUsers(Unit $unit): array
+    private function resolveAllUnitUsers(Unit $unit, bool $ignoreOptOut = false): array
     {
         $unit->loadMissing('users');
 
         return $unit->users
-            ->reject(fn ($u) => $u->wa_opt_out)
+            ->reject(fn ($u) => $u->wa_opt_out && ! $ignoreOptOut)
             ->map(fn ($u) => ['user' => $u, 'error' => null])
             ->toArray();
     }
 
-    private function resolveByRole(Unit $unit, array $roles): array
+    private function resolveByRole(Unit $unit, array $roles, bool $ignoreOptOut = false): array
     {
         $unit->loadMissing('users');
 
         return $unit->users
-            ->filter(fn ($u) => $u->hasAnyRole($roles) && ! $u->wa_opt_out)
+            ->filter(fn ($u) => $u->hasAnyRole($roles) && (! $u->wa_opt_out || $ignoreOptOut))
             ->map(fn ($u) => ['user' => $u, 'error' => null])
             ->values()
             ->toArray();
     }
 
-    private function resolveAdminUsers(array $roles): array
+    private function resolveAdminUsers(array $roles, bool $ignoreOptOut = false): array
     {
-        return User::role($roles)->where('wa_opt_out', false)->get()
+        return User::role($roles)
+            ->unless($ignoreOptOut, fn ($q) => $q->where('wa_opt_out', false))
+            ->get()
             ->map(fn ($u) => ['user' => $u, 'error' => null])
             ->toArray();
     }
@@ -741,6 +767,88 @@ class WaNotificationService
      * bisa mencari WaSendLog milik pengajuan tertentu terlepas dari status akhirnya
      * (terkirim, tertahan, atau dilewati).
      */
+    /**
+     * Cermin ke notifikasi aplikasi.
+     *
+     * Berjalan berdampingan dengan WhatsApp, bukan menggantikannya: push gratis dan
+     * cepat tapi tidak punya bukti terkirim, WhatsApp berbiaya dan berkuota tapi
+     * pasti sampai. Karena itu cermin ini sengaja tidak memakai kuota, circuit
+     * breaker, maupun WaSendLog, dan tidak pernah menggagalkan pengiriman WA.
+     *
+     * Kuncinya: penerima diambil dari aturan WA yang sama, jadi tidak ada daftar
+     * penerima kedua yang bisa melenceng. Yang berbeda hanya wa_opt_out, yang
+     * menolak pesan WhatsApp saja, dan nomor telepon yang memang tidak relevan.
+     *
+     * @param  iterable<int, WaNotificationRule>  $rules
+     * @param  array<string, mixed>  $context
+     */
+    private function mirrorToPush(WaEventType $event, iterable $rules, Unit $unit, array $context): void
+    {
+        if (! Setting::get(SettingKey::PushMirrorWa)) {
+            return;
+        }
+
+        $userIds = [];
+
+        foreach ($rules as $rule) {
+            // only_incomplete bukan syarat kanal, melainkan syarat relevansi: kalau
+            // datanya sudah lengkap, pengingatnya memang tidak perlu ada, di kanal
+            // mana pun. Gerbang WhatsApp lain (kuota, cooldown, nomor belum
+            // dikonfirmasi) sengaja tidak diikuti karena hanya soal kanal.
+            if (($rule->conditions['only_incomplete'] ?? false) && $this->isUnitComplete($unit)) {
+                continue;
+            }
+
+            foreach ($this->resolveRecipients($rule, $unit, ignoreOptOut: true) as $recipient) {
+                if ($recipient['user']) {
+                    $userIds[] = $recipient['user']->id;
+                }
+            }
+        }
+
+        $this->queuePush($event, array_values(array_unique($userIds)), $context, (string) $unit->id);
+    }
+
+    private function isUnitComplete(Unit $unit): bool
+    {
+        $prevMonth = now()->subMonth();
+
+        return $this->laporanService->getIncompleteDaysCount($unit, $prevMonth->year, $prevMonth->month) === 0;
+    }
+
+    /**
+     * @param  array<int, int>  $userIds
+     * @param  array<string, mixed>  $context
+     */
+    private function queuePush(WaEventType $event, array $userIds, array $context, string $scope): void
+    {
+        if ($userIds === []) {
+            return;
+        }
+
+        // Dedup mengikuti WhatsApp: harian, bulanan untuk event tier-1, dan periode
+        // laporan ikut masuk kunci. Tanpa periode, unit yang mengajukan validasi
+        // September lalu Oktober di hari yang sama dikirimi WA dua kali tapi hanya
+        // satu notifikasi, sehingga pengajuan kedua tampak tidak terjadi.
+        $periodKey = ($context['month_year'] ?? $context['periode'] ?? '').':'.(
+            $this->isTier1($event) ? now()->format('Y-m') : now()->format('Y-m-d')
+        );
+
+        if (! Cache::add("push_sent:{$event->value}:{$scope}:{$periodKey}", true, now()->addDay())) {
+            return;
+        }
+
+        SendPushNotificationJob::dispatch($userIds, [
+            'title' => 'SIMUTU',
+            'body' => $this->renderTemplate($event->pushTemplate(), $context),
+            'url' => $event->appPath(),
+            // Satu tag per event per lingkup: kiriman ulang untuk hal yang sama
+            // menimpa notifikasi lama alih-alih menumpuk di baki.
+            'tag' => $event->value.'-'.$scope,
+            'action_label' => 'Buka SIMUTU',
+        ]);
+    }
+
     private function buildPeriodKey(WaEventType $event, Unit $unit, array $context, bool $isTier1Event): string
     {
         if (in_array($event, [WaEventType::RevisionRequestSubmitted, WaEventType::ValidationRequested], true)) {

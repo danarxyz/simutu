@@ -13,6 +13,7 @@
         "laravel/horizon": "^5.47",
         "laravel/tinker": "^3.0",
         "maatwebsite/excel": "^3.1",
+        "minishlink/web-push": "^11.0",
         "setasign/fpdi-fpdf": "^2.3",
         "spatie/laravel-activitylog": "^4.0",
         "spatie/laravel-backup": "^10.2",

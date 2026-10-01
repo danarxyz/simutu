@@ -33,6 +33,10 @@ enum SettingKey: string
     case FailedJobAlertThreshold = 'failed_job_alert_threshold';
     case FailedJobAlertWindowMinutes = 'failed_job_alert_window_minutes';
     case MonitorAlertCooldownMinutes = 'monitor_alert_cooldown_minutes';
+    case PushReminderEnabled = 'push_reminder_enabled';
+    case PushReminderFirstHour = 'push_reminder_first_hour';
+    case PushReminderSecondHour = 'push_reminder_second_hour';
+    case PushMirrorWa = 'push_mirror_wa';
 
     public function default(): mixed
     {
@@ -66,6 +70,10 @@ enum SettingKey: string
             self::FailedJobAlertThreshold => 10,
             self::FailedJobAlertWindowMinutes => 15,
             self::MonitorAlertCooldownMinutes => 60,
+            self::PushReminderEnabled => true,
+            self::PushReminderFirstHour => 15,
+            self::PushReminderSecondHour => 20,
+            self::PushMirrorWa => true,
         };
     }
 

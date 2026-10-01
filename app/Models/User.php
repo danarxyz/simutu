@@ -114,6 +114,11 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasOne(SignatureRole::class);
     }
 
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(PushSubscription::class);
+    }
+
     public function isSoftLocked(): bool
     {
         return $this->lock_type === 'soft'

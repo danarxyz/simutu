@@ -9,6 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 
 class EditProfile extends BaseEditProfile
@@ -107,6 +108,14 @@ class EditProfile extends BaseEditProfile
                         ->afterStateHydrated(fn (Toggle $component, $state) => $component->state(! $state))
                         ->dehydrateStateUsing(fn ($state) => ! $state)
                         ->default(true),
+                ]),
+
+            Section::make('Notifikasi Aplikasi')
+                ->description('Pengingat yang muncul langsung di perangkat ini, terpisah dari WhatsApp.')
+                ->icon('heroicon-o-bell-alert')
+                ->visible(fn () => filled(config('services.webpush.public_key')))
+                ->schema([
+                    View::make('filament.components.push-toggle'),
                 ]),
         ]);
     }

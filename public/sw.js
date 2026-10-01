@@ -1,4 +1,4 @@
-const VERSION = 'simutu-v2';
+const VERSION = 'simutu-v3';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE = [
@@ -70,4 +70,67 @@ self.addEventListener('fetch', (event) => {
     if (request.mode === 'navigate') {
         event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_URL)));
     }
+});
+
+self.addEventListener('push', (event) => {
+    let data = {};
+
+    try {
+        data = event.data ? event.data.json() : {};
+    } catch (e) {
+        data = { body: event.data ? event.data.text() : '' };
+    }
+
+    const title = data.title || 'SIMUTU';
+
+    // tag menyamakan identitas notifikasi: pengingat susulan menimpa yang lebih awal
+    // alih-alih menumpuk dua baris untuk hari yang sama di baki notifikasi.
+    const options = {
+        body: data.body || '',
+        tag: data.tag || 'simutu',
+        renotify: Boolean(data.tag),
+        icon: '/images/icon-192.png',
+        badge: '/images/icon-192.png',
+        lang: 'id',
+        data: { url: data.url || '/' },
+        actions: data.url ? [{ action: 'open', title: data.action_label || 'Buka' }] : [],
+    };
+
+    event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+
+    const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin);
+
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+            for (const client of clients) {
+                if (new URL(client.url).origin === target.origin && 'focus' in client) {
+                    client.navigate(target.href);
+
+                    return client.focus();
+                }
+            }
+
+            return self.clients.openWindow(target.href);
+        })
+    );
+});
+
+// Browser bisa memutar kunci langganan sendiri. Berlangganan ulang di sini supaya
+// izin yang sudah diberikan tidak hilang.
+//
+// Hasilnya sengaja TIDAK dikirim ke server dari sini. Service worker tidak punya
+// token CSRF, dan membebaskan /push/subscribe dari CSRF berarti siapa pun bisa
+// mendaftarkan perangkatnya atas nama korban lalu ikut membaca notifikasinya.
+// Halaman menyinkronkan langganan setiap kali dimuat, jadi endpoint baru tercatat
+// pada kunjungan berikutnya.
+self.addEventListener('pushsubscriptionchange', (event) => {
+    event.waitUntil(
+        self.registration.pushManager
+            .subscribe(event.oldSubscription ? event.oldSubscription.options : { userVisibleOnly: true })
+            .catch(() => {})
+    );
 });

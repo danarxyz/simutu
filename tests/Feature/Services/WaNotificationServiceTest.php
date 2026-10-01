@@ -3,6 +3,7 @@
 namespace Tests\Feature\Services;
 
 use App\Enums\WaEventType;
+use App\Jobs\SendPushNotificationJob;
 use App\Jobs\SendWaMessageJob;
 use App\Models\Setting;
 use App\Models\Unit;
@@ -55,7 +56,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
     }
 
     public function test_dispatch_skips_inactive_rules(): void
@@ -70,7 +71,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
     }
 
     public function test_dispatch_renders_template_variables(): void
@@ -116,7 +117,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
 
         Redis::del($idempotencyKey);
     }
@@ -191,7 +192,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
 
         $this->assertDatabaseHas('wa_send_logs', [
             'unit_id' => $unit->id,
@@ -215,7 +216,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
 
         $this->assertDatabaseHas('wa_send_logs', [
             'unit_id' => $unit->id,
@@ -269,7 +270,7 @@ class WaNotificationServiceTest extends TestCase
         $this->assertNotNull($log);
         $this->assertSame('skipped', $log->status);
         $this->assertSame('wa_opt_out', $log->error_message);
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
         $this->assertDatabaseHas('wa_send_logs', [
             'recipient_phone' => '6281234567890',
             'status' => 'skipped',
@@ -290,7 +291,7 @@ class WaNotificationServiceTest extends TestCase
         $this->assertNotNull($log);
         $this->assertSame('skipped', $log->status);
         $this->assertSame('wa_not_confirmed', $log->error_message);
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
         $this->assertDatabaseHas('wa_send_logs', [
             'recipient_phone' => '6281234567890',
             'status' => 'skipped',
@@ -310,7 +311,7 @@ class WaNotificationServiceTest extends TestCase
         $this->assertNotNull($log);
         $this->assertSame('skipped', $log->status);
         $this->assertSame('cooldown_active', $log->error_message);
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
         $this->assertDatabaseHas('wa_send_logs', [
             'recipient_phone' => '6281234567890',
             'status' => 'skipped',
@@ -334,7 +335,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
         $this->assertDatabaseHas('wa_send_logs', [
             'unit_id' => $unit->id,
             'status' => 'skipped',
@@ -360,7 +361,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
         $this->assertDatabaseHas('wa_send_logs', [
             'unit_id' => $unit->id,
             'status' => 'skipped',
@@ -384,7 +385,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
         $this->assertDatabaseCount('wa_send_logs', 0);
     }
 
@@ -406,7 +407,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
         $this->assertDatabaseHas('wa_send_logs', [
             'unit_id' => $unit->id,
             'status' => 'skipped',
@@ -462,7 +463,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
         $this->assertDatabaseHas('wa_send_logs', [
             'unit_id' => $unit->id,
             'recipient_phone' => '6281234567890',
@@ -516,7 +517,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
     }
 
     public function test_dispatch_only_incomplete_sends_when_unit_has_missing_days(): void
@@ -558,7 +559,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
 
         Redis::del('wa:breaker:state');
     }
@@ -601,7 +602,7 @@ class WaNotificationServiceTest extends TestCase
 
         $this->service->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, []);
 
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendWaMessageJob::class);
 
         Redis::del("wa_sent:{$rule->id}:{$unit->id}:{$phone}:".now()->format('Y-m-d'));
     }
@@ -718,5 +719,212 @@ class WaNotificationServiceTest extends TestCase
         $outcome = $this->service->describeBatchOutcome($logs);
 
         $this->assertStringContainsString('2 penerima diantrikan (selesai dalam ~5 menit)', $outcome['title']);
+    }
+
+    public function test_push_mirror_is_sent_alongside_whatsapp(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890', 'wa_confirmed_at' => now()]);
+        $unit = Unit::factory()->create(['name' => 'IGD', 'pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, [
+            'unit_name' => 'IGD',
+            'month_year' => 'April 2026',
+            'deadline' => '05 Mei 2026',
+        ]);
+
+        Queue::assertPushed(SendWaMessageJob::class);
+        Queue::assertPushed(SendPushNotificationJob::class, function ($job) use ($pic) {
+            return $job->userIds === [$pic->id]
+                && str_contains($job->payload['body'], 'IGD')
+                && str_contains($job->payload['body'], 'April 2026')
+                && ! str_contains($job->payload['body'], '{{');
+        });
+    }
+
+    public function test_push_mirror_still_sent_when_whatsapp_is_not_configured(): void
+    {
+        config(['services.kaiwa.api_key' => null, 'services.kaiwa.device_id' => null]);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertNotPushed(SendWaMessageJob::class);
+        Queue::assertPushed(SendPushNotificationJob::class);
+    }
+
+    public function test_push_mirror_ignores_whatsapp_opt_out(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890', 'wa_opt_out' => true]);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertNotPushed(SendWaMessageJob::class);
+        Queue::assertPushed(SendPushNotificationJob::class, fn ($job) => $job->userIds === [$pic->id]);
+    }
+
+    public function test_push_mirror_respects_only_incomplete_condition(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::GracePeriodReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+            'conditions' => ['only_incomplete' => true],
+        ]);
+
+        $this->mock(LaporanService::class, function ($mock) {
+            $mock->shouldReceive('getIncompleteDaysCount')->andReturn(0);
+        });
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::GracePeriodReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_push_mirror_can_be_switched_off(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+        Setting::updateOrCreate(['key' => 'push_mirror_wa'], ['value' => '0', 'description' => 'test']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890', 'wa_confirmed_at' => now()]);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertPushed(SendWaMessageJob::class);
+        Queue::assertNotPushed(SendPushNotificationJob::class);
+    }
+
+    public function test_push_mirror_sends_once_per_event_per_unit_per_day(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertPushed(SendPushNotificationJob::class, 1);
+    }
+
+    /**
+     * Template yang dimatikan admin berarti event ini sengaja dibungkam. Kalau cermin
+     * push berjalan lebih dulu, admin mematikan template lalu tetap melihat pesannya
+     * keluar di ponsel, tanpa tahu dari mana.
+     */
+    public function test_push_mirror_is_silent_when_template_is_inactive(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create([
+            'body' => 'test',
+            'is_active' => false,
+        ]);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_push_mirror_to_roles_is_silent_when_template_is_inactive(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $manager = User::factory()->create(['phone_number' => '081234567890']);
+        $manager->assignRole('manajemen');
+        WaTemplate::factory()->forEvent(WaEventType::LaporanRsTerbit)->create([
+            'body' => 'test',
+            'is_active' => false,
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchToRoles(WaEventType::LaporanRsTerbit, ['manajemen'], [
+            'layer_label' => 'INM',
+            'periode' => 'September 2026',
+        ]);
+
+        Queue::assertNothingPushed();
+    }
+
+    /**
+     * Dedup harian tidak boleh menelan kejadian untuk periode laporan yang berbeda:
+     * satu unit bisa mengajukan validasi September dan Oktober di hari yang sama.
+     */
+    public function test_push_mirror_separates_different_report_periods_on_the_same_day(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $pic = User::factory()->create(['phone_number' => '081234567890']);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ValidationRequested)->create(['body' => 'test']);
+        WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+
+        $this->service->dispatchForUnit(WaEventType::ValidationRequested, $unit, ['month_year' => 'September 2026']);
+        $this->service->dispatchForUnit(WaEventType::ValidationRequested, $unit, ['month_year' => 'Oktober 2026']);
+        $this->service->dispatchForUnit(WaEventType::ValidationRequested, $unit, ['month_year' => 'September 2026']);
+
+        Queue::assertPushed(SendPushNotificationJob::class, 2);
     }
 }

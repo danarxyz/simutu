@@ -235,4 +235,65 @@ class SystemSettingsTest extends TestCase
 
         $this->assertFalse(SystemSettings::canAccess());
     }
+
+    public function test_jam_pengingat_tersimpan(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->set('push_reminder_first_hour', '14')
+            ->set('push_reminder_second_hour', '21')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(14, Setting::get(SettingKey::PushReminderFirstHour));
+        $this->assertSame(21, Setting::get(SettingKey::PushReminderSecondHour));
+    }
+
+    /** Pengingat susulan yang lebih pagi dari pengingat pertama tidak akan pernah jalan. */
+    public function test_jam_susulan_lebih_pagi_ditolak(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->set('push_reminder_first_hour', '20')
+            ->set('push_reminder_second_hour', '9')
+            ->call('save')
+            ->assertHasErrors(['push_reminder_second_hour' => 'gt']);
+    }
+
+    public function test_jam_di_luar_rentang_ditolak(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->set('push_reminder_first_hour', '25')
+            ->call('save')
+            ->assertHasErrors(['push_reminder_first_hour' => 'max']);
+    }
+
+    public function test_pengingat_dapat_dimatikan(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(SystemSettings::class)
+            ->set('push_reminder_enabled', false)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertFalse(Setting::get(SettingKey::PushReminderEnabled));
+    }
+
+    /** Admin harus tahu kalau pengingat menyala tetapi tidak ada penerimanya. */
+    public function test_jangkauan_melaporkan_nol_penerima(): void
+    {
+        $operator = User::factory()->create(['is_active' => true]);
+        $operator->assignRole('pengisi_data_unit');
+
+        $reach = (new SystemSettings)->pushReach();
+
+        $this->assertSame(0, $reach['devices']);
+        $this->assertSame(0, $reach['reachable']);
+        $this->assertGreaterThan(0, $reach['total']);
+    }
 }

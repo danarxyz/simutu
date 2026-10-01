@@ -140,6 +140,10 @@ class AdminPanelProvider extends PanelProvider
                 fn () => view('components.drag-scroll'),
             )
             ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn () => view('components.push-prompt'),
+            )
+            ->renderHook(
                 PanelsRenderHook::BODY_START,
                 fn () => Livewire::mount('system-banner'),
             )

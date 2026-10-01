@@ -53,5 +53,25 @@ class SettingsSeeder extends Seeder
             ['key' => 'wa_webhook_secret'],
             ['value' => '', 'description' => 'Secret URL webhook WhatsApp, dibuat otomatis saat koneksi disiapkan']
         );
+
+        Setting::firstOrCreate(
+            ['key' => 'push_reminder_enabled'],
+            ['value' => '1', 'description' => 'Aktifkan pengingat input harian lewat notifikasi aplikasi']
+        );
+
+        Setting::firstOrCreate(
+            ['key' => 'push_reminder_first_hour'],
+            ['value' => '15', 'description' => 'Jam pengingat pertama input harian (0-23)']
+        );
+
+        Setting::firstOrCreate(
+            ['key' => 'push_reminder_second_hour'],
+            ['value' => '20', 'description' => 'Jam pengingat susulan input harian (0-23)']
+        );
+
+        Setting::firstOrCreate(
+            ['key' => 'push_mirror_wa'],
+            ['value' => '1', 'description' => 'Kirim juga notifikasi aplikasi setiap kali SIMUTU mengirim WhatsApp']
+        );
     }
 }

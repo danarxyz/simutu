@@ -143,6 +143,39 @@ enum WaEventType: string
         };
     }
 
+    /**
+     * Versi ringkas untuk notifikasi aplikasi. Baki notifikasi ponsel memotong teks
+     * setelah dua baris, jadi pesan WA yang lengkap dengan salam dan tautan tidak
+     * terbaca di sana. Tautannya sendiri tidak perlu ikut: notifikasi sudah membuka
+     * halaman yang tepat lewat appPath() saat diketuk.
+     */
+    public function pushTemplate(): string
+    {
+        return match ($this) {
+            self::GracePeriodReminder,
+            self::ManualReminder => 'Data {{unit_name}} periode {{month_year}} belum lengkap. Batas input {{deadline}}.',
+            self::SubmissionLocked => 'Periode {{month_year}} untuk {{unit_name}} sudah dikunci.',
+            self::SubmissionOpened => 'Periode {{month_year}} untuk {{unit_name}} sudah dibuka.',
+            self::PeriodReopened => 'Periode {{month_year}} untuk {{unit_name}} dibuka kembali oleh {{opened_by}}. Terkunci lagi setelah 48 jam.',
+            self::AdminDataEdited => 'Data {{unit_name}} tanggal {{date}} diubah admin menjadi N {{new_n}} dari D {{new_d}}.',
+            self::RevisionRequestSubmitted => '{{requester_name}} mengajukan buka periode {{month_year}} untuk {{unit_name}}.',
+            self::ValidationRequested => '{{pengisi_name}} mengajukan validasi {{unit_name}} periode {{month_year}}.',
+            self::ValidationApproved => 'Pengisian {{unit_name}} periode {{month_year}} dinyatakan valid.',
+            self::ValidationRejected => 'Pengisian {{unit_name}} periode {{month_year}} perlu diperbaiki.',
+            self::PdsaGenerated => 'PDSA {{unit_name}} periode {{periode}} sudah tersedia dan perlu dilengkapi.',
+            self::PdsaSubmitted => 'PDSA {{unit_name}} periode {{periode}} dari {{submitter_name}} menunggu tinjauan.',
+            self::PdsaApproved => 'PDSA {{unit_name}} periode {{periode}} sudah disetujui.',
+            self::PdsaReturned => 'PDSA {{unit_name}} periode {{periode}} dikembalikan untuk diperbaiki.',
+            self::AtlGenerated => 'Ada indikator {{unit_name}} periode {{periode}} yang belum tercapai. ATL perlu dilengkapi.',
+            self::AtlSubmitted => 'ATL {{unit_name}} periode {{periode}} dari {{submitter_name}} menunggu tinjauan.',
+            self::AtlApproved => 'ATL {{unit_name}} periode {{periode}} sudah disetujui.',
+            self::AtlReturned => 'ATL {{unit_name}} periode {{periode}} dikembalikan untuk diperbaiki.',
+            self::SubmissionComplete => 'Data {{unit_name}} periode {{month_year}} sudah lengkap. Ajukan validasi bila sudah final.',
+            self::LaporanUnitSiapDisetujui => 'Laporan {{unit_name}} periode {{periode}} menunggu persetujuan Anda.',
+            self::LaporanRsTerbit => 'Laporan {{layer_label}} periode {{periode}} terbit dan menunggu tanda tangan Anda.',
+        };
+    }
+
     public function appPath(): string
     {
         return match ($this) {

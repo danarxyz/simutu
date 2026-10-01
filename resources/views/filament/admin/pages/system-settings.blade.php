@@ -147,6 +147,109 @@
             </div>
         </x-filament::section>
 
+        {{-- Pengingat Input Harian --}}
+        <x-filament::section>
+            <x-slot name="heading">Pengingat Input Harian</x-slot>
+            <x-slot name="description">Notifikasi di aplikasi untuk unit yang belum mengisi indikator harian. Pengingat kedua hanya dikirim ke unit yang masih kosong.</x-slot>
+
+            <div class="space-y-4">
+                <div>
+                    <label for="push-reminder-enabled" class="flex items-center gap-3">
+                        <input id="push-reminder-enabled" type="checkbox" wire:model.live="push_reminder_enabled"
+                            class="h-4 w-4 rounded border-gray-300 text-primary-600 dark:border-gray-600" />
+                        <span class="text-sm font-medium text-gray-700 dark:text-gray-200">Kirim pengingat input harian</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Hanya sampai ke pengguna yang sudah mengaktifkan notifikasi di perangkatnya.</p>
+                </div>
+
+                <div>
+                    <label for="push-mirror-wa" class="flex items-center gap-3">
+                        <input id="push-mirror-wa" type="checkbox" wire:model.live="push_mirror_wa"
+                            class="h-4 w-4 rounded border-gray-300 text-primary-600 dark:border-gray-600" />
+                        <span class="text-sm font-medium text-gray-700 dark:text-gray-200">Kirim notifikasi aplikasi setiap ada pesan WhatsApp</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Isi pesannya sama, hanya lebih ringkas. Tidak memakai kuota WhatsApp dan tetap terkirim saat nomor pengirim sedang bermasalah.</p>
+                </div>
+
+                <div @class(['opacity-50 pointer-events-none' => ! $push_reminder_enabled])>
+                    <label for="push-reminder-first-hour" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jam Pengingat Pertama</label>
+                    <p id="push-reminder-first-hour-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Dikirim ke unit yang indikator hariannya belum terisi sampai jam ini.</p>
+                    <div class="flex items-center gap-2">
+                        <input id="push-reminder-first-hour" type="number" inputmode="numeric" wire:model.blur="push_reminder_first_hour" aria-describedby="push-reminder-first-hour-help" min="0" max="23"
+                            oninput="this.value = this.value.slice(0, 2)"
+                            class="block w-16 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">.00 WITA</span>
+                    </div>
+                    @error('push_reminder_first_hour')
+                        <p id="push-reminder-first-hour-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div @class(['opacity-50 pointer-events-none' => ! $push_reminder_enabled])>
+                    <label for="push-reminder-second-hour" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Jam Pengingat Susulan</label>
+                    <p id="push-reminder-second-hour-help" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Menimpa pengingat pertama di perangkat, bukan menambah notifikasi baru.</p>
+                    <div class="flex items-center gap-2">
+                        <input id="push-reminder-second-hour" type="number" inputmode="numeric" wire:model.blur="push_reminder_second_hour" aria-describedby="push-reminder-second-hour-help" min="0" max="23"
+                            oninput="this.value = this.value.slice(0, 2)"
+                            class="block w-16 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200" />
+                        <span class="text-sm text-gray-500">.00 WITA</span>
+                    </div>
+                    @error('push_reminder_second_hour')
+                        <p id="push-reminder-second-hour-error" role="alert" class="mt-1 text-sm text-danger-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                @if ($this->pushConfigured())
+                    @php($reach = $this->pushReach())
+                    <div class="border-t border-gray-200 pt-4 dark:border-gray-700">
+                        <p class="text-sm font-medium text-gray-700 dark:text-gray-200">Jangkauan pengingat</p>
+
+                        <div class="mt-2 grid grid-cols-2 gap-3">
+                            <div class="rounded-lg border border-gray-200 px-3 py-2.5 dark:border-gray-700">
+                                <p class="text-xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">{{ $reach['reachable'] }} <span class="text-sm font-normal text-gray-400">/ {{ $reach['total'] }}</span></p>
+                                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">pengisi data bisa dihubungi</p>
+                            </div>
+                            <div class="rounded-lg border border-gray-200 px-3 py-2.5 dark:border-gray-700">
+                                <p class="text-xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">{{ $reach['devices'] }}</p>
+                                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">perangkat terdaftar</p>
+                            </div>
+                        </div>
+
+                        @if ($reach['total'] === 0)
+                            <p class="mt-3 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                                Belum ada pengguna dengan peran pengisi data atau penanggung jawab unit.
+                            </p>
+                        @elseif ($reach['reachable'] === 0)
+                            <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-900 dark:bg-amber-950">
+                                <p class="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+                                    Belum ada satu pun perangkat yang mengaktifkan notifikasi, jadi pengingat tidak akan sampai ke siapa pun.
+                                    Minta setiap pengisi data membuka SIMUTU lalu menekan "Aktifkan" pada ajakan yang muncul, atau lewat menu Profil.
+                                </p>
+                            </div>
+                        @elseif (filled($reach['units_uncovered']))
+                            <div class="mt-3 rounded-lg border border-gray-200 px-3 py-2.5 dark:border-gray-700">
+                                <p class="text-xs font-medium text-gray-700 dark:text-gray-200">Unit yang belum bisa dihubungi</p>
+                                <p class="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">{{ implode(', ', $reach['units_uncovered']) }}</p>
+                            </div>
+                        @endif
+
+                        <button type="button"
+                            x-on:click="$dispatch('simutu-push-test')"
+                            class="mt-4 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800">
+                            Kirim notifikasi uji coba
+                        </button>
+                        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Dikirim ke perangkat Anda sendiri untuk memastikan notifikasi benar-benar sampai.</p>
+                    </div>
+                @else
+                    <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-900 dark:bg-amber-950">
+                        <p class="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+                            Kunci VAPID belum dipasang, jadi pengingat tidak akan terkirim. Isi VAPID_PUBLIC_KEY dan VAPID_PRIVATE_KEY di berkas .env lalu jalankan ulang aplikasi.
+                        </p>
+                    </div>
+                @endif
+            </div>
+        </x-filament::section>
+
         {{-- Integrasi WhatsApp --}}
         @php($wa = $this->waConnectionStatus())
         <x-filament::section>

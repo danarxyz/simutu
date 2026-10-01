@@ -3,9 +3,13 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Enums\SettingKey;
+use App\Models\PushSubscription;
 use App\Models\Setting;
+use App\Models\Unit;
+use App\Models\User;
 use App\Services\KaiwaApiService;
 use App\Services\Wa\WaConnectionService;
+use App\Services\WebPushService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -53,6 +57,14 @@ class SystemSettings extends Page
 
     public string $wa_cooldown_hours = '6';
 
+    public bool $push_reminder_enabled = true;
+
+    public string $push_reminder_first_hour = '15';
+
+    public string $push_reminder_second_hour = '20';
+
+    public bool $push_mirror_wa = true;
+
     /**
      * Snapshot nilai tersimpan, dipakai untuk mendeteksi perubahan
      * agar tombol "Simpan Pengaturan" nonaktif bila tidak ada perubahan.
@@ -76,6 +88,11 @@ class SystemSettings extends Page
         $this->wa_stagger_seconds = (string) Setting::get(SettingKey::WaStaggerSeconds);
         $this->wa_cooldown_hours = (string) Setting::get(SettingKey::WaCooldownHours);
 
+        $this->push_reminder_enabled = Setting::get(SettingKey::PushReminderEnabled);
+        $this->push_reminder_first_hour = (string) Setting::get(SettingKey::PushReminderFirstHour);
+        $this->push_reminder_second_hour = (string) Setting::get(SettingKey::PushReminderSecondHour);
+        $this->push_mirror_wa = Setting::get(SettingKey::PushMirrorWa);
+
         $this->original = $this->snapshot();
     }
 
@@ -95,6 +112,45 @@ class SystemSettings extends Page
             'wa_quota_warning_threshold' => $this->wa_quota_warning_threshold,
             'wa_stagger_seconds' => $this->wa_stagger_seconds,
             'wa_cooldown_hours' => $this->wa_cooldown_hours,
+            'push_reminder_enabled' => $this->push_reminder_enabled,
+            'push_reminder_first_hour' => $this->push_reminder_first_hour,
+            'push_reminder_second_hour' => $this->push_reminder_second_hour,
+            'push_mirror_wa' => $this->push_mirror_wa,
+        ];
+    }
+
+    public function pushConfigured(): bool
+    {
+        return app(WebPushService::class)->isConfigured();
+    }
+
+    /**
+     * Jangkauan pengingat: berapa pengisi data yang benar-benar bisa dihubungi.
+     *
+     * Pengingat yang aktif tetapi tidak punya penerima adalah kegagalan senyap,
+     * jadi angkanya ditampilkan alih-alih dibiarkan ditebak.
+     *
+     * @return array{devices: int, reachable: int, total: int, units_uncovered: array<int, string>}
+     */
+    public function pushReach(): array
+    {
+        $entryRoles = ['pengisi_data_unit', 'penanggungjawab_unit'];
+
+        $reachableUserIds = PushSubscription::query()->distinct()->pluck('user_id');
+
+        $uncovered = Unit::query()
+            ->where('is_active', true)
+            ->whereHas('users', fn ($q) => $q->role($entryRoles))
+            ->whereDoesntHave('users', fn ($q) => $q->whereIn('users.id', $reachableUserIds))
+            ->orderBy('name')
+            ->pluck('name')
+            ->all();
+
+        return [
+            'devices' => PushSubscription::count(),
+            'reachable' => User::role($entryRoles)->whereIn('id', $reachableUserIds)->count(),
+            'total' => User::role($entryRoles)->count(),
+            'units_uncovered' => $uncovered,
         ];
     }
 
@@ -127,6 +183,10 @@ class SystemSettings extends Page
             'wa_quota_warning_threshold' => ['required', 'integer', 'min:50', 'max:1000'],
             'wa_stagger_seconds' => ['required', 'integer', 'min:1', 'max:300'],
             'wa_cooldown_hours' => ['required', 'integer', 'min:1', 'max:24'],
+            'push_reminder_enabled' => ['boolean'],
+            'push_reminder_first_hour' => ['required', 'integer', 'min:0', 'max:23'],
+            'push_reminder_second_hour' => ['required', 'integer', 'min:0', 'max:23', 'gt:push_reminder_first_hour'],
+            'push_mirror_wa' => ['boolean'],
         ];
 
         $messages = [
@@ -151,6 +211,14 @@ class SystemSettings extends Page
             'wa_cooldown_hours.integer' => 'Jeda cooldown harus berupa angka.',
             'wa_cooldown_hours.min' => 'Jeda cooldown minimal 1 jam.',
             'wa_cooldown_hours.max' => 'Jeda cooldown maksimal 24 jam.',
+            'push_reminder_first_hour.required' => 'Jam pengingat pertama harus diisi.',
+            'push_reminder_first_hour.integer' => 'Jam pengingat pertama harus berupa angka.',
+            'push_reminder_first_hour.min' => 'Jam pengingat pertama minimal 0.',
+            'push_reminder_first_hour.max' => 'Jam pengingat pertama maksimal 23.',
+            'push_reminder_second_hour.required' => 'Jam pengingat susulan harus diisi.',
+            'push_reminder_second_hour.integer' => 'Jam pengingat susulan harus berupa angka.',
+            'push_reminder_second_hour.max' => 'Jam pengingat susulan maksimal 23.',
+            'push_reminder_second_hour.gt' => 'Jam pengingat susulan harus lebih malam dari pengingat pertama.',
         ];
 
         $this->validate($rules, $messages);
@@ -168,6 +236,10 @@ class SystemSettings extends Page
             'wa_quota_warning_threshold' => $this->wa_quota_warning_threshold,
             'wa_stagger_seconds' => $this->wa_stagger_seconds,
             'wa_cooldown_hours' => $this->wa_cooldown_hours,
+            'push_reminder_enabled' => $this->push_reminder_enabled ? '1' : '0',
+            'push_reminder_first_hour' => $this->push_reminder_first_hour,
+            'push_reminder_second_hour' => $this->push_reminder_second_hour,
+            'push_mirror_wa' => $this->push_mirror_wa ? '1' : '0',
         ];
 
         foreach ($updates as $key => $value) {

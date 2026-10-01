@@ -509,9 +509,15 @@ class AuthTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_session_lifetime_is_120_minutes(): void
+    /**
+     * Operator memakai HP pribadi dan menerima pengingat lewat notifikasi, jadi sesi
+     * dibuat bertahan dua minggu supaya klik notifikasi tidak selalu mendarat di
+     * halaman login. AuthenticateSession tetap memutus perangkat lain saat password
+     * diganti, jadi reset lewat WhatsApp masih menutup akses.
+     */
+    public function test_session_lifetime_is_14_days(): void
     {
-        $this->assertEquals(120, config('session.lifetime'));
+        $this->assertEquals(14 * 24 * 60, config('session.lifetime'));
     }
 
     // ═══════════════════════════════════════════════════════════════════════

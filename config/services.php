@@ -44,4 +44,16 @@ return [
         'webhook_rate_limit' => env('WA_WEBHOOK_RATE_LIMIT', 60),
     ],
 
+    'webpush' => [
+        'public_key' => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        'subject' => env('VAPID_SUBJECT', env('APP_URL', 'https://simutu.primamedika.com')),
+    ],
+
+    // URL "push" monitor eksternal (Uptime Kuma push monitor / healthchecks.io).
+    // Dipanggil HeartbeatJob tiap 5 menit; kosong = heartbeat nonaktif.
+    'heartbeat' => [
+        'url' => env('HEARTBEAT_URL'),
+    ],
+
 ];

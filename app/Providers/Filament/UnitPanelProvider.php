@@ -117,6 +117,10 @@ class UnitPanelProvider extends PanelProvider
                 fn () => view('components.drag-scroll'),
             )
             ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn () => view('components.push-prompt'),
+            )
+            ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn () => Vite::withEntryPoints(['resources/js/app.js'])->toHtml(),
             )
