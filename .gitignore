@@ -94,3 +94,9 @@ docs/simutu.sql
 docs/users.sql
 docs/relasi_jabatans.sql
 docs/isi-berdasarkan-database.md
+
+# Sisa bind mount Docker Desktop (host Windows) dan keluaran agen lokal.
+# Keduanya muncul di working tree tapi bukan bagian dari aplikasi; tanpa baris
+# ini `git add -A` ikut membawanya.
+C:/
+Claude outputs/

@@ -228,10 +228,17 @@ nama service.** `container_name` unik di seluruh host, jadi tidak bisa tertukar.
 | Salah | Benar |
 |---|---|
 | `fastcgi_pass app:9000` | `fastcgi_pass simutu_app:9000` |
-| `http://gotenberg:3000` | `http://simutu_gotenberg:3000` |
+| `http://gotenberg:3000` | `http://shared_gotenberg:3000` |
 
 Layanan bersama sudah aman karena namanya memang unik: `shared_postgres`,
-`shared_redis`. Alamat Kaiwa (`kaiwa.primamedika.com` / `wa-app`) juga aman.
+`shared_redis`, `shared_gotenberg`. Alamat Kaiwa (`kaiwa.primamedika.com` /
+`wa-app`) juga aman.
+
+Gotenberg justru contoh paling nyata dari aturan ini. Ia kini satu container
+bersama di shared-infrastructure, dipakai SIMUTU dan Data Bridging sekaligus,
+jadi nama service `gotenberg` sudah pasti ambigu begitu ada project kedua yang
+mendeklarasikannya. Yang terlihat kalau salah alamat bukan galat koneksi,
+melainkan PDF yang terbit dengan font atau isi yang tidak diduga.
 
 Memeriksa apakah sebuah nama ambigu:
 
@@ -254,7 +261,10 @@ docker exec simutu_nginx getent hosts simutu_app
 | `simutu_app` | php-fpm :9000 (FastCGI, **bukan HTTP**) | ✅ memanggil API Kaiwa |
 | `simutu_worker` | Horizon | ✅ mengirim pesan WA |
 | `simutu_scheduler` | `schedule:work` | ✅ polling device |
-| `simutu_gotenberg` | render PDF | ❌ |
+
+Render PDF tidak lagi punya container sendiri di sini. Ia memakai
+`shared_gotenberg` milik shared-infrastructure, yang dijangkau lewat
+`shared_infra_net` oleh `simutu_worker` (job ekspor) dan `simutu_app`.
 
 Dua hal yang mudah salah:
 

@@ -60,17 +60,16 @@ db_pass="$(get DB_PASSWORD)"
 
 [[ -n "$(get KAIWA_API_KEY)" ]] && check 5.11 "KAIWA_API_KEY di-isi" pass || check 5.11 "KAIWA_API_KEY kosong" warn
 
-[[ -n "$(get MAIL_HOST)" ]] && check 5.12 "MAIL_HOST di-isi" pass || check 5.12 "MAIL_HOST kosong" warn
+# SIMUTU tidak mengirim email (MAIL_MAILER=log) dan tidak memakai Cloudflare R2
+# (lihat AGENTS.md), jadi pemeriksaan MAIL_HOST, BACKUP_NOTIFICATION_EMAIL, dan
+# CLOUDFLARE_R2_* yang dulu ada di sini selalu merah tanpa arti dan dihapus.
 
-[[ -n "$(get BACKUP_NOTIFICATION_EMAIL)" ]] && check 5.13 "BACKUP_NOTIFICATION_EMAIL di-set" pass || check 5.13 "BACKUP_NOTIFICATION_EMAIL kosong" warn
+# Arsip backup berisi data mutu RS dan lampiran unggahan; jangan biarkan tanpa
+# enkripsi.
+backup_pass="$(get BACKUP_ARCHIVE_PASSWORD)"
+[[ ${#backup_pass} -ge 16 ]] && check 5.13 "BACKUP_ARCHIVE_PASSWORD >= 16 karakter" pass || check 5.13 "BACKUP_ARCHIVE_PASSWORD kosong/pendek (${#backup_pass} karakter, minimal 16) — backup tidak terenkripsi" fail
 
-r2_key="$(get CLOUDFLARE_R2_ACCESS_KEY_ID)"
-r2_secret="$(get CLOUDFLARE_R2_SECRET_ACCESS_KEY)"
-[[ -n "$r2_key" && -n "$r2_secret" ]] && check 5.14 "CLOUDFLARE_R2 access key + secret di-set" pass || check 5.14 "CLOUDFLARE_R2 access key/secret kosong" fail
-
-r2_bucket="$(get CLOUDFLARE_R2_BUCKET)"
-r2_endpoint="$(get CLOUDFLARE_R2_ENDPOINT)"
-[[ -n "$r2_bucket" && -n "$r2_endpoint" ]] && check 5.15 "CLOUDFLARE_R2_BUCKET + ENDPOINT di-set" pass || check 5.15 "CLOUDFLARE_R2_BUCKET/ENDPOINT kosong" fail
+[[ -n "$(get HEARTBEAT_URL)" ]] && check 5.14 "HEARTBEAT_URL di-set (monitor eksternal)" pass || check 5.14 "HEARTBEAT_URL kosong — tidak ada yang tahu kalau scheduler/Redis/Horizon mati" warn
 
 same_site="$(get SESSION_SAME_SITE)"
 [[ -z "$same_site" || "$same_site" == "lax" ]] && check 5.16 "SESSION_SAME_SITE=lax (atau default)" pass || check 5.16 "SESSION_SAME_SITE bukan lax (sekarang: $same_site)" warn

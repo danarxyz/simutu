@@ -11,12 +11,18 @@ name: simutu
 # tidak pernah mengirim email. Reset password lewat WhatsApp, login lewat
 # username, tidak ada verifikasi email, MAIL_MAILER=log.
 #
+# Gotenberg juga sudah pindah ke shared-infrastructure (`shared_gotenberg`)
+# karena aplikasi RSPM lain memakainya juga: image-nya 2,4 GB dan satu instance
+# jauh lebih murah daripada satu per aplikasi. Font Times New Roman ikut pindah
+# ke sana (`gotenberg/fonts/` di repo itu) — laporan mutu memakainya, dan tanpa
+# font itu PDF tetap terbit dengan HTTP 200 tapi fontnya jatuh ke pengganti,
+# tanpa pesan kesalahan apa pun.
+#
 # Yang tersisa di compose ini hanyalah yang memang khas SIMUTU:
 #   app        — php-fpm
 #   webserver  — nginx
 #   worker     — queue worker (Horizon hanya di staging/production)
 #   scheduler  — cron Laravel
-#   gotenberg  — render PDF
 #
 # Vite dijalankan langsung di host (`npm run dev`), bukan container: node_modules
 # sudah ada di host dan container node hanya menduplikasinya lewat bind mount.
@@ -40,15 +46,33 @@ x-php: &php
     dockerfile: Dockerfile
     target: development
   restart: unless-stopped
+  # PID 1 di container ini adalah PHP, dan PHP tidak memungut (reap) proses anak
+  # yang sudah selesai. schedule:work menjalankan tugas `Schedule::exec()` lewat
+  # pembungkus `timeout`; setiap proses `timeout` yang selesai tapi tidak dipungut
+  # tertinggal sebagai zombie, satu tiap lima menit dari horizon:snapshot. Di
+  # produksi sudah pernah menumpuk ~1.400 zombie dalam empat hari, dan tiap zombie
+  # memakan satu slot PID untuk SELURUH server, bukan cuma SIMUTU: kalau pid_max
+  # tercapai, tidak ada aplikasi lain di host yang bisa membuat proses baru.
+  # `init: true` memasang docker-init (tini) sebagai PID 1 yang memungutnya.
+  init: true
   working_dir: /var/www
   # Bind mount Docker Desktop kadang basi setelah WSL/Docker restart: /var/www
   # ikut ter-mount tapi isinya kosong, dan ketiga layanan masuk restart loop
   # dengan pesan "Could not open input file: artisan" yang tidak menjelaskan
   # apa pun. Berhenti lebih awal dengan pesan yang benar.
+  #
+  # vendor/ juga diperiksa. Overlay ini tidak pernah menjalankan composer: di
+  # lokal vendor/ berasal dari host lewat bind mount, dan vendor/ di dalam image
+  # production tertutup oleh mount itu. Tanpa pemeriksaan ini php-fpm tetap
+  # start dan setiap request membalas fatal error PHP mentah
+  # ("Failed opening required '/var/www/../vendor/autoload.php'") langsung ke
+  # browser — bukan halaman error Laravel, karena Laravel belum ter-boot.
+  # Di server, penyebab paling sering adalah compose dasar dipakai sendiri
+  # tanpa overlay produksi, yang seharusnya memakai vendor/ dari image.
   entrypoint:
     - sh
     - -c
-    - 'test -f /var/www/artisan || { echo "FATAL: bind mount /var/www kosong (stale Docker Desktop mount). Jalankan: docker compose down && docker compose up -d"; exit 1; }; exec "$0" "$@"'
+    - 'test -f /var/www/artisan || { echo "FATAL: bind mount /var/www kosong (stale Docker Desktop mount). Jalankan: docker compose down && docker compose up -d"; exit 1; }; test -f /var/www/vendor/autoload.php || { echo "FATAL: vendor/ tidak ada di /var/www. Di server pakai overlay produksi: docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d (atau ./deploy.sh). Di lokal: docker compose run --rm --entrypoint composer app install"; exit 1; }; exec "$0" "$@"'
   volumes:
     - ./:/var/www
   environment:
@@ -96,9 +120,15 @@ services:
   #
   # Staging dan production tetap memakai Horizon penuh lewat
   # docker-compose.staging.yml, termasuk dashboard dan timeout per antrean.
+  #
+  # Docker memberi 10 detik sebelum SIGKILL, dan job export PDF butuh lebih lama
+  # dari itu. Dibunuh paksa di tengah jalan, job tetap tertahan di Redis dan baru
+  # diulang setelah REDIS_QUEUE_RETRY_AFTER (900 detik) — pengguna melihat ekspor
+  # menggantung seperempat jam tanpa pesan apa pun.
   worker:
     <<: *php
     container_name: simutu_worker
+    stop_grace_period: 60s
     command: sh -c "mkdir -p /var/www/storage/logs; chmod -R 775 /var/www/storage /var/www/bootstrap/cache 2>/dev/null || true; exec su-exec www-data php artisan queue:work redis --queue=wa,scheduled,default,exports --timeout=660 --tries=3 --sleep=3 --max-time=3600"
     depends_on:
       - app
@@ -106,22 +136,17 @@ services:
   # ─── Laravel Scheduler ────────────────────────────────────────
   # schedule:work adalah loop bawaan Laravel; setara `while true; sleep 60`
   # tapi menangani sinyal berhenti dengan benar.
+  #
+  # stop_grace_period memberi tugas `Schedule::exec()` yang sedang jalan waktu
+  # untuk selesai. Tanpa itu mutex `withoutOverlapping` bisa tertinggal terkunci
+  # dan tugas berikutnya dilewati diam-diam.
   scheduler:
     <<: *php
     container_name: simutu_scheduler
+    stop_grace_period: 60s
     command: sh -c "mkdir -p /var/www/storage/logs; chmod -R 775 /var/www/storage /var/www/bootstrap/cache 2>/dev/null || true; exec su-exec www-data php artisan schedule:work"
     depends_on:
       - app
-
-  # ─── Gotenberg (PDF Rendering) ─────────────────────────────────
-  gotenberg:
-    image: gotenberg/gotenberg:8
-    container_name: simutu_gotenberg
-    restart: unless-stopped
-    volumes:
-      - ./docker/gotenberg/fonts:/usr/local/share/fonts/custom:ro
-    networks:
-      - simutu_network
 
 # ─── Networks ──────────────────────────────────────────────────
 networks:
