@@ -93,5 +93,10 @@ class SettingsSeeder extends Seeder
             ['key' => 'training_mode_restore'],
             ['value' => '', 'description' => 'Nilai pengaturan sebelum Mode Latihan menimpanya, untuk dipulihkan saat mode dimatikan (JSON)']
         );
+
+        Setting::firstOrCreate(
+            ['key' => 'training_mode_backup_file'],
+            ['value' => '', 'description' => 'Nama arsip backup yang dibuat otomatis sebelum sesi latihan terakhir']
+        );
     }
 }

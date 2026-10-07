@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Enums\SettingKey;
+use App\Jobs\BackupBeforeTrainingModeJob;
 use App\Models\PushSubscription;
 use App\Models\Setting;
 use App\Models\Unit;
@@ -14,6 +15,7 @@ use App\Services\WebPushService;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -362,7 +364,7 @@ class SystemSettings extends Page
     }
 
     /**
-     * @return array{active: bool, started_at: ?CarbonImmutable, started_by: ?string, units: array<int, string>}
+     * @return array{active: bool, started_at: ?CarbonImmutable, started_by: ?string, units: array<int, string>, backup_file: ?string}
      */
     public function trainingModeStatus(): array
     {
@@ -373,6 +375,7 @@ class SystemSettings extends Page
             'started_at' => $service->startedAt(),
             'started_by' => $service->startedBy(),
             'units' => Unit::whereIn('id', $service->unitIds())->orderBy('name')->pluck('name')->all(),
+            'backup_file' => $service->backupFile(),
         ];
     }
 
@@ -395,11 +398,18 @@ class SystemSettings extends Page
                     ->options(fn (): array => Unit::orderBy('name')->pluck('name', 'id')->all())
                     ->searchable()
                     ->helperText('Data yang dibuat unit ini selama sesi dapat dihapus saat mode dimatikan.'),
-                Checkbox::make('sudah_backup')
-                    ->label('Saya sudah membuat dan menyalin backup ke luar server')
-                    ->accepted()
-                    ->validationMessages(['accepted' => 'Backup wajib dibuat dulu. Perubahan peserta pada data lama tidak bisa dibatalkan.'])
-                    ->helperText('Jalankan backup:run lalu salin arsipnya keluar. Lihat docs/runbook-sesi-latihan.md.'),
+                Radio::make('backup')
+                    ->label('Backup sebelum sesi')
+                    ->required()
+                    ->default('otomatis')
+                    ->options([
+                        'otomatis' => 'Buatkan backup sekarang',
+                        'sudah' => 'Saya sudah punya backup sendiri',
+                    ])
+                    ->descriptions([
+                        'otomatis' => 'Database dan berkas unggahan dicadangkan di latar belakang. Notifikasi masuk saat selesai.',
+                        'sudah' => 'Pilih ini hanya bila arsipnya sudah ada dan sudah disalin ke luar server.',
+                    ]),
             ])
             ->action(function (array $data): void {
                 try {
@@ -412,9 +422,16 @@ class SystemSettings extends Page
 
                 $this->mount();
 
+                $pesan = 'Banner pengumuman dinyalakan. Beri tahu PIC bahwa WhatsApp hari ini adalah latihan.';
+
+                if (($data['backup'] ?? null) === 'otomatis') {
+                    BackupBeforeTrainingModeJob::dispatch(Auth::id());
+                    $pesan .= ' Backup sedang dibuat di latar belakang; tunggu notifikasinya sebelum peserta mulai mengisi.';
+                }
+
                 Notification::make()
                     ->title('Mode Latihan aktif')
-                    ->body('Banner pengumuman dinyalakan. Beri tahu PIC bahwa WhatsApp hari ini adalah latihan.')
+                    ->body($pesan)
                     ->warning()
                     ->persistent()
                     ->send();
@@ -443,7 +460,14 @@ class SystemSettings extends Page
                     ->helperText('Hanya data unit peserta yang dibuat sejak sesi dimulai. Kosongkan bila data latihan ingin dibiarkan.'),
             ])
             ->action(function (array $data): void {
-                $deleted = app(TrainingModeService::class)->stop((bool) ($data['purge'] ?? false));
+                $service = app(TrainingModeService::class);
+
+                // Dibaca sebelum stop(): stop() mengosongkan pengaturan ini, dan
+                // nama arsip inilah satu-satunya petunjuk mana titik pulih sesi
+                // ini bila ternyata ada edit peserta yang perlu dibatalkan.
+                $arsip = $service->backupFile();
+
+                $deleted = $service->stop((bool) ($data['purge'] ?? false));
 
                 $this->mount();
 
@@ -451,9 +475,15 @@ class SystemSettings extends Page
                     ? 'Tidak ada data latihan yang dihapus.'
                     : collect($deleted)->map(fn (int $n, string $jenis): string => "{$jenis}: {$n}")->implode(', ');
 
+                $body .= ' Kuota WhatsApp di Redis tidak ikut dikembalikan; lihat runbook bila perlu disesuaikan.';
+
+                if ($arsip !== null) {
+                    $body .= " Titik pulih sesi ini: {$arsip}.";
+                }
+
                 Notification::make()
                     ->title('Mode Latihan dimatikan')
-                    ->body($body.' Kuota WhatsApp di Redis tidak ikut dikembalikan; lihat runbook bila perlu disesuaikan.')
+                    ->body($body)
                     ->success()
                     ->persistent()
                     ->send();

@@ -107,6 +107,20 @@ class TrainingModeService
     }
 
     /**
+     * Nama arsip backup otomatis yang dibuat saat sesi dimulai.
+     *
+     * Ditampilkan selama sesi berjalan dan diulang saat sesi ditutup. Arsip yang
+     * namanya tidak pernah muncul di layar sama saja dengan tidak ada: admin yang
+     * perlu memulihkan harus menebak arsip mana yang mendahului sesi.
+     */
+    public function backupFile(): ?string
+    {
+        $name = (string) Setting::get(SettingKey::TrainingModeBackupFile);
+
+        return $name === '' ? null : $name;
+    }
+
+    /**
      * @param  array<int, int|string>  $unitIds
      */
     public function start(array $unitIds): void
@@ -132,6 +146,12 @@ class TrainingModeService
             $this->put('training_mode_restore', json_encode($restore, JSON_THROW_ON_ERROR));
             $this->put('training_mode_unit_ids', $units->implode(','));
             $this->put('training_mode_started_by', (string) Auth::id());
+
+            // Dikosongkan, bukan dibiarkan: nama arsip dari sesi sebelumnya akan
+            // tampil sebagai titik pulih sesi ini, padahal isinya sudah jauh
+            // lebih tua. Diisi ulang oleh BackupBeforeTrainingModeJob bila admin
+            // memilih backup otomatis.
+            $this->put('training_mode_backup_file', '');
 
             // Ditulis paling akhir: nilai inilah penanda "aktif", jadi mode tidak
             // pernah terlihat menyala sebelum unit peserta dan nilai pemulihan
@@ -261,7 +281,7 @@ class TrainingModeService
                 $this->put('system_banner_active', '0');
             }
 
-            foreach (['training_mode_started_at', 'training_mode_started_by', 'training_mode_unit_ids', 'training_mode_restore'] as $key) {
+            foreach (['training_mode_started_at', 'training_mode_started_by', 'training_mode_unit_ids', 'training_mode_restore', 'training_mode_backup_file'] as $key) {
                 $this->put($key, '');
             }
         });

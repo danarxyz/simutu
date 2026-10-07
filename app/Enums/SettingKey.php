@@ -41,6 +41,7 @@ enum SettingKey: string
     case TrainingModeStartedBy = 'training_mode_started_by';
     case TrainingModeUnitIds = 'training_mode_unit_ids';
     case TrainingModeRestore = 'training_mode_restore';
+    case TrainingModeBackupFile = 'training_mode_backup_file';
 
     public function default(): mixed
     {
@@ -82,6 +83,7 @@ enum SettingKey: string
             self::TrainingModeStartedBy => '',
             self::TrainingModeUnitIds => '',
             self::TrainingModeRestore => '',
+            self::TrainingModeBackupFile => '',
         };
     }
 

@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Enums\SettingKey;
 use App\Filament\Admin\Pages\SystemSettings;
+use App\Jobs\BackupBeforeTrainingModeJob;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
@@ -12,6 +13,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\SettingsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -301,6 +303,7 @@ class SystemSettingsTest extends TestCase
 
     public function test_mode_latihan_dapat_dinyalakan_dari_halaman(): void
     {
+        Queue::fake();
         $this->actingAs($this->admin);
         $unit = Unit::factory()->create();
 
@@ -309,28 +312,52 @@ class SystemSettingsTest extends TestCase
         Livewire::test(SystemSettings::class)
             ->mountAction('startTrainingMode')
             ->set('mountedActions.0.data.unit_ids', [$unit->id])
-            ->set('mountedActions.0.data.sudah_backup', true)
+            ->set('mountedActions.0.data.backup', 'sudah')
             ->callMountedAction()
             ->assertHasNoActionErrors();
 
         $this->assertTrue(app(TrainingModeService::class)->isActive());
+        Queue::assertNotPushed(BackupBeforeTrainingModeJob::class);
     }
 
     /**
-     * Backup adalah satu-satunya jalan pulih untuk perubahan peserta pada data
-     * lama, jadi konfirmasinya wajib, bukan sekadar peringatan di layar.
+     * Backup berjalan sebagai job, bukan di dalam request: `backup:run` penuh
+     * bisa melewati batas 120 detik PHP-FPM dan membuat halaman menggantung
+     * tanpa admin tahu apakah arsipnya terbentuk.
      */
-    public function test_mode_latihan_menolak_mulai_tanpa_konfirmasi_backup(): void
+    public function test_mode_latihan_menjadwalkan_backup_otomatis(): void
     {
+        Queue::fake();
         $this->actingAs($this->admin);
         $unit = Unit::factory()->create();
 
         Livewire::test(SystemSettings::class)
             ->mountAction('startTrainingMode')
             ->set('mountedActions.0.data.unit_ids', [$unit->id])
-            ->set('mountedActions.0.data.sudah_backup', false)
+            ->set('mountedActions.0.data.backup', 'otomatis')
             ->callMountedAction()
-            ->assertHasActionErrors(['sudah_backup']);
+            ->assertHasNoActionErrors();
+
+        Queue::assertPushed(BackupBeforeTrainingModeJob::class);
+    }
+
+    /**
+     * Pilihan backup tidak boleh bisa dilewati. Perubahan peserta pada data
+     * lama hanya bisa dipulihkan dari arsip, jadi admin harus memutuskannya
+     * secara sadar alih-alih menekan lanjut.
+     */
+    public function test_mode_latihan_menolak_mulai_tanpa_memilih_backup(): void
+    {
+        Queue::fake();
+        $this->actingAs($this->admin);
+        $unit = Unit::factory()->create();
+
+        Livewire::test(SystemSettings::class)
+            ->mountAction('startTrainingMode')
+            ->set('mountedActions.0.data.unit_ids', [$unit->id])
+            ->set('mountedActions.0.data.backup', null)
+            ->callMountedAction()
+            ->assertHasActionErrors(['backup']);
 
         $this->assertFalse(app(TrainingModeService::class)->isActive());
     }

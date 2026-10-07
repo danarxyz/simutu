@@ -261,4 +261,33 @@ class TrainingModeServiceTest extends TestCase
 
         $this->assertFalse(Setting::get(SettingKey::SystemBannerActive));
     }
+
+    /**
+     * Nama arsip sesi sebelumnya tidak boleh tersisa: admin akan menganggap
+     * arsip lama sebagai titik pulih sesi yang baru.
+     */
+    public function test_start_mengosongkan_nama_arsip_sesi_sebelumnya(): void
+    {
+        Setting::firstWhere('key', 'training_mode_backup_file')->update(['value' => 'pre-latihan-lama.zip']);
+        Cache::flush();
+
+        $unit = Unit::factory()->create();
+        $this->service->start([$unit->id]);
+
+        $this->assertNull($this->service->backupFile());
+    }
+
+    public function test_stop_mengosongkan_nama_arsip(): void
+    {
+        $unit = Unit::factory()->create();
+        $this->service->start([$unit->id]);
+
+        Setting::firstWhere('key', 'training_mode_backup_file')->update(['value' => 'pre-latihan-x.zip']);
+        Cache::flush();
+        $this->assertSame('pre-latihan-x.zip', $this->service->backupFile());
+
+        $this->service->stop(purge: false);
+
+        $this->assertNull($this->service->backupFile());
+    }
 }

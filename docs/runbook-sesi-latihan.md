@@ -11,11 +11,21 @@ Baca bersama [runbook-backup-restore.md](runbook-backup-restore.md) dan
 > Tombol itu mengerjakan langkah 1.1, 1.5, dan sebagian 3.3 secara otomatis, lalu
 > menawarkan penghapusan terarah data unit peserta.
 >
-> Yang **tidak** dikerjakan tombol itu dan tetap manual di dokumen ini: backup
-> (1.2–1.4), restore database dan berkas (3.4–3.5), serta pembersihan Redis (3.6).
-> Pakai dokumen ini bila sesi kacau dan perlu pulih betulan, atau bila perubahan
-> peserta pada data lama harus dibatalkan. Untuk yang terakhir, restore dari
-> backup adalah satu-satunya jalan.
+> Pilihan **"Buatkan backup sekarang"** di modal itu mengerjakan 1.2 secara
+> otomatis di latar belakang, dan nama arsipnya ditampilkan di panel selama sesi
+> berjalan serta diulang saat sesi ditutup.
+>
+> Yang **tidak** dikerjakan tombol itu dan tetap manual di dokumen ini: menyalin
+> arsip keluar dari server (1.3), uji pulih (1.4), restore database dan berkas
+> (3.4–3.5), serta pembersihan Redis (3.6). Pakai dokumen ini bila sesi kacau dan
+> perlu pulih betulan, atau bila perubahan peserta pada data lama harus
+> dibatalkan. Untuk yang terakhir, restore dari backup adalah satu-satunya jalan.
+>
+> **Restore tidak dan tidak akan dijadikan tombol.** Aplikasi tidak bisa
+> memulihkan database yang sedang menjalankannya, dan `shared_postgres` menampung
+> database aplikasi RSPM lain — salah sasaran di sana mematikan aplikasi lain,
+> bukan hanya SIMUTU. Di produksi `DB::prohibitDestructiveCommands()` memang
+> memblokirnya, dan tombol yang mematikan pengaman itu bukan pengaman.
 
 ```
 COMPOSE="docker compose -f docker-compose.yml -f docker-compose.staging.yml"
@@ -72,19 +82,31 @@ membaca banner.
 
 ### 1.2 Backup penuh — DB dan berkas
 
-Jangan pakai `--only-db`. Berkas unggahan ada di luar database.
+Cara termudah: pilih **"Buatkan backup sekarang"** saat menyalakan Mode Latihan
+dari panel admin. Arsipnya dibuat di antrean `exports` dengan nama
+`pre-latihan-<tanggal>-<jam>.zip`, dan notifikasi masuk saat selesai. Tunggu
+notifikasi itu sebelum peserta mulai mengisi — kalau isinya gagal, batalkan sesi.
+
+Manual, hasilnya sama. Jangan pakai `--only-db`; berkas unggahan ada di luar
+database.
 
 ```bash
 $COMPOSE exec -T app php artisan backup:run
 $COMPOSE exec -T app php artisan backup:list
 ```
 
+> Backup harian terjadwal **ditahan** selama Mode Latihan aktif, supaya arsip
+> pra-sesi tidak tergeser oleh arsip berisi data latihan. Kalau sesi melewati
+> tengah malam, malam itu tidak ada backup otomatis, dan `backup:monitor` (07:00,
+> tidak ditahan) akan mengirim WA "backup tidak sehat" ke admin. Itu peringatan
+> yang benar, bukan bug.
+
 Catat nama arsip terbaru dan jam pembuatannya. Itu titik pulihnya.
 
 ### 1.3 Salin arsip keluar dari server
 
-Arsip tersimpan di volume `storage_data` pada server yang sama dengan data yang
-akan diubah. Kalau langkah restore nanti salah sasaran dan menyentuh volume itu,
+Ini tetap manual, termasuk untuk arsip yang dibuat otomatis. Arsip tersimpan di
+volume `storage_data` pada server yang sama dengan data yang akan diubah. Kalau langkah restore nanti salah sasaran dan menyentuh volume itu,
 satu-satunya salinanmu ikut hilang.
 
 ```bash
@@ -117,6 +139,32 @@ Bersihkan: `docker rm -f simutu-uji` dan hapus hasil ekstrak.
 
 **Kalau langkah ini gagal, batalkan sesi latihan.** Tidak ada gunanya mengubah
 data produksi dengan jaring yang belum diuji.
+
+### 1.4b Kenapa bukan backup shared-infra ke Google Drive
+
+Backup rclone di `shared-infrastructure-rspm` tetap jalan dan tetap berguna, tapi
+bukan alat untuk sesi ini:
+
+- Isinya `all_databases.sql.gz`, dump seluruh cluster berisi database semua
+  aplikasi RSPM. Memulihkan satu database dari situ harus memilah dump manual, dan
+  salah potong di sana menyentuh data aplikasi lain.
+- Jadwalnya 02:00 sekali sehari. Titik pulih sesi latihan harus persis sebelum
+  sesi, bukan tadi malam.
+- Tidak memuat `storage/app` SIMUTU.
+
+Yang perlu diketahui: **arsip itu tidak hanya ada di Drive.** `dump-all.sh`
+menulis ke volume lokal lebih dulu dan menyimpannya `BACKUP_RETENTION_DAYS` hari
+(default 14), jadi untuk kejadian dalam dua minggu terakhir tidak perlu ambil dari
+Drive sama sekali:
+
+```bash
+docker run --rm -v shared_backup_data:/b alpine ls /b
+docker run --rm -v shared_backup_data:/b alpine ls /b/<tanggal>/postgres
+```
+
+Pembagian tugasnya: backup shared-infra untuk bencana server, backup SIMUTU
+(`backup:run`) untuk sesi latihan dan kesalahan di dalam aplikasi. Keduanya
+dipakai, bukan dipilih salah satu.
 
 ### 1.5 Matikan scheduler
 
