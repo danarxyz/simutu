@@ -37,6 +37,10 @@ enum SettingKey: string
     case PushReminderFirstHour = 'push_reminder_first_hour';
     case PushReminderSecondHour = 'push_reminder_second_hour';
     case PushMirrorWa = 'push_mirror_wa';
+    case TrainingModeStartedAt = 'training_mode_started_at';
+    case TrainingModeStartedBy = 'training_mode_started_by';
+    case TrainingModeUnitIds = 'training_mode_unit_ids';
+    case TrainingModeRestore = 'training_mode_restore';
 
     public function default(): mixed
     {
@@ -74,6 +78,10 @@ enum SettingKey: string
             self::PushReminderFirstHour => 15,
             self::PushReminderSecondHour => 20,
             self::PushMirrorWa => true,
+            self::TrainingModeStartedAt => '',
+            self::TrainingModeStartedBy => '',
+            self::TrainingModeUnitIds => '',
+            self::TrainingModeRestore => '',
         };
     }
 

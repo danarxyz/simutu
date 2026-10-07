@@ -1,4 +1,66 @@
 <x-filament-panels::page>
+
+    {{-- Mode Latihan: di luar <form> karena punya aksinya sendiri dan tidak
+         ikut tombol "Simpan Pengaturan". --}}
+    @php($training = $this->trainingModeStatus())
+
+    <x-filament::section
+        :heading="$training['active'] ? 'Mode Latihan sedang AKTIF' : 'Mode Latihan'"
+        icon="heroicon-o-academic-cap"
+        :icon-color="$training['active'] ? 'warning' : 'gray'"
+    >
+        <x-slot name="description">
+            Sesi belajar user di atas data dan akun sungguhan. Saat dimatikan, data yang
+            dibuat unit peserta selama sesi bisa dihapus terarah.
+        </x-slot>
+
+        @if ($training['active'])
+            <div class="space-y-4">
+                <dl class="grid gap-4 sm:grid-cols-3">
+                    <div>
+                        <dt class="text-sm text-gray-500 dark:text-gray-400">Dimulai</dt>
+                        <dd class="text-sm font-medium tabular-nums text-gray-950 dark:text-white">
+                            {{ $training['started_at']?->translatedFormat('d F Y, H:i') ?? '-' }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-sm text-gray-500 dark:text-gray-400">Oleh</dt>
+                        <dd class="text-sm font-medium text-gray-950 dark:text-white">{{ $training['started_by'] ?? '-' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-sm text-gray-500 dark:text-gray-400">Unit peserta</dt>
+                        <dd class="text-sm font-medium text-gray-950 dark:text-white">
+                            {{ $training['units'] === [] ? '-' : implode(', ', $training['units']) }}
+                        </dd>
+                    </div>
+                </dl>
+
+                <div class="rounded-lg bg-warning-50 p-4 text-sm text-warning-800 dark:bg-warning-400/10 dark:text-warning-300">
+                    <p class="font-medium">WhatsApp dan notifikasi tetap terkirim sungguhan.</p>
+                    <p class="mt-1">
+                        Pesan yang sudah terkirim tidak bisa ditarik, dan kuota WhatsApp tetap terpakai.
+                        Perubahan peserta pada data yang sudah ada sebelum sesi juga tidak bisa dibatalkan,
+                        jadi backup sebelum sesi tetap diperlukan.
+                    </p>
+                </div>
+
+                <div>
+                    {{ $this->stopTrainingModeAction }}
+                </div>
+            </div>
+        @else
+            <div class="space-y-4">
+                <p class="text-sm text-gray-500 dark:text-gray-400">
+                    Selama mode aktif: banner pengumuman dinyalakan, penguncian periode otomatis dan
+                    backup terjadwal ditahan. Pengingat input harian tetap jalan supaya bisa ikut dilatih.
+                </p>
+                <div>
+                    {{ $this->startTrainingModeAction }}
+                </div>
+            </div>
+        @endif
+    </x-filament::section>
+
     <form wire:submit.prevent="save" class="space-y-6">
 
         {{-- Banner Pengumuman --}}

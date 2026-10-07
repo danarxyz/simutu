@@ -8,9 +8,13 @@ use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\KaiwaApiService;
+use App\Services\TrainingModeService;
 use App\Services\Wa\WaConnectionService;
 use App\Services\WebPushService;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -355,6 +359,105 @@ class SystemSettings extends Page
             ))
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Tutup');
+    }
+
+    /**
+     * @return array{active: bool, started_at: ?CarbonImmutable, started_by: ?string, units: array<int, string>}
+     */
+    public function trainingModeStatus(): array
+    {
+        $service = app(TrainingModeService::class);
+
+        return [
+            'active' => $service->isActive(),
+            'started_at' => $service->startedAt(),
+            'started_by' => $service->startedBy(),
+            'units' => Unit::whereIn('id', $service->unitIds())->orderBy('name')->pluck('name')->all(),
+        ];
+    }
+
+    public function startTrainingModeAction(): Action
+    {
+        return Action::make('startTrainingMode')
+            ->label('Masuk Mode Latihan')
+            ->icon('heroicon-o-academic-cap')
+            ->color('warning')
+            ->modalHeading('Masuk Mode Latihan')
+            ->modalDescription('Pilih unit yang ikut latihan. Hanya data unit inilah yang bisa dibersihkan nanti; data unit lain tidak akan tersentuh.')
+            ->modalSubmitActionLabel('Mulai sesi latihan')
+            ->form([
+                Select::make('unit_ids')
+                    ->label('Unit peserta latihan')
+                    ->multiple()
+                    ->required()
+                    // Unit nonaktif ikut ditawarkan: unit baru selalu dibuat
+                    // nonaktif dan justru sering jadi bahan latihan (ADR-022).
+                    ->options(fn (): array => Unit::orderBy('name')->pluck('name', 'id')->all())
+                    ->searchable()
+                    ->helperText('Data yang dibuat unit ini selama sesi dapat dihapus saat mode dimatikan.'),
+                Checkbox::make('sudah_backup')
+                    ->label('Saya sudah membuat dan menyalin backup ke luar server')
+                    ->accepted()
+                    ->validationMessages(['accepted' => 'Backup wajib dibuat dulu. Perubahan peserta pada data lama tidak bisa dibatalkan.'])
+                    ->helperText('Jalankan backup:run lalu salin arsipnya keluar. Lihat docs/runbook-sesi-latihan.md.'),
+            ])
+            ->action(function (array $data): void {
+                try {
+                    app(TrainingModeService::class)->start($data['unit_ids']);
+                } catch (\InvalidArgumentException $e) {
+                    Notification::make()->title('Gagal memulai')->body($e->getMessage())->danger()->send();
+
+                    return;
+                }
+
+                $this->mount();
+
+                Notification::make()
+                    ->title('Mode Latihan aktif')
+                    ->body('Banner pengumuman dinyalakan. Beri tahu PIC bahwa WhatsApp hari ini adalah latihan.')
+                    ->warning()
+                    ->persistent()
+                    ->send();
+            });
+    }
+
+    public function stopTrainingModeAction(): Action
+    {
+        return Action::make('stopTrainingMode')
+            ->label('Keluar dari Mode Latihan')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('danger')
+            ->modalHeading('Keluar dari Mode Latihan')
+            // Pratinjau dihitung saat modal dibuka, bukan saat halaman dimuat:
+            // jumlahnya terus berubah selama sesi berjalan, dan angka basi di
+            // layar konfirmasi penghapusan lebih buruk daripada tidak ada angka.
+            ->modalContent(fn (): View => view(
+                'filament.admin.components.training-mode-preview',
+                ['preview' => app(TrainingModeService::class)->preview()],
+            ))
+            ->modalSubmitActionLabel('Keluar dari mode latihan')
+            ->form([
+                Checkbox::make('purge')
+                    ->label('Hapus data latihan yang terdaftar di atas')
+                    ->default(true)
+                    ->helperText('Hanya data unit peserta yang dibuat sejak sesi dimulai. Kosongkan bila data latihan ingin dibiarkan.'),
+            ])
+            ->action(function (array $data): void {
+                $deleted = app(TrainingModeService::class)->stop((bool) ($data['purge'] ?? false));
+
+                $this->mount();
+
+                $body = $deleted === []
+                    ? 'Tidak ada data latihan yang dihapus.'
+                    : collect($deleted)->map(fn (int $n, string $jenis): string => "{$jenis}: {$n}")->implode(', ');
+
+                Notification::make()
+                    ->title('Mode Latihan dimatikan')
+                    ->body($body.' Kuota WhatsApp di Redis tidak ikut dikembalikan; lihat runbook bila perlu disesuaikan.')
+                    ->success()
+                    ->persistent()
+                    ->send();
+            });
     }
 
     protected function getHeaderActions(): array

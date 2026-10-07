@@ -73,5 +73,25 @@ class SettingsSeeder extends Seeder
             ['key' => 'push_mirror_wa'],
             ['value' => '1', 'description' => 'Kirim juga notifikasi aplikasi setiap kali SIMUTU mengirim WhatsApp']
         );
+
+        Setting::firstOrCreate(
+            ['key' => 'training_mode_started_at'],
+            ['value' => '', 'description' => 'Waktu mulai Mode Latihan. Terisi berarti mode sedang aktif; kosong berarti tidak aktif.']
+        );
+
+        Setting::firstOrCreate(
+            ['key' => 'training_mode_started_by'],
+            ['value' => '', 'description' => 'ID pengguna yang menyalakan Mode Latihan']
+        );
+
+        Setting::firstOrCreate(
+            ['key' => 'training_mode_unit_ids'],
+            ['value' => '', 'description' => 'ID unit peserta latihan, dipisah koma. Hanya data unit ini yang boleh dibersihkan.']
+        );
+
+        Setting::firstOrCreate(
+            ['key' => 'training_mode_restore'],
+            ['value' => '', 'description' => 'Nilai pengaturan sebelum Mode Latihan menimpanya, untuk dipulihkan saat mode dimatikan (JSON)']
+        );
     }
 }

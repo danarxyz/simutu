@@ -5,7 +5,9 @@ namespace Tests\Feature\Admin;
 use App\Enums\SettingKey;
 use App\Filament\Admin\Pages\SystemSettings;
 use App\Models\Setting;
+use App\Models\Unit;
 use App\Models\User;
+use App\Services\TrainingModeService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\SettingsSeeder;
 use Filament\Facades\Filament;
@@ -295,5 +297,41 @@ class SystemSettingsTest extends TestCase
         $this->assertSame(0, $reach['devices']);
         $this->assertSame(0, $reach['reachable']);
         $this->assertGreaterThan(0, $reach['total']);
+    }
+
+    public function test_mode_latihan_dapat_dinyalakan_dari_halaman(): void
+    {
+        $this->actingAs($this->admin);
+        $unit = Unit::factory()->create();
+
+        // Argumen data: pada callAction tidak terisi ke form aksi (lihat catatan
+        // di AGENTS.md), jadi state di-set manual setelah aksi dipasang.
+        Livewire::test(SystemSettings::class)
+            ->mountAction('startTrainingMode')
+            ->set('mountedActions.0.data.unit_ids', [$unit->id])
+            ->set('mountedActions.0.data.sudah_backup', true)
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertTrue(app(TrainingModeService::class)->isActive());
+    }
+
+    /**
+     * Backup adalah satu-satunya jalan pulih untuk perubahan peserta pada data
+     * lama, jadi konfirmasinya wajib, bukan sekadar peringatan di layar.
+     */
+    public function test_mode_latihan_menolak_mulai_tanpa_konfirmasi_backup(): void
+    {
+        $this->actingAs($this->admin);
+        $unit = Unit::factory()->create();
+
+        Livewire::test(SystemSettings::class)
+            ->mountAction('startTrainingMode')
+            ->set('mountedActions.0.data.unit_ids', [$unit->id])
+            ->set('mountedActions.0.data.sudah_backup', false)
+            ->callMountedAction()
+            ->assertHasActionErrors(['sudah_backup']);
+
+        $this->assertFalse(app(TrainingModeService::class)->isActive());
     }
 }
