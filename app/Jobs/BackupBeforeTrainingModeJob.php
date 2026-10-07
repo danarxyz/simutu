@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\TrainingModeService;
 use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -19,13 +20,23 @@ use Spatie\Backup\BackupDestination\BackupDestination;
 use Throwable;
 
 /**
- * Backup otomatis sebelum sesi latihan dimulai.
+ * Backup dulu, baru Mode Latihan dinyalakan.
+ *
+ * Urutannya penting dan bukan selera: arsip harus memotret keadaan SEBELUM
+ * peserta menyentuh apa pun. Kalau mode dinyalakan lebih dulu lalu backup
+ * menyusul di antrean, ada jeda satu sampai beberapa menit di mana peserta
+ * sudah bisa mengisi sementara arsipnya belum jadi — dan data yang masuk di
+ * jeda itu justru ikut terbawa ke dalam "titik pulih", sehingga restore tidak
+ * mengembalikan apa pun.
+ *
+ * Karena itu kalau backup gagal, mode TIDAK dinyalakan sama sekali. Gagal
+ * dengan sesi yang tidak pernah mulai jauh lebih baik daripada sesi yang jalan
+ * tanpa jaring, karena yang kedua baru terasa saat sudah terlambat.
  *
  * Dijalankan sebagai job, bukan langsung di dalam request: `backup:run` penuh
  * (database + storage/app) bisa berjalan beberapa menit, sementara PHP-FPM
- * dibatasi max_execution_time 120 detik. Dipanggil dari halaman Pengaturan,
- * admin hanya akan melihat halaman menggantung lalu gagal, tanpa tahu apakah
- * arsipnya terbentuk atau tidak.
+ * dibatasi max_execution_time 120 detik. Admin hanya akan melihat halaman
+ * menggantung lalu gagal, tanpa tahu apakah arsipnya terbentuk atau tidak.
  *
  * Masuk antrean `exports` karena lane itu punya timeout 660 detik, satu-satunya
  * yang cukup panjang. Lane `scheduled` hanya 360 detik.
@@ -43,12 +54,17 @@ class BackupBeforeTrainingModeJob implements ShouldQueue
 
     public int $tries = 1;
 
-    public function __construct(private readonly int $requestedBy)
-    {
+    /**
+     * @param  array<int, int>  $unitIds
+     */
+    public function __construct(
+        private readonly int $requestedBy,
+        private readonly array $unitIds,
+    ) {
         $this->onQueue('exports');
     }
 
-    public function handle(): void
+    public function handle(TrainingModeService $service): void
     {
         $name = 'pre-latihan-'.now()->format('Y-m-d-H-i-s').'.zip';
 
@@ -65,25 +81,30 @@ class BackupBeforeTrainingModeJob implements ShouldQueue
         // itulah yang menentukan: destinasi yang tidak terbaca membuat backup
         // tampak selesai tanpa pernah menghasilkan berkas.
         if ($exit !== 0 || ! $this->arsipAda($name)) {
-            Log::error('Backup pra-latihan gagal', ['filename' => $name, 'exit' => $exit]);
+            Log::error('Backup pra-latihan gagal, Mode Latihan tidak dinyalakan', [
+                'filename' => $name,
+                'exit' => $exit,
+            ]);
 
             $this->kabari(
-                'Backup pra-latihan GAGAL',
-                'Arsip tidak terbentuk, jadi sesi latihan belum punya titik pulih. Jangan mulai sesi sebelum ini beres.',
+                'Sesi latihan dibatalkan',
+                'Backup gagal dibuat, jadi Mode Latihan tidak dinyalakan. Periksa ruang disk dan log, lalu coba lagi.',
                 berhasil: false,
             );
 
             return;
         }
 
-        Setting::firstWhere('key', SettingKey::TrainingModeBackupFile->value)
-            ?->update(['value' => $name]);
+        $service->start($this->unitIds, $this->requestedBy);
 
-        Log::warning('Backup pra-latihan selesai', ['filename' => $name]);
+        Setting::firstWhere('key', SettingKey::TrainingModeBackupFile->value)
+            ?->update(['value' => $name, 'updated_by' => $this->requestedBy]);
+
+        Log::warning('Backup pra-latihan selesai, Mode Latihan dinyalakan', ['filename' => $name]);
 
         $this->kabari(
-            'Backup pra-latihan siap',
-            "Arsip {$name} sudah dibuat. Arsip ini masih berada di server yang sama, jadi salin keluar dulu sebelum sesi dimulai.",
+            'Mode Latihan aktif',
+            "Backup {$name} sudah dibuat dan sesi latihan dimulai. Arsip masih berada di server ini, jadi salin keluar bila sesi ini penting.",
             berhasil: true,
         );
     }
@@ -107,8 +128,8 @@ class BackupBeforeTrainingModeJob implements ShouldQueue
         Log::error('Job backup pra-latihan gagal', ['error' => $e->getMessage()]);
 
         $this->kabari(
-            'Backup pra-latihan GAGAL',
-            'Proses backup berhenti di tengah jalan, jadi sesi latihan belum punya titik pulih.',
+            'Sesi latihan dibatalkan',
+            'Proses backup berhenti di tengah jalan, jadi Mode Latihan tidak dinyalakan.',
             berhasil: false,
         );
     }

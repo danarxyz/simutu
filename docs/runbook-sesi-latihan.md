@@ -12,14 +12,21 @@ Baca bersama [runbook-backup-restore.md](runbook-backup-restore.md) dan
 > menawarkan penghapusan terarah data unit peserta.
 >
 > Pilihan **"Buatkan backup sekarang"** di modal itu mengerjakan 1.2 secara
-> otomatis di latar belakang, dan nama arsipnya ditampilkan di panel selama sesi
-> berjalan serta diulang saat sesi ditutup.
+> otomatis, dengan urutan yang penting: backup DULU, baru Mode Latihan
+> dinyalakan — job-lah yang menyalakannya, jadi tidak ada jeda di mana peserta
+> sudah bisa mengisi sementara arsipnya belum jadi. Kalau backup gagal, sesi
+> dibatalkan dan mode tidak dinyalakan sama sekali. Nama arsipnya ditampilkan di
+> panel selama sesi berjalan. Saat sesi selesai bersih, modal keluar menawarkan
+> hapus arsipnya (tidak diceklis otomatis, karena penghapusan tidak bisa
+> dibatalkan).
 >
 > Yang **tidak** dikerjakan tombol itu dan tetap manual di dokumen ini: menyalin
 > arsip keluar dari server (1.3), uji pulih (1.4), restore database dan berkas
 > (3.4–3.5), serta pembersihan Redis (3.6). Pakai dokumen ini bila sesi kacau dan
 > perlu pulih betulan, atau bila perubahan peserta pada data lama harus
 > dibatalkan. Untuk yang terakhir, restore dari backup adalah satu-satunya jalan.
+> Catatan: hapus arsip di modal keluar itu baru aman setelah 1.3 selesai —
+> sebelum itu, arsip lokal itu satu-satunya salinan.
 >
 > **Restore tidak dan tidak akan dijadikan tombol.** Aplikasi tidak bisa
 > memulihkan database yang sedang menjalankannya, dan `shared_postgres` menampung
@@ -100,6 +107,12 @@ $COMPOSE exec -T app php artisan backup:list
 > tengah malam, malam itu tidak ada backup otomatis, dan `backup:monitor` (07:00,
 > tidak ditahan) akan mengirim WA "backup tidak sehat" ke admin. Itu peringatan
 > yang benar, bukan bug.
+>
+> Setelah sesi selesai bersih dan arsip sudah disalin keluar (1.3), modal keluar
+> dari mode menawarkan hapus arsip lokalnya — "Hapus arsip backup pra-latihan".
+> Ini tidak diceklis otomatis. Hapus hanya bila sudah yakin tidak ada edit
+> peserta pada data lama yang perlu dibatalkan, karena arsip yang terhapus tidak
+> bisa dipulihkan.
 
 Catat nama arsip terbaru dan jam pembuatannya. Itu titik pulihnya.
 

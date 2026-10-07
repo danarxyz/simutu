@@ -412,8 +412,34 @@ class SystemSettings extends Page
                     ]),
             ])
             ->action(function (array $data): void {
+                $unitIds = array_map('intval', $data['unit_ids'] ?? []);
+
+                // Jalur backup otomatis: mode BELUM dinyalakan di sini. Arsip
+                // harus memotret keadaan sebelum peserta menyentuh apa pun, jadi
+                // job-lah yang menyalakan mode setelah arsipnya terbukti jadi.
+                // Menyalakan lebih dulu akan membuka jeda beberapa menit di mana
+                // peserta sudah bisa mengisi sementara arsipnya belum ada.
+                if (($data['backup'] ?? null) === 'otomatis') {
+                    if ($unitIds === []) {
+                        Notification::make()->title('Gagal memulai')->body('Pilih minimal satu unit peserta latihan.')->danger()->send();
+
+                        return;
+                    }
+
+                    BackupBeforeTrainingModeJob::dispatch((int) Auth::id(), $unitIds);
+
+                    Notification::make()
+                        ->title('Backup sedang dibuat')
+                        ->body('Mode Latihan menyala otomatis setelah arsipnya selesai. Tunggu notifikasi berikutnya; bila backup gagal, sesi tidak akan dimulai.')
+                        ->info()
+                        ->persistent()
+                        ->send();
+
+                    return;
+                }
+
                 try {
-                    app(TrainingModeService::class)->start($data['unit_ids']);
+                    app(TrainingModeService::class)->start($unitIds);
                 } catch (\InvalidArgumentException $e) {
                     Notification::make()->title('Gagal memulai')->body($e->getMessage())->danger()->send();
 
@@ -422,16 +448,9 @@ class SystemSettings extends Page
 
                 $this->mount();
 
-                $pesan = 'Banner pengumuman dinyalakan. Beri tahu PIC bahwa WhatsApp hari ini adalah latihan.';
-
-                if (($data['backup'] ?? null) === 'otomatis') {
-                    BackupBeforeTrainingModeJob::dispatch(Auth::id());
-                    $pesan .= ' Backup sedang dibuat di latar belakang; tunggu notifikasinya sebelum peserta mulai mengisi.';
-                }
-
                 Notification::make()
                     ->title('Mode Latihan aktif')
-                    ->body($pesan)
+                    ->body('Banner pengumuman dinyalakan. Beri tahu PIC bahwa WhatsApp hari ini adalah latihan.')
                     ->warning()
                     ->persistent()
                     ->send();
@@ -458,6 +477,15 @@ class SystemSettings extends Page
                     ->label('Hapus data latihan yang terdaftar di atas')
                     ->default(true)
                     ->helperText('Hanya data unit peserta yang dibuat sejak sesi dimulai. Kosongkan bila data latihan ingin dibiarkan.'),
+                Checkbox::make('hapus_backup')
+                    // Sengaja dinonaktifkan bila tidak ada backup otomatis, dan
+                    // sengaja tidak diceklis otomatis: penghapusan arsip adalah
+                    // tindakan yang tidak bisa dibatalkan. Saat sesi sudah selesai
+                    // bersih, arsipnya memang tidak berguna lagi — tapi keputusan
+                    // itu harus diambil admin, bukan ditetapkan.
+                    ->label('Hapus arsip backup pra-latihan')
+                    ->helperText('Arsip sudah tidak dibutuhkan kalau sesi berakhir bersih. Arsip yang sudah dihapus tidak bisa dipulihkan.')
+                    ->disabled(fn (): bool => app(TrainingModeService::class)->backupFile() === null),
             ])
             ->action(function (array $data): void {
                 $service = app(TrainingModeService::class);
@@ -469,6 +497,10 @@ class SystemSettings extends Page
 
                 $deleted = $service->stop((bool) ($data['purge'] ?? false));
 
+                $arsipDihapus = (($data['hapus_backup'] ?? false) === true) && $arsip !== null
+                    ? $service->deleteBackup()
+                    : false;
+
                 $this->mount();
 
                 $body = $deleted === []
@@ -477,8 +509,14 @@ class SystemSettings extends Page
 
                 $body .= ' Kuota WhatsApp di Redis tidak ikut dikembalikan; lihat runbook bila perlu disesuaikan.';
 
-                if ($arsip !== null) {
+                if ($arsipDihapus) {
+                    $body .= " Arsip {$arsip} sudah dihapus.";
+                } elseif ($arsip !== null) {
                     $body .= " Titik pulih sesi ini: {$arsip}.";
+
+                    if (($data['hapus_backup'] ?? false) === true) {
+                        $body .= ' Penghapusan arsip gagal; cek log.';
+                    }
                 }
 
                 Notification::make()

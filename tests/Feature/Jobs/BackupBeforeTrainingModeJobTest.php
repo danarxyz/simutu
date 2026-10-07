@@ -5,7 +5,9 @@ namespace Tests\Feature\Jobs;
 use App\Enums\SettingKey;
 use App\Jobs\BackupBeforeTrainingModeJob;
 use App\Models\Setting;
+use App\Models\Unit;
 use App\Models\User;
+use App\Services\TrainingModeService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,18 +34,24 @@ class BackupBeforeTrainingModeJobTest extends TestCase
     public function test_job_masuk_antrean_exports(): void
     {
         // Lane `scheduled` hanya 360 detik dan `backup:run` penuh bisa lebih lama.
-        $this->assertSame('exports', (new BackupBeforeTrainingModeJob(1))->queue);
+        $this->assertSame('exports', (new BackupBeforeTrainingModeJob(1, []))->queue);
     }
 
     public function test_backup_gagal_tidak_menyimpan_nama_arsip(): void
     {
         $user = User::factory()->create();
+        $unit = Unit::factory()->create();
         Artisan::command('backup:run', fn (): int => 1);
 
-        (new BackupBeforeTrainingModeJob($user->id))->handle();
+        (new BackupBeforeTrainingModeJob($user->id, [$unit->id]))->handle(app(TrainingModeService::class));
 
         $this->assertSame('', (string) Setting::get(SettingKey::TrainingModeBackupFile));
         $this->assertDatabaseCount('notifications', 1);
+
+        // Backup gagal berarti sesi tidak boleh dimulai: arsip harus memotret
+        // keadaan sebelum peserta menyentuh apa pun. Mode yang menyala tanpa
+        // arsip adalah sesi yang berjalan tanpa jaring.
+        $this->assertFalse(app(TrainingModeService::class)->isActive());
     }
 
     /**
@@ -54,12 +62,14 @@ class BackupBeforeTrainingModeJobTest extends TestCase
     public function test_exit_code_nol_tanpa_arsip_dianggap_gagal(): void
     {
         $user = User::factory()->create();
+        $unit = Unit::factory()->create();
         Artisan::command('backup:run', fn (): int => 0);
 
-        (new BackupBeforeTrainingModeJob($user->id))->handle();
+        (new BackupBeforeTrainingModeJob($user->id, [$unit->id]))->handle(app(TrainingModeService::class));
 
         $this->assertSame('', (string) Setting::get(SettingKey::TrainingModeBackupFile));
         $this->assertDatabaseCount('notifications', 1);
+        $this->assertFalse(app(TrainingModeService::class)->isActive());
     }
 
     /**
@@ -70,14 +80,14 @@ class BackupBeforeTrainingModeJobTest extends TestCase
     {
         $user = User::factory()->create();
 
-        (new BackupBeforeTrainingModeJob($user->id))->failed(new RuntimeException('timeout'));
+        (new BackupBeforeTrainingModeJob($user->id, []))->failed(new RuntimeException('timeout'));
 
         $this->assertDatabaseCount('notifications', 1);
     }
 
     public function test_pengguna_yang_sudah_terhapus_tidak_membuat_job_meledak(): void
     {
-        (new BackupBeforeTrainingModeJob(999999))->failed(new RuntimeException('timeout'));
+        (new BackupBeforeTrainingModeJob(999999, []))->failed(new RuntimeException('timeout'));
 
         $this->assertDatabaseCount('notifications', 0);
     }

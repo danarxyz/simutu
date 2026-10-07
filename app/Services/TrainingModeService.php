@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Spatie\Backup\BackupDestination\BackupDestination;
 
 /**
  * Mode Latihan: sesi belajar user di atas data dan akun sungguhan, lalu jejak
@@ -122,8 +123,12 @@ class TrainingModeService
 
     /**
      * @param  array<int, int|string>  $unitIds
+     * @param  ?int  $byUserId  Diisi bila dipanggil dari job: di sana tidak ada
+     *                          pengguna terautentikasi, dan tanpa ini panel
+     *                          menampilkan "dimulai oleh -" untuk sesi yang
+     *                          jelas ada pemiliknya.
      */
-    public function start(array $unitIds): void
+    public function start(array $unitIds, ?int $byUserId = null): void
     {
         $units = Unit::whereIn('id', $unitIds)->pluck('id');
 
@@ -135,34 +140,36 @@ class TrainingModeService
         // dibuat pada detik yang sama namun jatuh di luar jangkauan pembersihan.
         $startedAt = CarbonImmutable::now();
 
-        DB::transaction(function () use ($units, $startedAt): void {
+        $byUserId ??= Auth::id();
+
+        DB::transaction(function () use ($units, $startedAt, $byUserId): void {
             $restore = [];
 
             foreach (self::FORCED as $key => $forced) {
                 $restore[$key] = (string) Setting::where('key', $key)->value('value');
-                $this->put($key, $forced);
+                $this->put($key, $forced, $byUserId);
             }
 
-            $this->put('training_mode_restore', json_encode($restore, JSON_THROW_ON_ERROR));
-            $this->put('training_mode_unit_ids', $units->implode(','));
-            $this->put('training_mode_started_by', (string) Auth::id());
+            $this->put('training_mode_restore', json_encode($restore, JSON_THROW_ON_ERROR), $byUserId);
+            $this->put('training_mode_unit_ids', $units->implode(','), $byUserId);
+            $this->put('training_mode_started_by', (string) $byUserId, $byUserId);
 
             // Dikosongkan, bukan dibiarkan: nama arsip dari sesi sebelumnya akan
             // tampil sebagai titik pulih sesi ini, padahal isinya sudah jauh
             // lebih tua. Diisi ulang oleh BackupBeforeTrainingModeJob bila admin
             // memilih backup otomatis.
-            $this->put('training_mode_backup_file', '');
+            $this->put('training_mode_backup_file', '', $byUserId);
 
             // Ditulis paling akhir: nilai inilah penanda "aktif", jadi mode tidak
             // pernah terlihat menyala sebelum unit peserta dan nilai pemulihan
             // tersimpan. Tanpa urutan ini, gagal di tengah akan meninggalkan mode
             // aktif tanpa daftar unit — dan pembersihan tanpa daftar unit tidak
             // punya batas.
-            $this->put('training_mode_started_at', $startedAt->toIso8601String());
+            $this->put('training_mode_started_at', $startedAt->toIso8601String(), $byUserId);
         });
 
         Log::warning('Mode Latihan dinyalakan', [
-            'user_id' => Auth::id(),
+            'user_id' => $byUserId,
             'unit_ids' => $units->all(),
             'started_at' => $startedAt->toIso8601String(),
         ]);
@@ -292,6 +299,54 @@ class TrainingModeService
     }
 
     /**
+     * Hapus arsip backup pra-latihan.
+     *
+     * Nama arsip dibaca dari baris pengaturan, dan baris pengaturan bisa diubah
+     * dari luar alur ini. Karena itu nama divalidasi keras sebelum dipakai:
+     * hanya berkas berpola `pre-latihan-*.zip` yang boleh dihapus, dan hanya
+     * lewat BackupDestination milik SIMUTU. Tanpa pagar itu, satu baris
+     * pengaturan yang salah isi cukup untuk menghapus arsip backup harian.
+     *
+     * Mengembalikan true hanya bila arsipnya benar-benar hilang setelah ini.
+     */
+    public function deleteBackup(): bool
+    {
+        $name = $this->backupFile();
+
+        if ($name === null || ! $this->namaArsipAman($name)) {
+            return false;
+        }
+
+        return rescue(function () use ($name): bool {
+            $backup = BackupDestination::create('local', config('backup.backup.name'))
+                ->backups()
+                ->first(fn ($b): bool => basename($b->path()) === $name);
+
+            if ($backup === null) {
+                return false;
+            }
+
+            $backup->delete();
+
+            Log::warning('Arsip backup pra-latihan dihapus', [
+                'user_id' => Auth::id(),
+                'filename' => $name,
+            ]);
+
+            return true;
+        }, false);
+    }
+
+    private function namaArsipAman(string $name): bool
+    {
+        // basename() membuang komponen direktori, jadi '../' pada nama tidak bisa
+        // keluar dari folder backup.
+        return $name === basename($name)
+            && str_starts_with($name, 'pre-latihan-')
+            && str_ends_with($name, '.zip');
+    }
+
+    /**
      * Hapus input harian satu per satu, BUKAN lewat mass delete.
      *
      * Builder::delete() tidak membangkitkan event model, sehingga
@@ -391,12 +446,15 @@ class TrainingModeService
             ->whereHas('user.units', fn ($q) => $q->whereIn('units.id', $unitIds));
     }
 
-    private function put(string $key, string $value): void
+    private function put(string $key, string $value, ?int $byUserId = null): void
     {
         // firstWhere + update, bukan updateOrCreate: baris pengaturan harus sudah
         // ada dari migrasi/seeder. Membuatnya di sini akan menyembunyikan baris
         // yang hilang, dan SystemSettings::save() tetap gagal senyap untuk baris
         // yang sama.
-        Setting::firstWhere('key', $key)?->update(['value' => $value, 'updated_by' => Auth::id()]);
+        Setting::firstWhere('key', $key)?->update([
+            'value' => $value,
+            'updated_by' => $byUserId ?? Auth::id(),
+        ]);
     }
 }

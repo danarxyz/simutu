@@ -13,6 +13,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\SettingsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -338,7 +339,47 @@ class SystemSettingsTest extends TestCase
             ->callMountedAction()
             ->assertHasNoActionErrors();
 
+        // Urutan penting: backup harus memotret keadaan sebelum peserta
+        // menyentuh apa pun, jadi job-lah yang menyalakan mode, bukan sebaliknya.
+        // Di sini assert isActive() == false membuktikan mode BELUM dinyalakan
+        // di request.
         Queue::assertPushed(BackupBeforeTrainingModeJob::class);
+        $this->assertFalse(app(TrainingModeService::class)->isActive());
+    }
+
+    /**
+     * Nama arsip dibaca dari baris pengaturan yang bisa diubah dari luar alur
+     * ini. Karena itu nama divalidasi keras: hanya pola `pre-latihan-*.zip`
+     * yang boleh dihapus. Tanpa pagar itu, satu baris pengaturan yang salah
+     * isi cukup untuk menghapus arsip backup harian.
+     */
+    public function test_mode_latihan_menolak_menghapus_nama_arsip_yang_tidak_aman(): void
+    {
+        $unit = Unit::factory()->create();
+        app(TrainingModeService::class)->start([$unit->id]);
+
+        Setting::firstWhere('key', 'training_mode_backup_file')->update(['value' => '../backup-lain.zip']);
+        Cache::flush();
+
+        $this->assertFalse(app(TrainingModeService::class)->deleteBackup());
+        $this->assertSame('../backup-lain.zip', app(TrainingModeService::class)->backupFile());
+    }
+
+    /**
+     * Nama arsip yang benar tetapi berkasnya tidak ada tidak boleh dianggap
+     * berhasil, dan tidak boleh memunculkan error.
+     */
+    public function test_mode_latihan_arsip_hilang_tidak_menghentikan_stop(): void
+    {
+        $unit = Unit::factory()->create();
+        app(TrainingModeService::class)->start([$unit->id]);
+
+        Setting::firstWhere('key', 'training_mode_backup_file')->update(['value' => 'pre-latihan-tak-ada.zip']);
+        Cache::flush();
+
+        $this->assertFalse(app(TrainingModeService::class)->deleteBackup());
+        app(TrainingModeService::class)->stop(purge: false);
+        $this->assertFalse(app(TrainingModeService::class)->isActive());
     }
 
     /**
