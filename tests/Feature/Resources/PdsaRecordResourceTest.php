@@ -14,6 +14,7 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
 use App\Models\Unit;
 use App\Models\User;
+use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +29,13 @@ class PdsaRecordResourceTest extends TestCase
     {
         parent::setUp();
         $this->seed(RolesAndPermissionsSeeder::class);
+
+        // Filter Triwulan dan Tahun pada daftar PDSA punya nilai bawaan yang
+        // dihitung dari tanggal berjalan (triwulan lalu), sementara data uji di
+        // bawah ditanam pada TW 2 2026 secara tetap. Tanpa waktu yang dibekukan,
+        // daftar tampak kosong begitu kalender melewati triwulan itu dan tes
+        // gagal tanpa ada kode yang berubah.
+        $this->travelTo(Carbon::parse('2026-08-15 09:00:00'));
     }
 
     private function createMappingForUnit(Unit $unit): IndicatorUnitMapping
