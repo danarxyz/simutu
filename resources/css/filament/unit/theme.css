@@ -11,6 +11,13 @@
 
 [x-cloak] { display: none !important; }
 
+/* Tabel matriks punya kolom No/Indikator sticky dengan z-20/z-30. Tanpa
+   stacking context sendiri, z-index itu bersaing langsung dengan panel
+   dropdown Select di section filter di atasnya dan menutupinya. */
+.fi-section-table {
+    isolation: isolate;
+}
+
 .fi-page-header {
     margin-bottom: 0.75rem !important;
 }
