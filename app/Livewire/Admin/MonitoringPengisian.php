@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Admin;
 
+use App\Enums\SatuanPengukur;
 use App\Enums\SettingKey;
+use App\Enums\TargetType;
 use App\Enums\WaEventType;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
@@ -437,6 +439,7 @@ class MonitoringPengisian extends Component
                 ? (float) $snapshot['target_pencapaian']
                 : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
             $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+            $satuan = SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator->satuan_pengukur);
 
             $mappingInputs = $allInputs->get($mapping->id, collect())
                 ->keyBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
@@ -444,6 +447,7 @@ class MonitoringPengisian extends Component
             $days = [];
             $totalN = 0;
             $totalD = 0;
+            $hariDenganData = 0;
 
             for ($day = 1; $day <= $daysInMonth; $day++) {
                 $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
@@ -453,18 +457,17 @@ class MonitoringPengisian extends Component
 
                 $n = $input?->numerator_value;
                 $d = $input?->denominator_value;
-                $capaian = ($d !== null && $d > 0) ? round($n / $d * 100, 2) : null;
+                $capaian = $input === null ? null : $satuan->hitung((float) $n, (float) $d);
 
-                if ($d !== null && $d > 0) {
+                if ($capaian !== null) {
+                    $hariDenganData++;
                     $totalN += $n;
-                    $totalD += $d;
+                    $totalD += (float) $d;
                 }
 
                 $status = null;
                 if ($capaian !== null && $target !== null) {
-                    $status = $targetType === 'minimize'
-                        ? ($capaian <= $target ? 'Tercapai' : 'Tidak Tercapai')
-                        : ($capaian >= $target ? 'Tercapai' : 'Tidak Tercapai');
+                    $status = TargetType::from($targetType)->isAchieved($capaian, $target) ? 'Tercapai' : 'Tidak Tercapai';
                 }
 
                 $days[$day] = [
@@ -472,9 +475,14 @@ class MonitoringPengisian extends Component
                     'n' => $n,
                     'd' => $d,
                     'capaian' => $capaian,
+                    'capaian_label' => $satuan->format($capaian),
+                    'satuan' => $satuan->value,
+                    'is_absolute' => $satuan->isAbsolute(),
                     'status' => $status,
                     'empty' => $input === null,
-                    'no_patient' => $input !== null && (float) $n == 0 && (float) $d == 0,
+                    // Indikator hitungan tidak punya penyebut, jadi 0 adalah hasil sah,
+                    // bukan penanda "tidak ada pasien".
+                    'no_patient' => ! $satuan->isAbsolute() && $input !== null && (float) $n == 0 && (float) $d == 0,
                     'future' => $isFuture,
                     'admin_edited' => $input && (
                         $input->notes === '__admin_edit__' ||
@@ -483,12 +491,10 @@ class MonitoringPengisian extends Component
                 ];
             }
 
-            $akumulasi = $totalD > 0 ? round($totalN / $totalD * 100, 2) : null;
+            $akumulasi = $hariDenganData > 0 ? $satuan->hitung((float) $totalN, (float) $totalD) : null;
             $akumulasiStatus = null;
             if ($akumulasi !== null && $target !== null) {
-                $akumulasiStatus = $targetType === 'minimize'
-                    ? ($akumulasi <= $target ? 'Tercapai' : 'Tidak Tercapai')
-                    : ($akumulasi >= $target ? 'Tercapai' : 'Tidak Tercapai');
+                $akumulasiStatus = TargetType::from($targetType)->isAchieved($akumulasi, $target) ? 'Tercapai' : 'Tidak Tercapai';
             }
 
             $rows[] = [
@@ -497,11 +503,15 @@ class MonitoringPengisian extends Component
                 'kode' => $indicator->kode_indikator ?? '',
                 'target' => $target,
                 'target_type' => $targetType,
-                'target_label' => $target !== null ? rtrim(rtrim(number_format($target, 2, '.', ''), '0'), '.').'%' : '—',
+                'target_label' => $target !== null ? $satuan->targetLabel($target, TargetType::from($targetType)) : '—',
+                'satuan' => $satuan->value,
+                'is_absolute' => $satuan->isAbsolute(),
+                'satuan_suffix' => $satuan->suffix(),
                 'days' => $days,
                 'total_n' => $totalN,
                 'total_d' => $totalD,
                 'akumulasi_capaian' => $akumulasi,
+                'akumulasi_label' => $satuan->format($akumulasi),
                 'akumulasi_status' => $akumulasiStatus,
             ];
         }
@@ -569,21 +579,20 @@ class MonitoringPengisian extends Component
                 ? (float) $snapshot['target_pencapaian']
                 : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
             $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+            $satuan = SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator->satuan_pengukur);
 
             $n = $dayInput?->numerator_value;
             $d = $dayInput?->denominator_value;
-            $capaian = ($d !== null && $d > 0) ? round($n / $d * 100, 2) : null;
+            $capaian = $dayInput === null ? null : $satuan->hitung((float) $n, (float) $d);
 
             $status = null;
             if ($capaian !== null && $target !== null) {
-                $status = $targetType === 'minimize'
-                    ? ($capaian <= $target ? 'Tercapai' : 'Tidak Tercapai')
-                    : ($capaian >= $target ? 'Tercapai' : 'Tidak Tercapai');
+                $status = TargetType::from($targetType)->isAchieved($capaian, $target) ? 'Tercapai' : 'Tidak Tercapai';
             }
 
             $dayStatus = match (true) {
                 $dayInput === null => 'empty',
-                $dayInput->numerator_value == 0 && $dayInput->denominator_value == 0 => 'no_patient',
+                ! $satuan->isAbsolute() && $dayInput->numerator_value == 0 && $dayInput->denominator_value == 0 => 'no_patient',
                 default => 'filled',
             };
 
@@ -593,8 +602,12 @@ class MonitoringPengisian extends Component
                 'n' => $n,
                 'd' => $d,
                 'capaian' => $capaian,
+                'capaian_label' => $satuan->format($capaian),
                 'target' => $target,
                 'target_type' => $targetType,
+                'target_label' => $satuan->targetLabel($target, TargetType::from($targetType)),
+                'satuan' => $satuan->value,
+                'is_absolute' => $satuan->isAbsolute(),
                 'status' => $status,
                 'day_status' => $dayStatus,
             ];
@@ -633,6 +646,7 @@ class MonitoringPengisian extends Component
             ? (float) $snapshot['target_pencapaian']
             : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
         $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+        $satuan = SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator->satuan_pengukur);
 
         [$year, $month] = explode('-', $this->currentMonth);
 
@@ -649,6 +663,7 @@ class MonitoringPengisian extends Component
         $dailyRows = [];
         $totalN = 0;
         $totalD = 0;
+        $hariDenganData = 0;
 
         for ($day = 1; $day <= $daysInMonth; $day++) {
             $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
@@ -658,11 +673,12 @@ class MonitoringPengisian extends Component
 
             $n = $input?->numerator_value;
             $d = $input?->denominator_value;
-            $capaian = ($d !== null && $d > 0) ? round($n / $d * 100, 2) : null;
+            $capaian = $input === null ? null : $satuan->hitung((float) $n, (float) $d);
 
-            if ($d !== null && $d > 0) {
+            if ($capaian !== null) {
+                $hariDenganData++;
                 $totalN += $n;
-                $totalD += $d;
+                $totalD += (float) $d;
             }
 
             $dailyRows[] = [
@@ -671,6 +687,7 @@ class MonitoringPengisian extends Component
                 'n' => $n,
                 'd' => $d,
                 'capaian' => $capaian,
+                'capaian_label' => $satuan->format($capaian),
                 'filled' => $input !== null,
                 'future' => $isFuture,
                 'admin_edited' => $input && (
@@ -680,12 +697,10 @@ class MonitoringPengisian extends Component
             ];
         }
 
-        $akumulasi = $totalD > 0 ? round($totalN / $totalD * 100, 2) : null;
+        $akumulasi = $hariDenganData > 0 ? $satuan->hitung((float) $totalN, (float) $totalD) : null;
         $akumulasiStatus = null;
         if ($akumulasi !== null && $target !== null) {
-            $akumulasiStatus = $targetType === 'minimize'
-                ? ($akumulasi <= $target ? 'Tercapai' : 'Tidak Tercapai')
-                : ($akumulasi >= $target ? 'Tercapai' : 'Tidak Tercapai');
+            $akumulasiStatus = TargetType::from($targetType)->isAchieved($akumulasi, $target) ? 'Tercapai' : 'Tidak Tercapai';
         }
 
         return [
@@ -693,8 +708,12 @@ class MonitoringPengisian extends Component
             'snapshot' => $snapshot,
             'target' => $target,
             'target_type' => $targetType,
+            'target_label' => $satuan->targetLabel($target, TargetType::from($targetType)),
+            'satuan' => $satuan->value,
+            'is_absolute' => $satuan->isAbsolute(),
             'daily_rows' => $dailyRows,
             'akumulasi' => $akumulasi,
+            'akumulasi_label' => $satuan->format($akumulasi),
             'akumulasi_status' => $akumulasiStatus,
             'unit' => $mapping->unit,
             'pic' => $mapping->unit->picUser,

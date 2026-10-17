@@ -3,6 +3,7 @@
 namespace App\Filament\Unit\Resources;
 
 use App\Enums\BookStatus;
+use App\Enums\SatuanPengukur;
 use App\Enums\SettingKey;
 use App\Filament\Unit\Resources\DailyInputResource\Pages;
 use App\Models\DailyInput;
@@ -17,6 +18,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -62,6 +64,17 @@ class DailyInputResource extends Resource
                     ->addDays($graceDays)
                     ->startOfDay(),
             ]);
+    }
+
+    private static function satuanFor(mixed $mappingId): SatuanPengukur
+    {
+        if (blank($mappingId)) {
+            return SatuanPengukur::Persentase;
+        }
+
+        $mapping = IndicatorUnitMapping::with('bookIndicator')->find($mappingId);
+
+        return SatuanPengukur::fromSnapshot($mapping?->bookIndicator?->snapshot_data ?? []);
     }
 
     public static function form(Schema $schema): Schema
@@ -241,16 +254,19 @@ class DailyInputResource extends Resource
                 ->helperText('Pilih tanggal dari periode yang terbuka. Tanggal abu-abu berarti periode sudah terkunci.'),
 
             TextInput::make('numerator_value')
-                ->label('Pembilang (N)')
+                ->label(fn (Get $get) => self::satuanFor($get('mapping_id'))->numeratorLabel())
                 ->numeric()
                 ->required()
                 ->minValue(0)
                 ->live(onBlur: true),
 
+            // Indikator hitungan (jumlah kejadian/hari) tidak punya penyebut;
+            // memaksanya terisi akan membuat hasilnya dipersentasekan.
             TextInput::make('denominator_value')
                 ->label('Penyebut (D)')
                 ->numeric()
-                ->required()
+                ->required(fn (Get $get) => ! self::satuanFor($get('mapping_id'))->isAbsolute())
+                ->visible(fn (Get $get) => ! self::satuanFor($get('mapping_id'))->isAbsolute())
                 ->minValue(0)
                 ->live(onBlur: true),
 
@@ -281,13 +297,12 @@ class DailyInputResource extends Resource
 
                 TextColumn::make('denominator_value')
                     ->label('D')
-                    ->numeric(),
+                    ->numeric()
+                    ->placeholder('-'),
 
                 TextColumn::make('result')
-                    ->label('Capaian (%)')
-                    ->state(fn (DailyInput $r): string => $r->result !== null
-                        ? rtrim(rtrim(number_format($r->result, 2, '.', ''), '0'), '.').'%'
-                        : '-'),
+                    ->label('Capaian')
+                    ->state(fn (DailyInput $r): string => $r->satuan()->format($r->result)),
 
                 TextColumn::make('enteredBy.name')
                     ->label('Diinput oleh')

@@ -526,14 +526,13 @@
 
             @forelse($inputs as $mappingId => $input)
                 @php
-                    $hasEntry    = $input['n'] !== '' || $input['d'] !== '';
-                    $isNoPatient = $input['no_patient'] ?? false;
+                    $isAbsolute  = $input['is_absolute'] ?? false;
+                    $hasEntry    = $isAbsolute ? $input['n'] !== '' : ($input['n'] !== '' || $input['d'] !== '');
+                    $isNoPatient = ! $isAbsolute && ($input['no_patient'] ?? false);
                     $capaianFmt  = $input['capaian'] !== null
-                        ? rtrim(rtrim(number_format($input['capaian'], 2, '.', ''), '0'), '.') . '%'
+                        ? ($input['capaian_label'] ?? '—')
                         : ($isNoPatient ? '0 / 0' : '—');
-                    $targetFmt  = $input['target'] !== null
-                        ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
-                        : null;
+                    $targetFmt  = ($input['target_label'] ?? '-') !== '-' ? $input['target_label'] : null;
                     $filledAttr = ($hasEntry || $isNoPatient) ? 'true' : 'false';
                     $statusLabel = match (true) {
                         $isNoPatient => 'Tidak ada pasien',
@@ -569,7 +568,7 @@
                                 <p class="text-base font-bold leading-none {{ $isNoPatient ? 'text-amber-600' : ($input['status'] === 'Tercapai' ? 'text-emerald-600' : ($input['status'] === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-700')) }}">
                                     {{ $capaianFmt }}
                                 </p>
-                                @if($hasEntry && ! $isNoPatient)
+                                @if($hasEntry && ! $isNoPatient && ! $isAbsolute)
                                     <p class="mt-1 text-[10px] font-medium text-gray-400">{{ $input['n'] ?: '0' }} / {{ $input['d'] ?: '0' }}</p>
                                 @endif
                             </div>
@@ -589,17 +588,14 @@
     @else
         @php
             $input       = $inputs[$selectedMappingId];
-            $isNoPatient = (bool)($input['no_patient'] ?? false);
+            $isAbsolute  = (bool)($input['is_absolute'] ?? false);
+            $isNoPatient = ! $isAbsolute && (bool)($input['no_patient'] ?? false);
             $hasN        = ($input['n'] ?? '') !== '';
             $hasD        = ($input['d'] ?? '') !== '';
-            $hasRequiredInput = $isNoPatient || ($hasN && $hasD);
+            $hasRequiredInput = $isAbsolute ? $hasN : ($isNoPatient || ($hasN && $hasD));
             $canSubmit   = $hasRequiredInput && $currentPeriodOpen && $currentPeriodValidationStatus !== 'approved';
-            $capaianFmt  = $input['capaian'] !== null
-                ? rtrim(rtrim(number_format($input['capaian'], 2, '.', ''), '0'), '.') . '%'
-                : null;
-            $targetFmt   = $input['target'] !== null
-                ? (($input['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($input['target'], 2, '.', ''), '0'), '.') . '%')
-                : null;
+            $capaianFmt  = $input['capaian'] !== null ? ($input['capaian_label'] ?? null) : null;
+            $targetFmt   = ($input['target_label'] ?? '-') !== '-' ? $input['target_label'] : null;
 
             // Orientation awareness: posisi indikator saat ini dalam urutan input
             $mappingIds        = array_keys($inputs);
@@ -669,7 +665,9 @@
                 </div>
             @endif
 
-            {{-- No-patient toggle --}}
+            {{-- No-patient toggle. Indikator hitungan tidak punya penyebut:
+                 0 kejadian adalah hasil yang sah, bukan "tidak ada pasien". --}}
+            @unless ($isAbsolute)
             <button type="button"
                 wire:click="toggleNoPatient({{ $selectedMappingId }})"
                 wire:loading.attr="disabled"
@@ -694,6 +692,7 @@
                     <div class="absolute top-1 left-1 w-4 h-4 bg-white rounded-full shadow transition-transform {{ $isNoPatient ? 'translate-x-6' : '' }}"></div>
                 </div>
             </button>
+            @endunless
 
             {{-- Profil indikator dibaca di layar yang sama dengan tempat angkanya
                  diisi, supaya definisi dan kriteria tidak ditafsirkan berbeda antar unit. --}}
@@ -728,9 +727,9 @@
             {{-- N/D + notes --}}
             @if (! $isNoPatient)
                 <div class="bg-white rounded-xl border border-gray-200 p-4 space-y-3 shadow-sm">
-                    <div class="grid grid-cols-2 gap-4">
+                    <div class="grid {{ $isAbsolute ? 'grid-cols-1' : 'grid-cols-2' }} gap-4">
                         <div>
-                            <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Pembilang (N = Numerator)</label>
+                            <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">{{ $isAbsolute ? 'Jumlah' . ($input['satuan_suffix'] ?? '') : 'Pembilang (N = Numerator)' }}</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 id="input-n-{{ $selectedMappingId }}"
                                 wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.n"
@@ -741,6 +740,7 @@
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
                                 placeholder="—">
                         </div>
+                        @unless ($isAbsolute)
                         <div>
                             <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Penyebut (D = Denumerator)</label>
                             <input type="number" min="0" step="any" inputmode="decimal"
@@ -753,7 +753,11 @@
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
                                 placeholder="—">
                         </div>
+                        @endunless
                     </div>
+                    @if ($isAbsolute)
+                        <p class="text-xs text-gray-400">Indikator ini dihitung sebagai jumlah, bukan persentase. Isi 0 bila tidak ada kejadian.</p>
+                    @endif
                     @if ($input['error'] ?? '')
                         <div id="input-error-{{ $selectedMappingId }}" role="alert" class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-1">
                             <p class="text-xs text-red-700 font-semibold flex items-center gap-1">
@@ -792,7 +796,7 @@
                 <span wire:loading wire:target="requestConfirm">Memproses...</span>
             </button>
             @unless($hasRequiredInput)
-                <p class="text-center text-xs text-gray-500 -mt-2">Isi Pembilang dan Penyebut dulu, atau aktifkan "Tidak Ada Pasien".</p>
+                <p class="text-center text-xs text-gray-500 -mt-2">{{ $isAbsolute ? 'Isi jumlahnya dulu. Gunakan 0 bila tidak ada kejadian.' : 'Isi Pembilang dan Penyebut dulu, atau aktifkan "Tidak Ada Pasien".' }}</p>
             @endunless
         </div>
     @endif
@@ -801,21 +805,19 @@
     @if ($showConfirmModal && $pendingMappingId !== null)
         @php
             $pi          = $inputs[$pendingMappingId];
-            $piNoPatient = (bool)($pi['no_patient'] ?? false);
+            $piAbsolute  = (bool)($pi['is_absolute'] ?? false);
+            $piSatuan    = \App\Enums\SatuanPengukur::fromNullable($pi['satuan'] ?? null);
+            $piNoPatient = ! $piAbsolute && (bool)($pi['no_patient'] ?? false);
             $piN         = $pi['n'] ?? '0';
             $piD         = $pi['d'] ?? '0';
             $piDate      = \Carbon\Carbon::parse($selectedDate)->isoFormat('dddd, D MMMM YYYY');
             $piDVal      = (float) $piD;
-            $piCapaian   = (!$piNoPatient && $piDVal > 0)
-                ? round((float) $piN / $piDVal * 100, 2)
-                : null;
-            $piCapaianFmt = $piCapaian !== null
-                ? rtrim(rtrim(number_format($piCapaian, 2, '.', ''), '0'), '.') . '%'
-                : null;
+            $piCapaian   = $piNoPatient
+                ? null
+                : $piSatuan->hitung((float) $piN, $piDVal);
+            $piCapaianFmt = $piCapaian !== null ? $piSatuan->format($piCapaian) : null;
             $piTarget    = $pi['target'] ?? null;
-            $piTargetFmt = $piTarget !== null
-                ? (($pi['target_type'] === 'minimize' ? '≤' : '≥') . ' ' . rtrim(rtrim(number_format($piTarget, 2, '.', ''), '0'), '.') . '%')
-                : null;
+            $piTargetFmt = ($pi['target_label'] ?? '-') !== '-' ? $pi['target_label'] : null;
             $piStatus = null;
             if ($piCapaian !== null && $piTarget !== null) {
                 $piStatus = $pi['target_type'] === 'minimize'
@@ -871,14 +873,16 @@
                         @else
                             <div class="flex items-center gap-4">
                                 <div>
-                                    <p class="text-xs text-gray-500">Pembilang</p>
+                                    <p class="text-xs text-gray-500">{{ $piAbsolute ? 'Jumlah' : 'Pembilang' }}</p>
                                     <p class="text-2xl font-bold text-gray-800">{{ $piN }}</p>
                                 </div>
+                                @unless ($piAbsolute)
                                 <div class="text-gray-300 text-2xl font-light">/</div>
                                 <div>
                                     <p class="text-xs text-gray-500">Penyebut</p>
                                     <p class="text-2xl font-bold text-gray-800">{{ $piD }}</p>
                                 </div>
+                                @endunless
                                 @if ($piCapaianFmt)
                                     <div class="ml-auto text-right">
                                         <p class="text-xs text-gray-400">Capaian</p>

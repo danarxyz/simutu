@@ -86,7 +86,7 @@
             @endphp
             <td style="text-align:center">
                 @if($val !== null)
-                    {{ rtrim(rtrim(number_format($val, 2, '.', ''), '0'), '.') }}%
+                    {{ $row['data_bulanan'][$mIdx]['capaian_label'] ?? rtrim(rtrim(number_format($val, 2, '.', ''), '0'), '.').($row['satuan_suffix'] ?? '%') }}
                 @else
                     <span class="null-val">-</span>
                 @endif
@@ -94,7 +94,7 @@
             @endforeach
             <td style="text-align:center">
                 @if($row['akumulasi_capaian'] !== null)
-                    {{ rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, '.', ''), '0'), '.') }}%
+                    {{ $row['akumulasi_label'] ?? rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, '.', ''), '0'), '.').($row['satuan_suffix'] ?? '%') }}
                 @else
                     <span class="null-val">-</span>
                 @endif
@@ -121,7 +121,7 @@
             @endphp
             <td style="text-align:center">
                 @if($uVal !== null)
-                    {{ rtrim(rtrim(number_format($uVal, 2, '.', ''), '0'), '.') }}%
+                    {{ $unit['data_bulanan'][$mIdx]['capaian_label'] ?? rtrim(rtrim(number_format($uVal, 2, '.', ''), '0'), '.').($unit['satuan_suffix'] ?? '%') }}
                 @else
                     <span class="null-val">-</span>
                 @endif
@@ -129,7 +129,7 @@
             @endforeach
             <td style="text-align:center">
                 @if($unit['akumulasi_capaian'] !== null)
-                    {{ rtrim(rtrim(number_format($unit['akumulasi_capaian'], 2, '.', ''), '0'), '.') }}%
+                    {{ $unit['akumulasi_label'] ?? rtrim(rtrim(number_format($unit['akumulasi_capaian'], 2, '.', ''), '0'), '.').($unit['satuan_suffix'] ?? '%') }}
                 @else
                     <span class="null-val">-</span>
                 @endif

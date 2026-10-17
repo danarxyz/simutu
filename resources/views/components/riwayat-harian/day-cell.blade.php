@@ -40,24 +40,33 @@
 
 @else
     @php
-        $pct  = rtrim(rtrim(number_format($cell['capaian'], 2, '.', ''), '0'), '.');
+        $isAbsolute = $row['is_absolute'] ?? false;
+        $pct  = $cell['capaian_label'] ?? rtrim(rtrim(number_format($cell['capaian'], 2, '.', ''), '0'), '.') . '%';
         $nFmt = rtrim(rtrim(number_format($cell['n'], 2, '.', ''), '0'), '.');
-        $dFmt = rtrim(rtrim(number_format($cell['d'], 2, '.', ''), '0'), '.');
+        $dFmt = $cell['d'] === null ? '-' : rtrim(rtrim(number_format($cell['d'], 2, '.', ''), '0'), '.');
         $color = match($cell['status']) {
             'Tercapai'       => 'text-success-600 dark:text-success-400',
             'Tidak Tercapai' => 'text-danger-600 dark:text-danger-400',
             default          => 'text-gray-700 dark:text-gray-300',
         };
+        $ariaLabel = $isAbsolute
+            ? $row['numerator_label'] . ' = ' . $nFmt . '. Capaian: ' . $pct . '. Klik untuk edit'
+            : 'N: ' . $row['numerator_label'] . ' = ' . $nFmt . '. D: ' . $row['denominator_label'] . ' = ' . $dFmt . '. Capaian: ' . $pct . '. Klik untuk edit';
+        $tooltip = $isAbsolute
+            ? $row['numerator_label'] . ' = ' . $nFmt . ' · Capaian: ' . $pct . ' · Klik untuk edit'
+            : 'N: ' . $row['numerator_label'] . ' = ' . $nFmt . ' · D: ' . $row['denominator_label'] . ' = ' . $dFmt . ' · Capaian: ' . $pct . ' · Klik untuk edit';
     @endphp
     <a href="{{ $inputUrl }}"
        wire:navigate
-       aria-label="N: {{ $row['numerator_label'] }} = {{ $nFmt }}. D: {{ $row['denominator_label'] }} = {{ $dFmt }}. Capaian: {{ $pct }}%. Klik untuk edit"
+       aria-label="{{ $ariaLabel }}"
        x-tooltip="{
-           content: @js('N: ' . $row['numerator_label'] . ' = ' . $nFmt . ' · D: ' . $row['denominator_label'] . ' = ' . $dFmt . ' · Capaian: ' . $pct . '% · Klik untuk edit'),
+           content: @js($tooltip),
            theme: $store.theme,
        }"
        class="flex flex-col items-center justify-center {{ $box }} group/link rounded hover:bg-primary-50 dark:hover:bg-primary-500/10 active:scale-[0.97] transition-[background-color,transform] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)]">
-        <span class="text-sm font-semibold leading-none {{ $color }} group-hover/link:underline tabular-nums">{{ $pct }}%</span>
-        <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
+        <span class="text-sm font-semibold leading-none {{ $color }} group-hover/link:underline tabular-nums">{{ $pct }}</span>
+        @unless ($isAbsolute)
+            <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
+        @endunless
     </a>
 @endif

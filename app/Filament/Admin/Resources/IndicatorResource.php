@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Enums\SatuanPengukur;
 use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\IndicatorResource\Pages;
 use App\Models\Indicator;
@@ -80,7 +81,8 @@ class IndicatorResource extends Resource
                             'prioritas_unit' => 'info', default => 'gray',
                         }),
                     TextEntry::make('target_pencapaian')->label('Target')
-                        ->suffix('%')->placeholder('—')
+                        ->suffix(fn ($record) => SatuanPengukur::fromNullable($record?->satuan_pengukur)->suffix())
+                        ->placeholder('—')
                         ->badge()->color('success'),
                     TextEntry::make('target_type')->label('Tipe')
                         ->badge()
@@ -345,11 +347,19 @@ class IndicatorResource extends Resource
                                 ->placeholder('Contoh: Jumlah hari rawat (patient days)')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Deskripsi APA yang dihitung di penyebut — bukan angka. Angka harian diinput petugas di menu Input Harian.')
                                 ->live(onBlur: true),
-                            TextInput::make('target_pencapaian')->label('Target (%)')->numeric()->required()
-                                ->minValue(0)->maxValue(100)
+                            // Target harus mengikuti satuan: indikator jumlah kejadian/hari
+                            // tidak punya plafon 100, jadi batas persentase akan menolak
+                            // target yang sah (mis. 30 hari piutang).
+                            TextInput::make('target_pencapaian')
+                                ->label(fn (Get $get) => 'Target'.(($s = trim(SatuanPengukur::fromNullable($get('satuan_pengukur'))->suffix())) !== '' ? " ({$s})" : ''))
+                                ->numeric()->required()
+                                ->minValue(0)
+                                ->maxValue(fn (Get $get) => SatuanPengukur::fromNullable($get('satuan_pengukur'))->maxTarget())
                                 ->step(0.01)
                                 ->placeholder('Contoh: 85 atau 76.61')
-                                ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Angka 0–100, boleh desimal. Contoh: 85 atau 76.61. Format range atau simbol % tidak diperbolehkan.')
+                                ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: fn (Get $get) => SatuanPengukur::fromNullable($get('satuan_pengukur'))->maxTarget() !== null
+                                    ? 'Angka 0–'.(int) SatuanPengukur::fromNullable($get('satuan_pengukur'))->maxTarget().', boleh desimal. Contoh: 85 atau 76.61. Format range atau simbol satuan tidak diperbolehkan.'
+                                    : 'Angka target dalam satuan yang dipilih, boleh desimal. Contoh: 0 untuk nol kejadian, atau 30 untuk 30 hari.')
                                 ->live(onBlur: true),
                             Select::make('target_type')->label('Tipe Target')->options([
                                 'maximize' => 'Maksimalkan (≥ target = Tercapai)',
@@ -612,7 +622,9 @@ class IndicatorResource extends Resource
                         'prioritas_unit' => 'info', default => 'gray',
                     })
                     ->sortable(),
-                TextColumn::make('target_pencapaian')->label('Target')->suffix('%')->sortable(),
+                TextColumn::make('target_pencapaian')->label('Target')
+                    ->suffix(fn ($record) => SatuanPengukur::fromNullable($record?->satuan_pengukur)->suffix())
+                    ->sortable(),
                 TextColumn::make('target_type')->label('Tipe')->badge()
                     ->formatStateUsing(fn ($state) => match ($state) {
                         'maximize' => 'Maksimalkan', 'minimize' => 'Minimalkan', default => $state,

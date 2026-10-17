@@ -113,7 +113,7 @@
                                         <td class="px-3 py-4 text-center align-middle border-r border-gray-200 dark:border-white/10">
                                             @if($capaian && $capaian['capaian_persen'] !== null)
                                                 <div class="flex flex-col items-center">
-                                                    <span class="text-sm font-medium {{ $textColor }}">{{ $capaian['capaian_persen'] }}%</span>
+                                                    <span class="text-sm font-medium {{ $textColor }}">{{ $capaian['capaian_label'] ?? $capaian['capaian_persen'] }}</span>
                                                     <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">{{ number_format($capaian['total_n']) }}/{{ number_format($capaian['total_d']) }}</span>
                                                 </div>
                                             @elseif($capaian && ($capaian['has_inputs'] ?? false))
@@ -137,7 +137,7 @@
                                                     @if($row['akumulasi_status'] === 'Tercapai') text-success-600 dark:text-success-400
                                                     @elseif($row['akumulasi_status'] === 'Tidak Tercapai') text-danger-600 dark:text-danger-400
                                                     @else text-gray-950 dark:text-white @endif">
-                                                    {{ $row['akumulasi_capaian'] }}%
+                                                    {{ $row['akumulasi_label'] ?? $row['akumulasi_capaian'] }}
                                                 </span>
                                                 <span class="text-[11px] font-bold text-gray-500 dark:text-gray-400 tabular-nums">
                                                     {{ number_format($row['total_n']) }} / {{ number_format($row['total_d']) }}
@@ -249,7 +249,7 @@
                                                         const periodeType = formData.tampilan_periode || 'tahunan';
                                                         const dinamis = parseInt(formData.dinamis) || 1;
                                                         const row = rows[this.rowIndex];
-                                                        if (!row) return { labels: [], data: [], target: null };
+                                                        if (!row) return { labels: [], data: [], target: null, suffix: '%' };
                                                         const labels = [];
                                                         const data = [];
                                                         cols.forEach((col, i) => {
@@ -262,13 +262,13 @@
                                                             const c = row.data_bulanan ? (row.data_bulanan[m] ?? null) : null;
                                                             data.push(c && c.capaian_persen !== null ? c.capaian_persen : null);
                                                         });
-                                                        return { labels, data, target: row.target_value };
+                                                        return { labels, data, target: row.target_value, suffix: row.satuan_suffix ?? '%' };
                                                     },
                                                     initChart() {
                                                         this.renderChart();
                                                     },
                                                     renderChart() {
-                                                        const { labels, data, target } = this.getChartData();
+                                                        const { labels, data, target, suffix } = this.getChartData();
                                                         const isDark = document.documentElement.classList.contains('dark');
                                                         const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
                                                         const labelColor = isDark ? '#9ca3af' : '#4b5563';
@@ -282,7 +282,7 @@
                                                                 labels: labels,
                                                                 datasets: [
                                                                     {
-                                                                        label: 'Target' + (target !== null ? ' (' + target + '%)' : ''),
+                                                                        label: 'Target' + (target !== null ? ' (' + target + suffix + ')' : ''),
                                                                         data: labels.map(() => target),
                                                                         borderColor: '#1e3a5f',
                                                                         borderWidth: 2,
@@ -293,7 +293,7 @@
                                                                         order: 2
                                                                     },
                                                                     {
-                                                                        label: 'Capaian (%)',
+                                                                        label: 'Capaian' + (suffix.trim() ? ' (' + suffix.trim() + ')' : ''),
                                                                         data: data,
                                                                         borderColor: '#d97706',
                                                                         borderWidth: 2.5,
@@ -328,7 +328,7 @@
                                                                         ticks: {
                                                                             color: labelColor,
                                                                             font: { family: sysFont, size: 12 },
-                                                                            callback: v => v + '%'
+                                                                            callback: v => v + suffix
                                                                         }
                                                                     }
                                                                 },
@@ -347,7 +347,7 @@
                                                                         padding: 12,
                                                                         boxPadding: 6,
                                                                         callbacks: {
-                                                                            label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + '%'
+                                                                            label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + suffix
                                                                         }
                                                                     }
                                                                 }
@@ -397,6 +397,9 @@
                             const labels = tableData.map(r => r.judul && r.judul.length > 35 ? r.judul.substring(0, 35) + '...' : (r.judul || ''));
                             const capaian = tableData.map(r => r.akumulasi_capaian !== null && r.akumulasi_capaian !== undefined ? r.akumulasi_capaian : 0);
                             const target = tableData.map(r => r.target_value !== null && r.target_value !== undefined ? r.target_value : 0);
+                            const suffixes = tableData.map(r => r.satuan_suffix ?? '%');
+                            const uniqSuffix = [...new Set(suffixes)];
+                            const axisSuffix = uniqSuffix.length === 1 ? uniqSuffix[0] : '';
                             const isDark = document.documentElement.classList.contains('dark');
                             const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
                             const labelColor = isDark ? '#9ca3af' : '#4b5563';
@@ -410,13 +413,13 @@
                                     labels: labels,
                                     datasets: [
                                         {
-                                            label: 'Target (%)',
+                                            label: 'Target',
                                             data: target,
                                             backgroundColor: '#1e3a5f',
                                             borderRadius: 4,
                                         },
                                         {
-                                            label: 'Capaian Akumulasi (%)',
+                                            label: 'Capaian Akumulasi',
                                             data: capaian,
                                             backgroundColor: '#d97706',
                                             borderRadius: 4,
@@ -440,7 +443,7 @@
                                             ticks: {
                                                 color: labelColor,
                                                 font: { family: sysFont, size: 12 },
-                                                callback: v => v + '%'
+                                                callback: v => v + axisSuffix
                                             }
                                         }
                                     },
@@ -459,7 +462,7 @@
                                             padding: 12,
                                             boxPadding: 6,
                                             callbacks: {
-                                                label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + '%'
+                                                label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + (suffixes[ctx.dataIndex] ?? '')
                                             }
                                         }
                                     }

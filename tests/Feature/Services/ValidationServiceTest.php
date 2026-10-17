@@ -117,6 +117,40 @@ class ValidationServiceTest extends TestCase
         $this->assertNotContains($midMonth->id, $reported);
     }
 
+    public function test_active_mapping_query_includes_mapping_created_later_that_already_has_data(): void
+    {
+        // Pemetaan sering dibuat belakangan untuk bulan yang datanya sudah diisi
+        // (mis. migrasi buku). Tanpa ini progress selalu 0 dan periode tidak
+        // bisa diajukan validasi meski data lengkap.
+        $unit = Unit::factory()->create();
+        [$year, $month] = [2026, 4];
+        $periodStart = Carbon::create($year, $month, 1);
+
+        $backfilled = $this->createMappingWithYear($unit->id, $year, [
+            'created_at' => $periodStart->copy()->addMonths(3),
+        ]);
+        $emptyLate = $this->createMappingWithYear($unit->id, $year, [
+            'created_at' => $periodStart->copy()->addMonths(3),
+        ]);
+
+        DailyInput::factory()->create([
+            'mapping_id' => $backfilled->id,
+            'input_date' => Carbon::create($year, $month, 10),
+            'numerator_value' => 1,
+            'denominator_value' => 2,
+        ]);
+
+        $active = $this->service->getActiveMappingQuery($unit->id, $year, $month)
+            ->pluck('indicator_unit_mappings.id');
+
+        $this->assertContains($backfilled->id, $active);
+        $this->assertNotContains(
+            $emptyLate->id,
+            $active,
+            'pemetaan baru tanpa data tidak boleh membuat bulan yang sudah selesai jadi belum lengkap',
+        );
+    }
+
     public function test_get_period_progress_counts_n0_d0_as_filled(): void
     {
         $unit = Unit::factory()->create();

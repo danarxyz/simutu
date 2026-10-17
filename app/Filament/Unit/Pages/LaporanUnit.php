@@ -4,6 +4,8 @@ namespace App\Filament\Unit\Pages;
 
 use App\Enums\ExportStatus;
 use App\Enums\RecordStatus;
+use App\Enums\SatuanPengukur;
+use App\Enums\TargetType;
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Filament\Unit\Resources\PdsaRecordResource;
 use App\Jobs\ExportLaporanExcelJob;
@@ -372,45 +374,49 @@ class LaporanUnit extends Page implements HasForms
             $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = $snapshot['target_type'] ?? 'maximize';
-            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
-            $symbol = $targetType === 'maximize' ? '≥' : '≤';
+            $satuan = SatuanPengukur::fromSnapshot($snapshot);
 
             $row = [
                 'mapping_id' => $mapping->id,
                 'kode' => 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul' => $indicator->judul_indikator,
-                'target_label' => $target !== null ? $symbol.' '.$target.($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_label' => $satuan->targetLabel($target, TargetType::from($targetType)),
                 'target_value' => $target,
                 'target_type' => $targetType,
+                'satuan' => $satuan->value,
+                'is_absolute' => $satuan->isAbsolute(),
+                'satuan_suffix' => $satuan->suffix(),
                 'data_bulanan' => [],
                 'total_n' => 0,
                 'total_d' => 0,
             ];
 
+            $bulanDenganData = 0;
             foreach ($monthsToFetch as $m) {
                 $capaian = $laporanService->getCapaianBulanan($mapping->id, $tahun, $m);
                 $row['data_bulanan'][$m] = $capaian;
                 $row['total_n'] += $capaian['total_n'];
                 $row['total_d'] += $capaian['total_d'];
+                if ($capaian['capaian_persen'] !== null) {
+                    $bulanDenganData++;
+                }
             }
 
-            if ($row['total_d'] > 0) {
-                // Konsep Capaian = SUM(N)/SUM(D)*100
-                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
+            // Indikator hitungan sah bernilai 0, jadi total_d tidak bisa dipakai
+            // sebagai penanda "ada data"; pakai jumlah bulan yang terisi.
+            $row['akumulasi_capaian'] = $bulanDenganData > 0
+                ? $satuan->hitung((float) $row['total_n'], (float) $row['total_d'])
+                : null;
 
-                $isAchieved = false;
-                if ($target !== null) {
-                    if ($targetType === 'maximize') {
-                        $isAchieved = $row['akumulasi_capaian'] >= $target;
-                    } else {
-                        $isAchieved = $row['akumulasi_capaian'] <= $target;
-                    }
-                }
-                $row['akumulasi_status'] = $isAchieved ? 'Tercapai' : 'Tidak Tercapai';
+            if ($row['akumulasi_capaian'] !== null) {
+                $row['akumulasi_status'] = $target !== null
+                    ? (TargetType::from($targetType)->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    : null;
             } else {
-                $row['akumulasi_capaian'] = null;
                 $row['akumulasi_status'] = null;
             }
+
+            $row['akumulasi_label'] = $satuan->format($row['akumulasi_capaian']);
 
             $this->tableData[] = $row;
         }

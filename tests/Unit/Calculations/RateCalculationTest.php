@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Calculations;
 
+use App\Enums\SatuanPengukur;
 use App\Enums\TargetType;
 use App\Services\Calculations\RateCalculation;
 use Illuminate\Support\Collection;
@@ -110,6 +111,64 @@ class RateCalculationTest extends TestCase
 
         // (9+8+10)/(10+10+10)*100 = 27/30*100 = 90
         $this->assertEquals(90.0, $result);
+    }
+
+    public function test_count_indicator_sums_numerator_without_denominator(): void
+    {
+        // Angka kejadian: hasil akhirnya jumlah, bukan persentase. Baris tanpa
+        // penyebut tetap ikut dihitung dan nilai 0 adalah hasil yang sah.
+        $inputs = $this->makeInputs([
+            [2, null],
+            [0, null],
+            [1, null],
+        ]);
+
+        $result = $this->calc->calculate($inputs, SatuanPengukur::JumlahKejadian);
+
+        $this->assertEquals(3.0, $result);
+    }
+
+    public function test_count_indicator_all_zero_returns_zero_not_null(): void
+    {
+        $inputs = $this->makeInputs([[0, null], [0, null]]);
+
+        $this->assertEquals(0.0, $this->calc->calculate($inputs, SatuanPengukur::JumlahKejadian));
+    }
+
+    public function test_permil_multiplies_by_thousand(): void
+    {
+        $inputs = $this->makeInputs([[2, 1000]]);
+
+        $this->assertEquals(2.0, $this->calc->calculate($inputs, SatuanPengukur::Permil));
+    }
+
+    public function test_rasio_has_no_multiplier(): void
+    {
+        $inputs = $this->makeInputs([[30, 10]]);
+
+        $this->assertEquals(3.0, $this->calc->calculate($inputs, SatuanPengukur::Rasio));
+    }
+
+    public function test_satuan_formats_result_with_its_own_suffix(): void
+    {
+        $this->assertSame('3 kejadian', SatuanPengukur::JumlahKejadian->format(3.0));
+        $this->assertSame('30 hari', SatuanPengukur::JumlahHari->format(30.0));
+        $this->assertSame('15%', SatuanPengukur::Persentase->format(15.0));
+        $this->assertSame('-', SatuanPengukur::Persentase->format(null));
+    }
+
+    public function test_count_indicator_target_label_uses_count_suffix(): void
+    {
+        $this->assertSame(
+            '≤ 0 kejadian',
+            SatuanPengukur::JumlahKejadian->targetLabel(0.0, TargetType::Minimize),
+        );
+    }
+
+    public function test_count_indicator_has_no_target_ceiling(): void
+    {
+        $this->assertNull(SatuanPengukur::JumlahKejadian->maxTarget());
+        $this->assertSame(100.0, SatuanPengukur::Persentase->maxTarget());
     }
 
     private function makeInputs(array $pairs): Collection

@@ -2,7 +2,9 @@
 
 namespace App\Filament\Unit\Pages;
 
+use App\Enums\SatuanPengukur;
 use App\Enums\SettingKey;
+use App\Enums\TargetType;
 use App\Enums\WaEventType;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
@@ -168,7 +170,9 @@ class InputHarian extends Page
         }
 
         $filledCount = collect($this->inputs)->filter(
-            fn ($inp) => ($inp['no_patient'] ?? false) || ($inp['n'] !== '' && $inp['d'] !== '')
+            fn ($inp) => ($inp['is_absolute'] ?? false)
+                ? $inp['n'] !== ''
+                : (($inp['no_patient'] ?? false) || ($inp['n'] !== '' && $inp['d'] !== ''))
         )->count();
         $totalMappings = count($this->inputs);
 
@@ -516,6 +520,7 @@ class InputHarian extends Page
                 'indicators.judul_indikator',
                 'indicators.target_pencapaian',
                 'indicators.target_type',
+                'indicators.satuan_pengukur',
                 'units.code as unit_code',
             ])
             ->get();
@@ -530,16 +535,22 @@ class InputHarian extends Page
         $this->isDirty = false;
         foreach ($mappings as $mapping) {
             $existing = $existingInputs->get($mapping->id);
+            $satuan = SatuanPengukur::fromNullable($mapping->satuan_pengukur);
 
             $n = $existing !== null ? (string) $existing->numerator_value : '';
-            $d = $existing !== null ? (string) $existing->denominator_value : '';
+            $d = ($existing !== null && $existing->denominator_value !== null)
+                ? (string) $existing->denominator_value
+                : '';
 
-            $noPatient = $existing !== null
+            // Indikator hitungan tidak punya penyebut, jadi "tidak ada pasien"
+            // tidak berlaku: 0 kejadian adalah hasil yang sah dan harus tersimpan.
+            $noPatient = ! $satuan->isAbsolute()
+                && $existing !== null
                 && $existing->numerator_value == 0
-                && $existing->denominator_value == 0;
+                && ($existing->denominator_value === null || $existing->denominator_value == 0);
 
-            $capaian = ($d !== '' && (float) $d > 0)
-                ? round((float) $n / (float) $d * 100, 2)
+            $capaian = $existing !== null
+                ? $satuan->hitung((float) $n, $d === '' ? 0.0 : (float) $d)
                 : null;
 
             $status = $this->computeStatus($capaian, $mapping->target_pencapaian, $mapping->target_type);
@@ -549,12 +560,21 @@ class InputHarian extends Page
                 'unit' => $mapping->unit_code,
                 'target' => $mapping->target_pencapaian,
                 'target_type' => $mapping->target_type,
+                'satuan' => $satuan->value,
+                'is_absolute' => $satuan->isAbsolute(),
+                'satuan_suffix' => $satuan->suffix(),
+                'numerator_label' => $satuan->numeratorLabel(),
+                'target_label' => $satuan->targetLabel(
+                    $mapping->target_pencapaian !== null ? (float) $mapping->target_pencapaian : null,
+                    TargetType::from($mapping->target_type ?? 'maximize'),
+                ),
                 'n' => $n,
                 'd' => $d,
                 'no_patient' => $noPatient,
                 'notes' => $existing?->notes ?? '',
                 'updated_at' => $existing?->updated_at?->toJSON(),
                 'capaian' => $capaian,
+                'capaian_label' => $satuan->format($capaian),
                 'status' => $status,
                 'error' => '',
             ];
@@ -577,6 +597,10 @@ class InputHarian extends Page
 
     public function toggleNoPatient(int $mappingId): void
     {
+        if ($this->inputs[$mappingId]['is_absolute'] ?? false) {
+            return;
+        }
+
         $this->inputs[$mappingId]['no_patient'] = ! ($this->inputs[$mappingId]['no_patient'] ?? false);
         $this->inputs[$mappingId]['error'] = '';
         $this->isDirty = true;
@@ -599,10 +623,27 @@ class InputHarian extends Page
 
         $data = $this->inputs[$mappingId] ?? null;
         $noPatient = (bool) ($data['no_patient'] ?? false);
+        $isAbsolute = (bool) ($data['is_absolute'] ?? false);
 
         $this->inputs[$mappingId]['error'] = '';
 
-        if (! $noPatient) {
+        if ($isAbsolute) {
+            $n = $nLive ?? ($data['n'] ?? '');
+            $this->inputs[$mappingId]['n'] = $n;
+            $this->inputs[$mappingId]['d'] = '';
+
+            if ($n === '') {
+                $this->inputs[$mappingId]['error'] = 'Isi jumlahnya terlebih dahulu. Gunakan 0 bila tidak ada kejadian.';
+
+                return;
+            }
+
+            if ((float) $n < 0) {
+                $this->inputs[$mappingId]['error'] = 'Jumlah tidak boleh bernilai negatif.';
+
+                return;
+            }
+        } elseif (! $noPatient) {
             // Values passed straight from the DOM at click time, bypassing the
             // debounced wire:model sync so a fast click can't validate stale data.
             $n = $nLive ?? ($data['n'] ?? '');
@@ -653,9 +694,13 @@ class InputHarian extends Page
             abort(403);
         }
 
-        $noPatient = (bool) ($data['no_patient'] ?? false);
+        $satuan = SatuanPengukur::fromNullable($data['satuan'] ?? null);
+        $noPatient = ! $satuan->isAbsolute() && (bool) ($data['no_patient'] ?? false);
 
-        if ($noPatient) {
+        if ($satuan->isAbsolute()) {
+            $n = $data['n'];
+            $d = null;
+        } elseif ($noPatient) {
             $n = '0';
             $d = '0';
         } else {
@@ -685,17 +730,17 @@ class InputHarian extends Page
             ['mapping_id' => $mappingId, 'input_date' => $this->selectedDate],
             [
                 'numerator_value' => (float) $n,
-                'denominator_value' => (float) $d,
+                'denominator_value' => $d === null ? null : (float) $d,
                 'notes' => $data['notes'],
                 'entered_by' => Auth::id(),
             ]
         );
 
-        $dVal = (float) $d;
-        $capaian = $dVal > 0 ? round((float) $n / $dVal * 100, 2) : null;
+        $capaian = $satuan->hitung((float) $n, $d === null ? 0.0 : (float) $d);
         $status = $this->computeStatus($capaian, $this->inputs[$mappingId]['target'], $this->inputs[$mappingId]['target_type']);
 
         $this->inputs[$mappingId]['capaian'] = $capaian;
+        $this->inputs[$mappingId]['capaian_label'] = $satuan->format($capaian);
         $this->inputs[$mappingId]['status'] = $status;
         $this->inputs[$mappingId]['no_patient'] = $noPatient;
         $this->inputs[$mappingId]['updated_at'] = $input->updated_at?->toJSON();

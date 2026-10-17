@@ -22,18 +22,26 @@ class ValidationService
     ) {}
 
     /**
-     * Base query for mappings that were active at the start of the given period.
+     * Base query for mappings the given period is judged against.
      * Joins through book_indicators → books and scopes to the correct annual book.
      * No ->select() — callers add their own.
      *
-     * This is the reporting/validation view: the set of indicators a period is
-     * judged against is frozen at the period start so completeness and validation
-     * cannot shift under an operator mid-month. For the data entry screen use
-     * getInputableMappingQuery() instead.
+     * A mapping counts for the period when it existed at the period start, or
+     * when it already holds data for that period. The second half matters:
+     * mapping rows are routinely created after the months they carry data for
+     * (mass pemetaan, restored backups, training sessions). Gating on the
+     * mapping age alone counted those periods as having zero indicators, so a
+     * fully filled month never turned green and could never be submitted for
+     * validation. Mappings added later with no data for the period stay out, so
+     * mapping a new indicator still cannot retroactively mark a finished month
+     * as incomplete.
+     *
+     * For the data entry screen use getInputableMappingQuery() instead.
      */
     public function getActiveMappingQuery(int $unitId, int $year, int $month): Builder
     {
         $periodStart = Carbon::create($year, $month, 1)->startOfDay();
+        $periodEnd = Carbon::create($year, $month, 1)->endOfMonth();
 
         return IndicatorUnitMapping::join(
             'book_indicators', 'book_indicators.id', '=', 'indicator_unit_mappings.book_indicator_id'
@@ -41,7 +49,18 @@ class ValidationService
             ->join('books', 'books.id', '=', 'book_indicators.book_id')
             ->where('indicator_unit_mappings.unit_id', $unitId)
             ->where('books.year', $year)
-            ->where('indicator_unit_mappings.created_at', '<=', $periodStart);
+            ->where(fn (Builder $q) => $q
+                ->where('indicator_unit_mappings.created_at', '<=', $periodStart)
+                ->orWhereExists(fn ($sub) => $sub
+                    ->selectRaw('1')
+                    ->from('daily_inputs')
+                    ->whereColumn('daily_inputs.mapping_id', 'indicator_unit_mappings.id')
+                    ->whereBetween('daily_inputs.input_date', [
+                        $periodStart->toDateString(),
+                        $periodEnd->toDateString(),
+                    ])
+                )
+            );
     }
 
     /**

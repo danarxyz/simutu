@@ -119,7 +119,7 @@
                                         <td class="px-3 py-4 text-center align-middle border-r border-gray-200 dark:border-white/10">
                                             @if($capaian && $capaian['capaian_persen'] !== null)
                                                 <div class="flex flex-col items-center">
-                                                    <span class="text-sm font-medium {{ $textColor }}">{{ $capaian['capaian_persen'] }}%</span>
+                                                    <span class="text-sm font-medium {{ $textColor }}">{{ $capaian['capaian_label'] ?? $capaian['capaian_persen'] }}</span>
                                                     <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">{{ number_format($capaian['total_n']) }}/{{ number_format($capaian['total_d']) }}</span>
                                                 </div>
                                                 
@@ -175,7 +175,7 @@
                                                 @endif
                                             @elseif($capaian && ($capaian['has_inputs'] ?? false))
                                                 <div class="flex flex-col items-center">
-                                                    <span class="text-sm font-medium text-gray-400 dark:text-gray-500">0%</span>
+                                                    <span class="text-sm font-medium text-gray-400 dark:text-gray-500">&mdash;</span>
                                                     <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">0/0</span>
                                                     <span class="text-[9px] text-gray-400 dark:text-gray-500 leading-none mt-0.5">tidak ada pasien</span>
                                                 </div>
@@ -195,7 +195,7 @@
                                                     @if($row['akumulasi_status'] === 'Tercapai') text-success-600 dark:text-success-400
                                                     @elseif($row['akumulasi_status'] === 'Tidak Tercapai') text-danger-600 dark:text-danger-400
                                                     @else text-gray-950 dark:text-white @endif">
-                                                    {{ $row['akumulasi_capaian'] }}%
+                                                    {{ $row['akumulasi_label'] ?? $row['akumulasi_capaian'] }}
                                                 </span>
                                                 <span class="text-[11px] font-bold text-gray-500 dark:text-gray-400 tabular-nums">
                                                     {{ number_format($row['total_n']) }} / {{ number_format($row['total_d']) }}
@@ -289,6 +289,7 @@
                                                     labels: @js(count($chartLabels) === 1 ? [$chartLabels[0].' awal', $chartLabels[0].' akhir'] : $chartLabels),
                                                     data:   @js($chartDataY),
                                                     target: @js($row['target_value']),
+                                                    suffix: @js($row['satuan_suffix'] ?? '%'),
                                                     initChart() {
                                                         this.renderChart();
                                                     },
@@ -307,7 +308,7 @@
                                                                 labels: this.labels,
                                                                 datasets: [
                                                                     {
-                                                                        label: 'Target' + (this.target !== null ? ' (' + this.target + '%)' : ''),
+                                                                        label: 'Target' + (this.target !== null ? ' (' + this.target + this.suffix + ')' : ''),
                                                                         data: this.labels.map(() => this.target),
                                                                         borderColor: '#1e3a5f',
                                                                         borderWidth: 2,
@@ -318,7 +319,7 @@
                                                                         order: 2
                                                                     },
                                                                     {
-                                                                        label: 'Capaian (%)',
+                                                                        label: 'Capaian' + (this.suffix.trim() ? ' (' + this.suffix.trim() + ')' : ''),
                                                                         data: this.labels.length === 2 && this.data.length === 1 ? [this.data[0], this.data[0]] : this.data,
                                                                         borderColor: '#d97706',
                                                                         borderWidth: 2.5,
@@ -353,7 +354,7 @@
                                                                         ticks: {
                                                                             color: labelColor,
                                                                             font: { family: sysFont, size: 12 },
-                                                                            callback: v => v + '%'
+                                                                            callback: v => v + this.suffix
                                                                         }
                                                                     }
                                                                 },
@@ -372,7 +373,7 @@
                                                                         padding: 12,
                                                                         boxPadding: 6,
                                                                         callbacks: {
-                                                                            label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + '%'
+                                                                            label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + this.suffix
                                                                         }
                                                                     }
                                                                 }
@@ -414,14 +415,16 @@
                     $barTarget = [];
                     $barTargetLabels = [];
                     $barStatuses = [];
+                    $barSuffixes = [];
                     foreach($tableData as $row) {
                         // Limit text length on X axis so it doesn't overflow wildly
                         $title = strlen($row['judul']) > 35 ? substr($row['judul'], 0, 35) . '...' : $row['judul'];
                         $barLabels[] = $title;
                         $barCapaian[] = $row['akumulasi_capaian'] !== null ? $row['akumulasi_capaian'] : 0;
                         $barTarget[] = $row['target_value'] !== null ? $row['target_value'] : 0;
-                        $barTargetLabels[] = 'Target ' . ($row['target_type'] === 'minimize' ? '≤ ' : '≥ ') . ($row['target_value'] ?? 0) . '%';
+                        $barTargetLabels[] = 'Target '.($row['target_label'] ?? (($row['target_type'] === 'minimize' ? '≤ ' : '≥ ').($row['target_value'] ?? 0).'%'));
                         $barStatuses[] = $row['akumulasi_status'];
+                        $barSuffixes[] = $row['satuan_suffix'] ?? '%';
                     }
                 @endphp
 
@@ -432,6 +435,8 @@
                         target: @js($barTarget),
                         targetLabels: @js($barTargetLabels),
                         statuses: @js($barStatuses),
+                        suffixes: @js($barSuffixes),
+                        axisSuffix: @js(count(array_unique($barSuffixes)) === 1 ? (string) reset($barSuffixes) : ''),
                         initChart() {
                             this.renderChart();
                         },
@@ -450,13 +455,13 @@
                                     labels: this.labels,
                                     datasets: [
                                         {
-                                            label: 'Target (%)',
+                                            label: 'Target',
                                             data: this.target,
                                             backgroundColor: '#1e3a5f',
                                             borderRadius: 4,
                                         },
                                         {
-                                            label: 'Capaian Akumulasi (%)',
+                                            label: 'Capaian Akumulasi',
                                             data: this.capaian,
                                             backgroundColor: this.statuses.map(status => status === 'Tercapai' ? '#059669' : (status === 'Tidak Tercapai' ? '#dc2626' : '#9ca3af')),
                                             borderRadius: 4,
@@ -480,7 +485,7 @@
                                             ticks: {
                                                 color: labelColor,
                                                 font: { family: sysFont, size: 12 },
-                                                callback: v => v + '%'
+                                                callback: v => v + this.axisSuffix
                                             }
                                         }
                                     },
@@ -499,7 +504,7 @@
                                             padding: 12,
                                             boxPadding: 6,
                                             callbacks: {
-                                                label: ctx => ctx.datasetIndex === 0 ? ' ' + this.targetLabels[ctx.dataIndex] : ' Capaian: ' + ctx.parsed.y + '%' + (this.targetLabels[ctx.dataIndex]?.includes('≤') ? ' (lebih kecil lebih baik)' : '') + ' — ' + (this.statuses[ctx.dataIndex] ?? 'Belum ada data')
+                                                label: ctx => ctx.datasetIndex === 0 ? ' ' + this.targetLabels[ctx.dataIndex] : ' Capaian: ' + ctx.parsed.y + (this.suffixes[ctx.dataIndex] ?? '') + (this.targetLabels[ctx.dataIndex]?.includes('≤') ? ' (lebih kecil lebih baik)' : '') + ' — ' + (this.statuses[ctx.dataIndex] ?? 'Belum ada data')
                                             }
                                         }
                                     }

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://charm.land/crush.json",
+  "mcp": {
+    "laravel-boost": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "/home/ptsuad/.local/bin/rspm-ai",
+        "boost-mcp",
+        "simutu_app"
+      ],
+      "timeout": 90
+    }
+  }
+}

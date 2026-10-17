@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\CacheStore;
+use App\Enums\SatuanPengukur;
 use App\Enums\SettingKey;
 use App\Enums\TargetType;
 use App\Exceptions\DenominatorZeroException;
@@ -83,32 +84,38 @@ class LaporanService
                 ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
                 ->exists();
 
-            // ADR-011: N=0 D=0 dikecualikan dari kalkulasi — filter denominator > 0
+            $snapshot = $this->getMappingSnapshot($mappingId);
+            $satuan = SatuanPengukur::fromSnapshot($snapshot);
+
+            // ADR-011: N=0 D=0 dikecualikan dari kalkulasi — filter denominator > 0.
+            // Indikator hitungan (jumlah kejadian/hari) tidak punya penyebut,
+            // jadi filter itu akan membuang seluruh datanya.
             $inputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
                 ->where('mapping_id', $mappingId)
                 ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
                 ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
-                ->where('denominator_value', '>', 0)
+                ->when(! $satuan->isAbsolute(), fn ($q) => $q->where('denominator_value', '>', 0))
                 ->get();
 
             if ($inputs->isEmpty()) {
-                return array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
+                return array_merge($this->emptyResult($satuan), ['has_inputs' => $hasInputs]);
             }
 
             try {
-                $capaian = round($this->strategy->calculate($inputs), 2);
+                $capaian = round($this->strategy->calculate($inputs, $satuan), 2);
             } catch (DenominatorZeroException) {
-                return array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
+                return array_merge($this->emptyResult($satuan), ['has_inputs' => $hasInputs]);
             }
 
-            $snapshot = $this->getMappingSnapshot($mappingId);
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
 
             return [
                 'total_n' => (float) $inputs->sum('numerator_value'),
                 'total_d' => (float) $inputs->sum('denominator_value'),
+                'satuan' => $satuan->value,
                 'capaian_persen' => $capaian,
+                'capaian_label' => $satuan->format($capaian),
                 'status' => $target !== null
                     ? ($targetType->isAchieved($capaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
@@ -190,20 +197,28 @@ class LaporanService
                 ->filter(fn ($c) => $c['capaian_persen'] !== null)
                 ->pluck('capaian_persen');
 
+            $snapshot = $this->getMappingSnapshot($mappingId);
+            $satuan = SatuanPengukur::fromSnapshot($snapshot);
+
             if ($capaians->isEmpty()) {
-                return ['capaian_persen' => null, 'status' => null, 'bulan_dengan_data' => 0];
+                return ['capaian_persen' => null, 'capaian_label' => '-', 'satuan' => $satuan->value, 'status' => null, 'bulan_dengan_data' => 0];
             }
 
-            $avg = round($capaians->avg(), 2);
+            // Hitungan absolut dijumlahkan, bukan dirata-ratakan: 2 kejadian di
+            // Januari dan 1 di Februari berarti 3 kejadian sepanjang triwulan.
+            $agregat = $satuan->isAbsolute()
+                ? round((float) $capaians->sum(), 2)
+                : round((float) $capaians->avg(), 2);
 
-            $snapshot = $this->getMappingSnapshot($mappingId);
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
 
             return [
-                'capaian_persen' => $avg,
+                'capaian_persen' => $agregat,
+                'capaian_label' => $satuan->format($agregat),
+                'satuan' => $satuan->value,
                 'status' => $target !== null
-                    ? ($targetType->isAchieved($avg, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    ? ($targetType->isAchieved($agregat, $target) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
                 'bulan_dengan_data' => $capaians->count(),
             ];
@@ -241,7 +256,7 @@ class LaporanService
             $snapshot = $mapping->bookIndicator->snapshot_data ?: $indicator->toArray();
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
-            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+            $satuan = SatuanPengukur::fromSnapshot($snapshot);
 
             $kode = 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT);
             $dayInputs = $allInputs->get($mapping->id, collect());
@@ -249,12 +264,13 @@ class LaporanService
             $days = [];
             $totalN = 0.0;
             $totalD = 0.0;
+            $hariDenganData = 0;
 
             for ($d = 1; $d <= $daysInMonth; $d++) {
                 $isFuture = $todayDay > 0 && $d > $todayDay;
 
                 if ($isFuture) {
-                    $days[$d] = ['future' => true, 'empty' => false, 'no_patient' => false, 'capaian' => 0.0, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
+                    $days[$d] = ['future' => true, 'empty' => false, 'no_patient' => false, 'capaian' => 0.0, 'capaian_label' => '-', 'satuan' => $satuan->value, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
 
                     continue;
                 }
@@ -262,55 +278,60 @@ class LaporanService
                 $input = $dayInputs->get($d);
 
                 if (! $input) {
-                    $days[$d] = ['future' => false, 'empty' => true, 'no_patient' => false, 'capaian' => 0.0, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
+                    $days[$d] = ['future' => false, 'empty' => true, 'no_patient' => false, 'capaian' => 0.0, 'capaian_label' => '-', 'satuan' => $satuan->value, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
 
                     continue;
                 }
 
                 $n = (float) $input->numerator_value;
-                $dVal = (float) $input->denominator_value;
+                $dVal = $input->denominator_value === null ? null : (float) $input->denominator_value;
 
-                if ($n === 0.0 && $dVal === 0.0) {
-                    $days[$d] = ['future' => false, 'empty' => false, 'no_patient' => true, 'capaian' => 0.0, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
+                // Hanya indikator berbasis rasio punya keadaan "tidak ada pasien".
+                // Pada indikator hitungan, 0 kejadian adalah hasil yang sah.
+                if (! $satuan->isAbsolute() && $n === 0.0 && ($dVal === null || $dVal === 0.0)) {
+                    $days[$d] = ['future' => false, 'empty' => false, 'no_patient' => true, 'capaian' => 0.0, 'capaian_label' => '-', 'satuan' => $satuan->value, 'n' => 0.0, 'd' => 0.0, 'status' => ''];
 
                     continue;
                 }
 
-                $capaian = $dVal > 0 ? round($n / $dVal * 100, 2) : 0.0;
+                $capaian = $satuan->hitung($n, $dVal ?? 0.0) ?? 0.0;
                 $status = $target !== null
                     ? ($targetType->isAchieved($capaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
                     : '';
 
-                $days[$d] = ['future' => false, 'empty' => false, 'no_patient' => false, 'capaian' => $capaian, 'n' => $n, 'd' => $dVal, 'status' => $status];
+                $days[$d] = ['future' => false, 'empty' => false, 'no_patient' => false, 'capaian' => $capaian, 'capaian_label' => $satuan->format($capaian), 'satuan' => $satuan->value, 'n' => $n, 'd' => $dVal ?? 0.0, 'status' => $status];
 
-                if ($dVal > 0) {
+                if ($satuan->isAbsolute()) {
+                    $totalN += $n;
+                    $hariDenganData++;
+                } elseif ($dVal !== null && $dVal > 0) {
                     $totalN += $n;
                     $totalD += $dVal;
+                    $hariDenganData++;
                 }
             }
 
-            if ($totalD > 0) {
-                $akumulasiCapaian = round($totalN / $totalD * 100, 2);
-                $akumulasiStatus = $target !== null
-                    ? ($targetType->isAchieved($akumulasiCapaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
-                    : null;
-            } else {
-                $akumulasiCapaian = null;
-                $akumulasiStatus = null;
-            }
+            $akumulasiCapaian = $hariDenganData > 0
+                ? $satuan->hitung($totalN, $totalD)
+                : null;
+
+            $akumulasiStatus = ($akumulasiCapaian !== null && $target !== null)
+                ? ($targetType->isAchieved($akumulasiCapaian, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                : null;
 
             $rows[] = [
                 'mapping_id' => $mapping->id,
                 'kode' => $kode,
                 'judul' => $indicator->judul_indikator,
                 'target_type' => $targetType->value,
+                'satuan' => $satuan->value,
+                'is_absolute' => $satuan->isAbsolute(),
                 'numerator_label' => $snapshot['numerator'] ?? $indicator->numerator ?? '',
                 'denominator_label' => $snapshot['denominator'] ?? $indicator->denominator ?? '',
-                'target_label' => $target !== null
-                    ? $targetType->symbol().' '.$target.($expectedFormat === 'persentase' ? '%' : '')
-                    : '-',
+                'target_label' => $satuan->targetLabel($target, $targetType),
                 'days' => $days,
                 'akumulasi_capaian' => $akumulasiCapaian,
+                'akumulasi_label' => $satuan->format($akumulasiCapaian),
                 'akumulasi_status' => $akumulasiStatus,
                 'total_n' => $totalN,
                 'total_d' => $totalD,
@@ -351,7 +372,7 @@ class LaporanService
             $snapshot = $mapping->bookIndicator->snapshot_data ?: $indicator->toArray();
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
-            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+            $satuan = SatuanPengukur::fromSnapshot($snapshot);
 
             $row = [
                 'mapping_id' => $mapping->id,
@@ -359,28 +380,35 @@ class LaporanService
                 'judul' => $indicator->judul_indikator,
                 'numerator_desc' => $snapshot['numerator'] ?? $indicator->numerator ?? '',
                 'denominator_desc' => $snapshot['denominator'] ?? $indicator->denominator ?? '',
-                'target_label' => $target !== null ? $targetType->symbol().' '.$target.($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_label' => $satuan->targetLabel($target, $targetType),
                 'target_value' => $target,
                 'target_type' => $targetType->value,
+                'satuan' => $satuan->value,
+                'is_absolute' => $satuan->isAbsolute(),
+                'satuan_suffix' => $satuan->suffix(),
                 'data_bulanan' => [],
                 'total_n' => 0,
                 'total_d' => 0,
             ];
 
+            $bulanDenganData = 0;
             foreach ($monthsToFetch as $m) {
                 $capaian = $this->getCapaianBulanan($mapping->id, $tahun, $m);
                 $row['data_bulanan'][$m] = $capaian;
                 $row['total_n'] += $capaian['total_n'];
                 $row['total_d'] += $capaian['total_d'];
+                if ($capaian['capaian_persen'] !== null) {
+                    $bulanDenganData++;
+                }
             }
 
-            if ($row['total_d'] > 0) {
-                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
-                $row['akumulasi_status'] = $targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
-            } else {
-                $row['akumulasi_capaian'] = null;
-                $row['akumulasi_status'] = null;
-            }
+            $row['akumulasi_capaian'] = $bulanDenganData > 0
+                ? $satuan->hitung((float) $row['total_n'], (float) $row['total_d'])
+                : null;
+            $row['akumulasi_label'] = $satuan->format($row['akumulasi_capaian']);
+            $row['akumulasi_status'] = ($row['akumulasi_capaian'] !== null && $target !== null)
+                ? ($targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai')
+                : null;
 
             $tableData[] = $row;
         }
@@ -426,18 +454,21 @@ class LaporanService
             $pdsaQuarters = [];
             $targetVal = $row['target_value'];
             $isMinimize = $row['target_type'] === 'minimize';
+            $satuan = SatuanPengukur::fromNullable($row['satuan'] ?? null);
 
             foreach ($completedQuarters as $q) {
                 $qN = 0;
                 $qD = 0;
+                $qPunyaData = false;
                 foreach ($quarterMonths[$q] as $m) {
                     $b = $row['data_bulanan'][$m] ?? null;
                     if ($b) {
                         $qN += $b['total_n'];
                         $qD += $b['total_d'];
+                        $qPunyaData = $qPunyaData || $b['capaian_persen'] !== null;
                     }
                 }
-                $qCapaian = $qD > 0 ? round($qN / $qD * 100, 2) : null;
+                $qCapaian = $qPunyaData ? $satuan->hitung((float) $qN, (float) $qD) : null;
                 $targetMissed = $qCapaian !== null && $targetVal !== null && (
                     $isMinimize ? $qCapaian > $targetVal : $qCapaian < $targetVal
                 );
@@ -449,6 +480,7 @@ class LaporanService
                 $pdsaQuarters[$q] = [
                     'quarter' => $q,
                     'capaian_quarter' => $qCapaian,
+                    'capaian_quarter_label' => $satuan->format($qCapaian),
                     'pdsa' => $pdsaRecords[$row['mapping_id'].'_'.$q] ?? null,
                 ];
             }
@@ -492,15 +524,18 @@ class LaporanService
             $snapshot = $bi->snapshot_data ?: $indicator->toArray();
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
-            $expectedFormat = $snapshot['expected_format'] ?? 'persentase';
+            $satuan = SatuanPengukur::fromSnapshot($snapshot);
 
             $row = [
                 'kode' => 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul' => $indicator->judul_indikator,
                 'kategori' => $indicator->layer,
-                'target_label' => $target !== null ? $targetType->symbol().' '.$target.($expectedFormat === 'persentase' ? '%' : '') : '-',
+                'target_label' => $satuan->targetLabel($target, $targetType),
                 'target_value' => $target,
                 'target_type' => $targetType->value,
+                'satuan' => $satuan->value,
+                'is_absolute' => $satuan->isAbsolute(),
+                'satuan_suffix' => $satuan->suffix(),
                 'data_bulanan' => [],
                 'total_n' => 0,
                 'total_d' => 0,
@@ -508,11 +543,12 @@ class LaporanService
             ];
 
             foreach ($monthsToFetch as $m) {
-                $row['data_bulanan'][$m] = ['total_n' => 0, 'total_d' => 0, 'capaian_persen' => null, 'status' => null];
+                $row['data_bulanan'][$m] = ['total_n' => 0, 'total_d' => 0, 'satuan' => $satuan->value, 'capaian_persen' => null, 'capaian_label' => '-', 'status' => null, 'punya_data' => false];
             }
 
             foreach ($bi->mappings as $mapping) {
-                $unitRow = ['unit_name' => $mapping->unit->name, 'data_bulanan' => [], 'total_n' => 0, 'total_d' => 0];
+                $unitRow = ['unit_name' => $mapping->unit->name, 'data_bulanan' => [], 'total_n' => 0, 'total_d' => 0, 'satuan' => $satuan->value];
+                $unitBulanDenganData = 0;
 
                 foreach ($monthsToFetch as $m) {
                     $capaian = $this->getCapaianBulanan($mapping->id, $tahun, $m);
@@ -521,38 +557,47 @@ class LaporanService
                     $unitRow['total_d'] += $capaian['total_d'];
                     $row['data_bulanan'][$m]['total_n'] += $capaian['total_n'];
                     $row['data_bulanan'][$m]['total_d'] += $capaian['total_d'];
+                    if ($capaian['capaian_persen'] !== null) {
+                        $unitBulanDenganData++;
+                        $row['data_bulanan'][$m]['punya_data'] = true;
+                    }
                 }
 
-                if ($unitRow['total_d'] > 0) {
-                    $unitRow['akumulasi_capaian'] = round(($unitRow['total_n'] / $unitRow['total_d']) * 100, 2);
-                    $unitRow['akumulasi_status'] = $targetType->isAchieved($unitRow['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
-                } else {
-                    $unitRow['akumulasi_capaian'] = null;
-                    $unitRow['akumulasi_status'] = null;
-                }
+                $unitRow['akumulasi_capaian'] = $unitBulanDenganData > 0
+                    ? $satuan->hitung((float) $unitRow['total_n'], (float) $unitRow['total_d'])
+                    : null;
+                $unitRow['akumulasi_label'] = $satuan->format($unitRow['akumulasi_capaian']);
+                $unitRow['akumulasi_status'] = ($unitRow['akumulasi_capaian'] !== null && $target !== null)
+                    ? ($targetType->isAchieved($unitRow['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    : null;
 
                 $row['units'][] = $unitRow;
             }
 
+            $bulanDenganData = 0;
             foreach ($monthsToFetch as $m) {
                 $n = $row['data_bulanan'][$m]['total_n'];
                 $d = $row['data_bulanan'][$m]['total_d'];
-                if ($d > 0) {
-                    $p = round(($n / $d) * 100, 2);
+                if ($row['data_bulanan'][$m]['punya_data']) {
+                    $p = $satuan->hitung((float) $n, (float) $d);
                     $row['data_bulanan'][$m]['capaian_persen'] = $p;
-                    $row['data_bulanan'][$m]['status'] = $targetType->isAchieved($p, $target) ? 'Tercapai' : 'Tidak Tercapai';
+                    $row['data_bulanan'][$m]['capaian_label'] = $satuan->format($p);
+                    $row['data_bulanan'][$m]['status'] = ($p !== null && $target !== null)
+                        ? ($targetType->isAchieved($p, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                        : null;
+                    $bulanDenganData++;
                 }
                 $row['total_n'] += $n;
                 $row['total_d'] += $d;
             }
 
-            if ($row['total_d'] > 0) {
-                $row['akumulasi_capaian'] = round(($row['total_n'] / $row['total_d']) * 100, 2);
-                $row['akumulasi_status'] = $targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai';
-            } else {
-                $row['akumulasi_capaian'] = null;
-                $row['akumulasi_status'] = null;
-            }
+            $row['akumulasi_capaian'] = $bulanDenganData > 0
+                ? $satuan->hitung((float) $row['total_n'], (float) $row['total_d'])
+                : null;
+            $row['akumulasi_label'] = $satuan->format($row['akumulasi_capaian']);
+            $row['akumulasi_status'] = ($row['akumulasi_capaian'] !== null && $target !== null)
+                ? ($targetType->isAchieved($row['akumulasi_capaian'], $target) ? 'Tercapai' : 'Tidak Tercapai')
+                : null;
 
             $tableData[] = $row;
         }
@@ -622,38 +667,48 @@ class LaporanService
             ->flip()
             ->map(fn () => true);
 
+        // Baris tanpa penyebut hanya sah untuk indikator hitungan, jadi semua
+        // baris diambil dan filter denominator dipakai per indikator di bawah.
         $allInputs = DailyInput::withoutGlobalScope(MappingUnitScope::class)
             ->whereIn('mapping_id', $missing)
             ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
             ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
-            ->where('denominator_value', '>', 0)
             ->get()
             ->groupBy('mapping_id');
 
         foreach ($missing as $id) {
-            $inputs = $allInputs->get($id, collect());
+            $snapshot = $this->getMappingSnapshot($id);
+            $satuan = SatuanPengukur::fromSnapshot($snapshot);
+
+            $inputs = $allInputs->get($id, collect())
+                ->when(
+                    ! $satuan->isAbsolute(),
+                    fn ($rows) => $rows->filter(fn ($row) => $row->denominator_value !== null && $row->denominator_value > 0)
+                )
+                ->values();
             $hasInputs = $hasInputsMap->has($id);
 
             if ($inputs->isEmpty()) {
-                $capaian = array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
+                $capaian = array_merge($this->emptyResult($satuan), ['has_inputs' => $hasInputs]);
             } else {
                 try {
-                    $capaianVal = round($this->strategy->calculate($inputs), 2);
-                    $snapshot = $this->getMappingSnapshot($id);
+                    $capaianVal = round($this->strategy->calculate($inputs, $satuan), 2);
                     $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
                     $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
 
                     $capaian = [
                         'total_n' => (float) $inputs->sum('numerator_value'),
                         'total_d' => (float) $inputs->sum('denominator_value'),
+                        'satuan' => $satuan->value,
                         'capaian_persen' => $capaianVal,
+                        'capaian_label' => $satuan->format($capaianVal),
                         'status' => $target !== null
                             ? ($targetType->isAchieved($capaianVal, $target) ? 'Tercapai' : 'Tidak Tercapai')
                             : null,
                         'has_inputs' => $hasInputs,
                     ];
                 } catch (DenominatorZeroException) {
-                    $capaian = array_merge($this->emptyResult(), ['has_inputs' => $hasInputs]);
+                    $capaian = array_merge($this->emptyResult($satuan), ['has_inputs' => $hasInputs]);
                 }
             }
 
@@ -684,19 +739,25 @@ class LaporanService
                 ->map(fn (Collection $byMapping) => $byMapping->get($mappingId)['capaian_persen'] ?? null)
                 ->filter(fn ($c) => $c !== null);
 
+            $snapshot = $this->getMappingSnapshot($mappingId);
+            $satuan = SatuanPengukur::fromSnapshot($snapshot);
+
             if ($capaians->isEmpty()) {
-                return [$mappingId => ['capaian_persen' => null, 'status' => null, 'bulan_dengan_data' => 0]];
+                return [$mappingId => ['capaian_persen' => null, 'capaian_label' => '-', 'satuan' => $satuan->value, 'status' => null, 'bulan_dengan_data' => 0]];
             }
 
-            $avg = round($capaians->avg(), 2);
-            $snapshot = $this->getMappingSnapshot($mappingId);
+            $agregat = $satuan->isAbsolute()
+                ? round((float) $capaians->sum(), 2)
+                : round((float) $capaians->avg(), 2);
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
 
             return [$mappingId => [
-                'capaian_persen' => $avg,
+                'capaian_persen' => $agregat,
+                'capaian_label' => $satuan->format($agregat),
+                'satuan' => $satuan->value,
                 'status' => $target !== null
-                    ? ($targetType->isAchieved($avg, $target) ? 'Tercapai' : 'Tidak Tercapai')
+                    ? ($targetType->isAchieved($agregat, $target) ? 'Tercapai' : 'Tidak Tercapai')
                     : null,
                 'bulan_dengan_data' => $capaians->count(),
             ]];
@@ -936,8 +997,16 @@ class LaporanService
         return trim($prefix.' '.$tahun);
     }
 
-    private function emptyResult(): array
+    private function emptyResult(SatuanPengukur $satuan = SatuanPengukur::Persentase): array
     {
-        return ['total_n' => 0.0, 'total_d' => 0.0, 'capaian_persen' => null, 'status' => null, 'has_inputs' => false];
+        return [
+            'total_n' => 0.0,
+            'total_d' => 0.0,
+            'satuan' => $satuan->value,
+            'capaian_persen' => null,
+            'capaian_label' => '-',
+            'status' => null,
+            'has_inputs' => false,
+        ];
     }
 }

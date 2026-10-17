@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\SatuanPengukur;
 use App\Models\Scopes\MappingUnitScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
@@ -27,9 +28,22 @@ class DailyInput extends Model
     {
         static::saving(function (DailyInput $dailyInput): void {
             $numerator = (float) $dailyInput->numerator_value;
+
+            if ($numerator < 0) {
+                throw ValidationException::withMessages([
+                    'numerator_value' => 'Numerator dan denominator tidak boleh bernilai negatif.',
+                ]);
+            }
+
+            // Indikator berbasis hitungan (jumlah kejadian, jumlah hari) tidak
+            // punya penyebut, jadi batas N <= D tidak berlaku bagi mereka.
+            if ($dailyInput->denominator_value === null) {
+                return;
+            }
+
             $denominator = (float) $dailyInput->denominator_value;
 
-            if ($numerator < 0 || $denominator < 0) {
+            if ($denominator < 0) {
                 throw ValidationException::withMessages([
                     'numerator_value' => 'Numerator dan denominator tidak boleh bernilai negatif.',
                 ]);
@@ -71,12 +85,24 @@ class DailyInput extends Model
         ];
     }
 
+    /**
+     * Satuan hasil akhir indikator ini, diambil dari snapshot buku
+     * supaya laporan lama tidak berubah saat indikator master diedit.
+     */
+    public function satuan(): SatuanPengukur
+    {
+        return SatuanPengukur::fromSnapshot(
+            $this->mapping?->bookIndicator?->snapshot_data ?? []
+        );
+    }
+
     protected function result(): Attribute
     {
         return Attribute::make(
-            get: fn () => ($this->denominator_value > 0)
-                ? round($this->numerator_value / $this->denominator_value * 100, 2)
-                : null
+            get: fn () => $this->satuan()->hitung(
+                (float) $this->numerator_value,
+                (float) $this->denominator_value,
+            )
         );
     }
 

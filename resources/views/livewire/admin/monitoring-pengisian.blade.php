@@ -416,11 +416,17 @@
 
                                             @else
                                                 @php
-                                                    $pct = rtrim(rtrim(number_format($cell['capaian'], 2, '.', ''), '0'), '.');
+                                                    $pct = $cell['capaian_label'] ?? rtrim(rtrim(number_format($cell['capaian'], 2, '.', ''), '0'), '.').'%';
+                                                    $isAbsolute = $cell['is_absolute'] ?? false;
                                                     $nFmt = rtrim(rtrim(number_format($cell['n'], 2, '.', ''), '0'), '.');
-                                                    $dFmt = rtrim(rtrim(number_format($cell['d'], 2, '.', ''), '0'), '.');
+                                                    $dFmt = $cell['d'] === null ? '-' : rtrim(rtrim(number_format($cell['d'], 2, '.', ''), '0'), '.');
                                                     $adminEditedLabel = $cell['admin_edited'] ? ' Data diubah admin.' : '';
-                                                    $capaianLabel = "Capaian {$pct} persen. N {$nFmt}, D {$dFmt}.{$adminEditedLabel}";
+                                                    $capaianLabel = $isAbsolute
+                                                        ? "Capaian {$pct}.{$adminEditedLabel}"
+                                                        : "Capaian {$pct}. N {$nFmt}, D {$dFmt}.{$adminEditedLabel}";
+                                                    $cellTitle = $isAbsolute
+                                                        ? "Capaian: {$pct}"
+                                                        : "N={$nFmt}, D={$dFmt}&#10;Capaian: {$pct}";
                                                     $color = match($cell['status']) {
                                                         'Tercapai'       => 'text-success-600',
                                                         'Tidak Tercapai' => 'text-danger-600',
@@ -431,20 +437,24 @@
                                                     <button type="button"
                                                             wire:click="openEditFromMatrix({{ $row['mapping_id'] }}, '{{ $cell['date'] }}')"
                                                             class="flex h-10 w-full flex-col items-center justify-center rounded transition hover:bg-primary-50 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1"
-                                                            title="N={{ $nFmt }}, D={{ $dFmt }}&#10;Capaian: {{ $pct }}%{{ $cell['admin_edited'] ? '&#10;Diubah admin' : '' }}"
+                                                            title="{!! $cellTitle !!}{{ $cell['admin_edited'] ? '&#10;Diubah admin' : '' }}"
                                                             aria-label="{{ $capaianLabel }} Tekan untuk mengubah data.">
-                                                        <span class="text-sm font-semibold leading-none {{ $color }}">{{ $pct }}%</span>
-                                                        <span class="text-[10px] text-gray-400 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
+                                                        <span class="text-sm font-semibold leading-none {{ $color }}">{{ $pct }}</span>
+                                                        @unless ($isAbsolute)
+                                                            <span class="text-[10px] text-gray-400 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
+                                                        @endunless
                                                         @if ($cell['admin_edited'])
                                                             <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mt-0.5" aria-label="Diubah admin"></span>
                                                         @endif
                                                     </button>
                                                 @else
                                                     <div class="flex flex-col items-center justify-center h-10 rounded transition"
-                                                         title="N={{ $nFmt }}, D={{ $dFmt }}&#10;Capaian: {{ $pct }}%{{ $cell['admin_edited'] ? '&#10;Diubah admin' : '' }}"
+                                                         title="{!! $cellTitle !!}{{ $cell['admin_edited'] ? '&#10;Diubah admin' : '' }}"
                                                          aria-label="{{ $capaianLabel }}">
-                                                        <span class="text-sm font-semibold leading-none {{ $color }}">{{ $pct }}%</span>
-                                                        <span class="text-[10px] text-gray-400 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
+                                                        <span class="text-sm font-semibold leading-none {{ $color }}">{{ $pct }}</span>
+                                                        @unless ($isAbsolute)
+                                                            <span class="text-[10px] text-gray-400 leading-none mt-0.5 tabular-nums">{{ $nFmt }}/{{ $dFmt }}</span>
+                                                        @endunless
                                                         @if ($cell['admin_edited'])
                                                             <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mt-0.5" aria-label="Diubah admin"></span>
                                                         @endif
@@ -458,7 +468,7 @@
                                     <td class="px-3 py-2 text-center align-middle border-r border-gray-200 bg-primary-50/40">
                                         @if ($row['akumulasi_capaian'] !== null)
                                             @php
-                                                $af = rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, '.', ''), '0'), '.');
+                                                $af = $row['akumulasi_label'] ?? rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, '.', ''), '0'), '.').'%';
                                                 $ac = match($row['akumulasi_status']) {
                                                     'Tercapai'       => 'text-success-600',
                                                     'Tidak Tercapai' => 'text-danger-600',
@@ -466,10 +476,12 @@
                                                 };
                                             @endphp
                                             <div class="flex flex-col items-center gap-0.5">
-                                                <span class="text-base font-bold {{ $ac }}">{{ $af }}%</span>
-                                                <span class="text-[10px] text-gray-400 tabular-nums">
-                                                    {{ number_format($row['total_n']) }}/{{ number_format($row['total_d']) }}
-                                                </span>
+                                                <span class="text-base font-bold {{ $ac }}">{{ $af }}</span>
+                                                @unless ($row['is_absolute'] ?? false)
+                                                    <span class="text-[10px] text-gray-400 tabular-nums">
+                                                        {{ number_format($row['total_n']) }}/{{ number_format($row['total_d']) }}
+                                                    </span>
+                                                @endunless
                                             </div>
                                         @else
                                             <span class="text-gray-300">—</span>
@@ -558,10 +570,10 @@
                                 {{ $row['d'] ?? '—' }}
                             </td>
                             <td class="px-4 py-3 text-center text-gray-500 text-sm">
-                                {{ $row['target'] !== null ? ($row['target_type'] === 'maximize' ? '≥' : '≤') . $row['target'] . '%' : '—' }}
+                                {{ $row['target_label'] ?? '—' }}
                             </td>
                             <td class="px-4 py-3 text-center text-gray-700">
-                                {{ $row['capaian'] !== null ? $row['capaian'] . '%' : '—' }}
+                                {{ $row['capaian'] !== null ? ($row['capaian_label'] ?? $row['capaian'].'%') : '—' }}
                             </td>
                             <td class="px-4 py-3 text-right">
                                 <button wire:click="selectMapping({{ $row['mapping_id'] }})"
@@ -604,7 +616,7 @@
                                 Target:
                                 <span class="font-semibold text-gray-700">
                                     {{ $detail['target_type'] === 'maximize' ? '≥' : '≤' }}
-                                    {{ $detail['target'] !== null ? $detail['target'] . '%' : '—' }}
+                                    {{ $detail['target_label'] ?? '—' }}
                                 </span>
                                 &nbsp;·&nbsp;
                                 Tipe: {{ $detail['target_type'] === 'maximize' ? 'Naik' : 'Turun' }}
@@ -613,7 +625,7 @@
                         <div class="shrink-0 text-right">
                             @if ($detail['akumulasi'] !== null)
                                 <div class="text-2xl font-bold {{ $detail['akumulasi_status'] === 'Tercapai' ? 'text-emerald-600' : 'text-red-600' }}">
-                                    {{ $detail['akumulasi'] }}%
+                                    {{ $detail['akumulasi_label'] ?? $detail['akumulasi'].'%' }}
                                 </div>
                                 <div class="text-xs {{ $detail['akumulasi_status'] === 'Tercapai' ? 'text-emerald-500' : 'text-red-500' }} font-semibold mt-0.5">
                                     {{ $detail['akumulasi_status'] }}
@@ -682,7 +694,7 @@
                                             </td>
                                             <td class="px-4 py-1.5 text-center text-xs">
                                                 @if ($row['capaian'] !== null)
-                                                    {{ $row['capaian'] }}%
+                                                    {{ $row['capaian_label'] ?? $row['capaian'].'%' }}
                                                 @elseif ($row['filled'])
                                                     <span class="text-sky-500">Tanpa Pasien</span>
                                                 @else

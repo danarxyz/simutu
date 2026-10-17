@@ -193,8 +193,10 @@
                 $displayN  = $isBulanan ? ($monthData['total_n'] ?? null) : $row['total_n'];
                 $displayD  = $isBulanan ? ($monthData['total_d'] ?? null) : $row['total_d'];
                 $capaian   = $isBulanan ? ($monthData['capaian_persen'] ?? null) : $row['akumulasi_capaian'];
+                $rowSuffix = $row['satuan_suffix'] ?? '%';
                 $capaianFmt = $capaian !== null
-                    ? rtrim(rtrim(number_format($capaian, 2, ',', ''), '0'), ',') . ' %'
+                    ? (($isBulanan ? ($monthData['capaian_label'] ?? null) : ($row['akumulasi_label'] ?? null))
+                        ?? rtrim(rtrim(number_format($capaian, 2, ',', ''), '0'), ',') . $rowSuffix)
                     : '-';
                 $targetVal  = $row['target_value'] !== null ? (float) $row['target_value'] : null;
                 $isMinimize = str_contains($row['target_label'] ?? '', '≤');
@@ -261,21 +263,27 @@
             $cH = $svgH - $padT - $padB;
             $nPts = count($monthIndices);
             $xFn = fn($idx) => $padL + ($nPts > 1 ? ($idx / ($nPts - 1)) * $cW : $cW / 2);
-            $yFn = fn($v) => $padT + $cH - (min(max($v, 0), 100) / 100) * $cH;
+            $chartSuffix = $row['satuan_suffix'] ?? '%';
             $chartPts = [];
             foreach ($monthIndices as $idx => $m) {
                 $b = $row['data_bulanan'][$m] ?? null;
                 $chartPts[$idx] = ($b && $b['capaian_persen'] !== null) ? (float)$b['capaian_persen'] : null;
             }
+            $targetV = $row['target_value'];
+            // Indikator hitungan tidak berplafon 100, jadi skala Y harus ikut data;
+            // skala tetap 0-100 membuat grafiknya menempel di garis dasar.
+            $yMax = ($row['is_absolute'] ?? false)
+                ? max(1, ceil(max(array_merge([(float)($targetV ?? 0)], array_map(fn($v) => (float)$v, array_filter($chartPts, fn($v) => $v !== null))) ?: [1]) * 1.2))
+                : 100;
+            $yFn = fn($v) => $padT + $cH - (min(max($v, 0), $yMax) / $yMax) * $cH;
             $segs = []; $seg = [];
             foreach ($chartPts as $idx => $v) {
                 if ($v !== null) { $seg[] = [$xFn($idx), $yFn($v), $v]; }
                 else { if ($seg) { $segs[] = $seg; $seg = []; } }
             }
             if ($seg) $segs[] = $seg;
-            $targetV = $row['target_value'];
-            $targetPx = $targetV !== null ? $yFn(min((float)$targetV, 100)) : null;
-            $yTicks = [0, 25, 50, 75, 100];
+            $targetPx = $targetV !== null ? $yFn(min((float)$targetV, $yMax)) : null;
+            $yTicks = array_map(fn($f) => round($yMax * $f, 2), [0, 0.25, 0.5, 0.75, 1]);
         @endphp
         <svg xmlns="http://www.w3.org/2000/svg" width="{{ $svgW }}" height="{{ $svgH }}" class="svg-chart" style="border:1px solid #e5e7eb; border-radius:3px;">
             <rect width="{{ $svgW }}" height="{{ $svgH }}" fill="white"/>
@@ -283,7 +291,7 @@
             @foreach($yTicks as $tick)
                 @php $ty = $yFn($tick); @endphp
                 <line x1="{{ $padL }}" y1="{{ $ty }}" x2="{{ $padL + $cW }}" y2="{{ $ty }}" stroke="#e5e7eb" stroke-width="1"/>
-                <text x="{{ $padL - 5 }}" y="{{ $ty + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#6b7280" text-anchor="end">{{ $tick }}%</text>
+                <text x="{{ $padL - 5 }}" y="{{ $ty + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#6b7280" text-anchor="end">{{ rtrim(rtrim(number_format($tick, 2, '.', ''), '0'), '.') }}{{ $chartSuffix }}</text>
             @endforeach
             {{-- Axes --}}
             <line x1="{{ $padL }}" y1="{{ $padT }}" x2="{{ $padL }}" y2="{{ $padT + $cH }}" stroke="#d1d5db" stroke-width="1.5"/>
@@ -323,7 +331,7 @@
             @foreach($segs as $s)
                 @foreach($s as $p)
                     @php
-                        $pLabel  = rtrim(rtrim(number_format($p[2], 2, ',', ''), '0'), ',') . '%';
+                        $pLabel  = rtrim(rtrim(number_format($p[2], 2, ',', ''), '0'), ',') . $chartSuffix;
                         $pTVal   = $targetV !== null ? (float)$targetV : null;
                         $pIsMin  = str_contains($row['target_label'] ?? '', '≤');
                         $pMissed = $pTVal !== null && ($pIsMin ? $p[2] > $pTVal : $p[2] < $pTVal);
@@ -343,7 +351,7 @@
                 <circle cx="400" cy="{{ $legY }}" r="4.5" fill="#d97706" stroke="white" stroke-width="1.5"/>
                 <text x="416" y="{{ $legY + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#374151">Capaian</text>
                 <line x1="490" y1="{{ $legY }}" x2="510" y2="{{ $legY }}" stroke="#1e3a5f" stroke-width="2" stroke-dasharray="5,3"/>
-                <text x="516" y="{{ $legY + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#374151">Target ({{ $row['target_value'] }}%)</text>
+                <text x="516" y="{{ $legY + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#374151">{{ $row['target_label'] ?? 'Target' }}</text>
             @else
                 {{-- Satu item: Capaian saja, centered --}}
                 <line x1="470" y1="{{ $legY }}" x2="490" y2="{{ $legY }}" stroke="#d97706" stroke-width="2.5"/>
@@ -378,7 +386,7 @@
                     <td class="row-total">{{ rtrim(rtrim(number_format($row['total_d'], 2, '.', ''), '0'), '.') }}</td>
                 </tr>
                 <tr>
-                    <td class="row-label">%</td>
+                    <td class="row-label">{{ ($row['is_absolute'] ?? false) ? 'Hasil' : '%' }}</td>
                     @foreach($monthIndices as $m)
                     @php
                         $b        = $row['data_bulanan'][$m] ?? null;
@@ -389,7 +397,7 @@
                     @endphp
                     <td @if($bMissed) style="background:#fee2e2;color:#dc2626;font-weight:bold;" @endif>
                         @if($bVal !== null)
-                            {{ rtrim(rtrim(number_format($bVal, 2, ',', ''), '0'), ',') }}%
+                            {{ $b['capaian_label'] ?? rtrim(rtrim(number_format($bVal, 2, ',', ''), '0'), ',').$chartSuffix }}
                         @else
                             <span style="color:#aaa">-</span>
                         @endif
@@ -401,7 +409,7 @@
                     @endphp
                     <td class="row-total" @if($akkMissed) style="background:#fee2e2;color:#dc2626;font-weight:bold;" @endif>
                         @if($akkVal !== null)
-                            {{ rtrim(rtrim(number_format($akkVal, 2, ',', ''), '0'), ',') }}%
+                            {{ $row['akumulasi_label'] ?? rtrim(rtrim(number_format($akkVal, 2, ',', ''), '0'), ',').$chartSuffix }}
                         @else -
                         @endif
                     </td>
@@ -422,7 +430,7 @@
             @foreach($row['pdsa_quarters'] as $qData)
             @php
                 $pdsa       = $qData['pdsa'];
-                $qCapFmt    = rtrim(rtrim(number_format($qData['capaian_quarter'], 2, ',', ''), '0'), ',').'%';
+                $qCapFmt    = $qData['capaian_quarter_label'] ?? rtrim(rtrim(number_format($qData['capaian_quarter'], 2, ',', ''), '0'), ',').$chartSuffix;
                 $pdsaFields = [
                     'Plan'   => $pdsa?->plan,
                     'Do'     => $pdsa?->do_description,
@@ -468,8 +476,19 @@
         $bBarH = 14; $bBarGap = 5; $bGroupH = $bBarH * 2 + $bBarGap + 18;
         $bCW = $bW - $bPadL - $bPadR;
         $bH  = $bPadT + $bPadB + count($tableData) * $bGroupH;
-        $bXFn = fn($v) => $v !== null ? round(min((float)$v / 100, 1) * $bCW, 2) : 0;
-        $bTicks = [0, 25, 50, 75, 100];
+        // Sumbu bersama harus mengikuti nilai terbesar: indikator hitungan
+        // tidak berplafon 100, jadi skala tetap akan memotong batangnya.
+        $bSuffixes = array_map(fn($r) => $r['satuan_suffix'] ?? '%', $tableData);
+        $bAxisSuffix = count(array_unique($bSuffixes)) === 1 ? reset($bSuffixes) : '';
+        $bValues = [];
+        foreach ($tableData as $r) {
+            if ($r['target_value'] !== null) $bValues[] = (float) $r['target_value'];
+            if ($r['akumulasi_capaian'] !== null) $bValues[] = (float) $r['akumulasi_capaian'];
+        }
+        $bMax = max(1.0, $bValues ? max($bValues) : 1.0);
+        $bMax = count(array_unique($bSuffixes)) === 1 && $bAxisSuffix === '%' ? max(100.0, $bMax) : $bMax;
+        $bXFn = fn($v) => $v !== null ? round(min((float)$v / $bMax, 1) * $bCW, 2) : 0;
+        $bTicks = array_map(fn($f) => round($bMax * $f, 2), [0, 0.25, 0.5, 0.75, 1]);
     @endphp
     <svg xmlns="http://www.w3.org/2000/svg" width="{{ $bW }}" height="{{ $bH }}" class="bar-svg">
         <rect width="{{ $bW }}" height="{{ $bH }}" fill="white"/>
@@ -482,7 +501,7 @@
         @foreach($bTicks as $tick)
             @php $bx = $bPadL + $bXFn($tick); @endphp
             <line x1="{{ $bx }}" y1="{{ $bPadT }}" x2="{{ $bx }}" y2="{{ $bH - $bPadB }}" stroke="#e5e7eb" stroke-width="1"/>
-            <text x="{{ $bx }}" y="{{ $bH - $bPadB + 14 }}" font-size="10" font-family="Times New Roman,serif" fill="#888" text-anchor="middle">{{ $tick }}%</text>
+            <text x="{{ $bx }}" y="{{ $bH - $bPadB + 14 }}" font-size="10" font-family="Times New Roman,serif" fill="#888" text-anchor="middle">{{ rtrim(rtrim(number_format($tick, 2, '.', ''), '0'), '.') }}{{ $bAxisSuffix }}</text>
         @endforeach
         {{-- X axis line --}}
         <line x1="{{ $bPadL }}" y1="{{ $bH - $bPadB }}" x2="{{ $bPadL + $bCW }}" y2="{{ $bH - $bPadB }}" stroke="#ccc" stroke-width="1"/>
@@ -493,16 +512,16 @@
                 $tw = $bXFn($brow['target_value']);
                 $cw = $bXFn($brow['akumulasi_capaian']);
                 $label = mb_strlen($brow['judul']) > 30 ? mb_substr($brow['judul'], 0, 28).'…' : $brow['judul'];
-                $capaianFmt = $brow['akumulasi_capaian'] !== null
-                    ? rtrim(rtrim(number_format($brow['akumulasi_capaian'], 2, '.', ''), '0'), '.').'%'
-                    : '-';
+                $capaianFmt = $brow['akumulasi_label'] ?? ($brow['akumulasi_capaian'] !== null
+                    ? rtrim(rtrim(number_format($brow['akumulasi_capaian'], 2, '.', ''), '0'), '.').($brow['satuan_suffix'] ?? '%')
+                    : '-');
             @endphp
             {{-- Y label --}}
             <text x="{{ $bPadL - 5 }}" y="{{ $gy + $bBarH - 1 }}" font-size="11" font-family="Times New Roman,serif" fill="#333" text-anchor="end">{{ $label }}</text>
             {{-- Target bar --}}
             <rect x="{{ $bPadL }}" y="{{ $gy }}" width="{{ $tw }}" height="{{ $bBarH }}" fill="#1e3a5f" rx="2"/>
             @if($brow['target_value'] !== null)
-                <text x="{{ $bPadL + $tw + 4 }}" y="{{ $gy + $bBarH - 2 }}" font-size="10" font-family="Times New Roman,serif" fill="#1e3a5f">{{ $brow['target_value'] }}%</text>
+                <text x="{{ $bPadL + $tw + 4 }}" y="{{ $gy + $bBarH - 2 }}" font-size="10" font-family="Times New Roman,serif" fill="#1e3a5f">{{ rtrim(rtrim(number_format((float) $brow['target_value'], 2, '.', ''), '0'), '.') }}{{ $brow['satuan_suffix'] ?? '%' }}</text>
             @endif
             {{-- Capaian bar --}}
             <rect x="{{ $bPadL }}" y="{{ $gy + $bBarH + $bBarGap }}" width="{{ $cw }}" height="{{ $bBarH }}" fill="#d97706" rx="2"/>
@@ -530,9 +549,9 @@
             @foreach($tableData as $i => $row)
             @php
                 $s3Val     = $row['akumulasi_capaian'];
-                $s3Fmt     = $s3Val !== null
-                    ? rtrim(rtrim(number_format($s3Val, 2, ',', ''), '0'), ',') . '%'
-                    : '-';
+                $s3Fmt     = $row['akumulasi_label'] ?? ($s3Val !== null
+                    ? rtrim(rtrim(number_format($s3Val, 2, ',', ''), '0'), ',') . ($row['satuan_suffix'] ?? '%')
+                    : '-');
                 $s3TVal    = $row['target_value'] !== null ? (float)$row['target_value'] : null;
                 $s3Min     = str_contains($row['target_label'] ?? '', '≤');
                 $s3Missed  = $s3Val !== null && $s3TVal !== null && ($s3Min ? $s3Val > $s3TVal : $s3Val < $s3TVal);
