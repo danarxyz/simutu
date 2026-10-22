@@ -41,6 +41,13 @@
              kalau ada pemanggilan yang lolos. -->
         <env name="REDIS_DB" value="14"/>
         <env name="REDIS_CACHE_DB" value="15"/>
+        <!-- SSO karyawan mati secara bawaan. Kalau hidup, /login memantul ke
+             portal SDM dan setiap test jalur password gagal dengan pesan
+             snapshot Livewire yang tidak menyinggung SSO sama sekali. Test SSO
+             menyalakannya sendiri lewat config() di setUp. force dipakai karena
+             .env pengembang memang berisi kredensial SDM yang berfungsi. -->
+        <env name="SDM_API_URL" value="" force="true"/>
+        <env name="SDM_API_CLIENT_KEY" value="" force="true"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

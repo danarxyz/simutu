@@ -32,7 +32,11 @@ class ResetPasswordAction extends Action
                 ? "Password sementara akan dikirim ke WhatsApp {$record->name} (+{$record->phone_number}). Anda tidak akan menyimpan password baru pengguna."
                 : 'Pengguna tidak memiliki nomor WhatsApp. Password sementara akan ditampilkan sekali di notifikasi ini.')
             ->modalSubmitActionLabel('Kirim Password Sementara')
-            ->visible(fn (): bool => Auth::user()?->hasRole('admin') ?? false)
+            // Disembunyikan untuk akun tertaut SDM: jalur password menolak akun
+            // tertaut, jadi tombol ini hanya akan mengirim WhatsApp berisi
+            // password sementara yang pasti gagal dipakai, dan penggunanya
+            // menyimpulkan sistemnya rusak. Password akun tertaut diurus SDM.
+            ->visible(fn (User $record): bool => (Auth::user()?->hasRole('admin') ?? false) && ! $record->isLinkedToSdm())
             ->action(function (User $record): void {
                 /** @var User $admin */
                 $admin = Auth::user();

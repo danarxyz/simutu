@@ -145,10 +145,33 @@ class EditUser extends EditRecord
 
     protected function afterSave(): void
     {
+        // Sisa status jalur password dibereskan saat akun ditautkan. Akun yang
+        // dulu dikunci atau dipaksa ganti password tetap menyimpan flagnya, dan
+        // setelah tertaut flag itu tidak bisa diselesaikan siapa pun:
+        // penggunanya tidak pernah tahu password lamanya, dan admin pun tidak.
+        // Yang tertinggal adalah akun tertaut yang ditolak masuk tanpa sebab
+        // yang terlihat di layar. forceFill dipakai karena kolom-kolom ini
+        // sengaja tidak fillable.
+        // Disimpan sebelum save apa pun di bawah: wasChanged() ikut berubah
+        // setiap kali record disimpan lagi.
+        $tautanBerubah = $this->record->wasChanged('sdm_user_id');
+
+        if ($tautanBerubah && $this->record->isLinkedToSdm()) {
+            $this->record->forceFill([
+                'password_change_required' => false,
+                'temp_password_set_at' => null,
+                'temp_password_expires_at' => null,
+                'failed_login_attempts' => 0,
+                'lock_type' => null,
+                'locked_at' => null,
+                'lock_expires_at' => null,
+            ])->save();
+        }
+
         // Akun yang dibuat lewat tautan SDM tidak punya password yang diketahui
         // siapa pun. Melepas tautannya berarti akun itu kehilangan satu-satunya
         // cara masuk, dan di sisi pengguna gejalanya hanya "password saya salah".
-        if ($this->record->wasChanged('sdm_user_id') && ! $this->record->isLinkedToSdm()) {
+        if ($tautanBerubah && ! $this->record->isLinkedToSdm()) {
             Notification::make()
                 ->title('Tautan SSO dilepas')
                 ->body('Pengguna ini tidak bisa lagi masuk lewat SSO karyawan. Jalankan Reset Password agar dia punya cara masuk.')

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auth;
 
+use App\Filament\Pages\Auth\Login;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class SdmLoginTest extends TestCase
@@ -185,13 +190,102 @@ class SdmLoginTest extends TestCase
             ->assertRedirectContains('http://sdm.public.test/sso/logout');
     }
 
-    public function test_login_page_offers_sso_only_when_configured(): void
+    public function test_login_page_goes_straight_to_sdm(): void
     {
-        $this->get('/login')->assertSee('Masuk dengan akun karyawan');
+        // Tidak ada layar perantara: akun SIMUTU adalah pegawai SDM yang sudah
+        // didaftarkan, jadi menyodorkan pilihan hanya menyuruh orang memilih
+        // yang bukan miliknya.
+        $this->get('/login')->assertRedirect(route('sdm.redirect'));
+    }
 
+    public function test_login_form_still_shows_when_sso_is_off(): void
+    {
         config(['services.sdm.client_key' => '']);
 
-        $this->get('/login')->assertDontSee('Masuk dengan akun karyawan');
+        $this->get('/login')
+            ->assertOk()
+            ->assertDontSee('Masuk dengan akun karyawan');
+    }
+
+    public function test_local_query_reveals_the_password_form(): void
+    {
+        // Jalan keluar untuk akun yang tidak ada di SDM. Tanpa ini, SDM yang
+        // mati berarti tidak ada seorang pun bisa masuk.
+        $this->get('/login?lokal=1')
+            ->assertOk()
+            ->assertSee('Masuk dengan akun karyawan');
+    }
+
+    public function test_failed_sso_shows_its_message_instead_of_bouncing_back(): void
+    {
+        // Memantulkan ke SDM lagi hanya menghasilkan putaran redirect tanpa
+        // ujung, dan pesan kegagalannya tidak pernah terbaca.
+        $this->linkedUser(329, 'admin');
+
+        Http::fake(fn () => throw new ConnectionException('SDM mati'));
+
+        $this->withState('s')
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => 's']))
+            ->assertRedirect('/login');
+
+        $this->followingRedirects()
+            ->withState('s')
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => 's']))
+            ->assertOk()
+            ->assertSee('Login lewat SSO karyawan gagal');
+    }
+
+    public function test_linked_account_is_sent_back_to_sso_instead_of_failing_password(): void
+    {
+        // Password akun tertaut acak dan tidak pernah diberitahukan. Dinyatakan
+        // salah password berarti setiap percobaan jujur terhitung gagal dan
+        // akhirnya mengunci akun yang sebenarnya tidak punya masalah.
+        $user = $this->linkedUser(330, 'admin');
+
+        $this->localLoginForm()
+            ->set('data.username', $user->username)
+            ->set('data.password', 'apa-saja')
+            ->call('authenticate')
+            ->assertHasErrors('auth');
+
+        $this->assertGuest();
+        $this->assertSame(0, $user->fresh()->failed_login_attempts);
+    }
+
+    public function test_unlinked_account_can_still_log_in_with_password(): void
+    {
+        $user = User::factory()->create(['password' => Hash::make('rahasia123')]);
+        $user->syncRoles(['admin']);
+
+        $this->localLoginForm()
+            ->set('data.username', $user->username)
+            ->set('data.password', 'rahasia123')
+            ->call('authenticate')
+            ->assertHasNoErrors();
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_linked_account_is_never_forced_to_change_password(): void
+    {
+        // Halaman ganti password meminta password saat ini, yang untuk akun
+        // tertaut tidak pernah diketahui siapa pun. Dipaksa ke sana berarti
+        // terjebak di layar yang tidak bisa diselesaikan.
+        $user = $this->linkedUser(331, 'admin');
+        $user->forceFill(['password_change_required' => true])->save();
+
+        $this->assertFalse($user->fresh()->requiresPasswordChange());
+    }
+
+    /**
+     * Form username + password hanya ada di jalur `?lokal=1`; tanpa itu
+     * mount() memantulkan ke SDM dan komponennya tidak pernah dirender.
+     */
+    private function localLoginForm(): Testable
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        return Livewire::withQueryParams(['lokal' => '1'])->test(Login::class);
     }
 
     private function linkedUser(int $sdmUserId, string $role): User
