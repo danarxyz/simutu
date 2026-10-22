@@ -10,6 +10,7 @@ use App\Services\UnitAssignmentService;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Support\Enums\Width;
+use Illuminate\Support\Str;
 
 class CreateUser extends CreateRecord
 {
@@ -36,7 +37,17 @@ class CreateUser extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        $data['auth_provider'] = 'local';
+        $linkedToSdm = filled($data['sdm_user_id'] ?? null);
+
+        $data['auth_provider'] = $linkedToSdm ? 'sdm' : 'local';
+
+        // Kolom password NOT NULL dan form akun tertaut tidak menampilkannya.
+        // Diisi nilai acak yang tidak pernah diberitahukan ke siapa pun: akun
+        // ini masuk lewat SSO. Acak, bukan kosong, supaya tidak ada password
+        // yang bisa ditebak.
+        if ($linkedToSdm) {
+            $data['password'] = Str::random(40);
+        }
 
         return $data;
     }

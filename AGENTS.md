@@ -52,6 +52,21 @@ Notable: `brianium/paratest` is installed but nothing wires `--parallel`; the su
 - Panel access is decided in `User::canAccessPanel()` (app/Models/User.php:80). `FilamentAuthenticate` redirects wrong-panel users to that panel's login, which renders a "wrong panel" state instead of a 403. `LoginResponse` routes by role and force-redirects to `/{panel}/change-password` when `password_change_required`.
 - The role list is exactly: `admin`, `manajemen`, `pengisi_data_unit`, `penanggungjawab_unit` (`RolesAndPermissionsSeeder`). `manajemen` was renamed from `direktur`; older docs may still say `direktur`.
 
+### SSO karyawan (Sistem SDM)
+Second way in, next to username + password. `SdmDirectory` talks to the SDM portal's API v2 (`POST /api/v2/sso/exchange`, `GET /api/v2/employees`), authenticated with a server-side `X-Client-Key` header. Two base URLs on purpose: `SDM_API_URL` is server to server (container name), `SDM_PUBLIC_URL` is where the employee's browser is sent. Empty `SDM_API_URL` or `SDM_API_CLIENT_KEY` disables the whole thing, and local login keeps working — which is the point: if SDM is down, admins must still get in.
+
+`SdmLoginController` redirects to `{SDM}/sso/authorize`, then matches the `state` it stored in the session with `pull()` on callback. SDM echoes `state` back **without checking it**, so that comparison is the only CSRF protection on this flow; never drop it, and never stop using `pull()`.
+
+**Passing SSO is not permission to enter SIMUTU.** Not every hospital employee manages quality indicators. The callback only looks up `users.sdm_user_id` (nullable, unique) and never creates an account. An employee with no link lands on `/auth/sdm/tanpa-akses`, a real page naming them and pointing at the admin's WhatsApp — not a red message on the login form, which would read as "my password is wrong" when the password was fine. "Not linked yet", "linked but deactivated" and "locked" stay three distinguishable states because the admin action each needs is different.
+
+Linking is done by admins in the user form (`UserResource` section 1). Picking an employee refetches the profile from SDM rather than trusting the browser, and fills only the fields the admin left blank. Role, unit assignment, and jabatan TTD are never taken from SDM: SDM hierarchy is employment rank, not a quality role. Employees already linked to another account are hidden from the picker instead of being rejected after save, because `unique sdm_user_id` fails with a database message that explains nothing.
+
+Accounts created through a link get a random 40-char password nobody is ever told (`users.password` is NOT NULL) and `auth_provider = 'sdm'`. So unlinking one strands it with no way in, and the form warns to run Reset Password. "Paksa Ganti Password" is hidden for linked accounts for the same reason: that form asks for a current password the user never knew.
+
+Logout chains to `{SDM}/sso/logout` for everyone, not just linked users — by the time `LogoutResponse` runs Filament has already killed the session, so there is no identity left to branch on. Without the chain the SDM session survives and the SSO button walks straight back in, which on a shared unit PC means logout did not log anyone out.
+
+Full setup, portal registration, and operational notes: `docs/sso-karyawan.md`. The upstream contract lives in the `sistem-sdm` repo at `docs/API_V2_AUTH.md`.
+
 ### Data model chain
 ```
 Book (year, status draft|active|archived)
@@ -136,7 +151,7 @@ That wrapper is also why the three PHP services set `init: true` in the `x-php` 
 
 **Fail-closed states must stay distinguishable.** "Not configured yet" and "legitimately locked" must never render the same, and a dead-end button (one that opens a form with no selectable options) is a bug, not a cosmetic issue.
 
-**Login is by `username`, never email.** Auth must go through `Auth::attempt()` / the Filament guard, never `Hash::check()` directly (ADR-017). Rate limit is 5 attempts → 600s lock, bypassable only via `DISABLE_RATE_LIMIT=true` in dev. `AuthLockService` handles soft (temporary) vs hard (permanent) locks. `users.password` is **not** nullable any more (migration `2026_06_10_183543`), despite what older notes say; `auth_provider` still defaults to `local`.
+**Login is by `username`, never email.** Auth must go through `Auth::attempt()` / the Filament guard, never `Hash::check()` directly (ADR-017). Rate limit is 5 attempts → 600s lock, bypassable only via `DISABLE_RATE_LIMIT=true` in dev. `AuthLockService` handles soft (temporary) vs hard (permanent) locks. `users.password` is **not** nullable any more (migration `2026_06_10_183543`), despite what older notes say. `auth_provider` defaults to `local` and is `sdm` for accounts linked to the employee portal; it is a label for humans, not a branch in auth code — the thing that actually decides whether SSO works is `users.sdm_user_id`.
 
 **Sessions last 14 days** (`SESSION_LIFETIME=20160`), so tapping a push reminder does not land on a login screen. Filament's "remember me" is deliberately unused: Laravel writes that cookie with `forever()` (~5 years) and ignores `session.lifetime`, so the 14-day bound would not actually hold. `AuthenticateSession` is registered on both panels, which is what makes a password change invalidate the other devices — keep it there. The idle-timeout modal (`components/session-timeout`) derives its countdown from `config('session.lifetime')` and needs no separate update.
 

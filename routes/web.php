@@ -4,6 +4,7 @@ use App\Enums\SettingKey;
 use App\Filament\Admin\Pages\FiguraMutu as FiguraMutuPage;
 use App\Filament\Pages\Auth\Login;
 use App\Http\Controllers\Admin\KamusDocumentController;
+use App\Http\Controllers\Auth\SdmLoginController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\WaWebhookController;
 use App\Livewire\ExportPreview;
@@ -50,6 +51,23 @@ Route::get('/health', function () {
 Route::get('/login', Login::class)
     ->middleware(['panel:admin', DispatchServingFilamentEvent::class])
     ->name('login');
+
+// Login lewat SSO karyawan (Sistem SDM). Password diketik di SDM, bukan di sini.
+// Throttle: alur ini memanggil SDM tiap kali, jadi tidak boleh dipakai
+// membanjiri portal dari satu IP.
+Route::middleware('guest')->group(function () {
+    Route::get('auth/sdm/redirect', [SdmLoginController::class, 'redirect'])
+        ->middleware('throttle:10,1')
+        ->name('sdm.redirect');
+
+    Route::get('auth/sdm/callback', [SdmLoginController::class, 'callback'])
+        ->middleware('throttle:10,1')
+        ->name('sdm.callback');
+
+    // Pegawai SDM yang belum punya akun SIMUTU mendarat di sini.
+    Route::get('auth/sdm/tanpa-akses', [SdmLoginController::class, 'noAccess'])
+        ->name('sdm.no-access');
+});
 
 Route::get('/', function () {
     if (! Auth::check()) {

@@ -30,7 +30,11 @@ class ForcePasswordChangeAction extends Action
             ->modalHeading('Paksa Ganti Password')
             ->modalDescription('Pengguna akan diminta mengganti password saat login berikutnya. Password saat ini tetap berlaku untuk login.')
             ->modalSubmitActionLabel('Paksa Ganti')
-            ->visible(fn (): bool => Auth::user()?->hasRole('admin') ?? false)
+            // Disembunyikan untuk akun yang masuk lewat SSO karyawan: password
+            // lokalnya tidak dipakai, dan halaman ganti password meminta password
+            // saat ini yang tidak pernah diketahui penggunanya. Tombol ini akan
+            // membuka form yang tidak bisa diselesaikan siapa pun.
+            ->visible(fn (User $record): bool => (Auth::user()?->hasRole('admin') ?? false) && ! $record->isLinkedToSdm())
             ->action(function (User $record): void {
                 /** @var User $admin */
                 $admin = Auth::user();

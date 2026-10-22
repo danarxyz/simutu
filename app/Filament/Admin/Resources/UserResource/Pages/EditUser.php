@@ -134,8 +134,29 @@ class EditUser extends EditRecord
         ];
     }
 
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        if (array_key_exists('sdm_user_id', $data)) {
+            $data['auth_provider'] = filled($data['sdm_user_id']) ? 'sdm' : 'local';
+        }
+
+        return $data;
+    }
+
     protected function afterSave(): void
     {
+        // Akun yang dibuat lewat tautan SDM tidak punya password yang diketahui
+        // siapa pun. Melepas tautannya berarti akun itu kehilangan satu-satunya
+        // cara masuk, dan di sisi pengguna gejalanya hanya "password saya salah".
+        if ($this->record->wasChanged('sdm_user_id') && ! $this->record->isLinkedToSdm()) {
+            Notification::make()
+                ->title('Tautan SSO dilepas')
+                ->body('Pengguna ini tidak bisa lagi masuk lewat SSO karyawan. Jalankan Reset Password agar dia punya cara masuk.')
+                ->warning()
+                ->persistent()
+                ->send();
+        }
+
         if (array_key_exists('roles', $this->data)) {
             $this->record->syncRoles(array_filter([$this->data['roles'] ?? null]));
         }

@@ -370,6 +370,23 @@ case "$wa" in
     *)      warn 'Status WhatsApp tidak dapat dibaca' ;;
 esac
 
+# SSO karyawan sengaja tidak menghalangi deploy: login username + password
+# tetap jalan tanpanya. Tapi kalau key atau izin directory salah, satu-satunya
+# gejalanya adalah tombolnya hilang dari halaman login. Tidak ada error di mana
+# pun, dan tidak ada yang menghubungkannya dengan deploy ini.
+sso="$("${COMPOSE[@]}" exec -T app php artisan tinker --execute='
+    $s = app(App\Services\SdmDirectory::class);
+    if (! $s->isEnabled()) { echo "MATI"; return; }
+    try { $s->search("bu"); echo "OK"; } catch (\Throwable $e) { echo "GAGAL ", $e->getMessage(); }
+' 2>/dev/null | tail -1 | tr -d '\r' || true)"
+case "$sso" in
+    *OK*)    ok 'SSO karyawan terhubung ke Sistem SDM' ;;
+    *MATI*)  warn 'SSO karyawan tidak aktif (SDM_API_URL atau SDM_API_CLIENT_KEY kosong)' ;;
+    *GAGAL*) warn "SSO karyawan tidak dapat menghubungi SDM: ${sso#*GAGAL }"
+             warn '  Periksa SDM_API_CLIENT_KEY dan izin "directory" entri "simutu" di portal SDM.' ;;
+    *)       warn 'Status SSO karyawan tidak dapat dibaca' ;;
+esac
+
 # ─────────────────────────────────────────────────────────────────
 # 6. Ringkasan
 # ─────────────────────────────────────────────────────────────────

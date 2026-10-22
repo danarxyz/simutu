@@ -1,0 +1,242 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Auth;
+
+use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class SdmLoginTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected bool $seed = true;
+
+    protected string $seeder = RolesAndPermissionsSeeder::class;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.sdm.url' => 'http://sdm.test',
+            'services.sdm.public_url' => 'http://sdm.public.test',
+            'services.sdm.client_key' => 'test-key',
+            'services.sdm.client_name' => 'simutu',
+        ]);
+    }
+
+    public function test_redirect_sends_employee_to_sdm_login_page(): void
+    {
+        $response = $this->get(route('sdm.redirect'));
+
+        // Browser diarahkan ke alamat publik SDM, bukan nama container yang
+        // hanya bisa diresolusi antar container.
+        $response->assertRedirectContains('http://sdm.public.test/sso/authorize');
+        $response->assertRedirectContains('client=simutu');
+        $response->assertRedirectContains(urlencode(route('sdm.callback')));
+
+        $this->assertNotEmpty(session('sdm.state'));
+    }
+
+    public function test_redirect_is_unavailable_when_sso_not_configured(): void
+    {
+        config(['services.sdm.client_key' => '']);
+
+        $this->get(route('sdm.redirect'))->assertStatus(503);
+    }
+
+    public function test_linked_user_is_logged_in_and_lands_on_its_panel(): void
+    {
+        $user = $this->linkedUser(321, 'pengisi_data_unit');
+
+        $this->fakeExchange($this->profile(['id' => 321]));
+
+        $this->withState('abc123')
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => 'abc123']))
+            ->assertRedirect('/unit');
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotNull($user->fresh()->last_login_at);
+    }
+
+    public function test_admin_lands_on_admin_panel(): void
+    {
+        $this->linkedUser(322, 'admin');
+        $this->fakeExchange($this->profile(['id' => 322]));
+
+        $this->withState('s')
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => 's']))
+            ->assertRedirect('/admin');
+    }
+
+    public function test_employee_without_simutu_account_gets_explanation_page(): void
+    {
+        $this->fakeExchange($this->profile(['id' => 999, 'name' => 'Budi Santoso']));
+
+        $this->withState('s')
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => 's']))
+            ->assertRedirect(route('sdm.no-access'));
+
+        // Lolos SSO bukan berarti berhak masuk SIMUTU.
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+
+        // Halaman penjelasan, bukan error mentah atau pesan "password salah".
+        $page = $this->get(route('sdm.no-access'));
+        $page->assertOk();
+        $page->assertSee('Budi Santoso');
+        $page->assertSee('belum ditautkan ke akun SIMUTU', escape: false);
+    }
+
+    public function test_no_access_page_redirects_to_login_without_pending_profile(): void
+    {
+        $this->get(route('sdm.no-access'))->assertRedirect('/login');
+    }
+
+    public function test_inactive_simutu_account_is_refused(): void
+    {
+        $user = $this->linkedUser(323, 'pengisi_data_unit');
+        $user->update(['is_active' => false]);
+
+        $this->fakeExchange($this->profile(['id' => 323]));
+
+        $this->withState('s')
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => 's']))
+            ->assertRedirect('/login');
+
+        $this->assertGuest();
+    }
+
+    public function test_hard_locked_account_is_refused(): void
+    {
+        $user = $this->linkedUser(324, 'pengisi_data_unit');
+        $user->forceFill(['lock_type' => 'hard', 'locked_at' => now()])->save();
+
+        $this->fakeExchange($this->profile(['id' => 324]));
+
+        $this->withState('s')
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => 's']))
+            ->assertRedirect('/login');
+
+        $this->assertGuest();
+    }
+
+    public function test_mismatched_state_is_rejected_before_calling_sdm(): void
+    {
+        Http::fake();
+
+        $this->linkedUser(325, 'admin');
+
+        $this->withState('yang-benar')
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => 'punya-penyerang']))
+            ->assertRedirect('/login');
+
+        $this->assertGuest();
+        Http::assertNothingSent();
+    }
+
+    public function test_state_is_single_use(): void
+    {
+        $this->linkedUser(326, 'admin');
+        $this->fakeExchange($this->profile(['id' => 326]));
+
+        $this->withState('sekali');
+
+        $this->get(route('sdm.callback', ['code' => $this->code(), 'state' => 'sekali']))
+            ->assertRedirect('/admin');
+
+        $this->withoutMiddleware(PreventRequestForgery::class)
+            ->post(route('filament.admin.auth.logout'));
+
+        // State sudah dikonsumsi, jadi kode yang sama tidak bisa diputar ulang.
+        $this->get(route('sdm.callback', ['code' => $this->code(), 'state' => 'sekali']))
+            ->assertRedirect('/login');
+    }
+
+    public function test_sdm_unreachable_sends_employee_back_to_login(): void
+    {
+        $this->linkedUser(327, 'admin');
+
+        Http::fake(fn () => throw new ConnectionException('SDM mati'));
+
+        $this->withState('s')
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => 's']))
+            ->assertRedirect('/login');
+
+        $this->assertGuest();
+    }
+
+    public function test_logout_ends_the_sdm_session_too(): void
+    {
+        $user = $this->linkedUser(328, 'admin');
+
+        // Tanpa langkah ini sesi portal masih hidup: menekan "Masuk dengan akun
+        // karyawan" langsung masuk lagi tanpa password.
+        $this->actingAs($user)
+            ->withoutMiddleware(PreventRequestForgery::class)
+            ->post(route('filament.admin.auth.logout'))
+            ->assertRedirectContains('http://sdm.public.test/sso/logout');
+    }
+
+    public function test_login_page_offers_sso_only_when_configured(): void
+    {
+        $this->get('/login')->assertSee('Masuk dengan akun karyawan');
+
+        config(['services.sdm.client_key' => '']);
+
+        $this->get('/login')->assertDontSee('Masuk dengan akun karyawan');
+    }
+
+    private function linkedUser(int $sdmUserId, string $role): User
+    {
+        $user = User::factory()->create(['sdm_user_id' => $sdmUserId, 'auth_provider' => 'sdm']);
+        $user->syncRoles([$role]);
+
+        return $user;
+    }
+
+    private function withState(string $state): self
+    {
+        return $this->withSession(['sdm.state' => $state]);
+    }
+
+    private function code(): string
+    {
+        return str_repeat('a', 64);
+    }
+
+    /** @param array<string, mixed> $profile */
+    private function fakeExchange(array $profile): void
+    {
+        Http::fake([
+            'sdm.test/api/v2/sso/exchange' => Http::response(['user' => $profile]),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function profile(array $overrides = []): array
+    {
+        return array_merge([
+            'id' => 123,
+            'nip' => '22041530',
+            'username' => 'budi',
+            'name' => 'Budi Santoso',
+            'email' => 'budi@example.com',
+            'phone' => '08123456789',
+            'is_active' => true,
+            'job_title' => 'Staf Mutu',
+            'hierarchy' => ['level' => 6, 'label' => 'Staff'],
+            'unit' => ['id' => 'uuid-igd', 'name' => 'IGD', 'slug' => 'igd'],
+        ], $overrides);
+    }
+}

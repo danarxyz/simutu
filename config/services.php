@@ -44,6 +44,18 @@ return [
         'webhook_rate_limit' => env('WA_WEBHOOK_RATE_LIMIT', 60),
     ],
 
+    // Sistem SDM — sumber identitas pegawai untuk SSO karyawan.
+    // Dua URL terpisah bukan duplikasi: `url` dipakai server ke server (boleh
+    // nama container), `public_url` dipakai browser pegawai saat diarahkan ke
+    // halaman login SDM. Nama container tidak bisa diresolusi browser.
+    'sdm' => [
+        'url' => env('SDM_API_URL'),
+        'public_url' => env('SDM_PUBLIC_URL', env('SDM_API_URL')),
+        'client_key' => env('SDM_API_CLIENT_KEY'),
+        'client_name' => env('SDM_API_CLIENT_NAME', 'simutu'),
+        'timeout' => (int) env('SDM_API_TIMEOUT', 10),
+    ],
+
     'webpush' => [
         'public_key' => env('VAPID_PUBLIC_KEY'),
         'private_key' => env('VAPID_PRIVATE_KEY'),

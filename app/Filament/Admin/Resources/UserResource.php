@@ -6,6 +6,8 @@ use App\Filament\Admin\Concerns\ManajemenReadonly;
 use App\Filament\Admin\Resources\UserResource\Pages;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\SdmDirectory;
+use App\Services\SdmProfileMapper;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -17,10 +19,13 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
@@ -56,7 +61,83 @@ class UserResource extends Resource
                 // ── Kolom kiri (7/12): Identitas, Akses Akun, Kontak ──────────────
                 Grid::make(1)->schema([
 
-                    Section::make('1. Identitas Pengguna')
+                    Section::make('1. Tautan SSO Karyawan')
+                        ->description('Tautkan akun ke data pegawai di Sistem SDM agar bisa masuk lewat SSO karyawan.')
+                        ->icon('heroicon-o-identification')
+                        ->visible(fn (): bool => app(SdmDirectory::class)->isEnabled())
+                        ->schema([
+                            Select::make('sdm_user_id')
+                                ->label('Pegawai di Sistem SDM')
+                                ->helperText('Ketik minimal 2 huruf nama, NIP, atau username pegawai. Setelah dipilih, data di bawah terisi dari SDM dan password tidak perlu diisi.')
+                                ->placeholder('Cari pegawai...')
+                                ->searchable()
+                                ->live()
+                                ->getSearchResultsUsing(function (string $search, ?User $record): array {
+                                    $taken = app(SdmProfileMapper::class)->takenSdmUserIds($record?->getKey());
+                                    $mapper = app(SdmProfileMapper::class);
+
+                                    $results = [];
+
+                                    foreach (app(SdmDirectory::class)->search(trim($search)) as $employee) {
+                                        $id = (int) ($employee['id'] ?? 0);
+
+                                        // Pegawai yang sudah dipakai akun lain disembunyikan di sini,
+                                        // bukan ditolak setelah disimpan: unique sdm_user_id akan
+                                        // gagal dengan pesan database yang tidak menjelaskan apa pun.
+                                        if ($id < 1 || in_array($id, $taken, true)) {
+                                            continue;
+                                        }
+
+                                        $results[$id] = $mapper->label($employee);
+                                    }
+
+                                    return $results;
+                                })
+                                ->getOptionLabelUsing(function ($value): ?string {
+                                    $profile = app(SdmDirectory::class)->find((int) $value);
+
+                                    return $profile === null
+                                        ? 'Pegawai SDM #'.$value.' (tidak bisa dibaca saat ini)'
+                                        : app(SdmProfileMapper::class)->label($profile);
+                                })
+                                ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                                    if (blank($state)) {
+                                        return;
+                                    }
+
+                                    // Profil diambil ulang dari SDM, bukan dipercaya dari kiriman
+                                    // browser: tanpa ini nama dan NIP pegawai bisa dipalsukan dari
+                                    // sisi klien lalu tersimpan sebagai akun SIMUTU.
+                                    $profile = app(SdmDirectory::class)->find((int) $state);
+
+                                    if ($profile === null) {
+                                        Notification::make()
+                                            ->title('Data pegawai tidak bisa diambil')
+                                            ->body('Sistem SDM tidak menjawab. Isi data secara manual atau coba lagi nanti.')
+                                            ->warning()
+                                            ->send();
+
+                                        return;
+                                    }
+
+                                    // Isian yang sudah diketik admin tidak ditimpa: hanya kolom
+                                    // kosong yang diisi dari SDM. Admin bisa punya alasan menulis
+                                    // nama atau nomor yang berbeda dari data kepegawaian.
+                                    foreach (app(SdmProfileMapper::class)->toFormData($profile) as $field => $value) {
+                                        if ($field === 'sdm_user_id' || blank($value) || filled($get($field))) {
+                                            continue;
+                                        }
+
+                                        $set($field, $value);
+                                    }
+                                }),
+
+                            Callout::make('Password tidak diperlukan untuk akun yang ditautkan: pegawai mengetik passwordnya di halaman Sistem SDM, bukan di SIMUTU.')
+                                ->info()
+                                ->visible(fn (Get $get): bool => filled($get('sdm_user_id'))),
+                        ]),
+
+                    Section::make('2. Identitas Pengguna')
                         ->description('Informasi dasar akun pengguna.')
                         ->icon('heroicon-o-user')
                         ->schema([
@@ -95,10 +176,14 @@ class UserResource extends Resource
                             ]),
                         ]),
 
-                    Section::make('2. Akses Akun')
+                    // Disembunyikan saat akun ditautkan ke SDM: pegawai mengetik
+                    // passwordnya di halaman SDM, jadi kolom di sini hanya password
+                    // kedua yang tidak pernah dipakai siapa pun.
+                    Section::make('3. Akses Akun')
                         ->description('Atur kredensial untuk masuk ke sistem.')
                         ->icon('heroicon-o-lock-closed')
                         ->visibleOn('create')
+                        ->hidden(fn (Get $get): bool => filled($get('sdm_user_id')))
                         ->schema([
                             Grid::make(2)->schema([
                                 TextInput::make('password')
@@ -123,7 +208,7 @@ class UserResource extends Resource
                             ]),
                         ]),
 
-                    Section::make('3. Kontak')
+                    Section::make('4. Kontak')
                         ->description('Informasi kontak pengguna.')
                         ->icon('heroicon-o-phone')
                         ->schema([
@@ -155,7 +240,7 @@ class UserResource extends Resource
                 // ── Kolom kanan (5/12): Hak Akses, Penugasan Unit, Tanda Tangan ──
                 Grid::make(1)->schema([
 
-                    Section::make('4. Hak Akses')
+                    Section::make('5. Hak Akses')
                         ->description('Tentukan peran dan hak akses pengguna.')
                         ->icon('heroicon-o-shield-check')
                         ->schema([
@@ -180,7 +265,7 @@ class UserResource extends Resource
                                 ->visibleOn('create'),
                         ]),
 
-                    Section::make('5. Penugasan Unit')
+                    Section::make('6. Penugasan Unit')
                         ->description('Tambah unit yang dapat diakses pengguna.')
                         ->icon('heroicon-o-building-office')
                         ->schema([
@@ -219,7 +304,7 @@ class UserResource extends Resource
                                 ->dehydrated(false),
                         ]),
 
-                    Section::make('6. Tanda Tangan')
+                    Section::make('7. Tanda Tangan')
                         ->description('Unggah tanda tangan digital untuk dokumen laporan.')
                         ->icon('heroicon-o-pencil-square')
                         ->schema([
@@ -250,6 +335,11 @@ class UserResource extends Resource
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('phone_number')->label('Nomor WA')->searchable(),
                 IconColumn::make('wa_confirmed_at')->label('WA OK')->boolean(),
+                IconColumn::make('sdm_user_id')
+                    ->label('SSO')
+                    ->tooltip('Tertaut ke data pegawai Sistem SDM, bisa masuk lewat SSO karyawan.')
+                    ->boolean()
+                    ->getStateUsing(fn (User $record): bool => $record->isLinkedToSdm()),
                 ImageColumn::make('signature_path')->label('Tanda Tangan')
                     ->state(fn ($record) => $record->signature_path ? route('private.signature', $record) : null)
                     ->circular()->toggleable(isToggledHiddenByDefault: true),
