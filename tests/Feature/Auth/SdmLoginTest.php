@@ -235,21 +235,22 @@ class SdmLoginTest extends TestCase
             ->assertSee('Login lewat SSO karyawan gagal');
     }
 
-    public function test_linked_account_is_sent_back_to_sso_instead_of_failing_password(): void
+    public function test_linked_account_can_still_log_in_with_its_password(): void
     {
-        // Password akun tertaut acak dan tidak pernah diberitahukan. Dinyatakan
-        // salah password berarti setiap percobaan jujur terhitung gagal dan
-        // akhirnya mengunci akun yang sebenarnya tidak punya masalah.
+        // Menautkan akun ke SDM tidak mencabut passwordnya. Akun yang dibuat
+        // sebelum SSO ada tetap punya password yang penggunanya tahu, dan
+        // menolaknya berarti admin kehilangan jalan masuk untuk menautkan
+        // orang lain.
         $user = $this->linkedUser(330, 'admin');
+        $user->forceFill(['password' => Hash::make('rahasia123')])->save();
 
         $this->localLoginForm()
             ->set('data.username', $user->username)
-            ->set('data.password', 'apa-saja')
+            ->set('data.password', 'rahasia123')
             ->call('authenticate')
-            ->assertHasErrors('auth');
+            ->assertHasNoErrors();
 
-        $this->assertGuest();
-        $this->assertSame(0, $user->fresh()->failed_login_attempts);
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_unlinked_account_can_still_log_in_with_password(): void
@@ -266,15 +267,15 @@ class SdmLoginTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_linked_account_is_never_forced_to_change_password(): void
+    public function test_linking_an_account_does_not_disturb_its_password_state(): void
     {
-        // Halaman ganti password meminta password saat ini, yang untuk akun
-        // tertaut tidak pernah diketahui siapa pun. Dipaksa ke sana berarti
-        // terjebak di layar yang tidak bisa diselesaikan.
+        // Tautan SDM dan password SIMUTU hidup berdampingan: satu akun bisa
+        // masuk lewat keduanya. Menautkan tidak boleh diam-diam mengubah status
+        // password, dan tidak boleh pula mencabutnya.
         $user = $this->linkedUser(331, 'admin');
         $user->forceFill(['password_change_required' => true])->save();
 
-        $this->assertFalse($user->fresh()->requiresPasswordChange());
+        $this->assertTrue($user->fresh()->requiresPasswordChange());
     }
 
     /**

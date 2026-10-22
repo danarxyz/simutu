@@ -142,19 +142,8 @@ class User extends Authenticatable implements FilamentUser
         return $this->lock_type === 'hard';
     }
 
-    /**
-     * Akun tertaut SDM dikecualikan: halaman ganti password meminta password
-     * saat ini, yang untuk akun tertaut adalah nilai acak yang tidak pernah
-     * diberitahukan ke siapa pun. Tanpa pengecualian ini, menautkan akun yang
-     * flag-nya masih menyala mengunci penggunanya di layar yang tidak bisa
-     * diselesaikan dan tidak bisa dilewati.
-     */
     public function requiresPasswordChange(): bool
     {
-        if ($this->isLinkedToSdm()) {
-            return false;
-        }
-
         return (bool) $this->password_change_required;
     }
 

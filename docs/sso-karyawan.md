@@ -1,17 +1,22 @@
 # SSO Karyawan (Sistem SDM)
 
-SIMUTU dimasuki lewat akun karyawan Sistem SDM. Tidak ada password SIMUTU untuk
-pegawai: akun SIMUTU adalah pegawai SDM yang sudah didaftarkan admin. Pegawai
-mengetik passwordnya di halaman SDM; SIMUTU tidak pernah menerima password itu.
+SIMUTU dimasuki lewat akun karyawan Sistem SDM. Akun SIMUTU adalah pegawai SDM
+yang sudah didaftarkan admin; pegawai mengetik passwordnya di halaman SDM dan
+SIMUTU tidak pernah menerima password itu.
 
 Membuka `/login` memantulkan langsung ke halaman login SDM. Tidak ada layar
 perantara dan tidak ada pilihan "masuk dengan yang mana": menyodorkan dua
 pilihan hanya menyuruh orang memilih yang bukan miliknya.
 
 Form username + password masih ada sebagai **jalur cadangan**, disingkap dengan
-`/login?lokal=1`, dan hanya untuk akun yang tidak ada di SDM: admin darurat dan
-akun pengembangan. Tanpa jalur itu, SDM yang mati berarti tidak ada seorang pun
+`/login?lokal=1`. Tanpa jalur itu, SDM yang mati berarti tidak ada seorang pun
 bisa masuk, termasuk untuk membetulkan keadaan.
+
+Kedua jalur hidup berdampingan untuk akun yang sama. Menautkan akun ke SDM
+tidak mencabut passwordnya: akun yang dibuat sebelum SSO ada tetap punya
+password yang penggunanya tahu, dan itu disengaja. Kalau password akun tertaut
+ditolak, admin yang menautkan dirinya sendiri lebih dulu akan terkunci dari
+jalur cadangan tepat saat ia paling membutuhkannya.
 
 ---
 
@@ -27,11 +32,9 @@ bisa masuk, termasuk untuk membetulkan keadaan.
 4. **Lolos SSO bukan izin masuk SIMUTU.** Tidak semua pegawai mengelola
    indikator mutu. Callback hanya mencari tautan yang sudah dibuat admin, dan
    tidak pernah membuat akun baru.
-5. **Akun tertaut tidak bisa masuk lewat password.** Jalur password menolaknya
-   dan menunjuk ke tombol SSO, bukan menyatakannya salah password. Passwordnya
-   nilai acak yang tidak pernah diberitahukan ke siapa pun, jadi tanpa cabang
-   itu setiap percobaan jujur terhitung gagal dan akhirnya mengunci akun yang
-   sebenarnya tidak punya masalah.
+5. **Jalur cadangan tidak boleh ikut mati.** `/login?lokal=1` menyingkap form
+   password untuk akun apa pun, termasuk yang sudah tertaut. Kunci, hitungan
+   gagal, dan paksaan ganti password tetap berlaku di jalur itu seperti biasa.
 
 ---
 
@@ -149,17 +152,15 @@ sepadan lalu simpan. Pegawai yang sudah dipakai akun SIMUTU lain tidak muncul di
 daftar pilihan, bukan ditolak setelah disimpan: `unique sdm_user_id` akan gagal
 dengan pesan database yang tidak menjelaskan apa pun.
 
-Menautkan akun sekaligus membereskan sisa status jalur password: kunci, hitungan
-gagal, dan paksaan ganti password dibersihkan. Akun yang dulu terkunci akan
-membawa flagnya selamanya setelah tertaut, dan flag itu tidak bisa diselesaikan
-siapa pun karena penggunanya tidak pernah tahu password lamanya, dan admin pun
-tidak. Yang tersisa hanyalah akun tertaut yang ditolak masuk tanpa sebab yang
-terlihat di layar.
+Menautkan akun tidak mengubah apa pun soal passwordnya: kunci, hitungan gagal,
+dan paksaan ganti password tetap seperti semula, dan password yang sudah ada
+tetap bisa dipakai di `/login?lokal=1`.
 
 **Melepas tautan** mengembalikan akun ke `auth_provider = local`. Akun yang
-dibuat lewat tautan SDM tidak punya password yang diketahui siapa pun, jadi
-form memberi peringatan: jalankan Reset Password supaya pengguna punya cara
-masuk. Tanpa itu gejalanya di sisi pengguna hanya "password saya salah".
+dibuat lewat tautan SDM diberi password acak yang tidak pernah diberitahukan ke
+siapa pun, jadi form memberi peringatan: jalankan Reset Password supaya pengguna
+punya cara masuk. Tanpa itu gejalanya di sisi pengguna hanya "password saya
+salah".
 
 Kolom **SSO** di tabel Daftar Pengguna menandai akun yang tertaut.
 
@@ -200,12 +201,10 @@ dengan `401 INVALID_CLIENT_KEY`.
    `directory` salah. Keduanya peringatan, bukan penghalang: jalur cadangan
    `/login?lokal=1` tidak terpengaruh.
 
-5. **Siapkan satu akun admin tanpa tautan SDM sebelum menyalakan SSO.** Begitu
-   SSO aktif, `/login` memantul ke portal dan akun tertaut tidak lagi bisa
-   masuk lewat password. Kalau semua admin sudah tertaut dan portal SDM mati,
-   satu-satunya jalan masuk adalah akun yang tidak tertaut lewat
-   `/login?lokal=1`. Pastikan passwordnya diketahui dan tersimpan di password
-   manager, bukan diasumsikan ada.
+5. **Pastikan ada satu akun admin yang passwordnya diketahui dan tersimpan di
+   password manager.** Begitu SSO aktif, `/login` memantul ke portal, dan satu
+   satunya jalan masuk saat portal mati adalah `/login?lokal=1`. Akun itu boleh
+   tertaut ke SDM; yang penting passwordnya tidak diasumsikan ada.
 
 6. Uji di browser, tiga jalur yang berbeda hasilnya:
    - Membuka `/login` harus langsung mendarat di halaman login SDM.
@@ -230,11 +229,9 @@ Fiturnya mematikan diri sendiri dan tidak ada yang berubah bagi pengguna.
 - NIP dari SDM hanya dipakai kalau 5 sampai 10 digit angka (aturan NIP SIMUTU).
   Nilai lain dibuang supaya admin mengisi manual, bukan form gagal validasi di
   kolom yang tidak dia isi.
-- "Reset Password" dan "Paksa Ganti Password" disembunyikan untuk akun tertaut.
-  Password akun tertaut diurus SDM: password sementara akan ditolak jalur
-  password, dan halaman ganti password meminta password saat ini yang tidak
-  pernah diketahui penggunanya. Keduanya hanya membuka jalan yang tidak bisa
-  diselesaikan siapa pun.
+- "Reset Password" dan "Paksa Ganti Password" tetap berlaku untuk akun tertaut,
+  karena jalur password masih bisa dipakai akun itu. Untuk pegawai yang memang
+  hanya masuk lewat SSO, keduanya tidak perlu dijalankan.
 - SDM mati bukan kegagalan form. Pencarian membalas daftar kosong dan log
   mencatat sebabnya; admin tetap bisa mengisi data manual.
 

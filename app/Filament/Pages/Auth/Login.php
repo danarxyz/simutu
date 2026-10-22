@@ -205,14 +205,6 @@ class Login extends BaseLogin
         $lockService = app(AuthLockService::class);
 
         if ($dbUser) {
-            // Akun tertaut SDM dipulangkan ke SSO, bukan dinyatakan salah
-            // password. Passwordnya memang acak dan tidak pernah diberitahukan,
-            // jadi tanpa cabang ini setiap percobaan jujur terhitung gagal dan
-            // akhirnya mengunci akun yang sebenarnya tidak punya masalah.
-            if ($dbUser->isLinkedToSdm() && app(SdmDirectory::class)->isEnabled()) {
-                $this->throwSdmOnlyException();
-            }
-
             if ($dbUser->isHardLocked()) {
                 $this->throwHardLockException();
             }
@@ -282,13 +274,6 @@ class Login extends BaseLogin
 
         throw ValidationException::withMessages([
             'auth' => "Terlalu banyak percobaan gagal. Akun dikunci sementara. Coba lagi setelah pukul {$lockedUntil}.",
-        ]);
-    }
-
-    protected function throwSdmOnlyException(): never
-    {
-        throw ValidationException::withMessages([
-            'auth' => 'Akun ini memakai akun karyawan Sistem SDM. Masuk lewat tombol "Masuk dengan akun karyawan".',
         ]);
     }
 
