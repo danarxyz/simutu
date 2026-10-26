@@ -178,6 +178,14 @@
   box-shadow: none;
 }
 
+/* Kolom pencarian di dalam panel Select menempel rapat ke tepi panel yang
+   overflow-y: auto. Focus ring di luar tepi itu terpotong tiga sisi dan
+   menyisakan satu batang oranye melintang di atas daftar opsi. */
+.fi-select-input-search-ctn .fi-input:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
+
 /* --- Button: active state scale --- */
 .fi-btn:active:not(:disabled):not([wire\:loading]) {
   transform: scale(0.98);

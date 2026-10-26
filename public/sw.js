@@ -1,4 +1,4 @@
-const VERSION = 'simutu-v3';
+const VERSION = 'simutu-v4';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE = [
@@ -90,7 +90,9 @@ self.addEventListener('push', (event) => {
         tag: data.tag || 'simutu',
         renotify: Boolean(data.tag),
         icon: '/images/icon-192.png',
-        badge: '/images/icon-192.png',
+        // badge wajib satu warna dengan latar transparan: Android memakai siluetnya
+        // saja, jadi ikon berwarna tampil sebagai kotak abu-abu penuh di status bar.
+        badge: '/images/icon-badge-96.png',
         lang: 'id',
         data: { url: data.url || '/' },
         actions: data.url ? [{ action: 'open', title: data.action_label || 'Buka' }] : [],

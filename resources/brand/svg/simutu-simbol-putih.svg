@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <title>SIMUTU (dibalik)</title>
+  <rect x="46.75" y="144" width="38.5" height="72" rx="10" fill="#FFFFFF"/>
+  <rect x="108.75" y="76" width="38.5" height="140" rx="10" fill="#FFFFFF"/>
+  <rect x="170.75" y="40" width="38.5" height="176" rx="10" fill="#FFFFFF"/>
+  <path d="M40 112H216" stroke="#FFFFFF" stroke-width="18.5" stroke-linecap="round"/>
+</svg>

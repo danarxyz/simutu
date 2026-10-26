@@ -14,7 +14,11 @@
         <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/20 p-8 lg:p-10">
             {{-- BRANDING --}}
             <div class="mb-8 flex flex-col items-center text-center">
-                <img src="{{ asset('images/logo-prima.webp') }}" alt="RS Prima Medika" fetchpriority="high" width="192" height="160" class="h-20 w-auto">
+                {{-- h-20 bukan h-16: tinggi yang sama dengan logo RS sebelumnya, dan
+                     kelasnya sudah ada di theme CSS hasil build. h-16 belum pernah
+                     dipakai di panel mana pun, jadi tanpa build ulang Tailwind tidak
+                     memancarkan aturannya dan SVG ini melar selebar kartu. --}}
+                <x-simutu-mark class="h-20 w-auto" />
                 <p class="mt-3 text-3xl font-black leading-none tracking-tight text-gray-900">
                     SI<span class="text-amber-600">MUTU</span>
                 </p>

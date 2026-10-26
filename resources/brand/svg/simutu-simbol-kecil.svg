@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <title>SIMUTU (ukuran kecil)</title>
+  <rect x="28" y="159" width="44" height="66" rx="11" fill="#F3900F"/>
+  <rect x="106" y="63" width="44" height="162" rx="11" fill="#F3900F"/>
+  <rect x="184" y="31" width="44" height="194" rx="11" fill="#F3900F"/>
+  <path d="M24 113H232" stroke="#F15F11" stroke-width="26" stroke-linecap="round"/>
+</svg>

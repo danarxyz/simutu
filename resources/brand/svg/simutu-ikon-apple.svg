@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <title>SIMUTU</title>
+  <rect width="256" height="256" fill="#F3900F"/>
+  <g transform="translate(28.16 28.16) scale(0.78)">
+  <rect x="46" y="144" width="40" height="72" rx="10" fill="#FFD7B5"/>
+  <rect x="108" y="76" width="40" height="140" rx="10" fill="#FFD7B5"/>
+  <rect x="170" y="40" width="40" height="176" rx="10" fill="#FFD7B5"/>
+  <path d="M40 112H216" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  </g>
+</svg>
