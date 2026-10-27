@@ -342,17 +342,23 @@ http_port="${http_port:-8014}"
 # setelah container app diganti. Request pertama ke sana membalas 502 walau
 # aplikasinya sehat. Sekali gagal lalu dilaporkan sebagai peringatan hanya
 # melatih orang mengabaikan peringatan.
+#
+# Yang diminta adalah `?lokal=1`, bukan `/login`. Dengan SSO karyawan aktif,
+# `/login` memang membalas 302 ke portal SDM — itu perilaku yang benar, bukan
+# kerusakan. Yang perlu dipastikan hidup adalah jalan masuk cadangan: kalau
+# form username + password ikut mati, tidak ada seorang pun bisa masuk saat
+# portal SDM sedang tidak bisa dihubungi.
 code=000
 for attempt in 1 2 3 4 5 6; do
-    code="$(curl -sS -o /dev/null -m 30 -w '%{http_code}' "http://127.0.0.1:${http_port}/login" 2>/dev/null || echo 000)"
+    code="$(curl -sS -o /dev/null -m 30 -w '%{http_code}' "http://127.0.0.1:${http_port}/login?lokal=1" 2>/dev/null || echo 000)"
     [ "$code" = '200' ] && break
     [ "$attempt" -lt 6 ] && sleep 3
 done
 
 if [ "$code" = '200' ]; then
-    ok "Halaman login menjawab HTTP 200 (port ${http_port})"
+    ok "Halaman login cadangan menjawab HTTP 200 (port ${http_port})"
 else
-    warn "Halaman login menjawab HTTP ${code} setelah 6 percobaan"
+    warn "Halaman login cadangan menjawab HTTP ${code} setelah 6 percobaan"
     if [ "$code" = '502' ]; then
         warn 'nginx tidak dapat menghubungi php-fpm. Coba: '"${COMPOSE[*]}"' restart webserver'
     fi
