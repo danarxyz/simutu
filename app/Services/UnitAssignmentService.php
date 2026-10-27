@@ -33,7 +33,9 @@ class UnitAssignmentService
 
         $user->units()->sync(
             $assignments
-                ->mapWithKeys(fn ($a) => [$a['unit_id'] => ['jabatan_ttd' => $a['jabatan_ttd'] ?? null]])
+                ->mapWithKeys(fn ($a) => [$a['unit_id'] => [
+                    'jabatan_ttd' => filled($a['jabatan_ttd'] ?? null) ? $a['jabatan_ttd'] : null,
+                ]])
                 ->all()
         );
     }

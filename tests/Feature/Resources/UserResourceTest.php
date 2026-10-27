@@ -217,6 +217,23 @@ class UserResourceTest extends TestCase
             ->assertHasFormErrors(['unit_assignments.0.jabatan_ttd']);
     }
 
+    public function test_edit_user_allows_empty_jabatan_ttd_for_unit_assignment(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = User::factory()->create(['is_active' => true]);
+        $user->assignRole('pengisi_data_unit');
+        $user->units()->attach($unit->id, ['jabatan_ttd' => 'Koordinator Lama']);
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->set('data.unit_assignments', [
+                ['unit_id' => $unit->id, 'jabatan_ttd' => ''],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertNull($user->fresh()->units->firstWhere('id', $unit->id)->pivot->jabatan_ttd);
+    }
+
     public function test_edit_user_does_not_have_manual_reset_password_action(): void
     {
         $user = User::factory()->create();

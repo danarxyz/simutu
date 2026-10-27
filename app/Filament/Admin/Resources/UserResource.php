@@ -284,7 +284,7 @@ class UserResource extends Resource
                                         ->label('Jabatan TTD')
                                         ->placeholder('Masukkan jabatan...')
                                         ->autocomplete('off')
-                                        ->required()
+                                        ->required(fn (string $operation): bool => $operation === 'create')
                                         ->maxLength(100),
                                 ])
                                 ->columns(2)
