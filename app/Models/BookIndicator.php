@@ -74,6 +74,33 @@ class BookIndicator extends Pivot
         return $this->belongsTo(Indicator::class);
     }
 
+    /**
+     * Target milik buku ini, dibaca dari snapshot_data (ADR-008).
+     *
+     * Kunci `target_pencapaian` yang ada tapi bernilai null adalah keputusan yang
+     * disengaja: buku tahun lama yang targetnya tidak punya sumber dokumen. Nilai
+     * itu tidak boleh diganti target master, karena master berisi target tahun
+     * berjalan dan akan membuat capaian tahun lama dinilai dengan target yang salah.
+     * Hanya snapshot lama yang sama sekali tidak memuat kunci itu yang jatuh ke master.
+     *
+     * @return array{target: float|null, target_type: string}
+     */
+    public static function resolveTarget(mixed $snapshot, ?Indicator $indicator): array
+    {
+        $snapshot = is_array($snapshot) ? $snapshot : [];
+
+        if (array_key_exists('target_pencapaian', $snapshot)) {
+            $raw = $snapshot['target_pencapaian'];
+            $target = $raw === null || $raw === '' ? null : (float) $raw;
+        } else {
+            $target = $indicator?->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null;
+        }
+
+        $targetType = $snapshot['target_type'] ?? $indicator?->target_type ?? 'maximize';
+
+        return ['target' => $target, 'target_type' => $targetType];
+    }
+
     public function mappings(): HasMany
     {
         return $this->hasMany(IndicatorUnitMapping::class, 'book_indicator_id', 'id');

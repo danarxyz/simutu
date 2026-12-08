@@ -404,13 +404,14 @@ class DashboardHeroWidget extends Widget
 
         $this->indicatorRows = $mappings->map(function ($m) use ($capaianMap) {
             $c = $capaianMap[$m->id] ?? [];
-            $target = (float) ($m->bookIndicator->snapshot_data['target_pencapaian'] ?? 0);
+            $rawTarget = $m->bookIndicator->snapshot_data['target_pencapaian'] ?? null;
+            $target = $rawTarget !== null ? (float) $rawTarget : null;
             $capaian = $c['capaian_persen'] ?? null;
             $status = $c['status'] ?? null;
 
             $dot = match (true) {
                 $status === 'Tercapai' => 'ok',
-                $capaian !== null && $capaian < $target * 0.5 => 'low',
+                $capaian !== null && $target !== null && $capaian < $target * 0.5 => 'low',
                 $status === 'Tidak Tercapai' => 'warn',
                 default => 'empty',
             };

@@ -6,6 +6,7 @@ use App\Enums\SatuanPengukur;
 use App\Enums\SettingKey;
 use App\Enums\TargetType;
 use App\Enums\WaEventType;
+use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\MappingUnitScope;
@@ -435,10 +436,7 @@ class MonitoringPengisian extends Component
         foreach ($mappings as $mapping) {
             $indicator = $mapping->bookIndicator->indicator;
             $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
-            $target = isset($snapshot['target_pencapaian'])
-                ? (float) $snapshot['target_pencapaian']
-                : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
-            $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+            ['target' => $target, 'target_type' => $targetType] = BookIndicator::resolveTarget($snapshot, $indicator);
             $satuan = SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator->satuan_pengukur);
 
             $mappingInputs = $allInputs->get($mapping->id, collect())
@@ -575,10 +573,7 @@ class MonitoringPengisian extends Component
             $indicator = $mapping->bookIndicator->indicator;
             $dayInput = $dayInputs->get($mapping->id);
             $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
-            $target = isset($snapshot['target_pencapaian'])
-                ? (float) $snapshot['target_pencapaian']
-                : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
-            $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+            ['target' => $target, 'target_type' => $targetType] = BookIndicator::resolveTarget($snapshot, $indicator);
             $satuan = SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator->satuan_pengukur);
 
             $n = $dayInput?->numerator_value;
@@ -642,10 +637,7 @@ class MonitoringPengisian extends Component
 
         $indicator = $mapping->bookIndicator->indicator;
         $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
-        $target = isset($snapshot['target_pencapaian'])
-            ? (float) $snapshot['target_pencapaian']
-            : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
-        $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+        ['target' => $target, 'target_type' => $targetType] = BookIndicator::resolveTarget($snapshot, $indicator);
         $satuan = SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator->satuan_pengukur);
 
         [$year, $month] = explode('-', $this->currentMonth);

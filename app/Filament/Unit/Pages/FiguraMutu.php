@@ -4,6 +4,7 @@ namespace App\Filament\Unit\Pages;
 
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Models\Book;
+use App\Models\BookIndicator;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
 use App\Models\Unit;
@@ -156,10 +157,7 @@ class FiguraMutu extends Page implements HasForms
                 ->map(function ($mapping) use ($layerMap) {
                     $indicator = $mapping->bookIndicator->indicator;
                     $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
-                    $target = isset($snapshot['target_pencapaian'])
-                        ? (float) $snapshot['target_pencapaian']
-                        : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
-                    $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+                    ['target' => $target, 'target_type' => $targetType] = BookIndicator::resolveTarget($snapshot, $indicator);
                     $layer = $indicator->layer ?? 'unit';
                     $layerInfo = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
 

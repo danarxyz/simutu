@@ -590,8 +590,13 @@ class AdminHome extends Page
             $totalD = $validInputs->sum('denominator_value');
             $achievement = $totalD > 0 ? ($totalN / $totalD * 100) : 0;
             $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
-            $target = (float) ($snapshot['target_pencapaian'] ?? 0);
+            $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = $snapshot['target_type'] ?? 'maximize';
+
+            // Tanpa target tidak ada status, sama seperti LaporanService; jangan dihitung tercapai.
+            if ($target === null) {
+                continue;
+            }
 
             ($targetType === 'maximize' ? $achievement >= $target : $achievement <= $target)
                 ? $tercapai++
