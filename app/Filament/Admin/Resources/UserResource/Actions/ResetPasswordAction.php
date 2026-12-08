@@ -32,7 +32,11 @@ class ResetPasswordAction extends Action
                 ? "Password sementara akan dikirim ke WhatsApp {$record->name} (+{$record->phone_number}). Anda tidak akan menyimpan password baru pengguna."
                 : 'Pengguna tidak memiliki nomor WhatsApp. Password sementara akan ditampilkan sekali di notifikasi ini.')
             ->modalSubmitActionLabel('Kirim Password Sementara')
-            ->visible(fn (): bool => Auth::user()?->hasRole('admin') ?? false)
+            // Ikut UserPolicy::update, bukan sekadar "yang login admin": password
+            // sementara bisa tampil di layar, jadi reset atas admin lain sama
+            // dengan mengambil alih akunnya.
+            ->visible(fn (User $record): bool => Auth::user()?->can('update', $record) ?? false)
+            ->authorize(fn (User $record): bool => Auth::user()?->can('update', $record) ?? false)
             ->action(function (User $record): void {
                 /** @var User $admin */
                 $admin = Auth::user();

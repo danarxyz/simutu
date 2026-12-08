@@ -344,8 +344,8 @@ class UserResource extends Resource
                     ->state(fn ($record) => $record->signature_path ? route('private.signature', $record) : null)
                     ->circular()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('roles.name')->label('Role')->badge()
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'admin' => 'Admin',
+                    ->formatStateUsing(fn (string $state, User $record): string => match ($state) {
+                        'admin' => $record->isSuperadmin() ? 'Superadmin' : 'Admin',
                         'manajemen' => 'Manajemen',
                         'penanggungjawab_unit' => 'Penanggung Jawab Mutu Unit',
                         'pengisi_data_unit' => 'Operator Unit',

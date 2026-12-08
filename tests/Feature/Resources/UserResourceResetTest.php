@@ -92,4 +92,35 @@ class UserResourceResetTest extends TestCase
         Livewire::test(ViewUser::class, ['record' => $target->getKey()])
             ->assertActionHidden('resetPassword');
     }
+
+    public function test_admin_cannot_reset_another_admins_password(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole('admin');
+        $otherAdmin = User::factory()->create(['is_active' => true]);
+        $otherAdmin->assignRole('admin');
+
+        $this->actingAs($admin);
+
+        Livewire::test(ViewUser::class, ['record' => $otherAdmin->getKey()])
+            ->assertActionHidden('resetPassword')
+            ->assertActionHidden('forcePasswordChange');
+    }
+
+    public function test_superadmin_can_reset_another_admins_password(): void
+    {
+        $superadmin = User::factory()->create(['is_active' => true]);
+        $superadmin->assignRole('admin');
+        $superadmin->forceFill(['is_superadmin' => true])->save();
+        $otherAdmin = User::factory()->create(['is_active' => true, 'phone_number' => '628123456789']);
+        $otherAdmin->assignRole('admin');
+
+        $this->actingAs($superadmin);
+
+        Livewire::test(ViewUser::class, ['record' => $otherAdmin->getKey()])
+            ->callAction('resetPassword')
+            ->assertHasNoActionErrors();
+
+        $this->assertTrue($otherAdmin->fresh()->password_change_required);
+    }
 }

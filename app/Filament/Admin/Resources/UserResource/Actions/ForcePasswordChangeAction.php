@@ -30,7 +30,9 @@ class ForcePasswordChangeAction extends Action
             ->modalHeading('Paksa Ganti Password')
             ->modalDescription('Pengguna akan diminta mengganti password saat login berikutnya. Password saat ini tetap berlaku untuk login.')
             ->modalSubmitActionLabel('Paksa Ganti')
-            ->visible(fn (): bool => Auth::user()?->hasRole('admin') ?? false)
+            // Ikut UserPolicy::update, sama seperti ResetPasswordAction.
+            ->visible(fn (User $record): bool => Auth::user()?->can('update', $record) ?? false)
+            ->authorize(fn (User $record): bool => Auth::user()?->can('update', $record) ?? false)
             ->action(function (User $record): void {
                 /** @var User $admin */
                 $admin = Auth::user();

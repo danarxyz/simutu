@@ -24,6 +24,12 @@ class UserPolicy
     /**
      * Admin cannot edit other admin accounts (prevents privilege escalation via account takeover).
      * Admin may always edit themselves.
+     *
+     * Superadmin is the one exception: it may manage other admins (data, SSO
+     * link, Reset Password), because linking an admin to an SDM employee is a
+     * takeover vector and someone has to be trusted with it. Superadmins still
+     * cannot manage each other, so no superadmin can quietly take over another.
+     * The same ability gates ResetPasswordAction and ForcePasswordChangeAction.
      */
     public function update(User $user, User $model): bool
     {
@@ -35,7 +41,11 @@ class UserPolicy
             return true;
         }
 
-        return ! $model->hasRole('admin');
+        if (! $model->hasRole('admin')) {
+            return true;
+        }
+
+        return $user->isSuperadmin() && ! $model->isSuperadmin();
     }
 
     public function delete(User $user, User $model): bool

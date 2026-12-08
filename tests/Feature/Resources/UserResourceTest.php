@@ -3,6 +3,7 @@
 namespace Tests\Feature\Resources;
 
 use App\Exceptions\PicConflictException;
+use App\Filament\Admin\Resources\UserResource;
 use App\Filament\Admin\Resources\UserResource\Pages\CreateUser;
 use App\Filament\Admin\Resources\UserResource\Pages\EditUser;
 use App\Filament\Admin\Resources\UserResource\Pages\ListUsers;
@@ -232,6 +233,37 @@ class UserResourceTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertNull($user->fresh()->units->firstWhere('id', $unit->id)->pivot->jabatan_ttd);
+    }
+
+    public function test_superadmin_flag_is_cleared_when_admin_role_is_removed(): void
+    {
+        $this->admin->forceFill(['is_superadmin' => true])->save();
+
+        Livewire::test(EditUser::class, ['record' => $this->admin->getRouteKey()])
+            ->set('data.roles', 'manajemen')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $fresh = $this->admin->fresh();
+        $this->assertTrue($fresh->hasRole('manajemen'));
+        $this->assertFalse($fresh->is_superadmin);
+    }
+
+    public function test_superadmin_can_open_another_admins_edit_page(): void
+    {
+        $this->admin->forceFill(['is_superadmin' => true])->save();
+        $otherAdmin = User::factory()->create(['is_active' => true]);
+        $otherAdmin->assignRole('admin');
+
+        $this->get(UserResource::getUrl('edit', ['record' => $otherAdmin]))->assertOk();
+    }
+
+    public function test_regular_admin_cannot_open_another_admins_edit_page(): void
+    {
+        $otherAdmin = User::factory()->create(['is_active' => true]);
+        $otherAdmin->assignRole('admin');
+
+        $this->get(UserResource::getUrl('edit', ['record' => $otherAdmin]))->assertForbidden();
     }
 
     public function test_edit_user_does_not_have_manual_reset_password_action(): void

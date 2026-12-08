@@ -40,7 +40,7 @@ class User extends Authenticatable implements FilamentUser
     {
         return LogOptions::defaults()
             ->useLogName('user')
-            ->logOnly(['name', 'username', 'nip', 'email', 'email_verified_at', 'auth_provider', 'sdm_user_id', 'phone_number', 'is_active'])
+            ->logOnly(['name', 'username', 'nip', 'email', 'email_verified_at', 'auth_provider', 'sdm_user_id', 'phone_number', 'is_active', 'is_superadmin'])
             ->logOnlyDirty()
             ->dontLogIfAttributesChangedOnly(['remember_token', 'updated_at']);
     }
@@ -58,6 +58,7 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'is_superadmin' => 'boolean',
             'wa_opt_out' => 'boolean',
             'wa_confirmed_at' => 'datetime',
             'wa_last_onboarding_sent_at' => 'datetime',
@@ -128,6 +129,18 @@ class User extends Authenticatable implements FilamentUser
     public function isLinkedToSdm(): bool
     {
         return $this->sdm_user_id !== null;
+    }
+
+    /**
+     * Admin yang boleh mengelola akun admin lain (ubah data, tautan SSO, reset
+     * password). Penanda tanpa role `admin` tidak berarti apa-apa, supaya akun
+     * yang sudah diturunkan perannya tidak diam-diam menyimpan wewenang ini.
+     * `is_superadmin` sengaja tidak fillable: hanya `user:superadmin` yang
+     * mengubahnya.
+     */
+    public function isSuperadmin(): bool
+    {
+        return (bool) $this->is_superadmin && $this->hasRole('admin');
     }
 
     public function isSoftLocked(): bool

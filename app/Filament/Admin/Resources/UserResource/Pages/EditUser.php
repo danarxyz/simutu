@@ -160,6 +160,14 @@ class EditUser extends EditRecord
 
         if (array_key_exists('roles', $this->data)) {
             $this->record->syncRoles(array_filter([$this->data['roles'] ?? null]));
+
+            // Penanda superadmin hilang bersama role admin. Kalau dibiarkan,
+            // akun yang diturunkan perannya bisa diubah admin biasa (karena
+            // bukan admin lagi), dinaikkan kembali ke admin, lalu dipakai
+            // sebagai superadmin. Memberinya lagi hanya lewat user:superadmin.
+            if ($this->record->is_superadmin && ! $this->record->hasRole('admin')) {
+                $this->record->forceFill(['is_superadmin' => false])->save();
+            }
         }
         if (array_key_exists('unit_assignments', $this->data)) {
             try {

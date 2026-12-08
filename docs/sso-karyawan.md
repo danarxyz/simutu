@@ -152,6 +152,27 @@ sepadan lalu simpan. Pegawai yang sudah dipakai akun SIMUTU lain tidak muncul di
 daftar pilihan, bukan ditolak setelah disimpan: `unique sdm_user_id` akan gagal
 dengan pesan database yang tidak menjelaskan apa pun.
 
+**Akun admin lain.** Admin biasa hanya bisa mengubah akunnya sendiri, jadi ia
+tidak bisa menautkan, mengubah, atau me-reset password admin lain. Menautkan
+admin ke pegawai SDM berarti siapa pun yang login SDM sebagai pegawai itu masuk
+sebagai admin tersebut, sehingga tanpa batas ini admin bisa mengambil alih admin
+lain. Ada dua cara:
+
+- Admin tersebut menautkan akunnya sendiri: masuk lewat `/login?lokal=1`, buka
+  Daftar Pengguna, ubah akunnya sendiri.
+- Superadmin yang mengerjakannya. Superadmin adalah admin dengan penanda
+  `is_superadmin`, diberikan hanya dari server:
+
+  ```bash
+  docker compose exec app php artisan user:superadmin <username>
+  docker compose exec app php artisan user:superadmin <username> --revoke
+  ```
+
+  Superadmin bisa mengubah, menautkan SSO, Reset Password, dan Paksa Ganti
+  Password akun admin lain, tapi tidak bisa menghapusnya dan tidak bisa
+  mengelola sesama superadmin. Di Daftar Pengguna role-nya tampil sebagai
+  "Superadmin".
+
 Menautkan akun tidak mengubah apa pun soal passwordnya: kunci, hitungan gagal,
 dan paksaan ganti password tetap seperti semula, dan password yang sudah ada
 tetap bisa dipakai di `/login?lokal=1`.
