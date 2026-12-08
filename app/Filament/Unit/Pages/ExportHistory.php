@@ -7,6 +7,7 @@ use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Export;
 use App\Models\User;
+use App\Services\ExportCreationService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -247,12 +248,21 @@ class ExportHistory extends Page implements HasTable
                     ->modalSubmitActionLabel('Ya, Ekspor Ulang')
                     ->modalCancelActionLabel('Tidak, Batal')
                     ->action(function (Export $record): void {
-                        $newExport = Export::create([
-                            'user_id' => auth()->id(),
-                            'type' => $record->type,
-                            'status' => ExportStatus::Processing,
-                            'filters' => $record->filters,
-                        ]);
+                        $newExport = app(ExportCreationService::class)->create(
+                            auth()->id(),
+                            $record->type,
+                            $record->filters ?? [],
+                        );
+
+                        if (! $newExport) {
+                            Notification::make()
+                                ->title('Export masih diproses')
+                                ->body('Request lain sudah memulai export lebih dahulu.')
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
 
                         if (str_ends_with($record->type, '_pdf')) {
                             ExportLaporanPdfJob::dispatch(auth()->id(), $newExport->id, 'unit', $record->filters ?? []);

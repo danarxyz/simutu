@@ -2,13 +2,13 @@
 
 namespace App\Filament\Admin\Pages;
 
-use App\Enums\ExportStatus;
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Book;
 use App\Models\Export;
 use App\Models\Unit;
+use App\Services\ExportCreationService;
 use App\Services\LaporanService;
 use BackedEnum;
 use Carbon\Carbon;
@@ -102,12 +102,17 @@ class LaporanUnit extends Page implements HasForms
                             return;
                         }
 
-                        $pdfExport = Export::create([
-                            'user_id' => auth()->id(),
-                            'type' => 'laporan_unit_pdf',
-                            'status' => ExportStatus::Processing,
-                            'filters' => $this->data,
-                        ]);
+                        $pdfExport = app(ExportCreationService::class)->create(
+                            auth()->id(),
+                            'laporan_unit_pdf',
+                            $this->data,
+                        );
+
+                        if (! $pdfExport) {
+                            $this->notifyExportAlreadyProcessing();
+
+                            return;
+                        }
 
                         ExportLaporanPdfJob::dispatch(
                             auth()->id(),
@@ -135,12 +140,17 @@ class LaporanUnit extends Page implements HasForms
                             return;
                         }
 
-                        $xlsExport = Export::create([
-                            'user_id' => auth()->id(),
-                            'type' => 'laporan_unit_excel',
-                            'status' => ExportStatus::Processing,
-                            'filters' => $this->data,
-                        ]);
+                        $xlsExport = app(ExportCreationService::class)->create(
+                            auth()->id(),
+                            'laporan_unit_excel',
+                            $this->data,
+                        );
+
+                        if (! $xlsExport) {
+                            $this->notifyExportAlreadyProcessing();
+
+                            return;
+                        }
 
                         ExportLaporanExcelJob::dispatch(
                             auth()->id(),
@@ -326,6 +336,16 @@ class LaporanUnit extends Page implements HasForms
         RateLimiter::hit($key, $decay);
 
         return false;
+    }
+
+    private function notifyExportAlreadyProcessing(): void
+    {
+        Notification::make()
+            ->title('Export Sedang Diproses')
+            ->body('Request export lain sudah diproses lebih dahulu. Tunggu hingga selesai sebelum mencoba lagi.')
+            ->duration(5000)
+            ->warning()
+            ->send();
     }
 
     public function submit(LaporanService $laporanService)

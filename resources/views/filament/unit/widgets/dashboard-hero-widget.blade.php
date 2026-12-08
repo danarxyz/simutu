@@ -62,6 +62,17 @@
             'dateCl' => 'text-gray-400',
             'btnType'=> 'none',
         ],
+        'period_missing' => [
+            'wrap'   => 'bg-amber-50 border-amber-200',
+            'icon'   => 'heroicon-s-calendar-days',
+            'iconBg' => 'bg-amber-100 text-amber-700',
+            'title'  => 'Periode pengisian belum tersedia',
+            'sub'    => 'Periode bulan ini belum disiapkan. Hubungi admin agar periode dibuat sebelum data diinput.',
+            'tCl'    => 'text-amber-900',
+            'sCl'    => 'text-amber-700',
+            'dateCl' => 'text-amber-600',
+            'btnType'=> 'none',
+        ],
         default => [ // locked
             'wrap'   => 'bg-gray-50 border-gray-200',
             'icon'   => 'heroicon-s-lock-closed',
@@ -106,37 +117,48 @@
 
         foreach ($indicatorRows as $ind) {
             if ($ind['dot'] === 'low') {
-                $triageItems->push(['tier' => 'urgent', 'label' => $ind['name'], 'meta' => ($ind['capaian'] !== null ? round($ind['capaian'], 1) . '% · di bawah target' : 'di bawah target'), 'url' => url('/unit/laporan-unit')]);
+                $triageItems->push(['tier' => 'urgent', 'group' => 'indikator', 'label' => $ind['name'], 'meta' => ($ind['capaian'] !== null ? round($ind['capaian'], 1) . '% · di bawah target' : 'di bawah target'), 'url' => url('/unit/laporan-unit')]);
             } elseif ($ind['dot'] === 'warn') {
-                $triageItems->push(['tier' => 'attention', 'label' => $ind['name'], 'meta' => 'mendekati batas target', 'url' => url('/unit/laporan-unit')]);
+                $triageItems->push(['tier' => 'attention', 'group' => 'indikator', 'label' => $ind['name'], 'meta' => 'mendekati batas target', 'url' => url('/unit/laporan-unit')]);
             }
         }
         foreach ($pdsaRows as $pdsa) {
             if ($pdsa['status'] === 'returned') {
-                $triageItems->push(['tier' => 'urgent', 'label' => "PDSA: {$pdsa['name']}", 'meta' => 'ada masukan, perlu direvisi', 'url' => url('/unit/pdsa-records')]);
+                $triageItems->push(['tier' => 'urgent', 'group' => 'PDSA', 'label' => "PDSA: {$pdsa['name']}", 'meta' => 'ada masukan, perlu direvisi', 'url' => url('/unit/pdsa-records')]);
             } elseif ($pdsa['status'] !== 'submitted') {
-                $triageItems->push(['tier' => 'attention', 'label' => "PDSA: {$pdsa['name']}", 'meta' => 'perlu diisi', 'url' => url('/unit/pdsa-records')]);
+                $triageItems->push(['tier' => 'attention', 'group' => 'PDSA', 'label' => "PDSA: {$pdsa['name']}", 'meta' => 'perlu diisi', 'url' => url('/unit/pdsa-records')]);
             }
         }
         foreach ($atlRows as $atl) {
             if ($atl['status'] === 'returned') {
-                $triageItems->push(['tier' => 'urgent', 'label' => "ATL: {$atl['name']}", 'meta' => 'ada masukan, perlu direvisi', 'url' => url('/unit/atl-records')]);
+                $triageItems->push(['tier' => 'urgent', 'group' => 'ATL', 'label' => "ATL: {$atl['name']}", 'meta' => 'ada masukan, perlu direvisi', 'url' => url('/unit/atl-records')]);
             } else {
-                $triageItems->push(['tier' => 'attention', 'label' => "ATL: {$atl['name']}", 'meta' => 'perlu diisi', 'url' => url('/unit/atl-records')]);
+                $triageItems->push(['tier' => 'attention', 'group' => 'ATL', 'label' => "ATL: {$atl['name']}", 'meta' => 'perlu diisi', 'url' => url('/unit/atl-records')]);
             }
         }
         if ($ttdPendingCount > 0) {
-            $triageItems->push(['tier' => 'attention', 'label' => "{$ttdPendingCount} dokumen menunggu tanda tangan", 'meta' => 'tap untuk buka antrian TTD', 'url' => url('/unit/antrian-ttd')]);
+            $triageItems->push(['tier' => 'attention', 'group' => 'dokumen TTD', 'label' => "{$ttdPendingCount} dokumen menunggu tanda tangan", 'meta' => 'tap untuk buka antrian TTD', 'url' => url('/unit/antrian-ttd')]);
         }
 
         $tierOrder = ['urgent' => 0, 'attention' => 1];
-        $triageItems = $triageItems->sortBy(fn ($i) => $tierOrder[$i['tier']])->take(6);
-        $triageOverflow = max(0, $indikatorBawahTarget + $pdsaActionCount + $atlActionCount + ($ttdPendingCount > 0 ? 1 : 0) - $triageItems->count());
-        $triageOverflowUrl = $pdsaActionCount > 0 ? url('/unit/pdsa-records') : ($atlActionCount > 0 ? url('/unit/atl-records') : url('/unit/laporan-unit'));
+        $triageAllItems = $triageItems->sortBy(fn ($i) => $tierOrder[$i['tier']])->values();
+        $triageItems = $triageAllItems->take(6);
+        $visibleByGroup = $triageItems->countBy(fn ($item) => $item['group'].'|'.$item['url']);
+        $triageOverflowGroups = $triageAllItems
+            ->groupBy(fn ($item) => $item['group'].'|'.$item['url'])
+            ->map(function ($items, $key) use ($visibleByGroup) {
+                return [
+                    'count' => $items->count() - (int) $visibleByGroup->get($key, 0),
+                    'group' => $items->first()['group'],
+                    'url' => $items->first()['url'],
+                ];
+            })
+            ->filter(fn ($group) => $group['count'] > 0)
+            ->values();
     }
 @endphp
 
-<div class="space-y-3" aria-live="polite" aria-atomic="true" aria-label="Status pengisian hari ini">
+<section class="space-y-3" aria-label="Status pengisian hari ini">
 
     @if($isManager)
         {{-- ══════════════════════════════════════════════════════════════
@@ -148,7 +170,7 @@
             <div class="space-y-3">
 
                 {{-- Hero Card --}}
-                <div class="rounded-2xl border px-4 py-4 {{ $heroConfig['wrap'] }}">
+                <div class="rounded-2xl border px-4 py-4 {{ $heroConfig['wrap'] }}" role="status" aria-live="polite" aria-atomic="true">
                     <div class="flex items-start gap-3">
                         <div class="shrink-0 flex items-center justify-center w-10 h-10 rounded-xl {{ $heroConfig['iconBg'] }}">
                             @svg($heroConfig['icon'], 'w-5 h-5', ['aria-hidden' => 'true'])
@@ -206,16 +228,18 @@
                             <span class="text-xs text-gray-500">Semua terkendali, tidak ada yang perlu ditindaklanjuti sekarang.</span>
                         </div>
                     @endforelse
-                    @if($triageOverflow > 0)
-                        <a href="{{ $triageOverflowUrl }}" wire:navigate class="block border-t border-gray-100 px-4 py-2 text-xs font-medium text-primary-600 hover:bg-gray-50 hover:text-primary-700">Lihat {{ $triageOverflow }} tindak lanjut lainnya</a>
-                    @endif
+                    @foreach($triageOverflowGroups as $overflowGroup)
+                        <a href="{{ $overflowGroup['url'] }}" wire:navigate class="block border-t border-gray-100 px-4 py-2 text-xs font-medium text-primary-600 hover:bg-gray-50 hover:text-primary-700">
+                            Lihat {{ $overflowGroup['count'] }} {{ $overflowGroup['group'] }} lainnya
+                        </a>
+                    @endforeach
                 </div>
 
                 {{-- Ringkasan (referensi, bukan aksi — bobot visual lebih rendah dari daftar di atas) --}}
                 <div class="grid grid-cols-2 gap-2">
                     <div class="rounded-2xl border border-gray-200 bg-white px-3 py-3">
-                        <p class="text-[20px] font-semibold {{ $kelengkapanPersen >= 80 ? 'text-emerald-600' : ($kelengkapanPersen >= 50 ? 'text-amber-500' : 'text-red-500') }}">
-                            {{ $kelengkapanPersen }}%
+                        <p class="text-[20px] font-semibold tabular-nums {{ $state === 'no_mapping' ? 'text-gray-400' : ($kelengkapanPersen >= 80 ? 'text-emerald-600' : ($kelengkapanPersen >= 50 ? 'text-amber-500' : 'text-red-500')) }}">
+                            {{ $state === 'no_mapping' ? '-' : $kelengkapanPersen.'%' }}
                         </p>
                         <p class="text-[10px] text-gray-500 mt-1 leading-tight">Kelengkapan unit bulan ini</p>
                     </div>
@@ -284,6 +308,16 @@
                         @foreach($calendarDays as $day)
                             @php
                                 $isToday = $day['is_today'];
+                                $calendarStatus = match($day['status']) {
+                                    'full' => 'lengkap',
+                                    'partial' => 'sebagian',
+                                    'empty' => 'belum diisi',
+                                    'future' => 'belum tersedia',
+                                    default => 'di luar bulan ini',
+                                };
+                                $calendarLabel = $day['in_month']
+                                    ? \Carbon\Carbon::parse($day['date'])->translatedFormat('d F Y').': '.$calendarStatus.($isToday ? ', hari ini' : '')
+                                    : null;
                                 $cl      = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square ';
                                 $cl     .= match($day['status']) {
                                     'full'    => $isToday ? 'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1' : 'bg-emerald-100 text-emerald-700',
@@ -293,7 +327,7 @@
                                     default   => 'text-transparent',
                                 };
                             @endphp
-                            <div class="{{ $cl }}">
+                            <div class="{{ $cl }}" @if($calendarLabel) role="img" aria-label="{{ $calendarLabel }}" @else aria-hidden="true" @endif>
                                 {{ $day['in_month'] ? $day['day'] : '' }}
                             </div>
                         @endforeach
@@ -341,7 +375,7 @@
                             ['url' => '/unit/figura-mutu',    'icon' => 'heroicon-s-photo',           'label' => 'Figura'],
                         ] as $ql)
                             <a href="{{ url($ql['url']) }}" wire:navigate
-                               class="flex flex-col items-center gap-1 rounded-xl border border-gray-100 bg-gray-50 px-2 py-2.5 text-center transition hover:bg-primary-50 hover:border-primary-200">
+                               class="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border border-gray-100 bg-gray-50 px-2 py-2.5 text-center transition hover:bg-primary-50 hover:border-primary-200">
                                 @svg($ql['icon'], 'w-4 h-4 text-gray-500', ['aria-hidden' => 'true'])
                                 <span class="text-[10px] text-gray-600">{{ $ql['label'] }}</span>
                             </a>
@@ -359,7 +393,7 @@
         ══════════════════════════════════════════════════════════════ --}}
 
         {{-- Hero Card --}}
-        <div class="rounded-2xl border px-4 py-4 {{ $heroConfig['wrap'] }}">
+        <div class="rounded-2xl border px-4 py-4 {{ $heroConfig['wrap'] }}" role="status" aria-live="polite" aria-atomic="true">
             <div class="flex items-start gap-3">
                 <div class="shrink-0 flex items-center justify-center w-10 h-10 rounded-xl {{ $heroConfig['iconBg'] }}">
                     @svg($heroConfig['icon'], 'w-5 h-5', ['aria-hidden' => 'true'])
@@ -442,6 +476,16 @@
                 @foreach($calendarDays as $day)
                     @php
                         $isToday = $day['is_today'];
+                        $calendarStatus = match($day['status']) {
+                            'full' => 'lengkap',
+                            'partial' => 'sebagian',
+                            'empty' => 'belum diisi',
+                            'future' => 'belum tersedia',
+                            default => 'di luar bulan ini',
+                        };
+                        $calendarLabel = $day['in_month']
+                            ? \Carbon\Carbon::parse($day['date'])->translatedFormat('d F Y').': '.$calendarStatus.($isToday ? ', hari ini' : '')
+                            : null;
                         $cl      = 'relative flex items-center justify-center rounded-md text-[11px] font-medium aspect-square ';
                         $cl     .= match($day['status']) {
                             'full'    => $isToday ? 'bg-primary-500 text-white ring-2 ring-primary-300 ring-offset-1' : 'bg-emerald-100 text-emerald-700',
@@ -451,7 +495,7 @@
                             default   => 'text-transparent',
                         };
                     @endphp
-                    <div class="{{ $cl }}">
+                    <div class="{{ $cl }}" @if($calendarLabel) role="img" aria-label="{{ $calendarLabel }}" @else aria-hidden="true" @endif>
                         {{ $day['in_month'] ? $day['day'] : '' }}
                     </div>
                 @endforeach
@@ -461,4 +505,4 @@
 
     @endif
 
-</div>
+</section>

@@ -49,6 +49,8 @@ class DashboardHeroWidget extends Widget
 
     public bool $periodOpen = false;
 
+    public bool $periodExists = false;
+
     public ?int $periodId = null;
 
     public ?string $periodLockedAt = null;
@@ -139,6 +141,10 @@ class DashboardHeroWidget extends Widget
             return 'urgent';
         }
 
+        if (! $this->periodExists) {
+            return 'period_missing';
+        }
+
         if (! $this->periodOpen) {
             return 'locked';
         }
@@ -194,6 +200,7 @@ class DashboardHeroWidget extends Widget
             ->first();
 
         $this->periodOpen = $period?->is_effectively_open ?? false;
+        $this->periodExists = $period !== null;
         $this->periodId = $period?->id;
         $this->periodLockedAt = $period?->locked_at
             ? Carbon::parse($period->locked_at)->translatedFormat('d M Y, H:i')

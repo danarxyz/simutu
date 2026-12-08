@@ -11,8 +11,16 @@ use App\Models\Scopes\UnitScope;
 use App\Models\SubmissionPeriod;
 use App\Services\WaNotificationService;
 use Carbon\Carbon;
+use Illuminate\Contracts\Events\ShouldHandleEventsAfterCommit;
 
-class DailyInputObserver
+/**
+ * Berjalan setelah transaksi di-commit. Input Harian menyimpan di dalam
+ * DB::transaction (lock baris + cek updated_at); tanpa ini kegagalan Redis atau
+ * antrian WA di sini ikut membatalkan input operator, dan Cache::forget
+ * terjadi sebelum commit sehingga pembaca serentak bisa menyimpan ulang capaian
+ * lama ke cache.
+ */
+class DailyInputObserver implements ShouldHandleEventsAfterCommit
 {
     public function saved(DailyInput $dailyInput): void
     {
@@ -81,14 +89,23 @@ class DailyInputObserver
         $period->update(['auto_reminded_at' => now()]);
 
         $unit = $period->unit()->with('picUser')->first();
-        app(WaNotificationService::class)->dispatchForUnit(
-            WaEventType::SubmissionComplete,
-            $unit,
-            [
-                'unit_name' => $unit->name,
-                'pic_name' => $unit->picUser?->name ?? '-',
-                'month_year' => $startOfMonth->translatedFormat('F Y'),
-            ],
-        );
+
+        // Pengingat ini pelengkap; gagalnya antrian WA tidak boleh membuat
+        // operator melihat galat setelah inputnya tersimpan. Penandanya dibuka
+        // lagi supaya input berikutnya mencoba mengirim ulang.
+        try {
+            app(WaNotificationService::class)->dispatchForUnit(
+                WaEventType::SubmissionComplete,
+                $unit,
+                [
+                    'unit_name' => $unit->name,
+                    'pic_name' => $unit->picUser?->name ?? '-',
+                    'month_year' => $startOfMonth->translatedFormat('F Y'),
+                ],
+            );
+        } catch (\Throwable $e) {
+            $period->update(['auto_reminded_at' => null]);
+            report($e);
+        }
     }
 }

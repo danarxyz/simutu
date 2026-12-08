@@ -23,7 +23,7 @@
                         wire:click="terbitkan"
                         wire:confirm="Terbitkan Kamus Unit '{{ $this->selectedUnit?->name }}' Tahun {{ $this->book->year }}? PDF akan dibuat di Riwayat Ekspor."
                         :disabled="! $this->isReadyToPublish || $this->hasProcessingExport"
-                        :title="$this->hasProcessingExport ? 'Sedang dalam proses penerbitan' : (! $this->isReadyToPublish ? 'Upload Cover PDF terlebih dahulu' : '')"
+                        :title="$this->hasProcessingExport ? 'Penerbitan kamus untuk buku ini sedang berjalan. Tunggu sampai selesai.' : (! $this->isReadyToPublish ? 'Upload Cover PDF terlebih dahulu' : '')"
                     >
                         {{ $this->hasProcessingExport ? 'Sedang diproses...' : 'Terbitkan PDF Final' }}
                     </x-filament::button>

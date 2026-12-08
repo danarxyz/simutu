@@ -9,6 +9,7 @@ use App\Models\Book;
 use App\Models\BookKamusDocument;
 use App\Models\Export;
 use App\Models\Unit;
+use App\Services\ExportCreationService;
 use App\Services\KamusService;
 use App\Services\KamusUnitPdfService;
 use App\Services\PdfNormalizer;
@@ -140,10 +141,12 @@ class KamusUnitComposer extends Component
             return false;
         }
 
-        return Export::where('type', 'kamus_unit')
+        // Sama lebarnya dengan lock di ExportCreationService::createForBook():
+        // satu penerbitan kamus per buku, lintas unit dan Kamus RS. Kalau hanya
+        // memeriksa unit terpilih, tombolnya aktif lalu permintaannya ditolak.
+        return Export::whereIn('type', ['kamus_rs', 'kamus_unit'])
             ->whereIn('status', [ExportStatus::Processing, ExportStatus::Rendering])
             ->whereJsonContains('filters->book_id', $this->bookId)
-            ->whereJsonContains('filters->unit_id', $this->selectedUnitId)
             ->exists();
     }
 
@@ -384,13 +387,21 @@ class KamusUnitComposer extends Component
 
         $user = auth()->user();
 
-        $export = Export::create([
-            'user_id' => $user->id,
-            'type' => 'kamus_unit',
-            'status' => ExportStatus::Processing,
-            'filters' => ['book_id' => $this->bookId, 'unit_id' => $this->selectedUnitId],
-            'created_at' => now(),
-        ]);
+        $export = app(ExportCreationService::class)->createForBook(
+            $user->id,
+            'kamus_unit',
+            ['book_id' => $this->bookId, 'unit_id' => $this->selectedUnitId],
+        );
+
+        if (! $export) {
+            Notification::make()
+                ->title('Penerbitan sedang berjalan')
+                ->body('Request lain memulai penerbitan lebih dahulu. Tunggu hingga selesai atau cek Riwayat Ekspor.')
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         ExportKamusPdfJob::dispatch($this->bookId, 'unit', $user->id, $export->id, $this->selectedUnitId);
 

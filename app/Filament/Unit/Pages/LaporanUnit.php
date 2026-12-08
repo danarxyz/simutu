@@ -2,7 +2,6 @@
 
 namespace App\Filament\Unit\Pages;
 
-use App\Enums\ExportStatus;
 use App\Enums\RecordStatus;
 use App\Enums\SatuanPengukur;
 use App\Enums\TargetType;
@@ -17,6 +16,7 @@ use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
 use App\Models\Scopes\UnitScope;
 use App\Models\User;
+use App\Services\ExportCreationService;
 use App\Services\LaporanService;
 use BackedEnum;
 use Carbon\Carbon;
@@ -114,12 +114,17 @@ class LaporanUnit extends Page implements HasForms
 
                         $unitId = $this->resolveOwnedUnitId((int) ($this->data['unit_id'] ?? 0));
                         $filters = array_merge($this->data, ['unit_id' => $unitId]);
-                        $export = Export::create([
-                            'user_id' => auth()->id(),
-                            'type' => 'laporan_unit_pdf',
-                            'status' => ExportStatus::Processing,
-                            'filters' => $filters,
-                        ]);
+                        $export = app(ExportCreationService::class)->create(
+                            auth()->id(),
+                            'laporan_unit_pdf',
+                            $filters,
+                        );
+
+                        if (! $export) {
+                            $this->notifyExportAlreadyProcessing();
+
+                            return;
+                        }
 
                         ExportLaporanPdfJob::dispatch(auth()->id(), $export->id, 'unit', $filters);
 
@@ -145,12 +150,17 @@ class LaporanUnit extends Page implements HasForms
 
                         $unitId = $this->resolveOwnedUnitId((int) ($this->data['unit_id'] ?? 0));
                         $filters = array_merge($this->data, ['unit_id' => $unitId]);
-                        $export = Export::create([
-                            'user_id' => auth()->id(),
-                            'type' => 'laporan_unit_excel',
-                            'status' => ExportStatus::Processing,
-                            'filters' => $filters,
-                        ]);
+                        $export = app(ExportCreationService::class)->create(
+                            auth()->id(),
+                            'laporan_unit_excel',
+                            $filters,
+                        );
+
+                        if (! $export) {
+                            $this->notifyExportAlreadyProcessing();
+
+                            return;
+                        }
 
                         ExportLaporanExcelJob::dispatch(auth()->id(), $export->id, 'unit', $filters);
 
@@ -335,6 +345,16 @@ class LaporanUnit extends Page implements HasForms
         RateLimiter::hit($key, $decay);
 
         return false;
+    }
+
+    private function notifyExportAlreadyProcessing(): void
+    {
+        Notification::make()
+            ->title('Export Sedang Diproses')
+            ->body('Request export lain sudah diproses lebih dahulu. Tunggu hingga selesai sebelum mencoba lagi.')
+            ->duration(5000)
+            ->warning()
+            ->send();
     }
 
     public function submit(LaporanService $laporanService)

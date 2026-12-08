@@ -11,6 +11,8 @@ use App\Jobs\ExportPdsaPdfJob;
 use App\Models\Export;
 use App\Models\ExportSignature;
 use App\Models\User;
+use App\Services\ExportCreationService;
+use App\Services\SignatureSigningService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -395,15 +397,22 @@ class ExportHistory extends Page implements HasTable
                     ->modalSubmitActionLabel('Ya, Ekspor Ulang')
                     ->modalCancelActionLabel('Tidak, Batal')
                     ->action(function (Export $record): void {
-                        $newExport = Export::create([
-                            'user_id' => $record->user_id,
-                            'type' => $record->type,
-                            'status' => ExportStatus::Processing,
-                            'filters' => $record->filters,
-                        ]);
-
                         $filters = $record->filters ?? [];
                         $userId = $record->user_id;
+                        $newExport = in_array($record->type, ['kamus_rs', 'kamus_unit'], true)
+                            ? app(ExportCreationService::class)->createForBook($userId, $record->type, $filters)
+                            : app(ExportCreationService::class)->create($userId, $record->type, $filters);
+
+                        if (! $newExport) {
+                            Notification::make()
+                                ->title('Export masih diproses')
+                                ->body('Request lain sudah memulai export lebih dahulu.')
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
+
                         $exportId = $newExport->id;
 
                         match ($record->type) {
@@ -418,6 +427,35 @@ class ExportHistory extends Page implements HasTable
                         };
 
                         Notification::make()->title('Export ulang dimulai')->duration(3000)->success()->send();
+                    }),
+
+                // Jalan keluar bila render PDF bertanda tangan menyerah: dokumen
+                // kembali ke Ready dan PDF-nya mungkin belum memuat tanda tangan
+                // terakhir. Tanda tangan tidak diubah, hanya PDF-nya dibuat ulang.
+                Action::make('rerenderSigned')
+                    ->label('Buat Ulang PDF TTD')
+                    ->icon('heroicon-o-arrow-path-rounded-square')
+                    ->color('gray')
+                    ->visible(fn (Export $record) => Auth::user()?->hasRole('admin')
+                        && in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed], true)
+                        && $record->signatures()->whereNotNull('signed_at')->exists())
+                    ->requiresConfirmation()
+                    ->modalHeading('Buat ulang PDF bertanda tangan?')
+                    ->modalDescription('PDF dibuat ulang dari tanda tangan yang sudah tersimpan. Tidak ada yang perlu menandatangani ulang.')
+                    ->modalSubmitActionLabel('Ya, Buat Ulang')
+                    ->modalCancelActionLabel('Tidak, Batal')
+                    ->action(function (Export $record): void {
+                        if (! app(SignatureSigningService::class)->requestRerender($record->id)) {
+                            Notification::make()
+                                ->title('Tidak bisa dibuat ulang')
+                                ->body('Dokumen sedang diproses atau belum punya tanda tangan. Muat ulang halaman.')
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()->title('PDF bertanda tangan sedang dibuat ulang')->duration(3000)->success()->send();
                     }),
             ])
             ->defaultSort('created_at', 'desc')

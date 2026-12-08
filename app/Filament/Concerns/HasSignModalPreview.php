@@ -12,6 +12,15 @@ trait HasSignModalPreview
     protected function buildSignModalContentFromSignature(array $arguments): HtmlString
     {
         $sig = ExportSignature::with(['user', 'export'])->find($arguments['signatureId'] ?? null);
+        $viewer = auth()->user();
+
+        // Admin may sign on behalf of an assignee. Every other role may only
+        // inspect its own slot; fail closed before rendering personal data or
+        // the stored signature image into the modal.
+        if (! $viewer || (! $viewer->hasRole('admin') && $sig?->user_id !== $viewer->id)) {
+            $sig = null;
+        }
+
         $signer = $sig?->user;
         $export = $sig?->export;
 

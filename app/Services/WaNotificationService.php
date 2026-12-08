@@ -20,6 +20,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
+use Throwable;
 
 class WaNotificationService
 {
@@ -233,24 +234,32 @@ class WaNotificationService
             $phone = $this->normalizePhone($user->phone_number);
             $idempotencyKey = "wa_sent:{$event->value}:{$phone}:{$periodKey}";
 
-            if (Redis::exists($idempotencyKey)) {
+            // Satu operasi atomik. Pola exists() lalu setex() memberi dua worker
+            // celah untuk sama-sama lolos dan mengantrekan pesan duplikat.
+            if (! Redis::set($idempotencyKey, '1', 'EX', 86400, 'NX')) {
                 continue;
             }
 
-            Redis::setex($idempotencyKey, 86400, '1');
+            $log = null;
 
-            $log = WaSendLog::create([
-                'trigger_label' => $event->value,
-                'triggered_by_user_id' => $triggeredByUserId,
-                'period_key' => $periodKey,
-                'recipient_phone' => $phone,
-                'recipient_name' => $user->name,
-                'message_sent' => $renderedMessage,
-                'status' => 'pending',
-                'scheduled_at' => now(),
-            ]);
+            try {
+                $log = WaSendLog::create([
+                    'trigger_label' => $event->value,
+                    'triggered_by_user_id' => $triggeredByUserId,
+                    'period_key' => $periodKey,
+                    'recipient_phone' => $phone,
+                    'recipient_name' => $user->name,
+                    'message_sent' => $renderedMessage,
+                    'status' => 'pending',
+                    'scheduled_at' => now(),
+                ]);
 
-            SendWaMessageJob::dispatch($log->id, $phone, $renderedMessage)->allowWhenCircuitOpen(true);
+                $this->dispatchWaJob($log, $phone, $renderedMessage, allowWhenCircuitOpen: true);
+            } catch (Throwable $exception) {
+                $this->releaseFailedReservation($idempotencyKey, $log);
+
+                throw $exception;
+            }
 
             $created[] = $log;
         }
@@ -671,21 +680,6 @@ class WaNotificationService
             ]);
         }
 
-        if (Redis::exists($idempotencyKey)) {
-            return WaSendLog::create([
-                'wa_notification_rule_id' => $rule->id,
-                'unit_id' => $unit->id,
-                'triggered_by_user_id' => $triggeredByUserId,
-                'trigger_label' => $rule->template->event_type->value,
-                'period_key' => $periodKey,
-                'recipient_phone' => $phone,
-                'recipient_name' => $user->name,
-                'message_sent' => $renderedMessage,
-                'status' => 'skipped',
-                'error_message' => 'Idempotency: notifikasi "'.$rule->template->event_type->label().'" untuk periode "'.(($context['month_year'] ?? $context['periode'] ?? now()->translatedFormat('F Y'))).'" sudah pernah dikirim ke nomor ini '.($isTier1Event ? 'bulan ini' : 'hari ini').'. Key: '.$idempotencyKey,
-            ]);
-        }
-
         if (! $isTier1Event && Redis::exists("wa_cooldown:{$phone}")) {
             return WaSendLog::create([
                 'wa_notification_rule_id' => $rule->id,
@@ -701,31 +695,96 @@ class WaNotificationService
             ]);
         }
 
-        Redis::setex($idempotencyKey, 86400, '1');
+        // Reservasi atomik setelah lolos cooldown. SET NX mencegah dua worker
+        // simultan sama-sama membuat log pending dan mengantrekan pesan yang sama.
+        if (! Redis::set($idempotencyKey, '1', 'EX', 86400, 'NX')) {
+            return WaSendLog::create([
+                'wa_notification_rule_id' => $rule->id,
+                'unit_id' => $unit->id,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $rule->template->event_type->value,
+                'period_key' => $periodKey,
+                'recipient_phone' => $phone,
+                'recipient_name' => $user->name,
+                'message_sent' => $renderedMessage,
+                'status' => 'skipped',
+                'error_message' => 'Idempotency: notifikasi "'.$rule->template->event_type->label().'" untuk periode "'.(($context['month_year'] ?? $context['periode'] ?? now()->translatedFormat('F Y'))).'" sudah pernah dikirim ke nomor ini '.($isTier1Event ? 'bulan ini' : 'hari ini').'. Key: '.$idempotencyKey,
+            ]);
+        }
 
         $cancelWindow = (int) Setting::get(SettingKey::WaCancelWindowSeconds);
         $staggerBase = $isTier1Event ? 0 : $index * (int) Setting::get(SettingKey::WaStaggerSeconds);
         $jitter = $isTier1Event ? 0 : random_int(0, 30);
         $scheduledAt = now()->addSeconds($cancelWindow + $staggerBase + $jitter);
 
-        $log = WaSendLog::create([
-            'wa_notification_rule_id' => $rule->id,
-            'unit_id' => $unit->id,
-            'triggered_by_user_id' => $triggeredByUserId,
-            'trigger_label' => $rule->template->event_type->value,
-            'period_key' => $periodKey,
-            'recipient_phone' => $phone,
-            'recipient_name' => $user->name,
-            'message_sent' => $renderedMessage,
-            'status' => 'pending',
-            'scheduled_at' => $scheduledAt,
-        ]);
+        $log = null;
 
-        SendWaMessageJob::dispatch($log->id, $phone, $renderedMessage)
-            ->allowWhenCircuitOpen($isTier1Event)
-            ->delay($scheduledAt);
+        try {
+            $log = WaSendLog::create([
+                'wa_notification_rule_id' => $rule->id,
+                'unit_id' => $unit->id,
+                'triggered_by_user_id' => $triggeredByUserId,
+                'trigger_label' => $rule->template->event_type->value,
+                'period_key' => $periodKey,
+                'recipient_phone' => $phone,
+                'recipient_name' => $user->name,
+                'message_sent' => $renderedMessage,
+                'status' => 'pending',
+                'scheduled_at' => $scheduledAt,
+            ]);
+
+            $this->dispatchWaJob(
+                $log,
+                $phone,
+                $renderedMessage,
+                allowWhenCircuitOpen: $isTier1Event,
+                delay: $scheduledAt,
+            );
+        } catch (Throwable $exception) {
+            $this->releaseFailedReservation($idempotencyKey, $log);
+
+            throw $exception;
+        }
 
         return $log;
+    }
+
+    /**
+     * Dipisahkan agar kegagalan broker dapat diuji tanpa menghubungi provider.
+     */
+    protected function dispatchWaJob(
+        WaSendLog $log,
+        string $phone,
+        string $message,
+        bool $allowWhenCircuitOpen,
+        ?Carbon $delay = null,
+    ): void {
+        $pendingDispatch = SendWaMessageJob::dispatch($log->id, $phone, $message)
+            ->allowWhenCircuitOpen($allowWhenCircuitOpen);
+
+        if ($delay !== null) {
+            $pendingDispatch->delay($delay);
+        }
+    }
+
+    /**
+     * Klaim NX hanya sah jika log berhasil disimpan dan job berhasil diserahkan
+     * ke broker. Kegagalan terkontrol harus membuka retry dan meninggalkan jejak
+     * audit yang tidak dianggap sebagai dispatch aktif.
+     */
+    private function releaseFailedReservation(string $idempotencyKey, ?WaSendLog $log): void
+    {
+        if ($log?->status === 'pending') {
+            $log->update([
+                'status' => 'failed',
+                'error_message' => 'queue_dispatch_failed',
+            ]);
+        }
+
+        // Fail-closed: reservasi baru boleh dibuka setelah jejak DB tidak lagi
+        // dianggap dispatch aktif. Bila update DB gagal, exception menghentikan
+        // alur di sini dan key tetap hidup sehingga retry tidak membuat duplikat.
+        Redis::del($idempotencyKey);
     }
 
     private function hasRecentDispatchLog(WaNotificationRule $rule, Unit $unit, string $phone, string $periodKey): bool

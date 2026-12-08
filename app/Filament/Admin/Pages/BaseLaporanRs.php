@@ -2,12 +2,12 @@
 
 namespace App\Filament\Admin\Pages;
 
-use App\Enums\ExportStatus;
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Book;
 use App\Models\Export;
+use App\Services\ExportCreationService;
 use App\Services\LaporanService;
 use BackedEnum;
 use Carbon\Carbon;
@@ -76,12 +76,17 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             return;
                         }
 
-                        $export = Export::create([
-                            'user_id' => auth()->id(),
-                            'type' => 'laporan_rs_pdf',
-                            'status' => ExportStatus::Processing,
-                            'filters' => array_merge($this->data, ['layer_filter' => $this->layerFilter]),
-                        ]);
+                        $export = app(ExportCreationService::class)->create(
+                            auth()->id(),
+                            'laporan_rs_pdf',
+                            array_merge($this->data, ['layer_filter' => $this->layerFilter]),
+                        );
+
+                        if (! $export) {
+                            $this->notifyExportAlreadyProcessing();
+
+                            return;
+                        }
 
                         ExportLaporanPdfJob::dispatch(
                             auth()->id(),
@@ -110,12 +115,17 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             return;
                         }
 
-                        $export = Export::create([
-                            'user_id' => auth()->id(),
-                            'type' => 'laporan_rs_excel',
-                            'status' => ExportStatus::Processing,
-                            'filters' => array_merge($this->data, ['layer_filter' => $this->layerFilter]),
-                        ]);
+                        $export = app(ExportCreationService::class)->create(
+                            auth()->id(),
+                            'laporan_rs_excel',
+                            array_merge($this->data, ['layer_filter' => $this->layerFilter]),
+                        );
+
+                        if (! $export) {
+                            $this->notifyExportAlreadyProcessing();
+
+                            return;
+                        }
 
                         ExportLaporanExcelJob::dispatch(
                             auth()->id(),
@@ -255,7 +265,10 @@ abstract class BaseLaporanRs extends Page implements HasForms
             return true;
         }
 
-        if (! app()->isLocal() && Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
+        // Tanpa pengecualian lokal: ExportCreationService::create() menolak export
+        // kedua di semua environment, jadi pengecualian di sini hanya menunda
+        // pesan yang sama sampai setelah klik.
+        if (Export::where('user_id', auth()->id())->where('status', 'processing')->exists()) {
             Notification::make()
                 ->title('Export Sedang Diproses')
                 ->body('Tunggu export sebelumnya selesai sebelum memulai yang baru.')
@@ -285,6 +298,16 @@ abstract class BaseLaporanRs extends Page implements HasForms
         RateLimiter::hit($key, $decay);
 
         return false;
+    }
+
+    private function notifyExportAlreadyProcessing(): void
+    {
+        Notification::make()
+            ->title('Export Sedang Diproses')
+            ->body('Request export lain sudah diproses lebih dahulu. Tunggu hingga selesai sebelum mencoba lagi.')
+            ->duration(5000)
+            ->warning()
+            ->send();
     }
 
     public function submit(LaporanService $laporanService)

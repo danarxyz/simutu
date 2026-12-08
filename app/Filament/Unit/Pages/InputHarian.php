@@ -19,7 +19,9 @@ use BackedEnum;
 use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 
@@ -527,7 +529,7 @@ class InputHarian extends Page
 
         $existingInputs = DailyInput::select(['mapping_id', 'numerator_value', 'denominator_value', 'notes', 'updated_at'])
             ->whereIn('mapping_id', $mappings->pluck('id'))
-            ->where('input_date', $this->selectedDate)
+            ->whereDate('input_date', $this->selectedDate)
             ->get()
             ->keyBy('mapping_id');
 
@@ -708,12 +710,50 @@ class InputHarian extends Page
             $d = $data['d'];
         }
 
-        $currentInput = DailyInput::where('mapping_id', $mappingId)
-            ->where('input_date', $this->selectedDate)
-            ->first();
+        try {
+            $expectedUpdatedAt = $data['updated_at'] ?? null;
+            $input = DB::transaction(function () use ($mappingId, $expectedUpdatedAt, $n, $d, $data): ?DailyInput {
+                $currentInput = DailyInput::where('mapping_id', $mappingId)
+                    ->whereDate('input_date', $this->selectedDate)
+                    ->lockForUpdate()
+                    ->first();
 
-        $currentUpdatedAt = $currentInput?->updated_at?->toJSON();
-        if ($currentUpdatedAt !== ($data['updated_at'] ?? null)) {
+                if ($currentInput?->updated_at?->toJSON() !== $expectedUpdatedAt) {
+                    return null;
+                }
+
+                $values = [
+                    'numerator_value' => (float) $n,
+                    'denominator_value' => $d === null ? null : (float) $d,
+                    'notes' => $data['notes'],
+                    'entered_by' => Auth::id(),
+                ];
+
+                if ($currentInput) {
+                    $currentInput->fill($values)->save();
+
+                    return $currentInput;
+                }
+
+                return DailyInput::create(array_merge($values, [
+                    'mapping_id' => $mappingId,
+                    'input_date' => $this->selectedDate,
+                ]));
+            });
+        } catch (UniqueConstraintViolationException) {
+            Notification::make()
+                ->title('Data sudah tersimpan')
+                ->body('Sesi lain menyimpan indikator dan tanggal yang sama lebih dahulu. Layar diperbarui agar tidak menimpa data tersebut.')
+                ->persistent()
+                ->warning()
+                ->send();
+
+            $this->loadInputs();
+
+            return;
+        }
+
+        if (! $input) {
             Notification::make()
                 ->title('Data sudah berubah')
                 ->body('Data indikator ini berubah di sesi lain. Layar diperbarui, periksa kembali sebelum menyimpan.')
@@ -725,16 +765,6 @@ class InputHarian extends Page
 
             return;
         }
-
-        $input = DailyInput::updateOrCreate(
-            ['mapping_id' => $mappingId, 'input_date' => $this->selectedDate],
-            [
-                'numerator_value' => (float) $n,
-                'denominator_value' => $d === null ? null : (float) $d,
-                'notes' => $data['notes'],
-                'entered_by' => Auth::id(),
-            ]
-        );
 
         $capaian = $satuan->hitung((float) $n, $d === null ? 0.0 : (float) $d);
         $status = $this->computeStatus($capaian, $this->inputs[$mappingId]['target'], $this->inputs[$mappingId]['target_type']);

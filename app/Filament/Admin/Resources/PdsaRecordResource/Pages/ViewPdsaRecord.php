@@ -2,12 +2,11 @@
 
 namespace App\Filament\Admin\Resources\PdsaRecordResource\Pages;
 
-use App\Enums\ExportStatus;
 use App\Enums\RecordStatus;
 use App\Filament\Admin\Resources\PdsaRecordResource;
 use App\Jobs\ExportPdsaPdfJob;
-use App\Models\Export;
 use App\Models\User;
+use App\Services\ExportCreationService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -29,12 +28,21 @@ class ViewPdsaRecord extends ViewRecord
                 ->color('gray')
                 ->visible(fn () => $this->record->status === RecordStatus::Reviewed)
                 ->action(function () {
-                    $export = Export::create([
-                        'user_id' => auth()->id(),
-                        'type' => 'pdsa_pdf',
-                        'status' => ExportStatus::Processing,
-                        'filters' => ['pdsa_record_id' => $this->record->id],
-                    ]);
+                    $export = app(ExportCreationService::class)->create(
+                        auth()->id(),
+                        'pdsa_pdf',
+                        ['pdsa_record_id' => $this->record->id],
+                    );
+
+                    if (! $export) {
+                        Notification::make()
+                            ->title('Export masih diproses')
+                            ->body('Tunggu export sebelumnya selesai sebelum mencoba lagi.')
+                            ->warning()
+                            ->send();
+
+                        return;
+                    }
 
                     ExportPdsaPdfJob::dispatch(
                         auth()->id(),

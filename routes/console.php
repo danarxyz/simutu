@@ -12,6 +12,7 @@ use App\Jobs\MonitorDiskSpaceJob;
 use App\Jobs\MonitorQueueHealthJob;
 use App\Jobs\PollWaDevice;
 use App\Jobs\ReconcileQueuedWaMessages;
+use App\Jobs\ReconcileStuckSignatureRenders;
 use App\Jobs\ReconcileStuckWaSending;
 use App\Jobs\SendDailyInputReminderJob;
 use App\Models\Setting;
@@ -58,6 +59,7 @@ Schedule::job(new CleanupExpiredExportsJob)->dailyAt('02:00')->withoutOverlappin
 Schedule::job(new PollWaDevice)->everyMinute()->withoutOverlapping();
 Schedule::job(new ReconcileStuckWaSending)->everyFiveMinutes()->withoutOverlapping();
 Schedule::job(new ReconcileQueuedWaMessages)->everyFiveMinutes()->withoutOverlapping();
+Schedule::job(new ReconcileStuckSignatureRenders)->everyMinute()->withoutOverlapping();
 Schedule::job(new ExpireRevisionRequestsJob)->dailyAt('01:00')->withoutOverlapping();
 Schedule::exec("timeout 300 {$phpBinary} {$artisan} backup:clean")->dailyAt('02:30')->withoutOverlapping()->skip($modeLatihan);
 Schedule::exec("timeout 1800 {$phpBinary} {$artisan} backup:run")->dailyAt('02:45')->withoutOverlapping()->skip($modeLatihan);

@@ -8,6 +8,7 @@ use App\Jobs\AssembleKamusRsPdfJob;
 use App\Jobs\ExportKamusPdfJob;
 use App\Models\Export;
 use App\Models\Unit;
+use App\Services\ExportCreationService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -124,12 +125,21 @@ class BookEksporPage extends EditRecord implements HasTable
                     ->action(function (Export $record): void {
                         $filters = $record->filters ?? [];
                         $userId = Auth::id();
-                        $newExport = Export::create([
-                            'user_id' => $userId,
-                            'type' => $record->type,
-                            'status' => ExportStatus::Processing,
-                            'filters' => $filters,
-                        ]);
+                        $newExport = app(ExportCreationService::class)->createForBook(
+                            $userId,
+                            $record->type,
+                            $filters,
+                        );
+
+                        if (! $newExport) {
+                            Notification::make()
+                                ->title('Penerbitan masih diproses')
+                                ->body('Request lain sudah memulai penerbitan lebih dahulu.')
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
 
                         match ($record->type) {
                             'kamus_rs' => AssembleKamusRsPdfJob::dispatch($filters['book_id'], $userId, $newExport->id),

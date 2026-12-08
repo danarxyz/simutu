@@ -74,6 +74,33 @@ class AuthLockService
         ])->save();
     }
 
+    /**
+     * A successful password confirmation is not a new login. Clear only the
+     * progressive failure counter so the audit field last_login_at keeps its
+     * real meaning.
+     */
+    public function recordSuccessfulReauthentication(User $user): void
+    {
+        $user->forceFill(['failed_login_attempts' => 0])->save();
+    }
+
+    /**
+     * The only brute-force limit on signature confirmation in Antrian TTD
+     * (ExportPreview adds a per-IP limiter on top). Being database-level, it
+     * follows the account across signatures, browser sessions, and IP
+     * addresses, and it counts only failures, so signing a long queue with the
+     * right password is never blocked.
+     */
+    public function recordFailedReauthentication(User $user, int $threshold = 5): void
+    {
+        $this->recordFailedAttempt($user);
+        $user->refresh();
+
+        if (! $user->isSoftLocked() && $user->failed_login_attempts >= $threshold) {
+            $this->softLock($user);
+        }
+    }
+
     public function resetPassword(User $user, User $admin): string
     {
         $temp = $this->generateTempPassword();

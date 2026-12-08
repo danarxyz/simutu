@@ -258,21 +258,19 @@ Route::get('/private/signatures/{user}', function (User $user) {
     }
 
     $fullPath = $disk->path($sigPath);
-    $lastModified = $disk->lastModified($sigPath);
-    $etag = md5($sigPath.$lastModified);
-
-    if (request()->header('If-None-Match') === $etag) {
-        return response('', 304);
-    }
-
     $mime = str_ends_with($sigPath, '.png') ? 'image/png' : 'image/jpeg';
 
     $response = response()->file($fullPath, [
         'Content-Type' => $mime,
-        'Cache-Control' => 'private, max-age=86400, immutable',
-        'ETag' => $etag,
-        'Last-Modified' => gmdate('D, d M Y H:i:s', $lastModified).' GMT',
+        // Unit workstations are shared. Never let a browser reuse a previous
+        // user's signature image after logout.
+        'Cache-Control' => 'private, no-store, max-age=0',
+        'Pragma' => 'no-cache',
     ]);
+
+    // BinaryFileResponse defaults to a public response while preparing the
+    // file. Explicitly override that default for this user-specific asset.
+    $response->setPrivate();
 
     return $response;
 })->name('private.signature')->middleware(['web', 'auth']);

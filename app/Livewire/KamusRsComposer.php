@@ -10,6 +10,7 @@ use App\Models\Book;
 use App\Models\BookKamusSection;
 use App\Models\Export;
 use App\Models\SignatureRole;
+use App\Services\ExportCreationService;
 use App\Services\KamusService;
 use Filament\Actions\Action;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -190,13 +191,21 @@ class KamusRsComposer extends Component implements HasForms
 
         $user = auth()->user();
 
-        $export = Export::create([
-            'user_id' => $user->id,
-            'type' => 'kamus_rs',
-            'status' => ExportStatus::Processing,
-            'filters' => ['book_id' => $this->bookId],
-            'created_at' => now(),
-        ]);
+        $export = app(ExportCreationService::class)->createForBook(
+            $user->id,
+            'kamus_rs',
+            ['book_id' => $this->bookId],
+        );
+
+        if (! $export) {
+            Notification::make()
+                ->title('Penerbitan sedang berjalan')
+                ->body('Request lain memulai penerbitan lebih dahulu. Tunggu hingga selesai atau cek Riwayat Ekspor.')
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         ExportKamusPdfJob::dispatch($this->bookId, 'rs', $user->id, $export->id);
 

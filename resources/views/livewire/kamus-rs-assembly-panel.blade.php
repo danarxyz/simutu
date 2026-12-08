@@ -17,7 +17,7 @@
                     color="primary"
                     wire:click="openPublishModal"
                     :disabled="! $this->isReadyToPublish || $this->hasProcessingExport"
-                    :title="$this->hasProcessingExport ? 'Sedang dalam proses penerbitan' : (! $this->isReadyToPublish ? 'Lengkapi dokumen upload terlebih dahulu' : '')"
+                    :title="$this->hasProcessingExport ? 'Penerbitan kamus untuk buku ini sedang berjalan. Tunggu sampai selesai.' : (! $this->isReadyToPublish ? 'Lengkapi dokumen upload terlebih dahulu' : '')"
                 >
                     {{ $this->hasProcessingExport ? 'Sedang diproses...' : 'Terbitkan PDF Final' }}
                 </x-filament::button>

@@ -13,8 +13,10 @@ use App\Models\WaSendLog;
 use App\Models\WaTemplate;
 use App\Services\LaporanService;
 use App\Services\Wa\WaCircuitBreaker;
+use App\Services\Wa\WaFailureGuidanceService;
 use App\Services\WaNotificationService;
 use App\Services\WaQuotaService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -901,6 +903,192 @@ class WaNotificationServiceTest extends TestCase
         ]);
 
         Queue::assertNothingPushed();
+    }
+
+    public function test_dispatch_to_roles_mengklaim_idempotensi_sebelum_membuat_log_dan_job(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $manager = User::factory()->create([
+            'phone_number' => '081234567890',
+            'wa_confirmed_at' => now(),
+        ]);
+        $manager->assignRole('manajemen');
+        WaTemplate::factory()->forEvent(WaEventType::LaporanRsTerbit)->create([
+            'body' => 'Laporan {{layer_label}} periode {{periode}} terbit.',
+        ]);
+
+        Queue::fake();
+        $context = ['layer_label' => 'INM', 'periode' => 'September 2026'];
+
+        $this->service->dispatchToRoles(WaEventType::LaporanRsTerbit, ['manajemen'], $context);
+        $this->service->dispatchToRoles(WaEventType::LaporanRsTerbit, ['manajemen'], $context);
+
+        Queue::assertPushed(SendWaMessageJob::class, 1);
+        $this->assertDatabaseCount('wa_send_logs', 1);
+    }
+
+    public function test_dispatch_to_roles_melepas_reservasi_bila_broker_gagal_agar_retry_tidak_tertahan(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $manager = User::factory()->create([
+            'phone_number' => '081234567890',
+            'wa_confirmed_at' => now(),
+        ]);
+        $manager->assignRole('manajemen');
+        WaTemplate::factory()->forEvent(WaEventType::LaporanRsTerbit)->create([
+            'body' => 'Laporan {{periode}} terbit.',
+        ]);
+
+        Queue::fake();
+        $service = new class(app(LaporanService::class), app(WaQuotaService::class), app(WaCircuitBreaker::class), app(WaFailureGuidanceService::class)) extends WaNotificationService
+        {
+            private int $dispatchAttempts = 0;
+
+            protected function dispatchWaJob(
+                WaSendLog $log,
+                string $phone,
+                string $message,
+                bool $allowWhenCircuitOpen,
+                ?Carbon $delay = null,
+            ): void {
+                $this->dispatchAttempts++;
+
+                if ($this->dispatchAttempts === 1) {
+                    throw new \RuntimeException('queue unavailable');
+                }
+
+                parent::dispatchWaJob($log, $phone, $message, $allowWhenCircuitOpen, $delay);
+            }
+        };
+
+        $context = ['periode' => 'September 2026'];
+        $key = 'wa_sent:'.WaEventType::LaporanRsTerbit->value.':6281234567890:September 2026';
+
+        try {
+            $service->dispatchToRoles(WaEventType::LaporanRsTerbit, ['manajemen'], $context);
+            $this->fail('Dispatch pertama seharusnya gagal.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('queue unavailable', $exception->getMessage());
+        }
+
+        $this->assertFalse((bool) Redis::exists($key));
+        $this->assertDatabaseHas('wa_send_logs', [
+            'status' => 'failed',
+            'error_message' => 'queue_dispatch_failed',
+        ]);
+
+        $created = $service->dispatchToRoles(WaEventType::LaporanRsTerbit, ['manajemen'], $context);
+
+        $this->assertCount(1, $created);
+        Queue::assertPushed(SendWaMessageJob::class, 1);
+    }
+
+    public function test_reservasi_tetap_terkunci_bila_pencatatan_dispatch_gagal_tidak_dapat_disimpan(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $manager = User::factory()->create([
+            'phone_number' => '081234567890',
+            'wa_confirmed_at' => now(),
+        ]);
+        $manager->assignRole('manajemen');
+        WaTemplate::factory()->forEvent(WaEventType::LaporanRsTerbit)->create([
+            'body' => 'Laporan {{periode}} terbit.',
+        ]);
+
+        Queue::fake();
+        $service = new class(app(LaporanService::class), app(WaQuotaService::class), app(WaCircuitBreaker::class), app(WaFailureGuidanceService::class)) extends WaNotificationService
+        {
+            protected function dispatchWaJob(
+                WaSendLog $log,
+                string $phone,
+                string $message,
+                bool $allowWhenCircuitOpen,
+                ?Carbon $delay = null,
+            ): void {
+                throw new \RuntimeException('queue unavailable');
+            }
+        };
+
+        WaSendLog::updating(function (WaSendLog $log): void {
+            if ($log->error_message === 'queue_dispatch_failed') {
+                throw new \RuntimeException('database update failed');
+            }
+        });
+
+        $context = ['periode' => 'September 2026'];
+        $key = 'wa_sent:'.WaEventType::LaporanRsTerbit->value.':6281234567890:September 2026';
+
+        try {
+            $service->dispatchToRoles(WaEventType::LaporanRsTerbit, ['manajemen'], $context);
+            $this->fail('Dispatch seharusnya gagal tertutup.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('database update failed', $exception->getMessage());
+        }
+
+        $this->assertTrue((bool) Redis::exists($key));
+        $this->assertDatabaseHas('wa_send_logs', ['status' => 'pending']);
+        Queue::assertNotPushed(SendWaMessageJob::class);
+    }
+
+    public function test_dispatch_rule_melepas_reservasi_bila_broker_gagal_agar_retry_tidak_tertahan(): void
+    {
+        config(['services.kaiwa.api_key' => 'test-key', 'services.kaiwa.device_id' => '01HZDEVICE0000000000000000']);
+
+        $pic = User::factory()->create([
+            'phone_number' => '081234567890',
+            'wa_confirmed_at' => now(),
+        ]);
+        $unit = Unit::factory()->create(['pic_user_id' => $pic->id]);
+        $template = WaTemplate::factory()->forEvent(WaEventType::ManualReminder)->create(['body' => 'Pengingat']);
+        $rule = WaNotificationRule::factory()->create([
+            'wa_template_id' => $template->id,
+            'recipients' => ['type' => 'pic'],
+        ]);
+
+        Queue::fake();
+        $service = new class(app(LaporanService::class), app(WaQuotaService::class), app(WaCircuitBreaker::class), app(WaFailureGuidanceService::class)) extends WaNotificationService
+        {
+            private int $dispatchAttempts = 0;
+
+            protected function dispatchWaJob(
+                WaSendLog $log,
+                string $phone,
+                string $message,
+                bool $allowWhenCircuitOpen,
+                ?Carbon $delay = null,
+            ): void {
+                $this->dispatchAttempts++;
+
+                if ($this->dispatchAttempts === 1) {
+                    throw new \RuntimeException('queue unavailable');
+                }
+
+                parent::dispatchWaJob($log, $phone, $message, $allowWhenCircuitOpen, $delay);
+            }
+        };
+
+        $key = "wa_sent:{$rule->id}:{$unit->id}:6281234567890:".now()->format('Y-m-d');
+
+        try {
+            $service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+            $this->fail('Dispatch pertama seharusnya gagal.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('queue unavailable', $exception->getMessage());
+        }
+
+        $this->assertFalse((bool) Redis::exists($key));
+        $this->assertDatabaseHas('wa_send_logs', [
+            'status' => 'failed',
+            'error_message' => 'queue_dispatch_failed',
+        ]);
+
+        $created = $service->dispatchForUnit(WaEventType::ManualReminder, $unit, []);
+
+        $this->assertCount(1, $created);
+        Queue::assertPushed(SendWaMessageJob::class, 1);
     }
 
     /**

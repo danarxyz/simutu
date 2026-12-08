@@ -7,11 +7,13 @@ use App\Filament\Unit\Pages\LaporanUnit;
 use App\Jobs\CleanupExpiredExportsJob;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
+use App\Jobs\RenderSignedPdfJob;
 use App\Livewire\ExportPreview;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\Export;
+use App\Models\ExportSignature;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Unit;
@@ -411,6 +413,104 @@ class ExportTest extends TestCase
             Livewire::test(ExportPreview::class, ['export' => $export])
                 ->assertOk();
         }
+    }
+
+    public function test_export_preview_tidak_bisa_menandatangani_slot_dari_export_lain(): void
+    {
+        Queue::fake();
+
+        $current = Export::factory()->create([
+            'user_id' => $this->manager->id,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Ready,
+            'filters' => ['unit_id' => $this->unit->id],
+        ]);
+        $other = Export::factory()->create([
+            'user_id' => $this->manager->id,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Ready,
+            'filters' => ['unit_id' => $this->unit->id],
+        ]);
+        $foreignSlot = ExportSignature::create([
+            'export_id' => $other->id,
+            'user_id' => $this->manager->id,
+            'slot' => 'disusun_oleh',
+            'label_jabatan' => 'Kepala Unit',
+            'sort_order' => 4,
+        ]);
+
+        Livewire::test(ExportPreview::class, ['export' => $current])
+            ->call('openModal', $foreignSlot->id)
+            ->assertSet('showModal', false)
+            ->assertSet('signingSlotId', null);
+
+        $this->assertNull($foreignSlot->fresh()->signed_at);
+        $this->assertSame(ExportStatus::Ready, $other->fresh()->status);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_export_preview_pemilik_export_tidak_bisa_menandatangani_slot_milik_user_lain(): void
+    {
+        Queue::fake();
+
+        $current = Export::factory()->create([
+            'user_id' => $this->manager->id,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Ready,
+            'filters' => ['unit_id' => $this->unit->id],
+        ]);
+        $otherSigner = User::factory()->create(['is_active' => true]);
+        $otherSigner->assignRole('manajemen');
+        $foreignSlot = ExportSignature::create([
+            'export_id' => $current->id,
+            'user_id' => $otherSigner->id,
+            'slot' => 'mengetahui',
+            'label_jabatan' => 'Direktur',
+            'sort_order' => 1,
+        ]);
+
+        Livewire::test(ExportPreview::class, ['export' => $current])
+            ->call('openModal', $foreignSlot->id)
+            ->assertSet('showModal', false)
+            ->assertSet('signingSlotId', null);
+
+        $this->assertNull($foreignSlot->fresh()->signed_at);
+        $this->assertSame(ExportStatus::Ready, $current->fresh()->status);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_export_preview_penanda_tangan_yang_sah_hanya_memproses_slot_sekali(): void
+    {
+        Queue::fake();
+
+        $export = Export::factory()->create([
+            'user_id' => $this->manager->id,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Ready,
+            'filters' => ['unit_id' => $this->unit->id],
+        ]);
+        $slot = ExportSignature::create([
+            'export_id' => $export->id,
+            'user_id' => $this->manager->id,
+            'slot' => 'disusun_oleh',
+            'label_jabatan' => 'Kepala Unit',
+            'sort_order' => 4,
+        ]);
+
+        $component = Livewire::test(ExportPreview::class, ['export' => $export])
+            ->call('openModal', $slot->id)
+            ->set('password', 'password')
+            ->call('confirmSign');
+
+        $this->assertNotNull($slot->fresh()->signed_at);
+        $this->assertSame($this->manager->id, $slot->fresh()->signed_by_id);
+        $this->assertSame(ExportStatus::Rendering, $export->fresh()->status);
+        Queue::assertPushed(RenderSignedPdfJob::class, 1);
+
+        $component->call('openModal', $slot->id)
+            ->assertSet('showModal', false)
+            ->assertSet('signingSlotId', null);
+        Queue::assertPushed(RenderSignedPdfJob::class, 1);
     }
 
     // ─── supersedePreviousExports ─────────────────────────────────────────────

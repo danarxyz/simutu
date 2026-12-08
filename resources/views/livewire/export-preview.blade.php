@@ -29,16 +29,17 @@
         </div>
         <span @class([
             'shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium',
-            'bg-yellow-100 text-yellow-800' => $export->status === 'ready',
-            'bg-green-100 text-green-800'     => $export->status === 'signed',
-            'bg-blue-100 text-blue-800'         => $export->status === 'rendering',
-            'bg-gray-100 text-gray-600'            => ! in_array($export->status, ['ready', 'signed', 'rendering']),
+            'bg-yellow-100 text-yellow-800' => $export->status === \App\Enums\ExportStatus::Ready,
+            'bg-green-100 text-green-800'   => $export->status === \App\Enums\ExportStatus::Signed,
+            'bg-blue-100 text-blue-800'     => $export->status === \App\Enums\ExportStatus::Rendering,
+            'bg-gray-100 text-gray-600'     => ! in_array($export->status, [\App\Enums\ExportStatus::Ready, \App\Enums\ExportStatus::Signed, \App\Enums\ExportStatus::Rendering], true),
         ])>
+            {{-- status di-cast ke ExportStatus; membandingkannya dengan string selalu gagal. --}}
             {{ match($export->status) {
-                'ready'     => 'Menunggu TTD',
-                'signed'    => 'Selesai',
-                'rendering' => 'Memproses...',
-                default     => $export->status,
+                \App\Enums\ExportStatus::Ready     => 'Menunggu TTD',
+                \App\Enums\ExportStatus::Signed    => 'Selesai',
+                \App\Enums\ExportStatus::Rendering => 'Memproses...',
+                default                            => $export->status->getLabel(),
             } }}
         </span>
     </header>
@@ -61,6 +62,12 @@
             <div class="px-4 py-3 border-b border-gray-100">
                 <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide">Status Tanda Tangan</p>
             </div>
+
+            @if($slotNotice)
+                <div role="status" class="mx-4 mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    {{ $slotNotice }}
+                </div>
+            @endif
 
             <div class="divide-y divide-gray-100">
                 @forelse($export->signatures->sortBy('sort_order') as $sig)
@@ -98,32 +105,44 @@
                             @php
                                 $user = auth()->user();
                                 $canSign = $user->hasRole('admin') || $sig->user_id === $user->id;
-                                $signable = $export->isSlotSignable($sig->slot);
+                                $blockReason = $canSign ? $this->slotBlockReason($sig) : null;
+                                $signable = $blockReason === null;
                             @endphp
                             @if($canSign)
                                 <button
                                     wire:click="openModal({{ $sig->id }})"
                                     @disabled(! $signable)
-                                    @if(! $signable) title="Menunggu tanda tangan Kepala Unit (&quot;Disusun oleh&quot;) terlebih dahulu." @endif
+                                    @if(! $signable) title="{{ $blockReason }}" @endif
                                     class="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors {{ $signable ? 'bg-primary-600 hover:bg-primary-700 text-white' : 'bg-gray-100 text-gray-400 cursor-not-allowed' }}">
                                     <svg class="w-3.5 h-3.5" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
                                     </svg>
                                     Tanda Tangani
                                 </button>
+                                @if(! $signable)
+                                    <p class="mt-1 text-xs text-gray-500">{{ $blockReason }}</p>
+                                @endif
                             @endif
                         @endif
 
                         {{-- Tombol TTD untuk disusun_oleh (unit manager sign own slot) --}}
                         @if(! $sig->signed_at && $sig->slot === 'disusun_oleh' && $sig->user_id === auth()->id())
+                            @php
+                                $ownReason = $this->slotBlockReason($sig);
+                            @endphp
                             <button
                                 wire:click="openModal({{ $sig->id }})"
-                                class="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary-600 hover:bg-primary-700 text-white transition-colors">
+                                @disabled($ownReason !== null)
+                                @if($ownReason) title="{{ $ownReason }}" @endif
+                                class="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors {{ $ownReason === null ? 'bg-primary-600 hover:bg-primary-700 text-white' : 'bg-gray-100 text-gray-400 cursor-not-allowed' }}">
                                 <svg class="w-3.5 h-3.5" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
                                 </svg>
                                 Tanda Tangani
                             </button>
+                            @if($ownReason)
+                                <p class="mt-1 text-xs text-gray-500">{{ $ownReason }}</p>
+                            @endif
                         @endif
                     </div>
                 @empty

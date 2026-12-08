@@ -394,6 +394,69 @@ class InputHarianTest extends TestCase
         ]);
     }
 
+    public function test_sesi_lama_tidak_boleh_menimpa_perubahan_sesi_lain(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));
+
+        $unit = Unit::factory()->create();
+        $pengisi = User::factory()->create();
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($unit);
+
+        $book = Book::factory()->create(['year' => 2026, 'status' => 'active']);
+        $indicator = Indicator::factory()->create();
+        $bookIndicator = BookIndicator::create([
+            'book_id' => $book->id,
+            'indicator_id' => $indicator->id,
+            'snapshot_data' => $indicator->toArray(),
+        ]);
+        $mapping = IndicatorUnitMapping::factory()->create([
+            'unit_id' => $unit->id,
+            'book_indicator_id' => $bookIndicator->id,
+            'created_at' => Carbon::create(2026, 6, 30),
+        ]);
+        DailyInput::factory()->create([
+            'mapping_id' => $mapping->id,
+            'input_date' => '2026-07-01',
+            'numerator_value' => 1,
+            'denominator_value' => 10,
+            'entered_by' => $pengisi->id,
+        ]);
+
+        $this->actingAs($pengisi);
+
+        $firstSession = Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->call('selectDate', '2026-07-01');
+        $staleSession = Livewire::withQueryParams(['month' => '2026-07'])
+            ->test(InputHarian::class)
+            ->call('selectDate', '2026-07-01');
+
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9, 0, 1));
+        $firstSession
+            ->set("inputs.{$mapping->id}.n", '5')
+            ->set("inputs.{$mapping->id}.d", '10')
+            ->call('requestConfirm', $mapping->id)
+            ->call('saveOne');
+
+        Carbon::setTestNow(Carbon::create(2026, 7, 1, 9, 0, 2));
+        $staleSession
+            ->set("inputs.{$mapping->id}.n", '9')
+            ->set("inputs.{$mapping->id}.d", '10')
+            ->call('requestConfirm', $mapping->id)
+            ->call('saveOne')
+            ->assertNotified('Data sudah berubah');
+
+        $this->assertDatabaseHas('daily_inputs', [
+            'mapping_id' => $mapping->id,
+            'input_date' => '2026-07-01 00:00:00',
+            'numerator_value' => 5,
+            'denominator_value' => 10,
+        ]);
+
+        Carbon::setTestNow();
+    }
+
     public function test_operator_can_save_and_continue_to_next_indicator(): void
     {
         Carbon::setTestNow(Carbon::create(2026, 7, 1, 9));

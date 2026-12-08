@@ -8,6 +8,7 @@ use App\Jobs\AssembleKamusRsPdfJob;
 use App\Models\Book;
 use App\Models\BookKamusDocument;
 use App\Models\Export;
+use App\Services\ExportCreationService;
 use App\Services\KamusPdfAssembler;
 use App\Services\KamusService;
 use App\Services\PdfNormalizer;
@@ -107,7 +108,8 @@ class KamusRsAssemblyPanel extends Component
     #[Computed]
     public function hasProcessingExport(): bool
     {
-        return Export::whereIn('type', ['kamus_rs'])
+        // Sama lebarnya dengan lock di ExportCreationService::createForBook().
+        return Export::whereIn('type', ['kamus_rs', 'kamus_unit'])
             ->whereIn('status', [ExportStatus::Processing, ExportStatus::Rendering])
             ->whereJsonContains('filters->book_id', $this->bookId)
             ->exists();
@@ -268,12 +270,12 @@ class KamusRsAssemblyPanel extends Component
         abort_unless($this->isReadyToPublish, 422, 'Dokumen upload belum lengkap.');
         abort_if($this->hasProcessingExport, 422, 'Masih ada proses penerbitan yang berjalan.');
 
-        $export = Export::create([
-            'user_id' => Auth::id(),
-            'type' => 'kamus_rs',
-            'status' => ExportStatus::Processing,
-            'filters' => ['book_id' => $this->bookId],
-        ]);
+        $export = app(ExportCreationService::class)->createForBook(
+            Auth::id(),
+            'kamus_rs',
+            ['book_id' => $this->bookId],
+        );
+        abort_if(! $export, 422, 'Request lain memulai penerbitan lebih dahulu.');
 
         AssembleKamusRsPdfJob::dispatch($this->bookId, Auth::id(), $export->id);
 
