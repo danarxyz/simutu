@@ -25,7 +25,8 @@
 
     // Grafik komparasi: capaian akumulasi tiap indikator dibanding target.
     window.simutuRsBarChart = () => ({
-        initChart() {
+        async initChart() {
+            const Chart = await window.simutuLoadChart();
             const rows = JSON.parse(this.$root.dataset.rows || '[]');
             const labels = rows.map(r => r.judul && r.judul.length > 35 ? r.judul.substring(0, 35) + '...' : (r.judul || ''));
             // Data kosong tetap kosong, jangan digambar sebagai 0.
@@ -88,7 +89,8 @@
 
     // Grafik tren per indikator, digambar saat baris detail dibuka.
     window.simutuRsTrendChart = () => ({
-        initChart() {
+        async initChart() {
+            const Chart = await window.simutuLoadChart();
             const { labels, data, target, suffix } = JSON.parse(this.$root.dataset.trend);
 
             // Skala Y adaptif: zoom ke rentang data, tapi target tetap tampak.

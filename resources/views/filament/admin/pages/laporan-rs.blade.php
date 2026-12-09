@@ -5,6 +5,8 @@
     @endassets
 
     <div class="space-y-6">
+        @include('filament.admin.pages.partials.laporan-period-context', ['defaultReportPeriod' => $this->defaultReportPeriod])
+
         {{-- Filter Section --}}
         <x-filament::section collapsible>
             <x-slot name="heading">
@@ -56,16 +58,25 @@
                     </div>
                 </div>
 
+                <div x-data="{ chartOpen: false }" class="mt-4">
+                    <button type="button" @click="chartOpen = !chartOpen" :aria-expanded="chartOpen.toString()"
+                        class="inline-flex min-h-10 items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+                        <x-heroicon-m-chart-bar class="h-4 w-4" aria-hidden="true" />
+                        <span x-text="chartOpen ? 'Sembunyikan grafik' : 'Tampilkan grafik komparasi'"></span>
+                    </button>
+                    <div x-show="chartOpen" x-cloak class="mt-3">
                 <div
                     x-data="simutuRsBarChart()"
                     data-rows="{{ json_encode(array_map(fn ($r) => \Illuminate\Support\Arr::only($r, ['judul', 'akumulasi_capaian', 'target_value', 'satuan_suffix']), $tableData)) }}"
                     x-init="
-                        $nextTick(() => { setTimeout(() => { initChart(); }, 200); });
-                        $wire.on('laporan-loaded', () => { $nextTick(() => { initChart(); }); });
+                        $watch('chartOpen', open => { if (open) { $nextTick(() => { setTimeout(() => { initChart(); }, 100); }); } });
+                        $wire.on('laporan-loaded', () => { if (chartOpen) { $nextTick(() => { initChart(); }); } });
                     "
                 >
                     <div class="w-full" style="height: {{ max(240, count($tableData) * 44 + 80) }}px">
                         <canvas wire:ignore x-ref="barCanvas" role="img" aria-label="Capaian akumulasi tiap indikator dibanding target. Angka rinci ada di tabel di bawah."></canvas>
+                    </div>
+                </div>
                     </div>
                 </div>
             </x-filament::section>
@@ -358,11 +369,10 @@
             </x-filament::section>
 
         @else
-            <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-700 p-12 text-center">
-                <x-heroicon-o-document-chart-bar class="mx-auto mb-3 h-12 w-12 text-gray-300 dark:text-gray-600" aria-hidden="true" />
-                <p class="text-sm text-gray-500 dark:text-gray-400 italic">
-                    Silakan tentukan filter periode dan tekan <span class="font-semibold not-italic">Tampilkan</span> untuk melihat laporan tingkat RS.
-                </p>
+            <div class="rounded-lg border border-dashed border-gray-300 bg-white p-10 text-center">
+                <x-heroicon-o-document-chart-bar class="mx-auto mb-3 h-10 w-10 text-gray-400" aria-hidden="true" />
+                <p class="text-sm leading-5 text-gray-700">Belum ada indikator atau data untuk periode yang dipilih.</p>
+                <p class="mt-1 text-xs text-gray-600">Pilih periode lain atau periksa pemetaan indikator pada buku yang aktif.</p>
             </div>
         @endif
     </div>

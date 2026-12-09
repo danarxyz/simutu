@@ -1,3 +1,11 @@
-import Chart from 'chart.js/auto';
+let chartPromise;
 
-window.Chart = Chart;
+window.simutuLoadChart = () => {
+    chartPromise ??= import('chart.js/auto').then(({ default: Chart }) => {
+        window.Chart = Chart;
+
+        return Chart;
+    });
+
+    return chartPromise;
+};

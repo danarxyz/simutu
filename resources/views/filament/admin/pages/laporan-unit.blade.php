@@ -4,6 +4,8 @@
     @endassets
 
     <div class="space-y-6">
+        @include('filament.admin.pages.partials.laporan-period-context', ['defaultReportPeriod' => $this->defaultReportPeriod])
+
         {{-- Filter Section --}}
         <x-filament::section collapsible>
             <x-slot name="heading">
@@ -16,6 +18,38 @@
                 </div>
             </form>
         </x-filament::section>
+
+        @if(empty($this->appliedFilters['unit_id']))
+            <section class="overflow-hidden rounded-lg border border-gray-200 bg-white" aria-labelledby="unit-overview-heading">
+                <div class="border-b border-gray-200 px-5 py-4">
+                    <h2 id="unit-overview-heading" class="text-base font-semibold tracking-tight text-gray-950">Pilih unit untuk melihat capaian</h2>
+                    <p class="mt-1 max-w-3xl text-sm leading-5 text-gray-600">Ringkasan ini mencakup unit aktif yang memiliki indikator pada tahun {{ $this->data['tahun'] ?? now()->year }}. Pilih unit untuk membuka capaian indikator per periode.</p>
+                </div>
+                @if(count($this->unitOverview) > 0)
+                    <div class="divide-y divide-gray-100">
+                        @foreach($this->unitOverview as $unit)
+                            @php
+                                $unitUrl = url('/admin/laporan-unit').'?'.http_build_query(['data' => array_merge($this->data ?? [], ['unit_id' => $unit['id']])]);
+                            @endphp
+                            <a href="{{ $unitUrl }}" class="flex min-h-16 items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-700">
+                                <span class="min-w-0">
+                                    <span class="block truncate text-sm font-semibold text-gray-900">{{ $unit['name'] }}</span>
+                                    @if($unit['code'])
+                                        <span class="mt-0.5 block text-xs font-medium tracking-wide text-gray-500">{{ $unit['code'] }}</span>
+                                    @endif
+                                </span>
+                                <span class="flex shrink-0 items-center gap-3">
+                                    <span class="text-right text-xs text-gray-600"><span class="font-tabular font-semibold text-gray-900">{{ $unit['indicator_count'] }}</span> indikator</span>
+                                    <span class="inline-flex items-center gap-1 text-sm font-semibold text-amber-800">Lihat laporan <x-heroicon-m-arrow-right class="h-4 w-4" aria-hidden="true" /></span>
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="px-5 py-8 text-center text-sm text-gray-600">Belum ada indikator yang dipetakan ke unit pada tahun ini.</p>
+                @endif
+            </section>
+        @endif
 
         {{-- Table Area --}}
         @if(count($tableData) > 0)
@@ -267,7 +301,8 @@
                                                     initChart() {
                                                         this.renderChart();
                                                     },
-                                                    renderChart() {
+                                                    async renderChart() {
+                                                        const Chart = await window.simutuLoadChart();
                                                         const { labels, data, target, suffix } = this.getChartData();
                                                         const isDark = document.documentElement.classList.contains('dark');
                                                         const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
@@ -383,20 +418,26 @@
             {{-- Bar Chart Rekapitulasi --}}
             <x-filament::section class="mt-6">
                 <x-slot name="heading">
-                    Grafik Komparasi Capaian Akumulasi vs Target
+                    Grafik Komparasi Capaian vs Target
                 </x-slot>
-                
+                <div x-data="{ chartOpen: false }">
+                    <button type="button" @click="chartOpen = !chartOpen" :aria-expanded="chartOpen.toString()"
+                        class="mb-3 inline-flex min-h-10 items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+                        <x-heroicon-m-chart-bar class="h-4 w-4" aria-hidden="true" />
+                        <span x-text="chartOpen ? 'Sembunyikan grafik' : 'Tampilkan grafik komparasi'"></span>
+                    </button>
 
                 <div
                     x-data="{
                         initChart() {
                             this.renderChart();
                         },
-                        renderChart() {
+                        async renderChart() {
+                            const Chart = await window.simutuLoadChart();
                             const tableData = this.$wire.tableData || [];
                             const labels = tableData.map(r => r.judul && r.judul.length > 35 ? r.judul.substring(0, 35) + '...' : (r.judul || ''));
-                            const capaian = tableData.map(r => r.akumulasi_capaian !== null && r.akumulasi_capaian !== undefined ? r.akumulasi_capaian : 0);
-                            const target = tableData.map(r => r.target_value !== null && r.target_value !== undefined ? r.target_value : 0);
+                            const capaian = tableData.map(r => r.akumulasi_capaian ?? null);
+                            const target = tableData.map(r => r.target_value ?? null);
                             const suffixes = tableData.map(r => r.satuan_suffix ?? '%');
                             const uniqSuffix = [...new Set(suffixes)];
                             const axisSuffix = uniqSuffix.length === 1 ? uniqSuffix[0] : '';
@@ -471,22 +512,24 @@
                         }
                     }"
                     x-init="
-                        $nextTick(() => { setTimeout(() => { initChart(); }, 200); });
-                        $wire.on('laporan-loaded', () => { $nextTick(() => { initChart(); }); });
+                        $watch('chartOpen', open => { if (open) { $nextTick(() => { setTimeout(() => { initChart(); }, 100); }); } });
+                        $wire.on('laporan-loaded', () => { if (chartOpen) { $nextTick(() => { initChart(); }); } });
                     "
+                    x-show="chartOpen" x-cloak
                 >
                     <div class="h-[400px] w-full">
                         <canvas x-ref="barCanvas"></canvas>
                     </div>
                 </div>
+                </div>
             </x-filament::section>
         @else
-            <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-700 p-12 text-center">
-                <x-heroicon-o-document-chart-bar class="mx-auto mb-3 h-12 w-12 text-gray-300 dark:text-gray-600" aria-hidden="true" />
-                <p class="text-sm text-gray-500 dark:text-gray-400 italic">
-                    Silakan tentukan filter dan tekan <span class="font-semibold not-italic">Tampilkan</span> untuk melihat laporan.
-                </p>
-            </div>
+            @if(filled($this->appliedFilters['unit_id'] ?? null))
+                <div class="rounded-lg border border-dashed border-gray-300 bg-white p-10 text-center">
+                    <x-heroicon-o-document-chart-bar class="mx-auto mb-3 h-10 w-10 text-gray-400" aria-hidden="true" />
+                    <p class="text-sm leading-5 text-gray-700">Belum ada indikator untuk unit dan periode yang dipilih.</p>
+                </div>
+            @endif
         @endif
     </div>
 </x-filament-panels::page>

@@ -7,9 +7,12 @@ use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\Book;
 use App\Models\Export;
+use App\Models\IndicatorUnitMapping;
+use App\Models\Scopes\UnitScope;
 use App\Models\Unit;
 use App\Services\ExportCreationService;
 use App\Services\LaporanService;
+use App\Services\LatestValidatedReportPeriod;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -24,6 +27,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
@@ -65,8 +69,37 @@ class LaporanUnit extends Page implements HasForms
 
     public bool $filtersDirty = true;
 
+    public array $defaultReportPeriod = [];
+
+    #[Computed]
+    public function unitOverview(): array
+    {
+        $year = (int) ($this->data['tahun'] ?? now()->year);
+        $counts = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->whereHas('bookIndicator.book', fn ($query) => $query->where('year', $year))
+            ->selectRaw('unit_id, COUNT(*) AS indicator_count')
+            ->groupBy('unit_id')
+            ->pluck('indicator_count', 'unit_id');
+
+        return Unit::query()
+            ->where('is_active', true)
+            ->whereIn('id', $counts->keys())
+            ->orderBy('name')
+            ->get(['id', 'name', 'code'])
+            ->map(fn (Unit $unit): array => [
+                'id' => $unit->id,
+                'name' => $unit->name,
+                'code' => $unit->code,
+                'indicator_count' => (int) $counts->get($unit->id, 0),
+            ])
+            ->values()
+            ->all();
+    }
+
     public function mount(): void
     {
+        $defaultPeriod = app(LatestValidatedReportPeriod::class)->resolve();
+        $this->defaultReportPeriod = $defaultPeriod;
         $unitId = $this->unitParam ? (int) $this->unitParam : ($this->data['unit_id'] ?? null);
         $tahun = null;
         $bulan = null;
@@ -81,14 +114,14 @@ class LaporanUnit extends Page implements HasForms
 
         $this->form->fill(array_merge([
             'unit_id' => $unitId,
-            'tampilan_periode' => $bulan ? ($this->data['tampilan_periode'] ?? 'bulanan') : null,
-            'dinamis' => $bulan,
-            'tahun' => $tahun ?? (int) date('Y'),
+            'tampilan_periode' => $bulan ? ($this->data['tampilan_periode'] ?? 'bulanan') : 'bulanan',
+            'dinamis' => $bulan ?? $defaultPeriod['month'],
+            'tahun' => $tahun ?? $defaultPeriod['year'],
         ], $this->data ?? []));
 
         $this->updateColumns();
 
-        if (! empty($this->data['unit_id']) && ! empty($this->data['tampilan_periode'])) {
+        if (! empty($this->data['tampilan_periode'])) {
             $this->submit(app(LaporanService::class));
         }
     }
@@ -194,7 +227,7 @@ class LaporanUnit extends Page implements HasForms
                     ->schema([
                         Select::make('unit_id')
                             ->label('1. Unit Kerja')
-                            ->placeholder('Pilih Unit')
+                            ->placeholder('Semua unit')
                             ->searchable()
                             ->getSearchResultsUsing(fn (string $search): array => Unit::query()
                                 ->where('name', 'ilike', "%{$search}%")
@@ -205,7 +238,6 @@ class LaporanUnit extends Page implements HasForms
                             )
                             ->options(Unit::query()->limit(50)->pluck('name', 'id'))
                             ->getOptionLabelUsing(fn ($value): ?string => Unit::find($value)?->name)
-                            ->required()
                             ->live(),
 
                         Select::make('tampilan_periode')
@@ -269,7 +301,7 @@ class LaporanUnit extends Page implements HasForms
 
     public function reportFiltersReady(): bool
     {
-        return $this->reportFiltersComplete(requiresUnit: true);
+        return $this->reportFiltersComplete();
     }
 
     protected function updateColumns(): void
@@ -357,8 +389,12 @@ class LaporanUnit extends Page implements HasForms
     {
         $this->form->getState();
 
-        $filters = $this->validateReportFilters(requiresUnit: true);
-        [$this->columns, $this->tableData] = $laporanService->buildUnitData($filters);
+        $filters = $this->validateReportFilters();
+        if (filled($filters['unit_id'] ?? null)) {
+            [$this->columns, $this->tableData] = $laporanService->buildUnitData($filters);
+        } else {
+            $this->tableData = [];
+        }
         $this->appliedFilters = $filters;
         $this->filtersDirty = false;
 

@@ -9,6 +9,7 @@ use App\Models\Book;
 use App\Models\Export;
 use App\Services\ExportCreationService;
 use App\Services\LaporanService;
+use App\Services\LatestValidatedReportPeriod;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -56,12 +57,17 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
     public bool $filtersDirty = true;
 
+    public array $defaultReportPeriod = [];
+
     public function mount(): void
     {
+        $defaultPeriod = app(LatestValidatedReportPeriod::class)->resolve();
+        $this->defaultReportPeriod = $defaultPeriod;
+
         $this->form->fill(array_merge([
-            'tampilan_periode' => null,
-            'dinamis' => null,
-            'tahun' => (int) date('Y'),
+            'tampilan_periode' => 'bulanan',
+            'dinamis' => $defaultPeriod['month'],
+            'tahun' => $defaultPeriod['year'],
         ], $this->data ?? []));
         $this->updateColumns();
 

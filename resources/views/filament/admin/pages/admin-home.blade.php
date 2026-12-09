@@ -187,6 +187,32 @@
         </a>
     @endif
 
+    <section class="mb-5" aria-labelledby="laporan-cepat-heading">
+        <div class="mb-2">
+            <h2 id="laporan-cepat-heading" class="text-base font-semibold tracking-tight text-gray-950">Laporan mutu</h2>
+            <p class="mt-0.5 text-sm text-gray-600">Buka capaian periode terakhir yang sudah divalidasi.</p>
+        </div>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            @foreach([
+                [\App\Filament\Admin\Pages\LaporanRS\LaporanInm::getUrl(), 'Nasional (INM)', 'Indikator mutu nasional', 'heroicon-m-globe-asia-australia'],
+                [\App\Filament\Admin\Pages\LaporanRS\LaporanImpRs::getUrl(), 'Prioritas RS (IMP-RS)', 'Prioritas tingkat rumah sakit', 'heroicon-m-building-office-2'],
+                [\App\Filament\Admin\Pages\LaporanRS\LaporanImpUnit::getUrl(), 'Prioritas Unit (IMP-Unit)', 'Prioritas di unit kerja', 'heroicon-m-rectangle-group'],
+                [\App\Filament\Admin\Pages\LaporanUnit::getUrl(), 'Laporan Unit', 'Pilih unit untuk melihat rincian', 'heroicon-m-presentation-chart-bar'],
+            ] as [$url, $label, $description, $icon])
+                <a href="{{ $url }}" class="flex min-h-[4.5rem] items-center gap-3 rounded-lg border border-gray-200 bg-white px-3.5 py-3 transition-colors hover:border-amber-300 hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-amber-50 text-amber-800">
+                        <x-filament::icon :icon="$icon" class="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block text-sm font-semibold leading-5 text-gray-900">{{ $label }}</span>
+                        <span class="mt-0.5 block text-xs leading-4 text-gray-600">{{ $description }}</span>
+                    </span>
+                    <x-heroicon-m-arrow-right class="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                </a>
+            @endforeach
+        </div>
+    </section>
+
     {{-- Grafik utama: status indikator dan pengisian hari ini. Angka sama dengan sebelumnya, tanpa query tambahan. --}}
     <div class="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-5">
 
@@ -199,7 +225,7 @@
             @endphp
 
             <div class="mb-2 flex items-center justify-between">
-                <span class="text-sm font-medium text-gray-800">Status indikator</span>
+                <span class="text-sm font-semibold text-gray-900">Status indikator</span>
                 <span class="text-xs text-gray-500">{{ $mp['year_month'] }}</span>
             </div>
 
@@ -250,7 +276,7 @@
                 $emptyCount = $units->where('status', 'empty')->count();
             @endphp
             <div class="mb-2 flex items-center justify-between">
-                <span class="text-sm font-medium text-gray-800">Pengisian hari ini</span>
+                <span class="text-sm font-semibold text-gray-900">Pengisian hari ini</span>
                 @if($emptyCount > 0)
                     <span class="text-xs text-gray-500">{{ $emptyCount }} unit belum isi</span>
                 @else

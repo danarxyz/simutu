@@ -508,14 +508,14 @@ class LaporanRsTest extends TestCase
         $this->assertTrue($component->get('filtersDirty'));
     }
 
-    public function test_tombol_tampilkan_disabled_saat_filter_belum_lengkap(): void
+    public function test_laporan_membuka_periode_default_dan_siap_diperbarui(): void
     {
         $this->actingAs($this->admin);
         Filament::setCurrentPanel('admin');
 
         Livewire::test(LaporanInm::class)
-            ->assertSee('Tampilkan')
-            ->assertSeeHtml('disabled');
+            ->assertSet('data.tampilan_periode', 'bulanan')
+            ->assertSee('Perbarui');
     }
 
     public function test_tombol_tampilkan_menjadi_perbarui_setelah_submit(): void
