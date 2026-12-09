@@ -11,6 +11,12 @@ use Filament\Tables\Table;
 
 class UsersRelationManager extends RelationManager
 {
+    /** Hanya admin yang mengubah keanggotaan; diperiksa di setiap request. */
+    private static function canManage(): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
     protected static string $relationship = 'users';
 
     protected static ?string $title = 'Anggota Unit';
@@ -51,6 +57,7 @@ class UsersRelationManager extends RelationManager
             ->filters([])
             ->headerActions([
                 AttachAction::make()
+                    ->authorize(fn (): bool => self::canManage())
                     ->label('Tambahkan Anggota')
                     ->modalHeading('Tambahkan Anggota ke Unit')
                     ->modalSubmitActionLabel('Tambahkan')
@@ -59,7 +66,9 @@ class UsersRelationManager extends RelationManager
                     ->attachAnother(false),
             ])
             ->recordActions([
-                DetachAction::make()->label('Keluarkan'),
+                DetachAction::make()
+                    ->authorize(fn (): bool => self::canManage())
+                    ->label('Keluarkan'),
             ]);
     }
 }

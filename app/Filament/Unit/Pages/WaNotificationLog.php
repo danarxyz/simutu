@@ -30,9 +30,19 @@ class WaNotificationLog extends Page implements HasTable
 
     protected string $view = 'filament.unit.pages.wa-notification-log';
 
+    /**
+     * Log WA hanya untuk admin. Admin sendiri masuk lewat panel /admin, jadi
+     * halaman versi unit ini praktis tertutup untuk semua role unit.
+     */
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasAnyRole(['pengisi_data_unit', 'penanggungjawab_unit']) ?? false;
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
+    /** Per request: tab lama setelah role diturunkan tidak boleh membaca baris log. */
+    public function boot(): void
+    {
+        abort_unless(static::canAccess(), 403);
     }
 
     public function table(Table $table): Table

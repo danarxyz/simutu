@@ -247,7 +247,7 @@ class ExportHistory extends Page implements HasTable
                     ->modalDescription('Dokumen baru akan dibuat dengan filter yang sama. Dokumen lama tetap tersimpan di riwayat.')
                     ->modalSubmitActionLabel('Ya, Ekspor Ulang')
                     ->modalCancelActionLabel('Tidak, Batal')
-                    ->action(function (Export $record): void {
+                    ->action(function (Export $record, self $livewire): void {
                         $newExport = app(ExportCreationService::class)->create(
                             auth()->id(),
                             $record->type,
@@ -264,6 +264,8 @@ class ExportHistory extends Page implements HasTable
                             return;
                         }
 
+                        $livewire->trackedProcessingIds[] = $newExport->id;
+
                         if (str_ends_with($record->type, '_pdf')) {
                             ExportLaporanPdfJob::dispatch(auth()->id(), $newExport->id, 'unit', $record->filters ?? []);
                         } else {
@@ -274,7 +276,6 @@ class ExportHistory extends Page implements HasTable
                     }),
             ])
             ->defaultSort('created_at', 'desc')
-            ->poll('5s')
             ->striped()
             ->paginated([10, 25, 50]);
     }

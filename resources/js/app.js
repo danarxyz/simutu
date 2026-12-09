@@ -1,3 +1,4 @@
+import './loading';
 import simutuPush from './push';
 
 document.addEventListener('alpine:init', () => {

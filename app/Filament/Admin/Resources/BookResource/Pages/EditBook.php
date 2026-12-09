@@ -29,7 +29,10 @@ class EditBook extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            // Halaman ini hanya memeriksa akses saat dibuka; aksi khusus memeriksa
+            // sendiri dengan aturan edit yang sama (manajemen hanya melihat).
             Action::make('salinDariBukuLain')
+                ->authorize(fn (): bool => BookResource::canEdit($this->getRecord()))
                 ->label('Salin dari Buku Lain')
                 ->icon('heroicon-o-document-duplicate')
                 ->color('gray')
@@ -83,6 +86,7 @@ class EditBook extends EditRecord
                     $this->refreshFormData(['title', 'year', 'status']);
                 }),
             Action::make('activate')
+                ->authorize(fn (): bool => BookResource::canEdit($this->getRecord()))
                 ->label('Aktifkan Buku')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
@@ -99,6 +103,7 @@ class EditBook extends EditRecord
                     }
                 }),
             Action::make('archive')
+                ->authorize(fn (): bool => BookResource::canEdit($this->getRecord()))
                 ->label('Arsipkan Buku')
                 ->icon('heroicon-o-archive-box')
                 ->color('warning')

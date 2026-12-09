@@ -12,14 +12,15 @@ if [ -d /opt/vite-build ]; then
 fi
 
 php artisan package:discover --ansi
-# config/route/view cache dilewati di luar production: config:cache membekukan
+# config/route/view cache hanya untuk production dan staging (keduanya memakai
+# image production). Di luar itu dilewati: config:cache membekukan
 # DB_CONNECTION dkk ke .env saat cache dibuat, sehingga override runtime
 # (mis. phpunit.xml DB_CONNECTION=sqlite untuk testing) diabaikan total dan
 # RefreshDatabase pada test suite bisa nyasar ke database asli.
 # filament:optimize memetakan panel, resource, dan ikon Blade sekali di muka;
-# tanpa itu setiap request memindai ulang direktori. Di luar production cache
-# ini dilewati supaya resource baru langsung terlihat tanpa restart.
-if [ "$APP_ENV" = "production" ]; then
+# tanpa itu setiap request memindai ulang direktori. Di dev lokal cache ini
+# dilewati supaya resource baru langsung terlihat tanpa restart.
+if [ "$APP_ENV" = "production" ] || [ "$APP_ENV" = "staging" ]; then
     php artisan config:cache
     php artisan route:cache
     php artisan view:cache

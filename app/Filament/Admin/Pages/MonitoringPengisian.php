@@ -44,10 +44,17 @@ class MonitoringPengisian extends Page
 
     protected string $view = 'filament.admin.pages.monitoring-pengisian';
 
+    /** Diperiksa di setiap request, termasuk dari tab lama setelah role diturunkan. */
+    public function boot(): void
+    {
+        abort_unless(static::canAccess(), 403);
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             Action::make('sendWaReminder')
+                ->authorize(fn (): bool => static::canAccess())
                 ->label('Kirim WA Reminder')
                 ->icon('heroicon-o-chat-bubble-left-ellipsis')
                 ->color('success')

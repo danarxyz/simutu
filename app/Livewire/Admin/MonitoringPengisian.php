@@ -6,6 +6,7 @@ use App\Enums\SatuanPengukur;
 use App\Enums\SettingKey;
 use App\Enums\TargetType;
 use App\Enums\WaEventType;
+use App\Filament\Concerns\AdminOnlyWidget;
 use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
@@ -28,6 +29,10 @@ use Livewire\Component;
 
 class MonitoringPengisian extends Component
 {
+    // Halaman induk hanya untuk admin, tetapi komponen ini dilayani sendiri
+    // (kirim pengingat WA, ubah data) sehingga role diperiksa di tiap permintaan.
+    use AdminOnlyWidget;
+
     #[Url(as: 'level', except: 1, history: true)]
     public int $level = 1;
 

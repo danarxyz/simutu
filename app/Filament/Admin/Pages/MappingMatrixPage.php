@@ -48,6 +48,12 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
 
     protected string $view = 'filament.admin.pages.mapping-matrix-page';
 
+    /** Diperiksa di setiap request, termasuk dari tab lama setelah role diturunkan. */
+    public function boot(): void
+    {
+        abort_unless(static::canAccess(), 403);
+    }
+
     public ?array $data = [];
 
     public ?int $selectedBookId = null;
@@ -149,6 +155,7 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
             ])
             ->recordActions([
                 DeleteAction::make()
+                    ->authorize(fn (): bool => static::canAccess())
                     ->label('Hapus dari Unit')
                     ->before(function (IndicatorUnitMapping $record, DeleteAction $action) {
                         if ($record->dailyInputs()->exists()) {
@@ -163,6 +170,7 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
             ])
             ->headerActions([
                 Action::make('addIndicator')
+                    ->authorize(fn (): bool => static::canAccess())
                     ->label('Tambah Indikator')
                     ->icon('heroicon-o-plus')
                     ->visible(fn () => filled($this->data['unit_id'] ?? null) && filled($this->selectedBookId))

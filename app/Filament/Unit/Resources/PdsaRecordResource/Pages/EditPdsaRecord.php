@@ -169,6 +169,9 @@ class EditPdsaRecord extends EditRecord
                             ]),
                     ];
                 })
+                // Dinilai ulang di setiap request: tab yang dibuka sebelum dokumen
+                // diverifikasi atau role diturunkan tidak boleh mengirim ulang.
+                ->authorize(fn (): bool => PdsaRecordResource::canEdit($this->record))
                 ->disabled(fn (): bool => $this->record->status === RecordStatus::Submitted || ! $this->isSubmissionComplete())
                 ->action(function () {
                     $data = $this->form->getState();

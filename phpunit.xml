@@ -27,13 +27,22 @@
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
+        <!-- force + server: tanpa ini CACHE_STORE=redis di environment menang, dan
+             flush() di test mengosongkan Redis sungguhan. Laravel membaca $_SERVER
+             lebih dulu, yang tidak ditimpa oleh <env force>. -->
+        <env name="CACHE_STORE" value="array" force="true"/>
+        <server name="CACHE_STORE" value="array"/>
         <env name="PERMISSION_CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
+        <!-- force + server, sama seperti CACHE_STORE: QUEUE_CONNECTION=redis di
+             environment (aplikasi mengirim WA lewat antrean) akan menang atas
+             <env> biasa, dan job yang didispatch test masuk antrean nyata. sync
+             menjalankan job di proses test; tes yang mengirim WA memakai fake. -->
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <server name="QUEUE_CONNECTION" value="sync"/>
         <!-- Slot 14/15 milik SIMUTU menurut tabel alokasi shared-infrastructure.
              Slot 1 adalah cache Sistem SDM dan sempat tercemar key simutu: dari
              sini. Test sekarang tidak menyentuh Redis sungguhan sama sekali
@@ -48,7 +57,8 @@
              .env pengembang memang berisi kredensial SDM yang berfungsi. -->
         <env name="SDM_API_URL" value="" force="true"/>
         <env name="SDM_API_CLIENT_KEY" value="" force="true"/>
-        <env name="SESSION_DRIVER" value="array"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
+        <server name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

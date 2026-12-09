@@ -24,6 +24,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
 class LaporanUnit extends Page implements HasForms
@@ -57,6 +58,10 @@ class LaporanUnit extends Page implements HasForms
     public array $columns = [];
 
     public array $tableData = [];
+
+    /** Filter tervalidasi dari tombol Tampilkan; satu-satunya sumber untuk ekspor. */
+    #[Locked]
+    public array $appliedFilters = [];
 
     public bool $filtersDirty = true;
 
@@ -105,7 +110,7 @@ class LaporanUnit extends Page implements HasForms
                         $pdfExport = app(ExportCreationService::class)->create(
                             auth()->id(),
                             'laporan_unit_pdf',
-                            $this->data,
+                            $this->appliedFilters,
                         );
 
                         if (! $pdfExport) {
@@ -118,7 +123,7 @@ class LaporanUnit extends Page implements HasForms
                             auth()->id(),
                             $pdfExport->id,
                             'unit',
-                            $this->data,
+                            $this->appliedFilters,
                         );
 
                         Notification::make()
@@ -143,7 +148,7 @@ class LaporanUnit extends Page implements HasForms
                         $xlsExport = app(ExportCreationService::class)->create(
                             auth()->id(),
                             'laporan_unit_excel',
-                            $this->data,
+                            $this->appliedFilters,
                         );
 
                         if (! $xlsExport) {
@@ -156,7 +161,7 @@ class LaporanUnit extends Page implements HasForms
                             auth()->id(),
                             $xlsExport->id,
                             'unit',
-                            $this->data,
+                            $this->appliedFilters,
                         );
 
                         Notification::make()
@@ -296,7 +301,7 @@ class LaporanUnit extends Page implements HasForms
             return true;
         }
 
-        if ($this->filtersDirty || empty($this->tableData)) {
+        if ($this->filtersDirty || empty($this->tableData) || $this->appliedFilters === []) {
             Notification::make()
                 ->title('Tampilkan laporan dulu')
                 ->body('Filter berubah. Klik Tampilkan sebelum export.')
@@ -354,6 +359,7 @@ class LaporanUnit extends Page implements HasForms
 
         $filters = $this->validateReportFilters(requiresUnit: true);
         [$this->columns, $this->tableData] = $laporanService->buildUnitData($filters);
+        $this->appliedFilters = $filters;
         $this->filtersDirty = false;
 
         $this->dispatch('laporan-loaded');

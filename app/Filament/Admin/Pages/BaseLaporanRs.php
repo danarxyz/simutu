@@ -23,6 +23,8 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
 abstract class BaseLaporanRs extends Page implements HasForms
@@ -44,7 +46,13 @@ abstract class BaseLaporanRs extends Page implements HasForms
 
     public array $columns = [];
 
-    public array $tableData = [];
+    /**
+     * Filter laporan yang sedang tampil. Baris laporan sengaja tidak disimpan
+     * sebagai properti publik: untuk IMP Unit tahunan ukurannya ratusan KB dan
+     * ikut bolak-balik di setiap request Livewire.
+     */
+    #[Locked]
+    public array $appliedFilters = [];
 
     public bool $filtersDirty = true;
 
@@ -58,8 +66,24 @@ abstract class BaseLaporanRs extends Page implements HasForms
         $this->updateColumns();
 
         if (! empty($this->data['tampilan_periode'])) {
-            $this->submit(app(LaporanService::class));
+            $this->submit();
         }
+    }
+
+    /** Dibangun sekali per request dari filter yang terakhir ditampilkan. */
+    #[Computed]
+    public function tableData(): array
+    {
+        if ($this->appliedFilters === []) {
+            return [];
+        }
+
+        return app(LaporanService::class)->buildRsData($this->appliedFilters, $this->layerFilter)[1];
+    }
+
+    protected function getViewData(): array
+    {
+        return ['tableData' => $this->tableData];
     }
 
     protected function getHeaderActions(): array
@@ -79,7 +103,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                         $export = app(ExportCreationService::class)->create(
                             auth()->id(),
                             'laporan_rs_pdf',
-                            array_merge($this->data, ['layer_filter' => $this->layerFilter]),
+                            array_merge($this->appliedFilters, ['layer_filter' => $this->layerFilter]),
                         );
 
                         if (! $export) {
@@ -92,7 +116,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             auth()->id(),
                             $export->id,
                             'rs',
-                            $this->data,
+                            $this->appliedFilters,
                             $this->layerFilter,
                         );
 
@@ -118,7 +142,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                         $export = app(ExportCreationService::class)->create(
                             auth()->id(),
                             'laporan_rs_excel',
-                            array_merge($this->data, ['layer_filter' => $this->layerFilter]),
+                            array_merge($this->appliedFilters, ['layer_filter' => $this->layerFilter]),
                         );
 
                         if (! $export) {
@@ -131,7 +155,7 @@ abstract class BaseLaporanRs extends Page implements HasForms
                             auth()->id(),
                             $export->id,
                             'rs',
-                            $this->data,
+                            $this->appliedFilters,
                             $this->layerFilter,
                         );
 
@@ -310,12 +334,13 @@ abstract class BaseLaporanRs extends Page implements HasForms
             ->send();
     }
 
-    public function submit(LaporanService $laporanService)
+    public function submit()
     {
         $this->form->getState();
 
-        $filters = $this->validateReportFilters();
-        [$this->columns, $this->tableData] = $laporanService->buildRsData($filters, $this->layerFilter);
+        $this->appliedFilters = $this->validateReportFilters();
+        unset($this->tableData);
+        $this->updateColumns();
         $this->filtersDirty = false;
 
         $this->dispatch('laporan-loaded');

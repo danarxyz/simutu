@@ -166,9 +166,11 @@
                             @foreach($this->units as $unit)
                                 @php
                                     $isMapped = $this->isMapped($bookIndicator->id, $unit->id);
-                                    $mappingLabel = $isMapped
-                                        ? 'Dipetakan ke ' . $unit->name . '. Tekan untuk menghapus pemetaan.'
-                                        : 'Belum dipetakan ke ' . $unit->name . '. Tekan untuk menambah pemetaan.';
+                                    $mappingLabel = ! $this->canEdit
+                                        ? ($isMapped ? 'Dipetakan ke ' : 'Belum dipetakan ke ') . $unit->name . '. Hanya admin yang dapat mengubah pemetaan.'
+                                        : ($isMapped
+                                            ? 'Dipetakan ke ' . $unit->name . '. Tekan untuk menghapus pemetaan.'
+                                            : 'Belum dipetakan ke ' . $unit->name . '. Tekan untuk menambah pemetaan.');
                                 @endphp
                                 <td class="px-2 py-2 text-center border-r border-gray-100 dark:border-gray-700">
                                     <button
@@ -176,6 +178,7 @@
                                         class="flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-gray-600 dark:focus:ring-offset-gray-800"
                                         wire:click="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})"
                                         wire:loading.attr="disabled"
+                                        @disabled(! $this->canEdit)
                                         wire:target="toggleMapping({{ $bookIndicator->id }}, {{ $unit->id }})"
                                         aria-pressed="{{ $isMapped ? 'true' : 'false' }}"
                                         aria-label="{{ $mappingLabel }}"

@@ -180,8 +180,114 @@
         </div>
     @endif
 
+    @if($total > 0)
+        <a href="#perlu-tindakan" class="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-red-700 hover:text-red-900">
+            <x-heroicon-m-arrow-down class="h-4 w-4" aria-hidden="true" />
+            {{ $total }} hal perlu tindakan, lihat di bawah grafik
+        </a>
+    @endif
+
+    {{-- Grafik utama: status indikator dan pengisian hari ini. Angka sama dengan sebelumnya, tanpa query tambahan. --}}
+    <div class="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-5">
+
+        <div class="lg:col-span-2">
+            @php
+                $summary = $this->indicatorSummary;
+                $sumTotal = array_sum($summary);
+                $endOk = $sumTotal > 0 ? $summary['tercapai'] / $sumTotal * 100 : 0;
+                $endBad = $sumTotal > 0 ? $endOk + $summary['tidakTercapai'] / $sumTotal * 100 : 0;
+            @endphp
+
+            <div class="mb-2 flex items-center justify-between">
+                <span class="text-sm font-medium text-gray-800">Status indikator</span>
+                <span class="text-xs text-gray-500">{{ $mp['year_month'] }}</span>
+            </div>
+
+            <div class="mb-4 flex flex-wrap items-center justify-center gap-6 rounded-lg border border-gray-100 bg-white p-5" aria-live="polite" aria-atomic="true">
+                <div class="relative h-44 w-44 shrink-0 rounded-full"
+                     role="img"
+                     aria-label="Tercapai {{ $summary['tercapai'] }}, tidak tercapai {{ $summary['tidakTercapai'] }}, belum ada data {{ $summary['belumAda'] }}"
+                     style="background: {{ $sumTotal > 0 ? "conic-gradient(#16a34a 0 {$endOk}%, #dc2626 {$endOk}% {$endBad}%, #d1d5db {$endBad}% 100%)" : '#f3f4f6' }}">
+                    <div class="absolute inset-6 flex flex-col items-center justify-center rounded-full bg-white">
+                        <span class="text-3xl font-semibold leading-none tabular-nums text-gray-900">{{ $sumTotal > 0 ? $sumTotal : '-' }}</span>
+                        <span class="mt-1 text-center text-[11px] text-gray-500">indikator unit</span>
+                    </div>
+                </div>
+                <dl class="space-y-2 text-sm">
+                    @foreach([['#16a34a', 'Tercapai', $summary['tercapai']], ['#dc2626', 'Tidak Tercapai', $summary['tidakTercapai']], ['#d1d5db', 'Belum Ada Data', $summary['belumAda']]] as [$color, $label, $count])
+                        <div class="flex items-center gap-2">
+                            <span class="h-3 w-3 rounded-sm" style="background: {{ $color }}"></span>
+                            <dt class="w-32 text-gray-600">{{ $label }}</dt>
+                            <dd class="text-lg font-semibold tabular-nums text-gray-900">{{ $count }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+            </div>
+
+            <div class="mb-2">
+                <span class="text-sm font-medium text-gray-800">Bulan ini</span>
+            </div>
+
+            <div class="rounded-lg border border-gray-100 bg-white p-3">
+                <div class="mb-2 flex items-center justify-between">
+                    <span class="text-xs text-gray-500">Hari ke-</span>
+                    <span class="text-lg font-medium tabular-nums">
+                        {{ $mp['day'] }}<span class="text-xs font-normal text-gray-500">/{{ $mp['total_days'] }}</span>
+                    </span>
+                </div>
+                <div class="mb-1.5 h-2 overflow-hidden rounded-full bg-gray-100">
+                    <div class="h-full rounded-full bg-orange-500" style="width: {{ $mp['progress_pct'] }}%"></div>
+                </div>
+                <div class="text-xs text-gray-500">Deadline pengisian {{ $mp['deadline_month'] }}: {{ $mp['deadline_date'] }}</div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-3">
+            @php
+                // Yang belum isi tampil paling atas.
+                $rank = ['empty' => 0, 'partial' => 1, 'complete' => 2, 'no_data' => 3];
+                $units = collect($this->todayUnitStatus)->sortBy(fn ($u) => $rank[$u['status']])->values();
+                $emptyCount = $units->where('status', 'empty')->count();
+            @endphp
+            <div class="mb-2 flex items-center justify-between">
+                <span class="text-sm font-medium text-gray-800">Pengisian hari ini</span>
+                @if($emptyCount > 0)
+                    <span class="text-xs text-gray-500">{{ $emptyCount }} unit belum isi</span>
+                @else
+                    <span class="text-xs font-medium text-green-700">Semua unit sudah isi</span>
+                @endif
+            </div>
+
+            <div class="rounded-lg border border-gray-100 bg-white p-4">
+                <ul class="grid max-h-[26rem] grid-cols-1 gap-x-6 gap-y-3 overflow-y-auto sm:grid-cols-2">
+                    @foreach($units as $unit)
+                        @php
+                            [$barColor, $textColor, $statusLabel] = match($unit['status']) {
+                                'complete' => ['#16a34a', 'text-green-700', 'lengkap'],
+                                'partial' => ['#d97706', 'text-amber-700', 'sebagian'],
+                                'empty' => ['#dc2626', 'text-red-700', 'belum'],
+                                default => ['#d1d5db', 'text-gray-500', 'tidak ada data'],
+                            };
+                            $width = $unit['total'] > 0 ? $unit['filled'] / $unit['total'] * 100 : 0;
+                        @endphp
+                        <li>
+                            <div class="mb-1 flex items-baseline justify-between gap-2 text-xs">
+                                <span class="truncate font-medium text-gray-800" title="{{ $unit['name'] }}">{{ $unit['name'] }}</span>
+                                <span class="shrink-0 tabular-nums {{ $textColor }}">{{ $unit['total'] > 0 ? $unit['filled'].'/'.$unit['total'].' ' : '' }}{{ $statusLabel }}</span>
+                            </div>
+                            {{-- Rel merah muda menandai unit yang belum mengisi sama sekali. --}}
+                            <div class="h-2.5 overflow-hidden rounded-full {{ $unit['status'] === 'empty' ? 'bg-red-100' : 'bg-gray-100' }}">
+                                <div class="h-full rounded-full" style="width: {{ $width }}%; background: {{ $barColor }}"></div>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        </div>
+    </div>
+
     {{-- Triage Section --}}
-    <div class="mb-5">
+    <div id="perlu-tindakan" class="scroll-mt-20">
         <div class="mb-2 flex items-center gap-2">
             <span class="text-sm font-medium text-gray-800">Ada yang butuh tindakan kamu</span>
             @if($total > 0)
@@ -293,95 +399,6 @@
         @endif
     </div>
 
-    {{-- Grid: Pengisian + Status --}}
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-5">
-
-        {{-- Pengisian Hari Ini --}}
-        <div class="lg:col-span-3">
-            @php
-                $units      = $this->todayUnitStatus;
-                $emptyCount = collect($units)->where('status', 'empty')->where('total', '>', 0)->count();
-            @endphp
-            <div class="mb-2 flex items-center justify-between">
-                <span class="text-sm font-medium text-gray-800">Pengisian hari ini</span>
-                @if($emptyCount > 0)
-                    <span class="text-xs text-gray-400">{{ $emptyCount }} unit belum isi</span>
-                @else
-                    <span class="text-xs font-medium text-green-600">Semua unit sudah isi</span>
-                @endif
-            </div>
-
-            <div class="overflow-hidden rounded-lg border border-gray-100 bg-white">
-                <div class="grid grid-cols-3 gap-1.5 p-3 sm:grid-cols-4">
-                    @foreach($units as $unit)
-                        @php
-                            [$bg, $nameColor, $subColor, $sub] = match($unit['status']) {
-                                'complete' => ['bg-green-50',  'text-green-800', 'text-green-600', $unit['filled'] . '/' . $unit['total'] . ' lengkap'],
-                                'partial'  => ['bg-yellow-50', 'text-yellow-800','text-yellow-600',$unit['filled'] . '/' . $unit['total'] . ' sebagian'],
-                                'empty'    => ['bg-red-50',    'text-red-800',   'text-red-600',  '0/' . $unit['total'] . ' belum'],
-                                default    => ['bg-gray-50',   'text-gray-500',  'text-gray-400', 'tidak ada data'],
-                            };
-                        @endphp
-                        <div class="{{ $bg }} rounded-md px-2 py-1.5">
-                            <div class="truncate text-xs font-medium {{ $nameColor }}">{{ $unit['name'] }}</div>
-                            <div class="mt-0.5 text-[10px] {{ $subColor }}">{{ $sub }}</div>
-                        </div>
-                    @endforeach
-                </div>
-                <div class="flex gap-3 border-t border-gray-50 px-3 py-2">
-                    @foreach([['bg-green-50 border-green-200','Lengkap'],['bg-yellow-50 border-yellow-200','Sebagian'],['bg-red-50 border-red-200','Belum'],['bg-gray-50 border-gray-200','Tidak ada data']] as [$cls, $lbl])
-                        <span class="flex items-center gap-1 text-[10px] text-gray-400">
-                            <span class="inline-block h-2 w-2 rounded-sm border {{ $cls }}"></span>
-                            {{ $lbl }}
-                        </span>
-                    @endforeach
-                </div>
-            </div>
-        </div>
-
-        {{-- Status Indikator + Bulan Ini --}}
-        <div class="lg:col-span-2">
-            @php $summary = $this->indicatorSummary; @endphp
-
-            <div class="mb-2 flex items-center justify-between">
-                <span class="text-sm font-medium text-gray-800">Status indikator</span>
-                <span class="text-xs text-gray-400">{{ $mp['year_month'] }}</span>
-            </div>
-
-            <div class="mb-4 grid grid-cols-3 gap-2" aria-live="polite" aria-atomic="true" aria-label="Status indikator">
-                <div class="rounded-lg bg-green-50 px-2 py-3 text-center">
-                    <div class="text-2xl font-medium leading-none tabular-nums text-green-600">{{ $summary['tercapai'] }}</div>
-                    <div class="mt-1 text-[10px] text-green-800">Tercapai</div>
-                </div>
-                <div class="rounded-lg border border-red-100 bg-red-50 px-2 py-3 text-center">
-                    <div class="text-2xl font-medium leading-none tabular-nums text-red-600">{{ $summary['tidakTercapai'] }}</div>
-                    <div class="mt-1 text-[10px] text-red-800">Tidak Tercapai</div>
-                </div>
-                <div class="rounded-lg bg-gray-50 px-2 py-3 text-center">
-                    <div class="text-2xl font-medium leading-none tabular-nums text-gray-500">{{ $summary['belumAda'] }}</div>
-                    <div class="mt-1 text-[10px] text-gray-500">Belum Ada Data</div>
-                </div>
-            </div>
-
-            <div class="mb-2">
-                <span class="text-sm font-medium text-gray-800">Bulan ini</span>
-            </div>
-
-            <div class="rounded-lg border border-gray-100 bg-white p-3">
-                <div class="mb-2 flex items-center justify-between">
-                    <span class="text-xs text-gray-400">Hari ke-</span>
-                    <span class="text-lg font-medium tabular-nums">
-                        {{ $mp['day'] }}<span class="text-xs font-normal text-gray-400">/{{ $mp['total_days'] }}</span>
-                    </span>
-                </div>
-                <div class="mb-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100">
-                    <div class="h-full rounded-full bg-orange-500" style="width: {{ $mp['progress_pct'] }}%"></div>
-                </div>
-                <div class="text-[10px] text-gray-400">Deadline pengisian {{ $mp['deadline_month'] }}: {{ $mp['deadline_date'] }}</div>
-            </div>
-        </div>
-
-    </div>
     @endunless
 
 </x-filament-panels::page>

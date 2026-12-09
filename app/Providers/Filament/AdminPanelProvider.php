@@ -133,6 +133,10 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
+                fn () => view('components.loading-indicator'),
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
                 fn () => view('components.novalidate'),
             )
             ->renderHook(

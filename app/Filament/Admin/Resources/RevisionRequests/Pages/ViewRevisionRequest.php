@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources\RevisionRequests\Pages;
 
 use App\Enums\RevisionStatus;
 use App\Filament\Admin\Resources\RevisionRequests\RevisionRequestResource;
+use App\Models\SubmissionPeriod;
 use App\Models\User;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -15,6 +16,7 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Auth;
 
 class ViewRevisionRequest extends ViewRecord
 {
@@ -25,10 +27,50 @@ class ViewRevisionRequest extends ViewRecord
         return 'Review Pengajuan';
     }
 
+    /**
+     * Memutuskan pengajuan (setujui, tolak, kunci kembali) hanya untuk admin;
+     * superadmin juga memegang role ini. Manajemen hanya boleh melihat.
+     */
+    private static function canDecide(): bool
+    {
+        return Auth::user()?->hasRole('admin') ?? false;
+    }
+
+    private ?SubmissionPeriod $periodCache = null;
+
+    private bool $periodLoaded = false;
+
+    /**
+     * Periode milik pengajuan, dibaca tanpa filter unit. Pengguna manajemen
+     * yang juga penanggung jawab unit lain terkena UnitScope sehingga relasi
+     * biasa mengembalikan kosong dan halaman ini tampil rusak.
+     */
+    private function period(): ?SubmissionPeriod
+    {
+        if (! $this->periodLoaded) {
+            $this->periodCache = SubmissionPeriod::withoutGlobalScopes()
+                ->with('unit')
+                ->find($this->record->submission_period_id);
+            $this->periodLoaded = true;
+        }
+
+        return $this->periodCache;
+    }
+
+    private function periodLabel(): string
+    {
+        $period = $this->period();
+
+        return $period
+            ? Carbon::create($period->period_year, $period->period_month, 1)->translatedFormat('F Y')
+            : '—';
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             Action::make('force_lock')
+                ->authorize(fn (): bool => self::canDecide())
                 ->label('Kunci Kembali')
                 ->color('gray')
                 ->icon('heroicon-o-lock-closed')
@@ -39,13 +81,13 @@ class ViewRevisionRequest extends ViewRecord
                 ->modalCancelActionLabel('Tidak, Batal')
                 ->schema(function () {
                     $r = $this->record;
-                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
+                    $periode = Carbon::create($this->period()->period_year, $this->period()->period_month, 1)
                         ->translatedFormat('F Y');
 
                     return [
                         View::make('filament.schemas.info-preview')
                             ->viewData(['rows' => [
-                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
+                                ['label' => 'Unit',    'value' => $this->period()->unit?->name],
                                 ['label' => 'Periode', 'value' => $periode],
                             ]]),
                         Textarea::make('lock_reason')
@@ -55,7 +97,7 @@ class ViewRevisionRequest extends ViewRecord
                     ];
                 })
                 ->action(function (array $data): void {
-                    $period = $this->record->submissionPeriod;
+                    $period = $this->period();
                     $period->update([
                         'is_open' => false,
                         'locked_at' => now(),
@@ -78,9 +120,10 @@ class ViewRevisionRequest extends ViewRecord
                     $this->redirect(RevisionRequestResource::getUrl('index'));
                 })
                 ->visible(fn () => $this->record->status === RevisionStatus::Approved
-                    && $this->record->submissionPeriod?->is_effectively_open),
+                    && $this->period()?->is_effectively_open),
 
             Action::make('reject')
+                ->authorize(fn (): bool => self::canDecide())
                 ->label('Tolak')
                 ->color('danger')
                 ->icon('heroicon-o-x-circle')
@@ -90,13 +133,13 @@ class ViewRevisionRequest extends ViewRecord
                 ->modalCancelActionLabel('Tidak, Batal')
                 ->schema(function () {
                     $r = $this->record;
-                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
+                    $periode = Carbon::create($this->period()->period_year, $this->period()->period_month, 1)
                         ->translatedFormat('F Y');
 
                     return [
                         View::make('filament.schemas.info-preview')
                             ->viewData(['rows' => [
-                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
+                                ['label' => 'Unit',    'value' => $this->period()->unit?->name],
                                 ['label' => 'Periode', 'value' => $periode],
                                 ['label' => 'Diajukan', 'value' => $r->user?->name],
                                 ['label' => 'Alasan',  'value' => $r->reason],
@@ -117,6 +160,7 @@ class ViewRevisionRequest extends ViewRecord
                 ->visible(fn () => $this->record->status === RevisionStatus::Pending),
 
             Action::make('approve')
+                ->authorize(fn (): bool => self::canDecide())
                 ->label('Setujui')
                 ->color('success')
                 ->icon('heroicon-o-check-circle')
@@ -131,13 +175,13 @@ class ViewRevisionRequest extends ViewRecord
                 ])
                 ->schema(function () {
                     $r = $this->record;
-                    $periode = Carbon::create($r->submissionPeriod->period_year, $r->submissionPeriod->period_month, 1)
+                    $periode = Carbon::create($this->period()->period_year, $this->period()->period_month, 1)
                         ->translatedFormat('F Y');
 
                     return [
                         View::make('filament.schemas.info-preview')
                             ->viewData(['rows' => [
-                                ['label' => 'Unit',    'value' => $r->submissionPeriod->unit?->name],
+                                ['label' => 'Unit',    'value' => $this->period()->unit?->name],
                                 ['label' => 'Periode', 'value' => $periode],
                                 ['label' => 'Diajukan', 'value' => $r->user?->name],
                                 ['label' => 'Alasan',  'value' => $r->reason],
@@ -171,29 +215,30 @@ class ViewRevisionRequest extends ViewRecord
     public function infolist(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Informasi Pengajuan')->schema([
-                TextEntry::make('user.name')
-                    ->label('Diajukan Oleh'),
+            Section::make('Informasi Pengajuan')
+                ->description(fn (): ?string => self::canDecide()
+                    ? null
+                    : 'Anda hanya dapat melihat pengajuan ini. Keputusan menyetujui, menolak, atau mengunci periode hanya untuk admin.')
+                ->schema([
+                    TextEntry::make('user.name')
+                        ->label('Diajukan Oleh'),
 
-                TextEntry::make('submissionPeriod.unit.name')
-                    ->label('Unit'),
+                    TextEntry::make('unit_name')
+                        ->label('Unit')
+                        ->state(fn (): string => $this->period()?->unit?->name ?? '—'),
 
-                TextEntry::make('submissionPeriod.period_month')
-                    ->label('Periode')
-                    ->formatStateUsing(fn ($record) => Carbon::create(
-                        $record->submissionPeriod->period_year,
-                        $record->submissionPeriod->period_month,
-                        1
-                    )->translatedFormat('F Y')),
+                    TextEntry::make('periode_label')
+                        ->label('Periode')
+                        ->state(fn (): string => $this->periodLabel()),
 
-                TextEntry::make('created_at')
-                    ->label('Diajukan pada')
-                    ->dateTime('d M Y, H:i'),
+                    TextEntry::make('created_at')
+                        ->label('Diajukan pada')
+                        ->dateTime('d M Y, H:i'),
 
-                TextEntry::make('reason')
-                    ->label('Alasan Pengajuan')
-                    ->columnSpanFull(),
-            ])->columns(2),
+                    TextEntry::make('reason')
+                        ->label('Alasan Pengajuan')
+                        ->columnSpanFull(),
+                ])->columns(2),
 
             Section::make('Keputusan Admin')
                 ->schema([
@@ -231,22 +276,25 @@ class ViewRevisionRequest extends ViewRecord
                     TextEntry::make('kondisi_periode')
                         ->label('Kondisi Periode')
                         ->badge()
-                        ->state(fn ($record) => $record->submissionPeriod?->is_effectively_open ?? false)
+                        ->state(fn (): bool => $this->period()?->is_effectively_open ?? false)
                         ->formatStateUsing(fn ($state) => $state ? 'Sedang Dibuka' : 'Terkunci')
                         ->color(fn ($state) => $state ? 'success' : 'gray'),
 
-                    TextEntry::make('submissionPeriod.opened_at')
+                    TextEntry::make('period_opened_at')
                         ->label('Dibuka Pada')
+                        ->state(fn () => $this->period()?->opened_at)
                         ->dateTime('d M Y, H:i')
                         ->placeholder('—'),
 
-                    TextEntry::make('submissionPeriod.locked_at')
+                    TextEntry::make('period_locked_at')
                         ->label('Dikunci Pada')
+                        ->state(fn () => $this->period()?->locked_at)
                         ->dateTime('d M Y, H:i')
                         ->placeholder('—'),
 
-                    TextEntry::make('submissionPeriod.open_until')
+                    TextEntry::make('period_open_until')
                         ->label('Batas Dibuka')
+                        ->state(fn () => $this->period()?->open_until)
                         ->dateTime('d M Y, H:i')
                         ->placeholder('—'),
                 ])->columns(2)

@@ -165,6 +165,15 @@ class SystemSettings extends Page
         return $this->snapshot() !== $this->original;
     }
 
+    /**
+     * Halaman hanya memeriksa akses saat dibuka, sedangkan simpan dan semua aksi
+     * di halaman ini tetap dilayani dari tab lama setelah role diturunkan.
+     */
+    public function boot(): void
+    {
+        abort_unless(static::canAccess(), 403);
+    }
+
     public function save(): void
     {
         // Normalisasi nomor WA Admin: awalan 0 atau +62 otomatis jadi 62,

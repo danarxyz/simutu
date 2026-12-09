@@ -27,6 +27,12 @@ use Illuminate\Database\Eloquent\Collection;
 
 class IndicatorMappingsRelationManager extends RelationManager
 {
+    /** Hanya admin yang mengubah pemetaan; diperiksa di setiap request. */
+    private static function canManage(): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
     protected static string $relationship = 'mappings';
 
     protected static ?string $title = 'Pemetaan Indikator';
@@ -100,6 +106,7 @@ class IndicatorMappingsRelationManager extends RelationManager
             ])
             ->headerActions([
                 Action::make('addIndicator')
+                    ->authorize(fn (): bool => self::canManage())
                     ->label('Tambah Indikator')
                     ->icon('heroicon-o-plus')
                     ->slideOver()
@@ -185,6 +192,7 @@ class IndicatorMappingsRelationManager extends RelationManager
             ])
             ->recordActions([
                 DeleteAction::make()
+                    ->authorize(fn (): bool => self::canManage())
                     ->label('Hapus dari Unit')
                     ->before(function (IndicatorUnitMapping $record, DeleteAction $action): void {
                         if ($record->dailyInputs()->exists()) {

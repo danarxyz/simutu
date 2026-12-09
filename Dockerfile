@@ -101,6 +101,11 @@ RUN chown -R www-data:www-data storage bootstrap/cache \
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
 RUN chmod +x /usr/local/bin/entrypoint
 
+# Pool php-fpm; nama "zz-" supaya menimpa www.conf bawaan. `-t` menggagalkan
+# build kalau konfigurasinya salah, bukan saat container sudah menggantikan yang lama.
+COPY docker/php-fpm/zz-simutu-pool.conf /usr/local/etc/php-fpm.d/zz-simutu-pool.conf
+RUN php-fpm -t
+
 USER www-data
 EXPOSE 9000
 ENTRYPOINT ["entrypoint"]

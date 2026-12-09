@@ -53,6 +53,15 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
         return auth()->user()?->hasRole('admin') ?? false;
     }
 
+    /**
+     * Dijalankan di setiap request Livewire: tab lama milik akun yang role-nya
+     * sudah diturunkan tidak boleh lagi membuka detail atau me-refresh baris log.
+     */
+    public function boot(): void
+    {
+        abort_unless(static::canAccess(), 403);
+    }
+
     protected function getHeaderWidgets(): array
     {
         return [
@@ -234,7 +243,10 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                     ->modalCancelActionLabel('Tutup')
                     ->visible(fn ($record) => filled($record->message_sent)),
 
+                // Halaman hanya memeriksa akses saat dibuka; aksi kirim ulang dan batal
+                // memeriksa sendiri supaya tab lama setelah role diturunkan ditolak.
                 Action::make('retry')
+                    ->authorize(fn (): bool => static::canAccess())
                     ->label('Kirim Ulang')
                     ->icon('heroicon-o-arrow-path')
                     ->color('warning')
@@ -248,6 +260,7 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                     ->action(fn ($record) => RetryWaMessages::dispatch([$record->id])),
 
                 Action::make('cancel')
+                    ->authorize(fn (): bool => static::canAccess())
                     ->label('Batalkan')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
@@ -275,6 +288,7 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                     ->extraAttributes(['onclick' => 'window.location.reload()', 'type' => 'button']),
                 BulkActionGroup::make([
                     BulkAction::make('retrySafe')
+                        ->authorize(fn (): bool => static::canAccess())
                         ->label('Kirim ulang yang aman')
                         ->icon('heroicon-o-arrow-path')
                         ->color('warning')
@@ -304,6 +318,7 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                                 ->send();
                         }),
                     BulkAction::make('cancelBulk')
+                        ->authorize(fn (): bool => static::canAccess())
                         ->label('Batalkan')
                         ->icon('heroicon-o-x-circle')
                         ->color('gray')

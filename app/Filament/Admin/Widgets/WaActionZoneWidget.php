@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Widgets;
 
 use App\Enums\WaEventType;
+use App\Filament\Concerns\AdminOnlyWidget;
 use App\Jobs\ReleaseHeldWaMessages;
 use App\Jobs\RetryWaMessages;
 use App\Models\WaSendLog;
@@ -20,6 +21,7 @@ use Filament\Widgets\Widget;
 
 class WaActionZoneWidget extends Widget implements HasActions, HasSchemas
 {
+    use AdminOnlyWidget;
     use InteractsWithActions;
     use InteractsWithSchemas;
 

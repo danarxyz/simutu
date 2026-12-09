@@ -173,6 +173,50 @@ class ExportHistoryTest extends TestCase
         $component->assertNotified();
     }
 
+    public function test_tanpa_export_diproses_halaman_tidak_polling(): void
+    {
+        Export::factory()->create(['user_id' => $this->manager->id, 'status' => ExportStatus::Ready]);
+
+        $this->actingAs($this->manager);
+        Livewire::test(ExportHistory::class)
+            ->assertDontSeeHtml('wire:poll');
+    }
+
+    public function test_hanya_satu_poller_dan_berhenti_setelah_selesai(): void
+    {
+        $export = Export::factory()->create([
+            'user_id' => $this->manager->id,
+            'status' => ExportStatus::Rendering,
+        ]);
+
+        $this->actingAs($this->manager);
+        $component = Livewire::test(ExportHistory::class)->assertSeeHtml('wire:poll.5s="polling"');
+
+        $this->assertSame(1, substr_count($component->html(), 'wire:poll'));
+
+        $export->update(['status' => ExportStatus::Signed]);
+
+        $component->call('polling')->assertDontSeeHtml('wire:poll');
+    }
+
+    public function test_reexport_menyalakan_polling(): void
+    {
+        Queue::fake();
+
+        $export = Export::factory()->create([
+            'user_id' => $this->manager->id,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Ready,
+            'filters' => ['tahun' => now()->year],
+        ]);
+
+        $this->actingAs($this->manager);
+        Livewire::test(ExportHistory::class)
+            ->assertDontSeeHtml('wire:poll')
+            ->callTableAction('reExport', $export)
+            ->assertSeeHtml('wire:poll.5s="polling"');
+    }
+
     public function test_polling_kirim_notif_saat_export_failed(): void
     {
         $export = Export::factory()->create([

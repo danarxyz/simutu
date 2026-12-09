@@ -24,7 +24,10 @@ class EditUnit extends EditRecord
     {
         return [
             $this->getCancelFormAction(),
+            // Halaman edit hanya memeriksa akses saat dibuka; aksi dari tab lama
+            // tetap dilayani, jadi izin ubah diperiksa ulang di setiap permintaan.
             Action::make('toggleActive')
+                ->authorize(fn (): bool => UnitResource::canEdit($this->getRecord()))
                 ->label(fn () => $this->record->is_active ? 'Nonaktifkan Unit' : 'Aktifkan Unit')
                 ->color('gray')
                 ->icon(fn () => $this->record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-check-circle')

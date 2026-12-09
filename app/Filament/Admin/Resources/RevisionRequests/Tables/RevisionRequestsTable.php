@@ -6,12 +6,19 @@ use Carbon\Carbon;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class RevisionRequestsTable
 {
     public static function configure(Table $table): Table
     {
         return $table
+            // Periode dimuat tanpa filter unit: pengguna manajemen yang juga
+            // penanggung jawab unit lain tetap melihat unit dan periode pengajuan.
+            ->modifyQueryUsing(fn (Builder $query) => $query->with([
+                'submissionPeriod' => fn ($relation) => $relation->withoutGlobalScopes(),
+                'submissionPeriod.unit',
+            ]))
             ->columns([
                 TextColumn::make('submissionPeriod.unit.name')
                     ->label('Unit')
@@ -20,11 +27,13 @@ class RevisionRequestsTable
 
                 TextColumn::make('submissionPeriod.period_month')
                     ->label('Periode')
-                    ->formatStateUsing(fn ($record) => Carbon::create(
-                        $record->submissionPeriod->period_year,
-                        $record->submissionPeriod->period_month,
-                        1
-                    )->translatedFormat('F Y'))
+                    ->formatStateUsing(fn ($record) => $record->submissionPeriod
+                        ? Carbon::create(
+                            $record->submissionPeriod->period_year,
+                            $record->submissionPeriod->period_month,
+                            1
+                        )->translatedFormat('F Y')
+                        : '—')
                     ->sortable(),
 
                 TextColumn::make('user.name')

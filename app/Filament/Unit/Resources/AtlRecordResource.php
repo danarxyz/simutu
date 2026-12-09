@@ -178,6 +178,7 @@ class AtlRecordResource extends Resource
             ->emptyStateIcon('heroicon-o-exclamation-triangle')
             ->recordActions([
                 EditAction::make()
+                    ->authorize(fn (AtlRecord $r): bool => static::canEdit($r))
                     ->label(fn (AtlRecord $r) => $r->status === RecordStatus::Returned ? 'Perbaiki' : 'Isi')
                     ->icon(fn (AtlRecord $r) => $r->status === RecordStatus::Returned ? 'heroicon-m-exclamation-circle' : 'heroicon-m-pencil-square')
                     ->color(fn (AtlRecord $r) => $r->status === RecordStatus::Returned ? 'warning' : 'primary')

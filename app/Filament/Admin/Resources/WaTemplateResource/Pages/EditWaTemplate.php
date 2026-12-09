@@ -22,7 +22,9 @@ class EditWaTemplate extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            // Mengirim WA sungguhan; izin ubah diperiksa ulang di tiap permintaan.
             Action::make('testSend')
+                ->authorize(fn (): bool => WaTemplateResource::canEdit($this->getRecord()))
                 ->label('Kirim Uji')
                 ->icon('heroicon-o-paper-airplane')
                 ->color('gray')

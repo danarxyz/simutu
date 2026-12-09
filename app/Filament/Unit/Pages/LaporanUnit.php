@@ -34,6 +34,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
 class LaporanUnit extends Page implements HasForms
@@ -61,6 +62,13 @@ class LaporanUnit extends Page implements HasForms
     public array $columns = [];
 
     public array $tableData = [];
+
+    /**
+     * Filter laporan yang sedang tampil (hasil validasi saat Tampilkan). Ekspor
+     * memakai ini, bukan isian form yang bisa berubah atau dibuat-buat dari browser.
+     */
+    #[Locked]
+    public array $appliedFilters = [];
 
     public bool $filtersDirty = true;
 
@@ -112,8 +120,8 @@ class LaporanUnit extends Page implements HasForms
                             return;
                         }
 
-                        $unitId = $this->resolveOwnedUnitId((int) ($this->data['unit_id'] ?? 0));
-                        $filters = array_merge($this->data, ['unit_id' => $unitId]);
+                        $unitId = $this->resolveOwnedUnitId((int) ($this->appliedFilters['unit_id'] ?? 0));
+                        $filters = array_merge($this->appliedFilters, ['unit_id' => $unitId]);
                         $export = app(ExportCreationService::class)->create(
                             auth()->id(),
                             'laporan_unit_pdf',
@@ -148,8 +156,8 @@ class LaporanUnit extends Page implements HasForms
                             return;
                         }
 
-                        $unitId = $this->resolveOwnedUnitId((int) ($this->data['unit_id'] ?? 0));
-                        $filters = array_merge($this->data, ['unit_id' => $unitId]);
+                        $unitId = $this->resolveOwnedUnitId((int) ($this->appliedFilters['unit_id'] ?? 0));
+                        $filters = array_merge($this->appliedFilters, ['unit_id' => $unitId]);
                         $export = app(ExportCreationService::class)->create(
                             auth()->id(),
                             'laporan_unit_excel',
@@ -368,6 +376,7 @@ class LaporanUnit extends Page implements HasForms
         $this->updateColumns();
 
         $unitId = $this->resolveOwnedUnitId((int) $filters['unit_id']);
+        $this->appliedFilters = array_merge($filters, ['unit_id' => $unitId]);
         $periodeType = $filters['tampilan_periode'];
         $val = (int) ($filters['dinamis'] ?? 1);
         $tahun = (int) $filters['tahun'];
@@ -388,6 +397,13 @@ class LaporanUnit extends Page implements HasForms
         };
 
         $this->tableData = [];
+
+        // Isi cache capaian sekaligus per bulan supaya loop di bawah tidak
+        // meng-query tiap indikator satu per satu (pola sama dengan buildUnitData).
+        $mappingIds = $mappings->pluck('id')->all();
+        foreach ($monthsToFetch as $m) {
+            $laporanService->getCapaianBulananBulk($mappingIds, $tahun, $m);
+        }
 
         foreach ($mappings as $mapping) {
             $indicator = $mapping->bookIndicator->indicator;
@@ -465,6 +481,68 @@ class LaporanUnit extends Page implements HasForms
                 })
                 ->all();
         }
+    }
+
+    protected function getViewData(): array
+    {
+        return ['atlStatuses' => $this->atlStatuses()];
+    }
+
+    /**
+     * Status ATL seluruh sel tabel dalam satu query. Dihitung saat render supaya
+     * langsung segar setelah aksi isi ATL. MappingUnitScope tetap berlaku.
+     *
+     * @return array<int, array<int, RecordStatus|null>> [mapping_id][bulan]
+     */
+    private function atlStatuses(): array
+    {
+        if ($this->tableData === []) {
+            return [];
+        }
+
+        $records = AtlRecord::query()
+            ->whereIn('mapping_id', array_column($this->tableData, 'mapping_id'))
+            ->where('period_year', (int) ($this->appliedFilters['tahun'] ?? date('Y')))
+            ->get(['mapping_id', 'period_month', 'status']);
+
+        $statuses = [];
+        foreach ($records as $record) {
+            $statuses[$record->mapping_id][$record->period_month] = $record->status;
+        }
+
+        return $statuses;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function guardAtlTarget(array $data): bool
+    {
+        $month = (int) ($data['period_month'] ?? 0);
+        $year = (int) ($data['period_year'] ?? 0);
+
+        if ($month < 1 || $month > 12 || $year < 2000 || $year > 2100) {
+            Notification::make()
+                ->title('Analisa tidak disimpan: periode tidak valid')
+                ->body('Bulan atau tahun pada analisa ini tidak dikenali. Muat ulang halaman, lalu buka kembali analisa dari tabel.')
+                ->danger()->send();
+
+            return false;
+        }
+
+        $owned = IndicatorUnitMapping::withoutGlobalScopes()
+            ->whereKey((int) ($data['mapping_id'] ?? 0))
+            ->whereIn('unit_id', auth()->user()->units->pluck('id'))
+            ->exists();
+
+        if (! $owned) {
+            Notification::make()
+                ->title('Analisa tidak disimpan: indikator bukan milik unit Anda')
+                ->body('Analisa hanya bisa diisi untuk indikator unit Anda sendiri. Muat ulang halaman, lalu pilih indikator dari tabel unit Anda.')
+                ->danger()->send();
+        }
+
+        return $owned;
     }
 
     private function resolveAtlRecord(array $arguments): ?AtlRecord
@@ -557,9 +635,22 @@ class LaporanUnit extends Page implements HasForms
                 return in_array($status, ['submitted', 'reviewed']) ? false : null;
             })
             ->action(function (array $data) {
+                // mapping_id dan periode datang dari browser lewat field tersembunyi.
+                // Pastikan indikatornya milik unit pengguna sebelum menulis ATL.
+                if (! $this->guardAtlTarget($data)) {
+                    return;
+                }
+
                 $record = $this->resolveAtlRecord($data);
 
                 if ($record && in_array($record->status, [RecordStatus::Submitted, RecordStatus::Reviewed])) {
+                    Notification::make()
+                        ->title('Analisa tidak diubah')
+                        ->body($record->status === RecordStatus::Reviewed
+                            ? 'Analisa ini sudah ditinjau admin sehingga tidak bisa diubah lagi.'
+                            : 'Analisa ini sudah dikirim dan sedang menunggu tinjauan admin, jadi tidak bisa diubah.')
+                        ->warning()->send();
+
                     return;
                 }
 

@@ -395,9 +395,6 @@
                                 {{ $currentPeriodWaNotificationStatus['label'] }}
                             </span>
                             <span class="text-gray-500">{{ $currentPeriodWaNotificationStatus['description'] }}</span>
-                            <a href="{{ $currentPeriodWaNotificationStatus['url'] }}" class="font-medium text-primary-600 hover:text-primary-700">
-                                Lihat log
-                            </a>
                         </div>
                     @endif
                 @endif

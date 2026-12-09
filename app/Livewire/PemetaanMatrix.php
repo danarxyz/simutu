@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Filament\Admin\Resources\BookResource;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\IndicatorUnitMapping;
@@ -12,11 +13,13 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
 class PemetaanMatrix extends Component
 {
+    #[Locked]
     public int $bookId;
 
     public string $selectedLayer = 'nasional';
@@ -45,6 +48,12 @@ class PemetaanMatrix extends Component
     {
         $this->loadMappedSet();
         $this->dataLoaded = true;
+    }
+
+    #[Computed]
+    public function canEdit(): bool
+    {
+        return BookResource::canEdit($this->book);
     }
 
     #[Computed]
@@ -101,6 +110,17 @@ class PemetaanMatrix extends Component
 
     public function toggleMapping(int $bookIndicatorId, int $unitId, bool $isUndo = false): void
     {
+        // Mengubah pemetaan = mengubah buku; izinnya sama dengan edit Buku
+        // (manajemen hanya melihat) dan diperiksa di setiap permintaan.
+        if (! $this->canEdit) {
+            Notification::make()
+                ->title('Pemetaan tidak diubah')
+                ->body('Anda hanya bisa melihat pemetaan ini. Perubahan pemetaan hanya untuk admin.')
+                ->danger()->send();
+
+            return;
+        }
+
         $cellKey = "{$bookIndicatorId}_{$unitId}";
         $this->loadingCells[$cellKey] = true;
 

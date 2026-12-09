@@ -513,8 +513,9 @@ class LaporanService
             ->get();
 
         $allMappingIds = $bookIndicators->flatMap(fn ($bi) => $bi->mappings->pluck('id'))->unique()->values()->all();
+        $capaianPerBulan = [];
         foreach ($monthsToFetch as $m) {
-            $this->getCapaianBulananBulk($allMappingIds, $tahun, $m);
+            $capaianPerBulan[$m] = $this->getCapaianBulananBulk($allMappingIds, $tahun, $m);
         }
 
         $tableData = [];
@@ -551,7 +552,7 @@ class LaporanService
                 $unitBulanDenganData = 0;
 
                 foreach ($monthsToFetch as $m) {
-                    $capaian = $this->getCapaianBulanan($mapping->id, $tahun, $m);
+                    $capaian = $capaianPerBulan[$m][$mapping->id];
                     $unitRow['data_bulanan'][$m] = $capaian;
                     $unitRow['total_n'] += $capaian['total_n'];
                     $unitRow['total_d'] += $capaian['total_d'];
@@ -645,10 +646,17 @@ class LaporanService
         $results = collect();
         $missing = [];
 
+        $keys = [];
         foreach ($mappingIds as $id) {
-            $cached = $this->cache->get("{$appKey}:capaian:{$id}:{$tahun}:{$bulan}");
-            if ($cached !== null) {
-                $results->put($id, $cached);
+            $keys[$id] = "{$appKey}:capaian:{$id}:{$tahun}:{$bulan}";
+        }
+
+        // Satu MGET per bulan, bukan satu GET per mapping.
+        $hits = $keys === [] ? [] : $this->cache->many(array_values($keys));
+
+        foreach ($keys as $id => $key) {
+            if (($hits[$key] ?? null) !== null) {
+                $results->put($id, $hits[$key]);
             } else {
                 $missing[] = $id;
             }
@@ -657,15 +665,6 @@ class LaporanService
         if (empty($missing)) {
             return $results;
         }
-
-        $hasInputsMap = DailyInput::withoutGlobalScope(MappingUnitScope::class)
-            ->whereIn('mapping_id', $missing)
-            ->where('input_date', '>=', Carbon::create($tahun, $bulan, 1)->startOfMonth())
-            ->where('input_date', '<', Carbon::create($tahun, $bulan, 1)->addMonth()->startOfMonth())
-            ->pluck('mapping_id')
-            ->unique()
-            ->flip()
-            ->map(fn () => true);
 
         // Baris tanpa penyebut hanya sah untuk indikator hitungan, jadi semua
         // baris diambil dan filter denominator dipakai per indikator di bawah.
@@ -676,8 +675,10 @@ class LaporanService
             ->get()
             ->groupBy('mapping_id');
 
+        $snapshots = $this->getMappingSnapshots($missing);
+
         foreach ($missing as $id) {
-            $snapshot = $this->getMappingSnapshot($id);
+            $snapshot = $snapshots[$id] ?? $this->getMappingSnapshot($id);
             $satuan = SatuanPengukur::fromSnapshot($snapshot);
 
             $inputs = $allInputs->get($id, collect())
@@ -686,7 +687,7 @@ class LaporanService
                     fn ($rows) => $rows->filter(fn ($row) => $row->denominator_value !== null && $row->denominator_value > 0)
                 )
                 ->values();
-            $hasInputs = $hasInputsMap->has($id);
+            $hasInputs = $allInputs->has($id);
 
             if ($inputs->isEmpty()) {
                 $capaian = array_merge($this->emptyResult($satuan), ['has_inputs' => $hasInputs]);
@@ -734,12 +735,14 @@ class LaporanService
         $perMonth = collect(range($bulanAwal, $bulanAwal + 2))
             ->map(fn (int $bulan) => $this->getCapaianBulananBulk($mappingIds, $tahun, $bulan));
 
-        return collect($mappingIds)->mapWithKeys(function (int $mappingId) use ($perMonth) {
+        $snapshots = $this->getMappingSnapshots($mappingIds);
+
+        return collect($mappingIds)->mapWithKeys(function (int $mappingId) use ($perMonth, $snapshots) {
             $capaians = $perMonth
                 ->map(fn (Collection $byMapping) => $byMapping->get($mappingId)['capaian_persen'] ?? null)
                 ->filter(fn ($c) => $c !== null);
 
-            $snapshot = $this->getMappingSnapshot($mappingId);
+            $snapshot = $snapshots[$mappingId] ?? $this->getMappingSnapshot($mappingId);
             $satuan = SatuanPengukur::fromSnapshot($snapshot);
 
             if ($capaians->isEmpty()) {
@@ -766,25 +769,71 @@ class LaporanService
 
     private function getMappingSnapshot(int $mappingId): array
     {
-        $appKey = config('app.name', 'simutu');
-
         return $this->cache->remember(
-            "{$appKey}:mapping:snapshot:{$mappingId}",
+            $this->mappingSnapshotKey($mappingId),
             now()->addHour(),
-            function () use ($mappingId) {
-                $bookIndicator = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            fn () => $this->buildMappingSnapshot(
+                IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
                     ->with('bookIndicator.indicator')
                     ->findOrFail($mappingId)
-                    ->bookIndicator;
+            )
+        );
+    }
 
-                // Snapshot capture historical indicator values (ADR-008). Bila kosong
-                // — mis. ditambahkan via seeder lama — fall back ke nilai indikator live
-                // agar target tetap tampil di laporan, konsisten dgn numerator/denominator.
-                return array_merge(
-                    $bookIndicator->indicator?->toArray() ?? [],
-                    $bookIndicator->snapshot_data ?: []
-                );
+    /**
+     * Versi bulk getMappingSnapshot(): yang belum ada di cache diambil dalam satu
+     * rangkaian query, lalu disimpan dengan key dan masa berlaku yang sama.
+     * ID yang tidak ditemukan tidak ikut dikembalikan.
+     *
+     * @param  int[]  $mappingIds
+     * @return array<int, array> keyed by mapping_id
+     */
+    private function getMappingSnapshots(array $mappingIds): array
+    {
+        $snapshots = [];
+        $missing = [];
+
+        foreach ($mappingIds as $id) {
+            $cached = $this->cache->get($this->mappingSnapshotKey($id));
+            if ($cached !== null) {
+                $snapshots[$id] = $cached;
+            } else {
+                $missing[] = $id;
             }
+        }
+
+        if ($missing === []) {
+            return $snapshots;
+        }
+
+        $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->with('bookIndicator.indicator')
+            ->whereKey($missing)
+            ->get();
+
+        foreach ($mappings as $mapping) {
+            $snapshots[$mapping->id] = $this->buildMappingSnapshot($mapping);
+            $this->cache->put($this->mappingSnapshotKey($mapping->id), $snapshots[$mapping->id], now()->addHour());
+        }
+
+        return $snapshots;
+    }
+
+    private function mappingSnapshotKey(int $mappingId): string
+    {
+        return config('app.name', 'simutu').":mapping:snapshot:{$mappingId}";
+    }
+
+    private function buildMappingSnapshot(IndicatorUnitMapping $mapping): array
+    {
+        $bookIndicator = $mapping->bookIndicator;
+
+        // Snapshot capture historical indicator values (ADR-008). Bila kosong
+        // — mis. ditambahkan via seeder lama — fall back ke nilai indikator live
+        // agar target tetap tampil di laporan, konsisten dgn numerator/denominator.
+        return array_merge(
+            $bookIndicator->indicator?->toArray() ?? [],
+            $bookIndicator->snapshot_data ?: []
         );
     }
 

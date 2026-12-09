@@ -20,7 +20,7 @@ class WaNotificationLogTest extends TestCase
 
     protected string $seeder = RolesAndPermissionsSeeder::class;
 
-    public function test_unit_operator_can_render_log_with_triggered_by_user(): void
+    public function test_unit_operator_tidak_bisa_membuka_log_wa(): void
     {
         $unit = Unit::factory()->create();
         $operator = User::factory()->create(['is_active' => true]);
@@ -37,10 +37,9 @@ class WaNotificationLogTest extends TestCase
 
         Filament::setCurrentPanel(Filament::getPanel('unit'));
 
+        // Log WA hanya untuk admin; data pengiriman unit tidak boleh terbaca.
         Livewire::actingAs($operator)
             ->test(WaNotificationLog::class)
-            ->assertSuccessful()
-            ->assertSee('Admin Mutu')
-            ->assertSee('PIC Unit');
+            ->assertForbidden();
     }
 }

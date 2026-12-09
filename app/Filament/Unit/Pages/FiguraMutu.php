@@ -14,6 +14,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\View;
@@ -61,9 +62,40 @@ class FiguraMutu extends Page implements HasForms
 
     public int $refreshKey = 0;
 
+    /**
+     * ?unit= dan payload Livewire berasal dari browser: unit yang bukan milik
+     * pengguna dibuang supaya nama unit dan ada tidaknya indikatornya tidak
+     * terbaca lewat halaman ini.
+     */
+    private function forgetForeignUnit(): void
+    {
+        if ($this->selectedUnitId === null) {
+            return;
+        }
+
+        $owned = Auth::user()->units->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        if (! in_array((int) $this->selectedUnitId, $owned, true)) {
+            $this->selectedUnitId = null;
+            unset($this->indicatorRows, $this->selectedUnit);
+
+            Notification::make()
+                ->title('Unit tidak tersedia')
+                ->body('Unit yang diminta bukan unit Anda, sehingga tidak ditampilkan. Pilih salah satu unit Anda dari daftar.')
+                ->warning()->send();
+        }
+    }
+
+    public function updatedSelectedUnitId(): void
+    {
+        $this->forgetForeignUnit();
+    }
+
     public function mount(): void
     {
         $this->selectedYear = $this->selectedYear ?: now()->year;
+
+        $this->forgetForeignUnit();
 
         $units = Auth::user()->units->sortBy('name');
         if (! $this->selectedUnitId && $units->isNotEmpty()) {

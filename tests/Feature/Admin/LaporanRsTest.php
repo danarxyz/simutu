@@ -232,6 +232,9 @@ class LaporanRsTest extends TestCase
         $tableData = $component->get('tableData');
         $this->assertCount(1, $tableData);
         $this->assertEquals($indNasional->judul_indikator, $tableData[0]['judul']);
+
+        // Grafik tampil lebih dulu, tabel rinci di bawahnya.
+        $component->assertSeeInOrder(['Grafik Komparasi Capaian RS', 'Belum Ada Data', 'Akumulasi RS']);
     }
 
     public function test_laporan_imp_rs_hanya_tampil_indikator_prioritas_rs(): void

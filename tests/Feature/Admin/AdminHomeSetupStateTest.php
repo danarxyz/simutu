@@ -107,7 +107,7 @@ class AdminHomeSetupStateTest extends TestCase
         Livewire::test(AdminHome::class)
             ->assertDontSee('Sistem belum siap digunakan.')
             ->assertSee('Pengisian hari ini')
-            ->assertSee('Status indikator');
+            ->assertSeeInOrder(['Status indikator', 'Pengisian hari ini', 'Ada yang butuh tindakan kamu']);
     }
 
     public function test_dashboard_menampilkan_triage_backlog_wa(): void

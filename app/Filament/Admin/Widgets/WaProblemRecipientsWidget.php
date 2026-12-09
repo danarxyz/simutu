@@ -2,11 +2,14 @@
 
 namespace App\Filament\Admin\Widgets;
 
+use App\Filament\Concerns\AdminOnlyWidget;
 use App\Models\WaSendLog;
 use Filament\Widgets\Widget;
 
 class WaProblemRecipientsWidget extends Widget
 {
+    use AdminOnlyWidget;
+
     protected string $view = 'filament.admin.widgets.wa-problem-recipients';
 
     protected int|string|array $columnSpan = 'full';

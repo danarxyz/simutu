@@ -57,6 +57,30 @@ abstract class TestCase extends BaseTestCase
                 ."overrides. Run `php artisan config:clear` before testing.\n\n");
             exit(1);
         }
+
+        // Sebagian test mengosongkan cache, termasuk store('redis'). Kedua store itu
+        // harus memori; kalau tidak, flush() mengenai Redis sungguhan.
+        $cacheDriver = config('cache.stores.'.config('cache.default').'.driver');
+        $redisStoreDriver = config('cache.stores.redis.driver');
+
+        if ($cacheDriver !== 'array' || $redisStoreDriver !== 'array') {
+            fwrite(STDERR, "\n\n!! REFUSING TO RUN TESTS !!\n"
+                ."default cache driver = '{$cacheDriver}', redis store driver = '{$redisStoreDriver}'\n"
+                ."Expected 'array' for both (see phpunit.xml CACHE_STORE).\n\n");
+            exit(1);
+        }
+
+        // Aplikasi mengirim WA lewat antrean. Test tidak boleh memakai antrean
+        // atau sesi Redis sungguhan (QUEUE_CONNECTION dan SESSION_DRIVER di phpunit.xml).
+        $queueDefault = config('queue.default');
+        $sessionDriver = config('session.driver');
+
+        if (! in_array($queueDefault, ['sync', 'null'], true) || $sessionDriver !== 'array') {
+            fwrite(STDERR, "\n\n!! REFUSING TO RUN TESTS !!\n"
+                ."queue default = '{$queueDefault}', session driver = '{$sessionDriver}'\n"
+                ."Expected queue 'sync' (or 'null') and session 'array' (see phpunit.xml).\n\n");
+            exit(1);
+        }
     }
 
     // Called by RefreshDatabase after each DB refresh + seed

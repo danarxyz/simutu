@@ -38,7 +38,9 @@ class EditUser extends EditRecord
     {
         return [
             $this->getCancelFormAction(),
+            // Izin ubah diperiksa ulang di tiap permintaan, bukan hanya saat halaman dibuka.
             Action::make('deactivate')
+                ->authorize(fn (): bool => UserResource::canEdit($this->getRecord()))
                 ->label('Nonaktifkan Pengguna')
                 ->icon('heroicon-o-no-symbol')
                 ->color('danger')
@@ -93,6 +95,7 @@ class EditUser extends EditRecord
                 ->visible(fn () => (bool) $this->record->is_active),
 
             Action::make('activate')
+                ->authorize(fn (): bool => UserResource::canEdit($this->getRecord()))
                 ->label('Aktifkan Pengguna')
                 ->icon('heroicon-o-check-circle')
                 ->color('gray')

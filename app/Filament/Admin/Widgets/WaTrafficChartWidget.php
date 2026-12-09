@@ -2,11 +2,14 @@
 
 namespace App\Filament\Admin\Widgets;
 
+use App\Filament\Concerns\AdminOnlyWidget;
 use App\Services\Wa\WaHealthService;
 use Filament\Widgets\ChartWidget;
 
 class WaTrafficChartWidget extends ChartWidget
 {
+    use AdminOnlyWidget;
+
     protected int|string|array $columnSpan = 'full';
 
     protected ?string $maxHeight = '160px';

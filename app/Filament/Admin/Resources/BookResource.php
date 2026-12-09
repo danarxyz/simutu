@@ -210,7 +210,10 @@ class BookResource extends Resource
                 EditAction::make(),
                 DeleteAction::make()
                     ->visible(fn (Book $record) => $record->status === BookStatus::Draft),
+                // Aksi khusus tidak ikut aturan edit bawaan Filament; periksa sendiri
+                // dengan aturan yang sama (manajemen hanya melihat).
                 Action::make('salinDariBukuSebelumnya')
+                    ->authorize(fn (Book $record): bool => static::canEdit($record))
                     ->label('Salin dari Buku')
                     ->icon('heroicon-o-document-duplicate')
                     ->color('gray')
@@ -261,6 +264,7 @@ class BookResource extends Resource
                             ->send();
                     }),
                 Action::make('activate')
+                    ->authorize(fn (Book $record): bool => static::canEdit($record))
                     ->label('Aktifkan')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
@@ -277,6 +281,7 @@ class BookResource extends Resource
                     ])
                     ->action(fn (Book $record, array $data) => static::activateBook($record, $data['reason'] ?? null)),
                 Action::make('reactivate')
+                    ->authorize(fn (Book $record): bool => static::canEdit($record))
                     ->label('Aktifkan')
                     ->icon('heroicon-o-arrow-path')
                     ->color('success')
@@ -293,6 +298,7 @@ class BookResource extends Resource
                     ])
                     ->action(fn (Book $record, array $data) => static::activateBook($record, $data['reason'] ?? null)),
                 Action::make('archive')
+                    ->authorize(fn (Book $record): bool => static::canEdit($record))
                     ->label('Arsipkan')
                     ->icon('heroicon-o-archive-box')
                     ->color('warning')

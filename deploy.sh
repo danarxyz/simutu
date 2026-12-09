@@ -126,7 +126,8 @@ fi
 if [ "$app_env" != 'production' ]; then
     warn "APP_ENV=${app_env}. Di luar 'production', pengaman berikut TIDAK aktif:"
     warn '  migrate:fresh/db:wipe tidak diblokir, key:generate tidak diblokir,'
-    warn '  worker mati saat Redis putus sesaat, dan config/route/view cache dilewati.'
+    warn '  dan worker mati saat Redis putus sesaat.'
+    warn "  config/route/view cache tetap dibuat untuk 'staging'; nilai lain melewatinya."
 fi
 
 if [ "$DO_PULL" -eq 1 ] && ! git diff --quiet; then

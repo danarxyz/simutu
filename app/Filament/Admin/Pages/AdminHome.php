@@ -371,8 +371,9 @@ class AdminHome extends Page
             ];
         }
 
-        // Priority 2 — Backlog notifikasi WA (held/stuck/gagal aman-retry)
-        if (WaSendLog::hasBacklogWork()) {
+        // Priority 2 — Backlog notifikasi WA (held/stuck/gagal aman-retry).
+        // Hanya admin: halaman tujuannya (Log WA) tertutup untuk manajemen.
+        if (WaNotificationLog::canAccess() && WaSendLog::hasBacklogWork()) {
             $held = WaSendLog::heldCount();
             $stuck = WaSendLog::stuckCount();
             $breakdown = WaSendLog::failedLast24hBreakdown();

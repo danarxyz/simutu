@@ -52,13 +52,15 @@
             this.showWarning = false;
         },
 
-        logout() {
+        // force: sesi sudah habis, jadi tidak perlu bertanya soal isian belum disimpan (lihat loading.js).
+        logout(force = false) {
             const f = document.createElement('form');
+            if (force) f.dataset.simutuForceLogout = '1';
             f.method = 'POST';
             f.action = '{{ $logoutUrl }}';
             const t = document.createElement('input');
             t.type = 'hidden'; t.name = '_token'; t.value = '{{ csrf_token() }}';
-            f.appendChild(t); document.body.appendChild(f); f.submit();
+            f.appendChild(t); document.body.appendChild(f); f.requestSubmit();
         },
 
         get ringOffset() { return 188.5 * (1 - this.countdown / this.warningDuration); },
@@ -152,7 +154,7 @@
             <p class="text-sm text-gray-500 text-center mb-5 leading-relaxed">Demi keamanan, sesi Anda telah ditutup otomatis setelah tidak aktif.</p>
 
             <button
-                @click="logout()"
+                @click="logout(true)"
                 class="flex items-center justify-center w-full gap-2 rounded-xl bg-red-500 hover:bg-red-600 px-4 py-3 text-sm font-semibold text-white transition-colors"
             >
                 <x-heroicon-s-arrow-right-on-rectangle class="w-4 h-4" />

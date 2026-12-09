@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\BookResource\RelationManagers;
 
+use App\Filament\Admin\Resources\BookResource;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
 use App\Models\IndicatorUnitMapping;
@@ -109,7 +110,10 @@ class BookIndicatorsRelationManager extends RelationManager
             ->emptyStateDescription('Klik "Tambah Indikator" untuk memilih indikator aktif dari kamus.')
             ->emptyStateIcon('heroicon-o-clipboard-document-list')
             ->headerActions([
+                // Aksi khusus memeriksa sendiri dengan aturan edit buku yang sama
+                // (manajemen hanya melihat); halaman induk hanya memeriksa saat dibuka.
                 Action::make('tambahIndikator')
+                    ->authorize(fn (): bool => BookResource::canEdit($this->getOwnerRecord()))
                     ->label('Tambah Indikator')
                     ->icon('heroicon-o-plus')
                     ->slideOver()
@@ -170,6 +174,7 @@ class BookIndicatorsRelationManager extends RelationManager
             ])
             ->recordActions([
                 Action::make('kelolaUnit')
+                    ->authorize(fn (): bool => BookResource::canEdit($this->getOwnerRecord()))
                     ->label('Kelola Unit')
                     ->icon('heroicon-o-building-office-2')
                     ->color('info')
@@ -256,6 +261,7 @@ class BookIndicatorsRelationManager extends RelationManager
                         }
                     }),
                 DetachAction::make()
+                    ->authorize(fn (): bool => BookResource::canEdit($this->getOwnerRecord()))
                     ->label('Hapus dari Buku')
                     ->before(function ($record) {
                         $bookIndicator = $this->getOwnerRecord()

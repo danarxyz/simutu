@@ -21,6 +21,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
 class RiwayatHarian extends Page implements HasActions, HasForms
@@ -54,6 +55,7 @@ class RiwayatHarian extends Page implements HasActions, HasForms
 
     public int $selectedYear;
 
+    #[Locked]
     public array $unitOptions = [];
 
     public array $tableData = [];
@@ -64,11 +66,16 @@ class RiwayatHarian extends Page implements HasActions, HasForms
 
     public string $monthLabel = '';
 
-    // Validation state (penanggungjawab_unit only)
+    // Validation state (penanggungjawab_unit only).
+    // #[Locked] hanya menutup pengubahan dari browser. Hak akses tetap dicek ulang
+    // ke database di setiap jalur baca dan tulis, jangan bersandar pada properti ini.
+    #[Locked]
     public bool $isPj = false;
 
+    #[Locked]
     public ?int $activePeriodId = null;
 
+    #[Locked]
     public string $periodValidationStatus = '';
 
     /** @var array<int, array{status: string, note: ?string, validated_at: string}> keyed by mapping_id */
@@ -81,12 +88,11 @@ class RiwayatHarian extends Page implements HasActions, HasForms
     public int $approvedIndicatorCount = 0;
 
     /** @var array{total: int, approved: int, rejected: int, pending: int, all_reviewed: bool} */
+    #[Locked]
     public array $reviewSummary = [];
 
     public function mount(): void
     {
-        $this->isPj = Auth::user()?->hasRole('penanggungjawab_unit') ?? false;
-
         $units = Auth::user()->units()->orderBy('units.name')->get(['units.id', 'units.name', 'units.code']);
         $this->unitOptions = $units->map(fn ($u) => ['id' => $u->id, 'label' => "{$u->code}, {$u->name}"])->toArray();
 
@@ -164,10 +170,7 @@ class RiwayatHarian extends Page implements HasActions, HasForms
         return Action::make('validateIndicator')
             ->modalWidth('md')
             ->fillForm(function (array $arguments): array {
-                $existing = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
-                    ->where('mapping_id', $arguments['mapping_id'])
-                    ->latest('id')
-                    ->first();
+                $existing = $this->findReviewableValidation((int) $arguments['mapping_id']);
 
                 return [
                     'mapping_id' => $arguments['mapping_id'],
@@ -178,10 +181,7 @@ class RiwayatHarian extends Page implements HasActions, HasForms
                 $row = collect($this->tableData)->firstWhere('mapping_id', $arguments['mapping_id']);
                 $heading = ($row['kode'] ?? '').', '.($row['judul'] ?? 'Indikator');
 
-                $existing = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
-                    ->where('mapping_id', $arguments['mapping_id'])
-                    ->latest('id')
-                    ->first();
+                $existing = $this->findReviewableValidation((int) $arguments['mapping_id']);
 
                 if ($existing) {
                     $label = $existing->status === 'approved' ? '✓ Valid' : '✗ Tidak Valid';
@@ -226,6 +226,8 @@ class RiwayatHarian extends Page implements HasActions, HasForms
     {
         $period = $this->findOwnedPendingPeriod();
         if (! $period) {
+            $this->notifyCannotValidate();
+
             return;
         }
 
@@ -247,7 +249,9 @@ class RiwayatHarian extends Page implements HasActions, HasForms
 
     public function submitRejectIndicator(int $mappingId, string $note): void
     {
-        if (! $this->isPj) {
+        if (! Auth::user()?->hasRole('penanggungjawab_unit')) {
+            $this->notifyCannotValidate();
+
             return;
         }
 
@@ -264,6 +268,8 @@ class RiwayatHarian extends Page implements HasActions, HasForms
     {
         $period = $this->findOwnedPendingPeriod();
         if (! $period) {
+            $this->notifyCannotValidate();
+
             return;
         }
 
@@ -284,32 +290,68 @@ class RiwayatHarian extends Page implements HasActions, HasForms
         $this->loadMatrix();
     }
 
-    private function userOwnsSelectedUnit(): bool
+    private function notifyCannotValidate(): void
     {
-        if (! $this->selectedUnitId) {
-            return false;
-        }
-
-        return collect($this->unitOptions)->contains('id', $this->selectedUnitId);
+        Notification::make()
+            ->title('Validasi tidak dilakukan')
+            ->body('Validasi hanya bisa dilakukan penanggung jawab unit ini pada periode yang sedang menunggu validasi. Muat ulang halaman untuk melihat status terbaru.')
+            ->danger()->send();
     }
 
-    private function findOwnedPendingPeriod(): ?SubmissionPeriod
+    private function userOwnsSelectedUnit(): bool
+    {
+        return $this->selectedUnitId !== null
+            && (Auth::user()?->units()->whereKey($this->selectedUnitId)->exists() ?? false);
+    }
+
+    /** Penanggung jawab unit tersebut: memegang role-nya DAN ditugaskan ke unit itu. */
+    private function isPjOfUnit(int $unitId): bool
+    {
+        $user = Auth::user();
+
+        return $user !== null
+            && $user->hasRole('penanggungjawab_unit')
+            && $user->units()->whereKey($unitId)->exists();
+    }
+
+    /** Periode aktif, hanya bila pengguna saat ini penanggung jawab unit pemilik periode itu. */
+    private function findReviewablePeriod(): ?SubmissionPeriod
     {
         if (! $this->activePeriodId) {
             return null;
         }
 
-        $unitIds = Auth::user()->units()->pluck('units.id');
+        $period = SubmissionPeriod::withoutGlobalScopes()->find($this->activePeriodId);
 
-        return SubmissionPeriod::withoutGlobalScopes()
-            ->whereIn('unit_id', $unitIds)
-            ->where('id', $this->activePeriodId)
-            ->where('validation_status', 'pending')
+        return $period && $this->isPjOfUnit($period->unit_id) ? $period : null;
+    }
+
+    private function findOwnedPendingPeriod(): ?SubmissionPeriod
+    {
+        $period = $this->findReviewablePeriod();
+
+        return $period?->validation_status === 'pending' ? $period : null;
+    }
+
+    private function findReviewableValidation(int $mappingId): ?IndicatorValidation
+    {
+        $period = $this->findReviewablePeriod();
+
+        if (! $period) {
+            return null;
+        }
+
+        return IndicatorValidation::where('submission_period_id', $period->id)
+            ->where('mapping_id', $mappingId)
+            ->latest('id')
             ->first();
     }
 
     private function loadMatrix(): void
     {
+        // Dibaca ulang setiap memuat, supaya pencabutan role berlaku pada tab yang masih terbuka.
+        $this->isPj = Auth::user()?->hasRole('penanggungjawab_unit') ?? false;
+
         if (! $this->selectedUnitId || ! $this->userOwnsSelectedUnit()) {
             $this->tableData = [];
             $this->daysInMonth = 30;
@@ -368,6 +410,11 @@ class RiwayatHarian extends Page implements HasActions, HasForms
                 $this->periodApprovedAt = '';
                 $this->approvedIndicatorCount = 0;
             }
+        } else {
+            $this->activePeriodId = null;
+            $this->periodValidationStatus = '';
+            $this->indicatorValidations = [];
+            $this->reviewSummary = [];
         }
     }
 
@@ -415,21 +462,22 @@ class RiwayatHarian extends Page implements HasActions, HasForms
             ->label('Finalisasi Validasi')
             ->color('primary')
             ->icon('heroicon-o-check-badge')
-            ->visible(fn () => $this->isPj
-                && $this->periodValidationStatus === 'pending'
+            ->visible(fn () => $this->periodValidationStatus === 'pending'
                 && ($this->reviewSummary['all_reviewed'] ?? false)
+                && $this->findOwnedPendingPeriod() !== null
             )
             ->requiresConfirmation()
             ->modalHeading(fn () => 'Finalisasi Validasi, '.$this->monthLabel)
             ->modalDescription(function (): string {
                 $summary = $this->reviewSummary;
+                $period = $this->findReviewablePeriod();
 
-                if (! $this->activePeriodId) {
+                if (! $period) {
                     return '';
                 }
 
                 // Read rejected indicators from DB — source of truth, not UI projection
-                $rejectedNames = IndicatorValidation::where('submission_period_id', $this->activePeriodId)
+                $rejectedNames = IndicatorValidation::where('submission_period_id', $period->id)
                     ->where('status', 'rejected')
                     ->with('mapping.bookIndicator')
                     ->get()
@@ -481,9 +529,9 @@ class RiwayatHarian extends Page implements HasActions, HasForms
             ->label('Setujui Semua Yang Belum Direview')
             ->color('success')
             ->icon('heroicon-o-check-circle')
-            ->visible(fn () => $this->isPj
-                && $this->periodValidationStatus === 'pending'
+            ->visible(fn () => $this->periodValidationStatus === 'pending'
                 && ($this->reviewSummary['pending'] ?? 0) > 0
+                && $this->findOwnedPendingPeriod() !== null
             )
             ->requiresConfirmation()
             ->modalHeading('Setujui Semua Yang Belum Direview?')
@@ -496,6 +544,8 @@ class RiwayatHarian extends Page implements HasActions, HasForms
             ->action(function (): void {
                 $period = $this->findOwnedPendingPeriod();
                 if (! $period) {
+                    $this->notifyCannotValidate();
+
                     return;
                 }
 

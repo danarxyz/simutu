@@ -60,6 +60,11 @@ class FiguraMutu extends Page implements HasForms
 
     public int $refreshKey = 0;
 
+    public static function canManageAppearance(): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
+    }
+
     public function mount(): void
     {
         $this->selectedYear = $this->selectedYear ?: now()->year;
@@ -220,7 +225,11 @@ class FiguraMutu extends Page implements HasForms
                     : null)
                 ->openUrlInNewTab(),
 
+            // Pengaturan tampilan PDF berlaku untuk seluruh RS: hanya admin
+            // (superadmin juga memegang role ini). Manajemen hanya melihat dan
+            // mengunduh. Diperiksa tiap request, bukan hanya saat halaman dibuka.
             Action::make('uploadBg')
+                ->authorize(fn (): bool => static::canManageAppearance())
                 ->label($hasBg ? 'Ganti Background' : 'Unggah Background')
                 ->icon('heroicon-o-photo')
                 ->color('gray')
@@ -270,6 +279,7 @@ class FiguraMutu extends Page implements HasForms
                 }),
 
             Action::make('aturLayout')
+                ->authorize(fn (): bool => static::canManageAppearance())
                 ->label('Atur Posisi Konten')
                 ->icon('heroicon-o-arrows-pointing-out')
                 ->color('gray')
@@ -363,6 +373,7 @@ class FiguraMutu extends Page implements HasForms
                 }),
 
             Action::make('removeBg')
+                ->authorize(fn (): bool => static::canManageAppearance())
                 ->label('Hapus Background')
                 ->icon('heroicon-o-trash')
                 ->color('danger')

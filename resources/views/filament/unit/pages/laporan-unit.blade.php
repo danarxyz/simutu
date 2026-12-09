@@ -104,11 +104,7 @@
                                             
                                             $capaian = $row['data_bulanan'][$m] ?? null;
                                             $status = $capaian['status'] ?? null;
-                                            $atlStatus = \App\Models\AtlRecord::where([
-                                                'mapping_id' => $row['mapping_id'],
-                                                'period_month' => $m,
-                                                'period_year' => $this->data['tahun'] ?? date('Y')
-                                            ])->value('status');
+                                            $atlStatus = $atlStatuses[$row['mapping_id']][$m] ?? null;
 
                                             $textColor = 'text-gray-950 dark:text-white';
                                             if ($capaian && $capaian['capaian_persen'] !== null) {

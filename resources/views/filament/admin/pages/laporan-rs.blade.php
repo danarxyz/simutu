@@ -1,6 +1,7 @@
 <x-filament-panels::page>
     @assets
         @vite('resources/js/chart.js')
+        @include('filament.admin.pages.partials.laporan-rs-charts')
     @endassets
 
     <div class="space-y-6">
@@ -17,10 +18,62 @@
             </form>
         </x-filament::section>
 
-        {{-- Table Area --}}
         @if(count($tableData) > 0)
+            {{-- Grafik utama: ringkasan status dan komparasi. Tabel rinci ada di bawahnya. --}}
+            <x-filament::section>
+                <x-slot name="heading">
+                    Grafik Komparasi Capaian RS Akumulasi vs Target
+                </x-slot>
+                
+                @php
+                    $statusCount = collect($tableData)->countBy(fn ($r) => match ($r['akumulasi_status']) {
+                        'Tercapai' => 'tercapai',
+                        'Tidak Tercapai' => 'tidak',
+                        default => 'kosong',
+                    });
+                    $statusParts = [
+                        ['#16a34a', 'Tercapai', $statusCount->get('tercapai', 0)],
+                        ['#dc2626', 'Tidak Tercapai', $statusCount->get('tidak', 0)],
+                        ['#d1d5db', 'Belum Ada Data', $statusCount->get('kosong', 0)],
+                    ];
+                @endphp
+
+                <div class="mb-4">
+                    <div class="flex h-4 w-full overflow-hidden rounded-full bg-gray-100" role="img"
+                         aria-label="@foreach($statusParts as [$color, $label, $count]){{ $label }} {{ $count }}. @endforeach">
+                        @foreach($statusParts as [$color, $label, $count])
+                            <div style="width: {{ $count / count($tableData) * 100 }}%; background: {{ $color }}"></div>
+                        @endforeach
+                    </div>
+                    <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1">
+                        @foreach($statusParts as [$color, $label, $count])
+                            <span class="flex items-center gap-2 text-sm text-gray-600">
+                                <span class="h-3 w-3 rounded-sm" style="background: {{ $color }}"></span>
+                                {{ $label }}
+                                <span class="text-lg font-semibold tabular-nums text-gray-900">{{ $count }}</span>
+                            </span>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div
+                    x-data="simutuRsBarChart()"
+                    data-rows="{{ json_encode(array_map(fn ($r) => \Illuminate\Support\Arr::only($r, ['judul', 'akumulasi_capaian', 'target_value', 'satuan_suffix']), $tableData)) }}"
+                    x-init="
+                        $nextTick(() => { setTimeout(() => { initChart(); }, 200); });
+                        $wire.on('laporan-loaded', () => { $nextTick(() => { initChart(); }); });
+                    "
+                >
+                    <div class="w-full" style="height: {{ max(240, count($tableData) * 44 + 80) }}px">
+                        <canvas wire:ignore x-ref="barCanvas" role="img" aria-label="Capaian akumulasi tiap indikator dibanding target. Angka rinci ada di tabel di bawah."></canvas>
+                    </div>
+                </div>
+            </x-filament::section>
+
+            {{-- Tabel rinci --}}
             <x-filament::section class="fi-section-table">
                 <div class="overflow-x-auto -mx-6 -my-6 rounded-xl overflow-hidden">
+                    <x-compact-html>
                     <table class="w-full text-sm divide-y divide-gray-200 dark:divide-white/10">
                         <thead class="bg-gray-50 dark:bg-white/5">
                             <tr>
@@ -276,135 +329,8 @@
                                                 @endphp
 
                                                 <div
-                                                    x-data="{
-                                                        rowIndex: {{ $idx }},
-                                                        getChartData() {
-                                                            const rows = this.$wire.tableData || [];
-                                                            const cols = this.$wire.columns || [];
-                                                            const formData = this.$wire.data || {};
-                                                            const periodeType = formData.tampilan_periode || 'tahunan';
-                                                            const dinamis = parseInt(formData.dinamis) || 1;
-                                                            const row = rows[this.rowIndex];
-                                                            if (!row) return { labels: [], data: [], target: null, suffix: '%' };
-                                                            const labels = [];
-                                                            const data = [];
-                                                            cols.forEach((col, i) => {
-                                                                labels.push(col);
-                                                                let m;
-                                                                if (periodeType === 'bulanan') m = dinamis;
-                                                                else if (periodeType === 'triwulan') m = (dinamis - 1) * 3 + i + 1;
-                                                                else if (periodeType === 'semester') m = (dinamis - 1) * 6 + i + 1;
-                                                                else m = i + 1;
-                                                                const c = row.data_bulanan ? (row.data_bulanan[m] ?? null) : null;
-                                                                data.push(c && c.capaian_persen !== null ? c.capaian_persen : null);
-                                                            });
-                                                            return { labels, data, target: row.target_value, suffix: row.satuan_suffix ?? '%' };
-                                                        },
-                                                        initChart() {
-                                                            this.renderChart();
-                                                        },
-                                                        renderChart() {
-                                                            const { labels, data, target, suffix } = this.getChartData();
-
-                                                            // Skala Y adaptif: zoom ke rentang data, tapi target tetap tampak.
-                                                            const points = data.filter(v => v !== null && v !== undefined);
-                                                            if (target !== null && target !== undefined) points.push(target);
-                                                            let yMin, yMax;
-                                                            if (points.length) {
-                                                                const lo = Math.min(...points);
-                                                                const hi = Math.max(...points);
-                                                                const pad = Math.max((hi - lo) * 0.15, 2); // min padding 2% agar tak terlalu sempit
-                                                                yMin = Math.max(0, Math.floor(lo - pad));
-                                                                yMax = Math.ceil(hi + pad);
-                                                            }
-
-                                                            const isDark = document.documentElement.classList.contains('dark');
-                                                            const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-                                                            const labelColor = isDark ? '#9ca3af' : '#4b5563';
-                                                            const sysFont    = window.getComputedStyle(document.body).fontFamily || 'inherit';
-                                                            const ctx = this.$refs.canvas.getContext('2d');
-                                                            const existing = Chart.getChart(ctx);
-                                                            if (existing) existing.destroy();
-                                                            
-                                                            new Chart(ctx, {
-                                                                type: 'line',
-                                                                data: {
-                                                                    labels: labels,
-                                                                    datasets: [
-                                                                        {
-                                                                            label: 'Target' + (target !== null ? ' (' + target + suffix + ')' : ''),
-                                                                            data: labels.map(() => target),
-                                                                            borderColor: '#1e3a5f',
-                                                                            borderWidth: 2,
-                                                                            borderDash: [5, 5],
-                                                                            pointRadius: 0,
-                                                                            fill: false,
-                                                                            hidden: target === null,
-                                                                            order: 2
-                                                                        },
-                                                                        {
-                                                                            label: 'Capaian RS' + (suffix.trim() ? ' (' + suffix.trim() + ')' : ''),
-                                                                            data: data,
-                                                                            borderColor: '#d97706',
-                                                                            borderWidth: 2.5,
-                                                                            tension: 0,
-                                                                            fill: false,
-                                                                            pointBackgroundColor: '#ffffff',
-                                                                            pointBorderColor: '#d97706',
-                                                                            pointBorderWidth: 2,
-                                                                            pointRadius: 5,
-                                                                            pointHoverRadius: 7,
-                                                                            spanGaps: true,
-                                                                            order: 1
-                                                                        }
-                                                                    ]
-                                                                },
-                                                                options: {
-                                                                    responsive: true,
-                                                                    maintainAspectRatio: false,
-                                                                    interaction: { mode: 'index', intersect: false },
-                                                                    layout: {
-                                                                        padding: { top: 10, right: 20, bottom: 10, left: 10 }
-                                                                    },
-                                                                    scales: {
-                                                                        x: {
-                                                                            grid: { color: gridColor, drawBorder: false },
-                                                                            ticks: { color: labelColor, font: { family: sysFont, size: 12 } },
-                                                                        },
-                                                                        y: {
-                                                                            min: yMin,
-                                                                            max: yMax,
-                                                                            grid: { color: gridColor, drawBorder: false },
-                                                                            ticks: {
-                                                                                color: labelColor,
-                                                                                font: { family: sysFont, size: 12 },
-                                                                                callback: v => v + suffix
-                                                                            }
-                                                                        }
-                                                                    },
-                                                                    plugins: {
-                                                                        legend: {
-                                                                            display: true,
-                                                                            position: 'bottom',
-                                                                            labels: { color: labelColor, font: { family: sysFont, size: 13 }, usePointStyle: true, boxWidth: 8, padding: 20 }
-                                                                        },
-                                                                        tooltip: {
-                                                                            backgroundColor: isDark ? '#1f2937' : '#ffffff',
-                                                                            titleColor: isDark ? '#f3f4f6' : '#111827',
-                                                                            bodyColor: isDark ? '#d1d5db' : '#374151',
-                                                                            borderColor: isDark ? '#374151' : '#e5e7eb',
-                                                                            borderWidth: 1,
-                                                                            padding: 12,
-                                                                            boxPadding: 6,
-                                                                            callbacks: {
-                                                                                label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + suffix
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                }
-                                                            });
-                                                        }
-                                                    }"
+                                                    x-data="simutuRsTrendChart()"
+                                                    data-trend="{{ json_encode(['labels' => $chartLabels, 'data' => $chartDataY, 'target' => $row['target_value'], 'suffix' => $row['satuan_suffix'] ?? '%']) }}"
                                                     x-init="
                                                         $watch('expanded', v => { if(v){ $nextTick(() => { setTimeout(() => { initChart(); }, 150); }); } });
                                                         $wire.on('laporan-loaded', () => { if(expanded){ $nextTick(() => { initChart(); }); } });
@@ -427,122 +353,10 @@
                             </tbody>
                         @endforeach
                     </table>
+                    </x-compact-html>
                 </div>
             </x-filament::section>
 
-            {{-- Bar Chart Rekapitulasi --}}
-            <x-filament::section class="mt-6">
-                <x-slot name="heading">
-                    Grafik Komparasi Capaian RS Akumulasi vs Target
-                </x-slot>
-                
-                @php
-                    $barLabels = [];
-                    $barCapaian = [];
-                    $barTarget = [];
-                    foreach($tableData as $row) {
-                        $title = strlen($row['judul']) > 35 ? substr($row['judul'], 0, 35) . '...' : $row['judul'];
-                        $barLabels[] = $title;
-                        $barCapaian[] = $row['akumulasi_capaian'] !== null ? $row['akumulasi_capaian'] : 0;
-                        $barTarget[] = $row['target_value'] !== null ? $row['target_value'] : 0;
-                    }
-                @endphp
-
-                <div
-                    x-data="{
-                        initChart() {
-                            this.renderChart();
-                        },
-                        renderChart() {
-                            const tableData = this.$wire.tableData || [];
-                            const labels = tableData.map(r => r.judul && r.judul.length > 35 ? r.judul.substring(0, 35) + '...' : (r.judul || ''));
-                            const capaian = tableData.map(r => r.akumulasi_capaian !== null && r.akumulasi_capaian !== undefined ? r.akumulasi_capaian : 0);
-                            const target = tableData.map(r => r.target_value !== null && r.target_value !== undefined ? r.target_value : 0);
-                            const suffixes = tableData.map(r => r.satuan_suffix ?? '%');
-                            const uniqSuffix = [...new Set(suffixes)];
-                            const axisSuffix = uniqSuffix.length === 1 ? uniqSuffix[0] : '';
-
-                            const isDark = document.documentElement.classList.contains('dark');
-                            const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-                            const labelColor = isDark ? '#9ca3af' : '#4b5563';
-                            const sysFont    = window.getComputedStyle(document.body).fontFamily || 'inherit';
-                            const ctx = this.$refs.barCanvas.getContext('2d');
-                            const existing = Chart.getChart(ctx);
-                            if (existing) existing.destroy();
-                            
-                            new Chart(ctx, {
-                                type: 'bar',
-                                data: {
-                                    labels: labels,
-                                    datasets: [
-                                        {
-                                            label: 'Target',
-                                            data: target,
-                                            backgroundColor: '#1e3a5f', // Merah untuk target
-                                            borderRadius: 4,
-                                        },
-                                        {
-                                            label: 'Capaian Akumulasi RS',
-                                            data: capaian,
-                                            backgroundColor: '#d97706', // Biru solid untuk capaian
-                                            borderRadius: 4,
-                                        }
-                                    ]
-                                },
-                                options: {
-                                    responsive: true,
-                                    maintainAspectRatio: false,
-                                    interaction: { mode: 'index', intersect: false },
-                                    layout: { padding: { top: 10, right: 10, bottom: 10, left: 10 } },
-                                    scales: {
-                                        x: {
-                                            grid: { display: false },
-                                            ticks: { color: labelColor, font: { family: sysFont, size: 11 }, maxRotation: 45, minRotation: 45 },
-                                        },
-                                        y: {
-                                            beginAtZero: true,
-                                            grace: '5%',
-                                            grid: { color: gridColor, drawBorder: false },
-                                            ticks: {
-                                                color: labelColor,
-                                                font: { family: sysFont, size: 12 },
-                                                callback: v => v + axisSuffix
-                                            }
-                                        }
-                                    },
-                                    plugins: {
-                                        legend: {
-                                            display: true,
-                                            position: 'top',
-                                            labels: { color: labelColor, font: { family: sysFont, size: 13 }, usePointStyle: true, boxWidth: 8, padding: 20 }
-                                        },
-                                        tooltip: {
-                                            backgroundColor: isDark ? '#1f2937' : '#ffffff',
-                                            titleColor: isDark ? '#f3f4f6' : '#111827',
-                                            bodyColor: isDark ? '#d1d5db' : '#374151',
-                                            borderColor: isDark ? '#374151' : '#e5e7eb',
-                                            borderWidth: 1,
-                                            padding: 12,
-                                            boxPadding: 6,
-                                            callbacks: {
-                                                label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + (suffixes[ctx.dataIndex] ?? '')
-                                            }
-                                        }
-                                    }
-                                }
-                            });
-                        }
-                    }"
-                    x-init="
-                        $nextTick(() => { setTimeout(() => { initChart(); }, 200); });
-                        $wire.on('laporan-loaded', () => { $nextTick(() => { initChart(); }); });
-                    "
-                >
-                    <div class="h-[400px] w-full">
-                        <canvas x-ref="barCanvas"></canvas>
-                    </div>
-                </div>
-            </x-filament::section>
         @else
             <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-700 p-12 text-center">
                 <x-heroicon-o-document-chart-bar class="mx-auto mb-3 h-12 w-12 text-gray-300 dark:text-gray-600" aria-hidden="true" />

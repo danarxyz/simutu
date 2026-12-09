@@ -14,11 +14,11 @@ use App\Models\User;
 use App\Services\ExportCreationService;
 use App\Services\SignatureSigningService;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -45,15 +45,19 @@ class ExportHistory extends Page implements HasTable
 
     public array $trackedProcessingIds = [];
 
-    public bool $hasProcessingExports = false;
-
     public function mount(): void
     {
-        $this->trackedProcessingIds = Export::where('status', ExportStatus::Processing)
+        $this->trackedProcessingIds = $this->activeExportIds();
+    }
+
+    /**
+     * Export yang masih dikerjakan worker. Selama daftar ini kosong, halaman tidak polling.
+     */
+    private function activeExportIds(): array
+    {
+        return Export::whereIn('status', [ExportStatus::Processing, ExportStatus::Rendering])
             ->pluck('id')
             ->toArray();
-
-        $this->hasProcessingExports = count($this->trackedProcessingIds) > 0;
     }
 
     private static function buildPeriodeLabel(Export $record): string
@@ -63,13 +67,15 @@ class ExportHistory extends Page implements HasTable
 
     public function polling(): void
     {
-        $nowProcessing = Export::where('status', ExportStatus::Processing)->pluck('id')->toArray();
+        $nowProcessing = $this->activeExportIds();
         $completed = array_diff($this->trackedProcessingIds, $nowProcessing);
 
         foreach ($completed as $id) {
             $export = Export::find($id);
             if ($export && $export->status === ExportStatus::Ready) {
                 Notification::make()->title('Export selesai')->body('Dokumen siap diunduh.')->duration(3000)->success()->send();
+            } elseif ($export && $export->status === ExportStatus::Signed) {
+                Notification::make()->title('Dokumen ditandatangani')->body('PDF telah diperbarui dengan tanda tangan.')->duration(3000)->success()->send();
             } elseif ($export && $export->status === ExportStatus::Failed) {
                 Notification::make()
                     ->title('Export gagal diproses')
@@ -79,7 +85,6 @@ class ExportHistory extends Page implements HasTable
         }
 
         $this->trackedProcessingIds = $nowProcessing;
-        $this->hasProcessingExports = count($nowProcessing) > 0;
     }
 
     public static function canAccess(): bool
@@ -274,7 +279,7 @@ class ExportHistory extends Page implements HasTable
                     ->modalDescription('Gunakan hanya untuk keperluan darurat. Penanda tangan otomatis diatur melalui halaman Manajemen Penanda Tangan.')
                     ->modalSubmitActionLabel('Ya, Tetapkan Penanda Tangan')
                     ->modalCancelActionLabel('Tidak, Batal')
-                    ->tooltip('Untuk keperluan darurat — penanda tangan otomatis diatur di halaman Manajemen Penanda Tangan')
+                    ->tooltip('Untuk keperluan darurat. Penanda tangan otomatis diatur di halaman Manajemen Penanda Tangan')
                     ->visible(fn (Export $record) => Auth::user()?->hasRole('admin')
                         && in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed])
                         && str_ends_with($record->type, '_pdf'))
@@ -396,7 +401,7 @@ class ExportHistory extends Page implements HasTable
                     ->modalDescription('Dokumen baru akan dibuat dengan filter yang sama. Dokumen lama tetap tersimpan di riwayat.')
                     ->modalSubmitActionLabel('Ya, Ekspor Ulang')
                     ->modalCancelActionLabel('Tidak, Batal')
-                    ->action(function (Export $record): void {
+                    ->action(function (Export $record, self $livewire): void {
                         $filters = $record->filters ?? [];
                         $userId = $record->user_id;
                         $newExport = in_array($record->type, ['kamus_rs', 'kamus_unit'], true)
@@ -414,6 +419,7 @@ class ExportHistory extends Page implements HasTable
                         }
 
                         $exportId = $newExport->id;
+                        $livewire->trackedProcessingIds[] = $exportId;
 
                         match ($record->type) {
                             'laporan_rs_pdf' => ExportLaporanPdfJob::dispatch($userId, $exportId, 'rs', $filters, $filters['layer_filter'] ?? 'nasional'),
@@ -438,13 +444,13 @@ class ExportHistory extends Page implements HasTable
                     ->color('gray')
                     ->visible(fn (Export $record) => Auth::user()?->hasRole('admin')
                         && in_array($record->status, [ExportStatus::Ready, ExportStatus::Signed], true)
-                        && $record->signatures()->whereNotNull('signed_at')->exists())
+                        && $record->signatures->whereNotNull('signed_at')->isNotEmpty())
                     ->requiresConfirmation()
                     ->modalHeading('Buat ulang PDF bertanda tangan?')
                     ->modalDescription('PDF dibuat ulang dari tanda tangan yang sudah tersimpan. Tidak ada yang perlu menandatangani ulang.')
                     ->modalSubmitActionLabel('Ya, Buat Ulang')
                     ->modalCancelActionLabel('Tidak, Batal')
-                    ->action(function (Export $record): void {
+                    ->action(function (Export $record, self $livewire): void {
                         if (! app(SignatureSigningService::class)->requestRerender($record->id)) {
                             Notification::make()
                                 ->title('Tidak bisa dibuat ulang')
@@ -455,11 +461,12 @@ class ExportHistory extends Page implements HasTable
                             return;
                         }
 
+                        $livewire->trackedProcessingIds[] = $record->id;
+
                         Notification::make()->title('PDF bertanda tangan sedang dibuat ulang')->duration(3000)->success()->send();
                     }),
             ])
             ->defaultSort('created_at', 'desc')
-            ->poll('5s')
             ->striped()
             ->paginated([10, 25, 50]);
     }

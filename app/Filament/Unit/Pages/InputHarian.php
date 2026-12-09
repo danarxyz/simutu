@@ -23,6 +23,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
 class InputHarian extends Page
@@ -44,8 +45,10 @@ class InputHarian extends Page
     #[Url(as: 'unit_id', except: '')]
     public ?int $urlUnitId = null;
 
+    #[Locked]
     public ?int $selectedUnitId = null;
 
+    #[Locked]
     public ?string $currentMonth = null;
 
     #[Url(as: 'tanggal', except: '', history: true)]
@@ -54,48 +57,65 @@ class InputHarian extends Page
     #[Url(as: 'indikator', except: '', history: true)]
     public ?int $selectedMappingId = null;
 
+    #[Locked]
     public array $userUnits = [];
 
+    #[Locked]
     public array $calendarDays = [];
 
     public array $inputs = [];
 
+    #[Locked]
     public string $monthLabel = '';
 
+    #[Locked]
     public bool $currentPeriodOpen = false;
 
+    #[Locked]
     public bool $unitHasIndicators = true;
 
+    #[Locked]
     public ?string $currentPeriodLockedAt = null;
 
+    #[Locked]
     public ?int $currentPeriodId = null;
 
+    #[Locked]
     public ?int $currentPeriodPendingRequestId = null;
 
+    #[Locked]
     public array $deadlineHints = [];
 
     public bool $showConfirmModal = false;
 
+    #[Locked]
     public ?int $pendingMappingId = null;
 
+    #[Locked]
     public ?string $pendingNavUrl = null;
 
+    #[Locked]
     public ?string $pendingNavMethod = null;
 
     public bool $isDirty = false;
 
+    #[Locked]
     public ?string $currentPeriodValidationStatus = null;
 
+    #[Locked]
     public ?string $currentPeriodRejectionNote = null;
 
     /** @var array<array{judul: string, note: string}> */
+    #[Locked]
     public array $rejectedIndicators = [];
 
     public bool $showSubmitConfirmModal = false;
 
+    #[Locked]
     public array $periodProgress = [];
 
     /** @var array{label: string, description: string, color: string, url: string}|null */
+    #[Locked]
     public ?array $currentPeriodWaNotificationStatus = null;
 
     public function mount(): void
@@ -287,7 +307,6 @@ class InputHarian extends Page
                 'cancelled', 'skipped', 'missing' => 'gray',
                 default => 'warning',
             },
-            'url' => url('/unit/wa-notification-log'),
         ];
     }
 
@@ -693,10 +712,20 @@ class InputHarian extends Page
 
         // UnitScope auto-filters — returns null if mapping belongs to another unit
         if (! IndicatorUnitMapping::whereKey($mappingId)->exists()) {
-            abort(403);
+            $this->notifyIndicatorNotAllowed();
+
+            return;
         }
 
-        $satuan = SatuanPengukur::fromNullable($data['satuan'] ?? null);
+        // Properti di atas dikirim browser, jadi tidak cukup untuk memutuskan
+        // boleh-tidaknya menulis. Periode, kepemilikan unit, dan indikator yang
+        // boleh diisi dihitung ulang dari database untuk tanggal yang akan ditulis.
+        $target = $this->resolveWritableTarget($mappingId);
+        if ($target === null) {
+            return;
+        }
+
+        $satuan = SatuanPengukur::fromNullable($target->satuan_pengukur);
         $noPatient = ! $satuan->isAbsolute() && (bool) ($data['no_patient'] ?? false);
 
         if ($satuan->isAbsolute()) {
@@ -708,6 +737,15 @@ class InputHarian extends Page
         } else {
             $n = $data['n'];
             $d = $data['d'];
+        }
+
+        if (! $this->valuesAreAcceptable($n, $d)) {
+            Notification::make()
+                ->title('Nilai tidak valid')
+                ->body('Pembilang dan penyebut harus berupa angka tidak negatif, dan pembilang tidak boleh melebihi penyebut.')
+                ->danger()->send();
+
+            return;
         }
 
         try {
@@ -801,6 +839,91 @@ class InputHarian extends Page
         }
 
         $this->selectedMappingId = null;
+    }
+
+    /**
+     * Menghitung ulang dari database apakah indikator ini boleh ditulis pada
+     * $selectedDate: unit harus milik pengguna, periodenya ada, terbuka, dan
+     * belum divalidasi, dan indikatornya memang bisa diisi untuk bulan itu.
+     * Mengembalikan satuan indikator dari database, bukan dari kiriman browser.
+     */
+    private function resolveWritableTarget(int $mappingId): ?object
+    {
+        try {
+            $date = Carbon::parse((string) $this->selectedDate);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $unitId = (int) $this->selectedUnitId;
+        if (! Auth::user()->units()->where('units.id', $unitId)->exists()) {
+            $this->notifyIndicatorNotAllowed();
+
+            return null;
+        }
+
+        $period = SubmissionPeriod::where('unit_id', $unitId)
+            ->where('period_month', $date->month)
+            ->where('period_year', $date->year)
+            ->first();
+
+        if (! $period || ! $period->is_effectively_open || $period->validation_status === 'approved') {
+            $label = $date->copy()->locale('id')->isoFormat('MMMM YYYY');
+
+            $body = match (true) {
+                $period === null => "Periode {$label} belum tersedia untuk unit ini. Muat ulang halaman, atau hubungi admin bila tetap kosong.",
+                $period->validation_status === 'approved' => "Periode {$label} sudah divalidasi sehingga datanya tidak bisa diubah. Ajukan buka periode ke admin bila perlu koreksi.",
+                default => "Periode {$label} sudah ditutup. Ajukan buka periode ke admin lewat tombol \"Ajukan Buka Periode\" di halaman ini.",
+            };
+
+            Notification::make()
+                ->title('Data tidak disimpan: periode terkunci')
+                ->body($body)
+                ->persistent()->danger()->send();
+            $this->refreshPeriodStatus();
+
+            return null;
+        }
+
+        $target = app(ValidationService::class)
+            ->getInputableMappingQuery($unitId, $date->year, $date->month)
+            ->join('indicators', 'indicators.id', '=', 'book_indicators.indicator_id')
+            ->where('indicator_unit_mappings.id', $mappingId)
+            ->select(['indicator_unit_mappings.id', 'indicators.satuan_pengukur'])
+            ->first();
+
+        if ($target === null) {
+            $this->notifyIndicatorNotAllowed();
+
+            return null;
+        }
+
+        return $target;
+    }
+
+    private function notifyIndicatorNotAllowed(): void
+    {
+        Notification::make()
+            ->title('Data tidak disimpan: indikator tidak sesuai')
+            ->body('Indikator ini tidak termasuk unit atau periode yang sedang Anda buka. Muat ulang halaman, lalu pilih indikator dari daftar unit Anda.')
+            ->persistent()->danger()->send();
+    }
+
+    private function valuesAreAcceptable(mixed $n, mixed $d): bool
+    {
+        if (! is_numeric($n) || (float) $n < 0) {
+            return false;
+        }
+
+        if ($d === null) {
+            return true;
+        }
+
+        if (! is_numeric($d) || (float) $d < 0) {
+            return false;
+        }
+
+        return (float) $d > 0 ? (float) $n <= (float) $d : (float) $n == 0.0;
     }
 
     private function selectNextMapping(int $currentMappingId): bool

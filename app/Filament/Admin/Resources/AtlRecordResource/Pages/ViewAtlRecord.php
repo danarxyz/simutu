@@ -22,7 +22,11 @@ class ViewAtlRecord extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            // Keputusan hanya untuk admin (superadmin juga memegang role ini);
+            // manajemen hanya melihat. Diperiksa tiap request, bukan hanya saat
+            // halaman dibuka.
             Action::make('review')
+                ->authorize(fn (): bool => auth()->user()?->hasRole('admin') ?? false)
                 ->label('Beri Keputusan')
                 ->icon('heroicon-m-check-badge')
                 ->color('primary')
