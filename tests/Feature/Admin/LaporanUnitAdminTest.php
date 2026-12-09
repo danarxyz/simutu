@@ -89,4 +89,28 @@ class LaporanUnitAdminTest extends TestCase
             ->call('submit')
             ->assertSuccessful();
     }
+
+    public function test_query_string_unit_membuka_rincian_laporan_unit(): void
+    {
+        DailyInput::create([
+            'mapping_id' => $this->mapping->id,
+            'entered_by' => $this->admin->id,
+            'input_date' => '2026-11-10',
+            'numerator_value' => 50,
+            'denominator_value' => 100,
+        ]);
+
+        $query = http_build_query([
+            'data' => [
+                'unit_id' => $this->unit->id,
+                'tampilan_periode' => 'bulanan',
+                'dinamis' => 11,
+                'tahun' => 2026,
+            ],
+        ]);
+
+        $this->get('/admin/laporan-unit?'.$query)
+            ->assertOk()
+            ->assertSee('Kelengkapan RM');
+    }
 }

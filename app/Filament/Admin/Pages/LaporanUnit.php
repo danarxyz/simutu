@@ -301,7 +301,7 @@ class LaporanUnit extends Page implements HasForms
 
     public function reportFiltersReady(): bool
     {
-        return $this->reportFiltersComplete();
+        return $this->reportFiltersComplete(requiresUnit: filled($this->data['unit_id'] ?? null));
     }
 
     protected function updateColumns(): void
@@ -389,7 +389,8 @@ class LaporanUnit extends Page implements HasForms
     {
         $this->form->getState();
 
-        $filters = $this->validateReportFilters();
+        $requiresUnit = filled($this->data['unit_id'] ?? null);
+        $filters = $this->validateReportFilters(requiresUnit: $requiresUnit);
         if (filled($filters['unit_id'] ?? null)) {
             [$this->columns, $this->tableData] = $laporanService->buildUnitData($filters);
         } else {
