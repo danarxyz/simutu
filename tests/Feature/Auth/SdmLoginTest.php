@@ -190,12 +190,12 @@ class SdmLoginTest extends TestCase
             ->assertRedirectContains('http://sdm.public.test/sso/logout');
     }
 
-    public function test_login_page_goes_straight_to_sdm(): void
+    public function test_login_page_shows_local_form_and_sdm_option(): void
     {
-        // Tidak ada layar perantara: akun SIMUTU adalah pegawai SDM yang sudah
-        // didaftarkan, jadi menyodorkan pilihan hanya menyuruh orang memilih
-        // yang bukan miliknya.
-        $this->get('/login')->assertRedirect(route('sdm.redirect'));
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('Masuk dengan akun karyawan')
+            ->assertSee('Username atau NIP');
     }
 
     public function test_login_form_still_shows_when_sso_is_off(): void
@@ -207,13 +207,14 @@ class SdmLoginTest extends TestCase
             ->assertDontSee('Masuk dengan akun karyawan');
     }
 
-    public function test_local_query_reveals_the_password_form(): void
+    public function test_local_query_also_shows_the_password_form(): void
     {
         // Jalan keluar untuk akun yang tidak ada di SDM. Tanpa ini, SDM yang
         // mati berarti tidak ada seorang pun bisa masuk.
         $this->get('/login?lokal=1')
             ->assertOk()
-            ->assertSee('Masuk dengan akun karyawan');
+            ->assertSee('Masuk dengan akun karyawan')
+            ->assertSee('Username atau NIP');
     }
 
     public function test_failed_sso_shows_its_message_instead_of_bouncing_back(): void
@@ -279,8 +280,8 @@ class SdmLoginTest extends TestCase
     }
 
     /**
-     * Form username + password hanya ada di jalur `?lokal=1`; tanpa itu
-     * mount() memantulkan ke SDM dan komponennya tidak pernah dirender.
+     * Form username + password tersedia sebagai jalur utama dan berdampingan
+     * dengan SSO karyawan.
      */
     private function localLoginForm(): Testable
     {

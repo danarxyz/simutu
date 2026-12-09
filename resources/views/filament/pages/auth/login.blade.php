@@ -30,11 +30,8 @@
             {{--
                 SSO KARYAWAN
 
-                Halaman ini hampir tidak pernah terlihat saat SSO aktif:
-                Login::mount() memantulkan pegawai langsung ke SDM. Yang
-                mendarat di sini hanya dua keadaan, dan keduanya butuh tombol
-                ini: alur SSO yang baru gagal (harus bisa dicoba lagi) dan
-                kunjungan dengan ?lokal=1.
+                Halaman login lokal adalah tujuan utama. Karyawan yang memiliki
+                akun Sistem SDM dapat memilih tombol ini untuk masuk lewat SSO.
             --}}
             @if (app(\App\Services\SdmDirectory::class)->isEnabled())
                 <div class="mb-6">
@@ -50,15 +47,13 @@
             @endif
 
             {{--
-                Form username + password adalah jalur cadangan, bukan pilihan
-                sederajat: hampir semua pengguna masuk lewat SDM. Dinamai apa
-                adanya supaya pegawai tidak mencoba memasukkan password SDM-nya
-                ke sini lalu menyimpulkan passwordnya salah.
+                Form username + password melayani akun lokal SIMUTU. Password
+                Sistem SDM digunakan melalui tombol di atas.
             --}}
             @if (app(\App\Services\SdmDirectory::class)->isEnabled())
                 <div class="mb-6 flex items-center gap-3">
                     <span class="h-px flex-1 bg-gray-200"></span>
-                    <span class="text-xs font-semibold text-gray-500">akun non-pegawai</span>
+                    <span class="text-xs font-semibold text-gray-500">atau akun lokal SIMUTU</span>
                     <span class="h-px flex-1 bg-gray-200"></span>
                 </div>
             @endif

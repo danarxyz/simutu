@@ -4,7 +4,6 @@ namespace App\Filament\Pages\Auth;
 
 use App\Models\User;
 use App\Services\AuthLockService;
-use App\Services\SdmDirectory;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as BaseLogin;
@@ -44,44 +43,7 @@ class Login extends BaseLogin
             return;
         }
 
-        if ($this->shouldRedirectToSdm()) {
-            $this->redirect(route('sdm.redirect'));
-
-            return;
-        }
-
         parent::mount();
-    }
-
-    /**
-     * Saat SSO karyawan aktif, SIMUTU tidak punya halaman login sendiri:
-     * pegawai langsung diantar ke halaman login SDM tanpa layar perantara.
-     * Akun SIMUTU adalah pegawai SDM yang sudah didaftarkan admin, jadi
-     * menyodorkan dua pilihan hanya menyuruh orang memilih yang bukan miliknya.
-     *
-     * Dua jalan keluar supaya pantulan ini tidak menjebak:
-     *
-     * - `?lokal=1` menyingkap form username + password untuk akun yang tidak
-     *   ada di SDM (admin darurat, akun pengembangan). Tanpa itu, SDM yang mati
-     *   berarti tidak ada seorang pun bisa masuk.
-     * - Kalau alur SSO baru saja gagal, halaman ini harus menampilkan pesannya.
-     *   Memantulkan pegawai ke SDM lagi hanya menghasilkan putaran redirect
-     *   tanpa ujung.
-     */
-    protected function shouldRedirectToSdm(): bool
-    {
-        if (! app(SdmDirectory::class)->isEnabled()) {
-            return false;
-        }
-
-        if (request()->boolean('lokal')) {
-            return false;
-        }
-
-        // Pesan kegagalan SSO datang sebagai flash sesi dari
-        // SdmLoginController::fail(). Kegagalan login lokal tidak lewat sini:
-        // Livewire menanganinya di dalam komponen tanpa menyentuh sesi.
-        return ! (session()->get('errors')?->has('auth') ?? false);
     }
 
     public function logout(): void
