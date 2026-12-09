@@ -154,6 +154,8 @@ class RateCalculationTest extends TestCase
         $this->assertSame('3 kejadian', SatuanPengukur::JumlahKejadian->format(3.0));
         $this->assertSame('30 hari', SatuanPengukur::JumlahHari->format(30.0));
         $this->assertSame('15%', SatuanPengukur::Persentase->format(15.0));
+        $this->assertSame('0%', SatuanPengukur::Persentase->format(0.0));
+        $this->assertSame('0‰', SatuanPengukur::Permil->format(0.0));
         $this->assertSame('-', SatuanPengukur::Persentase->format(null));
     }
 

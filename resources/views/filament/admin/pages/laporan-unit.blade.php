@@ -152,7 +152,7 @@
                                                 </div>
                                             @elseif($capaian && ($capaian['has_inputs'] ?? false))
                                                 <div class="flex flex-col items-center cursor-help" title="Data telah diisi oleh unit kerja, tetapi tidak ada pasien/kegiatan (0/0)">
-                                                    <span class="text-sm font-medium text-gray-400 dark:text-gray-500">0%</span>
+                                                    <span class="text-sm font-medium text-gray-400 dark:text-gray-500">{{ $capaian['capaian_label'] ?? '—' }}</span>
                                                     <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">0/0</span>
                                                 </div>
                                             @else
