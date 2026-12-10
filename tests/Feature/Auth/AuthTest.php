@@ -271,6 +271,27 @@ class AuthTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function test_repeated_successful_logins_are_never_rate_limited(): void
+    {
+        // Sesi di perangkat lain diputus saat password diganti, lalu pengguna
+        // masuk lagi beberapa kali. Login yang berhasil tidak boleh ikut
+        // menghabiskan jatah 5 percobaan.
+        $user = User::factory()->create(['username' => 'seringmasuk', 'is_active' => true]);
+        $user->assignRole('admin');
+
+        for ($i = 0; $i < 7; $i++) {
+            Auth::logout();
+
+            Livewire::test(Login::class)
+                ->set('data.username', 'seringmasuk')
+                ->set('data.password', 'password')
+                ->call('authenticate')
+                ->assertHasNoErrors();
+
+            $this->assertAuthenticatedAs($user);
+        }
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     // 4. POST-LOGIN REDIRECT — by role
     // ═══════════════════════════════════════════════════════════════════════

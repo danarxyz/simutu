@@ -214,6 +214,12 @@ class Login extends BaseLogin
 
         $lockService->recordSuccessfulLogin($user);
 
+        // rateLimit() menghitung setiap panggilan, termasuk yang berhasil. Tanpa
+        // ini pengguna yang beberapa kali dikeluarkan (mis. sesi di perangkat
+        // lain diputus karena passwordnya diganti) lalu masuk lagi akan ditolak
+        // "terlalu banyak percobaan" padahal passwordnya selalu benar.
+        $this->clearRateLimiter('authenticate');
+
         session()->regenerate();
 
         return app(LoginResponse::class);
