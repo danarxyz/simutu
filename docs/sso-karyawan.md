@@ -191,9 +191,18 @@ tetap bisa dipakai di `/login?lokal=1`.
 
 **Melepas tautan** mengembalikan akun ke `auth_provider = local`. Akun yang
 dibuat lewat tautan SDM diberi password acak yang tidak pernah diberitahukan ke
-siapa pun, jadi form memberi peringatan: jalankan Reset Password supaya pengguna
-punya cara masuk. Tanpa itu gejalanya di sisi pengguna hanya "password saya
-salah".
+siapa pun. Begitu pilihan pegawai dikosongkan, bagian **Akses Akun** muncul di
+form Ubah: isi **Password Baru** dan konfirmasinya sebelum menyimpan, maka akun
+langsung bisa masuk dengan username dan password itu di `/login?lokal=1`. Bila
+yang diubah akun orang lain, pemiliknya diminta mengganti password saat masuk
+berikutnya, karena admin tahu passwordnya; untuk akun sendiri tidak. Bila
+password dikosongkan, form memberi peringatan untuk mengisinya atau menjalankan
+Reset Password. Tanpa salah satunya gejalanya di sisi pengguna hanya "password
+saya salah".
+
+Password SDM tidak bisa disalin ke SIMUTU: SIMUTU tidak pernah melihatnya
+(pegawai mengetiknya di portal SDM) dan API SDM tidak memberikan password
+maupun hash-nya.
 
 Kolom **SSO** di tabel Daftar Pengguna menandai akun yang tertaut.
 

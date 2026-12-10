@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\SdmProfileMapper;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -131,6 +132,75 @@ class UserResourceSdmSyncTest extends TestCase
 
         $this->assertNull($user->sdm_user_id);
         $this->assertSame('local', $user->auth_provider);
+    }
+
+    public function test_unlinking_with_a_new_password_lets_the_account_log_in_with_it(): void
+    {
+        $user = User::factory()->create(['sdm_user_id' => 776, 'auth_provider' => 'sdm']);
+        $user->syncRoles(['pengisi_data_unit']);
+
+        Http::fake(['sdm.test/*' => Http::response(['user' => $this->profile(['id' => 776])])]);
+
+        Livewire::test(EditUser::class, ['record' => $user->getKey()])
+            ->set('data.sdm_user_id', null)
+            ->set('data.password', 'PasswordBaru123')
+            ->set('data.password_confirmation', 'PasswordBaru123')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $user->refresh();
+
+        $this->assertNull($user->sdm_user_id);
+        $this->assertTrue(Hash::check('PasswordBaru123', $user->password));
+        // Admin tahu password akun orang lain, jadi pemiliknya wajib menggantinya.
+        $this->assertTrue($user->password_change_required);
+    }
+
+    public function test_admin_setting_their_own_password_is_not_forced_to_change_it(): void
+    {
+        $this->admin->forceFill(['sdm_user_id' => 777, 'auth_provider' => 'sdm'])->save();
+
+        Http::fake(['sdm.test/*' => Http::response(['user' => $this->profile(['id' => 777])])]);
+
+        Livewire::test(EditUser::class, ['record' => $this->admin->getKey()])
+            ->set('data.sdm_user_id', null)
+            ->set('data.password', 'PasswordSaya123')
+            ->set('data.password_confirmation', 'PasswordSaya123')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->admin->refresh();
+
+        $this->assertTrue(Hash::check('PasswordSaya123', $this->admin->password));
+        $this->assertFalse($this->admin->password_change_required);
+    }
+
+    public function test_leaving_the_password_empty_on_edit_keeps_the_old_one(): void
+    {
+        $user = User::factory()->create(['password' => 'PasswordLama123']);
+        $user->syncRoles(['pengisi_data_unit']);
+
+        Livewire::test(EditUser::class, ['record' => $user->getKey()])
+            ->set('data.name', 'Nama Baru')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $user->refresh();
+
+        $this->assertSame('Nama Baru', $user->name);
+        $this->assertTrue(Hash::check('PasswordLama123', $user->password));
+        $this->assertFalse((bool) $user->password_change_required);
+    }
+
+    public function test_new_password_on_edit_needs_a_matching_confirmation(): void
+    {
+        $user = User::factory()->create();
+        $user->syncRoles(['pengisi_data_unit']);
+
+        Livewire::test(EditUser::class, ['record' => $user->getKey()])
+            ->set('data.password', 'PasswordBaru123')
+            ->call('save')
+            ->assertHasFormErrors(['password_confirmation' => 'required']);
     }
 
     public function test_employees_already_linked_elsewhere_are_not_offered(): void

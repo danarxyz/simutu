@@ -12,6 +12,7 @@ use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -146,19 +147,71 @@ class EditUser extends EditRecord
         return $data;
     }
 
+    /**
+     * Password diisi admin lewat form Ubah. Untuk akun orang lain, admin kini
+     * tahu passwordnya, jadi pemiliknya wajib menggantinya saat masuk berikutnya
+     * (sama seperti Reset Password). Untuk akun sendiri tidak perlu, dan hash
+     * sesi diperbarui supaya AuthenticateSession tidak langsung mengeluarkan
+     * admin dari sesi yang sedang dipakai.
+     */
+    private function afterPasswordSetByAdmin(): void
+    {
+        $admin = auth()->user();
+        $isSelf = $admin?->getKey() === $this->record->getKey();
+
+        $this->record->forceFill([
+            'password_change_required' => ! $isSelf,
+            'password_changed_at' => $isSelf ? now() : $this->record->password_changed_at,
+            'temp_password_set_at' => null,
+            'temp_password_expires_at' => null,
+            'failed_login_attempts' => 0,
+            'soft_lock_count' => 0,
+            'lock_type' => null,
+            'locked_at' => null,
+            'lock_expires_at' => null,
+        ])->saveQuietly();
+
+        activity('auth')
+            ->causedBy($admin)
+            ->performedOn($this->record)
+            ->withProperties(['set_by' => $admin?->getKey(), 'self' => $isSelf])
+            ->log('password_set_by_admin');
+
+        if ($isSelf && request()->hasSession()) {
+            request()->session()->put([
+                'password_hash_'.Filament::getAuthGuard() => $this->record->getAuthPassword(),
+            ]);
+        }
+    }
+
     protected function afterSave(): void
     {
         // Akun yang dibuat lewat tautan SDM diberi password acak yang tidak
         // pernah diberitahukan ke siapa pun. Melepas tautannya berarti akun itu
         // kehilangan satu-satunya cara masuk, dan di sisi pengguna gejalanya
         // hanya "password saya salah".
+        $passwordChanged = $this->record->wasChanged('password');
+
+        if ($passwordChanged) {
+            $this->afterPasswordSetByAdmin();
+        }
+
         if ($this->record->wasChanged('sdm_user_id') && ! $this->record->isLinkedToSdm()) {
-            Notification::make()
-                ->title('Tautan SSO dilepas')
-                ->body('Pengguna ini tidak bisa lagi masuk lewat SSO karyawan. Jalankan Reset Password agar dia punya cara masuk.')
-                ->warning()
-                ->persistent()
-                ->send();
+            if ($passwordChanged) {
+                Notification::make()
+                    ->title('Tautan SSO dilepas')
+                    ->body("Pengguna ini sekarang masuk dengan username {$this->record->username} dan password yang baru diisi, lewat halaman /login?lokal=1.")
+                    ->success()
+                    ->persistent()
+                    ->send();
+            } else {
+                Notification::make()
+                    ->title('Tautan SSO dilepas')
+                    ->body('Pengguna ini tidak bisa lagi masuk lewat SSO karyawan. Isi Password Baru di bagian Akses Akun lalu simpan, atau jalankan Reset Password, agar dia punya cara masuk.')
+                    ->warning()
+                    ->persistent()
+                    ->send();
+            }
         }
 
         if (array_key_exists('roles', $this->data)) {

@@ -179,18 +179,25 @@ class UserResource extends Resource
                     // Disembunyikan saat akun ditautkan ke SDM: pegawai mengetik
                     // passwordnya di halaman SDM, jadi kolom di sini hanya password
                     // kedua yang tidak pernah dipakai siapa pun.
+                    //
+                    // Di halaman Ubah bagian ini muncul begitu tautan dilepas. Akun
+                    // yang dibuat lewat tautan SDM hanya punya password acak yang
+                    // tidak diketahui siapa pun, jadi tanpa isian ini akun itu tidak
+                    // punya jalan masuk setelah tautannya dilepas.
                     Section::make('3. Akses Akun')
-                        ->description('Atur kredensial untuk masuk ke sistem.')
+                        ->description(fn (string $operation): string => $operation === 'create'
+                            ? 'Atur kredensial untuk masuk ke sistem.'
+                            : 'Isi untuk mengganti password masuk lewat username. Kosongkan bila tidak ingin mengganti.')
                         ->icon('heroicon-o-lock-closed')
-                        ->visibleOn('create')
                         ->hidden(fn (Get $get): bool => filled($get('sdm_user_id')))
                         ->schema([
                             Grid::make(2)->schema([
                                 TextInput::make('password')
-                                    ->label('Password')
+                                    ->label(fn (string $operation): string => $operation === 'create' ? 'Password' : 'Password Baru')
                                     ->password()
-                                    ->helperText('Minimal '.config('auth.password_min_length').' karakter.')
-                                    ->required()
+                                    ->helperText(fn (string $operation): string => 'Minimal '.config('auth.password_min_length').' karakter.'
+                                        .($operation === 'create' ? '' : ' Bila mengganti password pengguna lain, dia diminta menggantinya lagi saat masuk berikutnya.'))
+                                    ->required(fn (string $operation): bool => $operation === 'create')
                                     ->minLength(config('auth.password_min_length'))
                                     ->same('password_confirmation')
                                     ->dehydrated(fn ($state) => filled($state))
@@ -200,7 +207,7 @@ class UserResource extends Resource
                                     ->label('Konfirmasi Password')
                                     ->password()
                                     ->helperText('Pastikan password sesuai.')
-                                    ->required()
+                                    ->required(fn (string $operation, Get $get): bool => $operation === 'create' || filled($get('password')))
                                     ->dehydrated(false)
                                     ->revealable()
                                     ->same('password')
