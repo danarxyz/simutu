@@ -122,24 +122,27 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                         'Uji Coba' => 'gray',
                         'Direct' => 'warning',
                         default => 'primary',
-                    }),
+                    })
+                    ->toggleable(),
 
                 TextColumn::make('unit.name')
                     ->label('Unit')
                     ->searchable()
-                    ->default('—'),
+                    ->default('-')
+                    ->toggleable(),
 
                 TextColumn::make('recipient_name')
                     ->label('Penerima')
-                    ->description(fn ($record) => $record->recipient_phone ?? '—')
-                    ->searchable(),
+                    ->description(fn ($record) => $record->recipient_phone ?? '-')
+                    ->searchable()
+                    ->toggleable(),
 
                 TextColumn::make('message_sent')
                     ->label('Pesan')
                     ->limit(60)
                     ->tooltip(fn ($record) => $record->message_sent)
-                    ->toggleable()
-                    ->default('—'),
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->default('-'),
 
                 TextColumn::make('status')
                     ->label('Status')
@@ -155,14 +158,15 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                         'cancelled' => 'gray',
                         'skipped' => 'gray',
                         default => 'gray',
-                    }),
+                    })
+                    ->toggleable(),
 
                 TextColumn::make('scheduled_at')
                     ->label('Jadwal Kirim')
                     ->state(fn ($record) => $record->scheduled_at
                         ? ($record->sent_at ? $record->scheduled_at->format('d/m/Y H:i') : $record->scheduled_at->diffForHumans())
-                        : '—')
-                    ->toggleable(),
+                        : '-')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('source')
                     ->label('Sumber')
@@ -175,19 +179,19 @@ class WaNotificationLog extends Page implements HasSchemas, HasTable
                         'Uji Template' => 'gray',
                         default => 'gray',
                     })
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('provider_message_id')
                     ->label('ID Pesan')
                     ->fontFamily('mono')
                     ->copyable()
-                    ->default('—')
+                    ->default('-')
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('error_message')
                     ->label('Keterangan')
-                    ->formatStateUsing(fn ($state, $record) => $state ? self::guidance($record)['message'] : '—')
-                    ->default('—')
+                    ->formatStateUsing(fn ($state, $record) => $state ? self::guidance($record)['message'] : '-')
+                    ->default('-')
                     ->wrap()
                     ->toggleable(),
             ])

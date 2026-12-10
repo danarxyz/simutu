@@ -85,16 +85,19 @@ class WaNotificationLog extends Page implements HasTable
                     ->color(fn ($state) => match ($state) {
                         'Uji Coba' => 'gray',
                         default => 'primary',
-                    }),
+                    })
+                    ->toggleable(),
 
                 TextColumn::make('triggeredBy.name')
                     ->label('Pengirim')
                     ->default('Sistem')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
 
                 TextColumn::make('recipient_name')
                     ->label('Penerima')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
 
                 TextColumn::make('status')
                     ->label('Status')
@@ -117,7 +120,8 @@ class WaNotificationLog extends Page implements HasTable
                         'queued', 'retrying' => 'info',
                         'cancelled', 'skipped' => 'gray',
                         default => 'gray',
-                    }),
+                    })
+                    ->toggleable(),
 
                 TextColumn::make('error_message')
                     ->label('Keterangan')

@@ -289,20 +289,24 @@ class DailyInputResource extends Resource
                 TextColumn::make('mapping.bookIndicator.indicator.judul_indikator')
                     ->label('Indikator')
                     ->limit(40)
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
 
                 TextColumn::make('numerator_value')
                     ->label('N')
-                    ->numeric(),
+                    ->numeric()
+                    ->toggleable(),
 
                 TextColumn::make('denominator_value')
                     ->label('D')
                     ->numeric()
-                    ->placeholder('-'),
+                    ->placeholder('-')
+                    ->toggleable(),
 
                 TextColumn::make('result')
                     ->label('Capaian')
-                    ->state(fn (DailyInput $r): string => $r->satuan()->format($r->result)),
+                    ->state(fn (DailyInput $r): string => $r->satuan()->format($r->result))
+                    ->toggleable(),
 
                 TextColumn::make('enteredBy.name')
                     ->label('Diinput oleh')

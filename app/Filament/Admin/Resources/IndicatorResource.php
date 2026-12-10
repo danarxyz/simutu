@@ -621,10 +621,12 @@ class IndicatorResource extends Resource
                         'nasional' => 'danger', 'prioritas_rs' => 'warning',
                         'prioritas_unit' => 'info', default => 'gray',
                     })
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('target_pencapaian')->label('Target')
                     ->suffix(fn ($record) => SatuanPengukur::fromNullable($record?->satuan_pengukur)->suffix())
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('target_type')->label('Tipe')->badge()
                     ->formatStateUsing(fn ($state) => match ($state) {
                         'maximize' => 'Maksimalkan', 'minimize' => 'Minimalkan', default => $state,
@@ -632,12 +634,14 @@ class IndicatorResource extends Resource
                     ->color(fn ($state) => match ($state) {
                         'maximize' => 'success', 'minimize' => 'warning', default => 'gray',
                     })
-                    ->sortable(),
-                IconColumn::make('is_active')->label('Aktif')->boolean()->sortable(),
+                    ->sortable()
+                    ->toggleable(),
+                IconColumn::make('is_active')->label('Aktif')->boolean()->sortable()->toggleable(),
                 TextColumn::make('book_indicators_count')->label('Dipakai')->counts('bookIndicators')
                     ->formatStateUsing(fn ($state) => $state.' buku')
-                    ->sortable(),
-                TextColumn::make('created_at')->label('Tgl Dibuat')->dateTime('d/m/Y H:i')->sortable()->toggleable(isToggledHiddenByDefault: false),
+                    ->sortable()
+                    ->toggleable(),
+                TextColumn::make('created_at')->label('Tgl Dibuat')->dateTime('d/m/Y H:i')->sortable()->toggleable(),
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true)->sortable(),
             ])
             ->defaultSort('created_at', 'desc')

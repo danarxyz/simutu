@@ -170,15 +170,16 @@ class UnitResource extends Resource
             ->recordAction('view')
             ->defaultSort('id', 'desc')
             ->columns([
-                TextColumn::make('code')->label('Kode')->searchable()->sortable(),
+                TextColumn::make('code')->label('Kode')->searchable()->sortable()->toggleable(),
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
-                TextColumn::make('picUser.name')->label('PIC')->default('-'),
+                TextColumn::make('picUser.name')->label('PIC')->default('-')->toggleable(),
                 TextColumn::make('mappings_count')
                     ->label('Indikator')
                     ->counts('mappings')
                     ->badge()
-                    ->color(fn (int $state): string => $state > 0 ? 'success' : 'gray'),
-                IconColumn::make('is_active')->label('Aktif')->boolean(),
+                    ->color(fn (int $state): string => $state > 0 ? 'success' : 'gray')
+                    ->toggleable(),
+                IconColumn::make('is_active')->label('Aktif')->boolean()->toggleable(),
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filtersTriggerAction(

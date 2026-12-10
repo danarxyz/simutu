@@ -115,7 +115,8 @@ class RevisionRequestResource extends Resource
             ->columns([
                 TextColumn::make('submissionPeriod.unit.name')
                     ->label('Unit')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
 
                 TextColumn::make('submissionPeriod.period_month')
                     ->label('Bulan/Tahun')
@@ -124,7 +125,8 @@ class RevisionRequestResource extends Resource
                     ),
 
                 TextColumn::make('user.name')
-                    ->label('Diajukan Oleh'),
+                    ->label('Diajukan Oleh')
+                    ->toggleable(),
 
                 TextColumn::make('reason')
                     ->label('Alasan')
@@ -147,17 +149,20 @@ class RevisionRequestResource extends Resource
                         'rejected' => 'Ditolak',
                         'expired' => 'Kadaluarsa',
                         default => $state,
-                    }),
+                    })
+                    ->toggleable(),
 
                 TextColumn::make('admin_note')
                     ->label('Catatan Admin')
                     ->limit(50)
-                    ->placeholder('-'),
+                    ->placeholder('-')
+                    ->toggleable(),
 
                 TextColumn::make('created_at')
                     ->label('Diajukan')
                     ->dateTime('d/m/Y H:i')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
             ])
             ->defaultSort('created_at', 'desc')
             ->emptyStateHeading('Belum ada permintaan buka periode')

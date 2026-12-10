@@ -330,16 +330,24 @@ class UserResource extends Resource
         return $table
             ->defaultSort('id', 'desc')
             ->columns([
-                TextColumn::make('username')->searchable()->sortable(),
-                TextColumn::make('nip')->label('NIP')->searchable()->sortable()->placeholder('-'),
+                // Semua kolom kecuali Nama bisa disembunyikan lewat daftar
+                // kolom. Kolom tanpa toggleable() tetap tampil di daftar itu
+                // dengan centang terkunci, jadi jangan lupa menambahkannya.
+                // Kolom tersembunyi tetap ikut pencarian (NIP, nomor WA).
+                TextColumn::make('username')->searchable()->sortable()->toggleable(),
+                TextColumn::make('nip')->label('NIP')->searchable()->sortable()->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
-                TextColumn::make('phone_number')->label('Nomor WA')->searchable(),
-                IconColumn::make('wa_confirmed_at')->label('WA OK')->boolean(),
+                TextColumn::make('phone_number')->label('Nomor WA')->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                IconColumn::make('wa_confirmed_at')->label('WA OK')->boolean()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('sdm_user_id')
                     ->label('SSO')
                     ->tooltip('Tertaut ke data pegawai Sistem SDM, bisa masuk lewat SSO karyawan.')
                     ->boolean()
-                    ->getStateUsing(fn (User $record): bool => $record->isLinkedToSdm()),
+                    ->getStateUsing(fn (User $record): bool => $record->isLinkedToSdm())
+                    ->toggleable(isToggledHiddenByDefault: true),
                 ImageColumn::make('signature_path')->label('Tanda Tangan')
                     ->state(fn ($record) => $record->signature_path ? route('private.signature', $record) : null)
                     ->circular()->toggleable(isToggledHiddenByDefault: true),
@@ -350,14 +358,16 @@ class UserResource extends Resource
                         'penanggungjawab_unit' => 'Penanggung Jawab Mutu Unit',
                         'pengisi_data_unit' => 'Operator Unit',
                         default => $state,
-                    }),
+                    })
+                    ->toggleable(),
                 TextColumn::make('signatureRole.label_jabatan')
                     ->label('Jabatan TTD')
                     ->badge()
                     ->color('primary')
-                    ->placeholder('—'),
-                TextColumn::make('units.name')->label('Unit')->badge()->wrap()->toggleable(isToggledHiddenByDefault: true),
-                IconColumn::make('is_active')->label('Aktif')->boolean(),
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('units.name')->label('Unit')->badge()->wrap()->toggleable(),
+                IconColumn::make('is_active')->label('Aktif')->boolean()->toggleable(),
                 TextColumn::make('deleted_at')->label('Dinonaktifkan')->dateTime()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filtersTriggerAction(

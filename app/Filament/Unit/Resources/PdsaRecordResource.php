@@ -147,14 +147,15 @@ class PdsaRecordResource extends Resource
                         default => $state,
                     })
                     ->description(fn (PdsaRecord $record): ?string => $record->status === RecordStatus::Returned && $record->admin_note ? str($record->admin_note)->limit(30) : null)
-                    ->tooltip(fn (PdsaRecord $record): ?string => $record->status === RecordStatus::Returned && $record->admin_note ? $record->admin_note : null),
+                    ->tooltip(fn (PdsaRecord $record): ?string => $record->status === RecordStatus::Returned && $record->admin_note ? $record->admin_note : null)
+                    ->toggleable(),
                 TextColumn::make('submittedBy.name')
                     ->label('Oleh')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('submitted_at')
                     ->label('Disubmit')
                     ->dateTime('d/m/Y H:i')
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([

@@ -33,12 +33,14 @@ class RevisionRequestsTable
                             $record->submissionPeriod->period_month,
                             1
                         )->translatedFormat('F Y')
-                        : '—')
-                    ->sortable(),
+                        : '-')
+                    ->sortable()
+                    ->toggleable(),
 
                 TextColumn::make('user.name')
                     ->label('Diajukan Oleh')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
 
                 TextColumn::make('status')
                     ->badge()
@@ -55,12 +57,14 @@ class RevisionRequestsTable
                         'rejected' => 'Ditolak',
                         'expired' => 'Kadaluarsa',
                         default => $state,
-                    }),
+                    })
+                    ->toggleable(),
 
                 TextColumn::make('created_at')
                     ->label('Diajukan')
                     ->dateTime('d/m/Y H:i')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
 
                 TextColumn::make('reason')
                     ->label('Alasan')
@@ -70,7 +74,7 @@ class RevisionRequestsTable
                 TextColumn::make('admin_note')
                     ->label('Catatan Admin')
                     ->limit(40)
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('created_at', 'desc')
