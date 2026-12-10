@@ -5,25 +5,7 @@
     @endassets
 
     <div class="space-y-6">
-        {{-- Pindah cepat antar jenis laporan RS. Menu di sidebar tetap ada. --}}
-        @php
-            $rsTabs = collect([
-                [\App\Filament\Admin\Pages\LaporanRS\LaporanInm::class, 'INM'],
-                [\App\Filament\Admin\Pages\LaporanRS\LaporanImpRs::class, 'IMP RS'],
-                [\App\Filament\Admin\Pages\LaporanRS\LaporanImpUnit::class, 'IMP Unit'],
-            ])->filter(fn ($tab) => $tab[0]::canAccess());
-        @endphp
-        @if($rsTabs->count() > 1)
-            <nav aria-label="Jenis laporan RS" class="inline-flex gap-1 rounded-xl bg-gray-100 p-1 dark:bg-white/5">
-                @foreach($rsTabs as [$tabClass, $tabLabel])
-                    @php $tabActive = $this instanceof $tabClass; @endphp
-                    <a href="{{ $tabClass::getUrl() }}" wire:navigate @if($tabActive) aria-current="page" @endif
-                       class="inline-flex min-h-9 items-center rounded-lg px-4 text-sm transition {{ $tabActive ? 'bg-white font-semibold text-gray-950 dark:bg-gray-900 dark:text-white' : 'font-medium text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white' }}">
-                        {{ $tabLabel }}
-                    </a>
-                @endforeach
-            </nav>
-        @endif
+        @include('filament.admin.pages.partials.laporan-tabs')
 
         @include('filament.admin.pages.partials.laporan-period-context', ['defaultReportPeriod' => $this->defaultReportPeriod])
 

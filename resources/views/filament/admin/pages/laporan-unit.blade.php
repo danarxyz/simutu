@@ -4,6 +4,8 @@
     @endassets
 
     <div class="space-y-6">
+        @include('filament.admin.pages.partials.laporan-tabs')
+
         @include('filament.admin.pages.partials.laporan-period-context', ['defaultReportPeriod' => $this->defaultReportPeriod])
 
         {{-- Filter Section --}}

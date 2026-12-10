@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Admin\Concerns\InLaporanMenu;
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
@@ -30,6 +31,7 @@ use Livewire\Attributes\Url;
 
 abstract class BaseLaporanRs extends Page implements HasForms
 {
+    use InLaporanMenu;
     use InteractsWithForms;
     use ValidatesReportFilters;
 
