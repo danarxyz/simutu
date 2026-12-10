@@ -77,8 +77,14 @@ class SdmProfileMapper
         return Str::limit($clean, 50, '');
     }
 
-    /** @param array<string, mixed> $profile */
-    private function nip(array $profile): ?string
+    /**
+     * NIP ternormalisasi (digit saja), atau null kalau panjangnya di luar
+     * aturan NIP SIMUTU. Publik karena juga dipakai `SdmAutoLinkService`
+     * untuk mencocokkan NIP persis, bukan hanya mengisi form.
+     *
+     * @param  array<string, mixed>  $profile
+     */
+    public function nip(array $profile): ?string
     {
         $digits = preg_replace('/\D/', '', (string) ($profile['nip'] ?? '')) ?? '';
         $length = strlen($digits);

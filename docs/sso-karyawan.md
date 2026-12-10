@@ -152,6 +152,18 @@ sepadan lalu simpan. Pegawai yang sudah dipakai akun SIMUTU lain tidak muncul di
 daftar pilihan, bukan ditolak setelah disimpan: `unique sdm_user_id` akan gagal
 dengan pesan database yang tidak menjelaskan apa pun.
 
+**Banyak akun sekaligus.** Panel admin, Pengaturan Sistem, bagian "Tautan
+Otomatis ke SDM" — hanya tampil untuk superadmin dan hanya saat SSO aktif.
+Tombolnya mencocokkan semua akun yang belum tertaut dengan pegawai SDM yang
+NIP-nya **sama persis**, menampilkan pratinjau (akan ditautkan, ambigu, sudah
+dipakai akun lain, tidak ditemukan), lalu menyimpan hanya kecocokan tunggal.
+Sama seperti penautan manual: hanya `sdm_user_id` dan `auth_provider` yang
+diubah, field lain tidak disentuh. Pegawai SDM dengan NIP ganda atau yang
+sudah tertaut ke akun lain dilewati, bukan ditebak, dan harus ditautkan
+manual lewat form pengguna. Dibatasi ke superadmin karena aksi ini bisa ikut
+menautkan akun admin lain, hal yang di form pengguna sengaja dibatasi
+`UserPolicy` per akun.
+
 **Akun admin lain.** Admin biasa hanya bisa mengubah akunnya sendiri, jadi ia
 tidak bisa menautkan, mengubah, atau me-reset password admin lain. Menautkan
 admin ke pegawai SDM berarti siapa pun yang login SDM sebagai pegawai itu masuk

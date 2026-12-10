@@ -1,5 +1,21 @@
 <x-filament-panels::page>
 
+    {{-- Tautan Otomatis ke SDM: khusus superadmin, di luar <form> karena
+         punya aksinya sendiri dan tidak ikut tombol "Simpan Pengaturan". --}}
+    @if ($this->canShowSdmAutoLink())
+        <x-filament::section icon="heroicon-o-identification">
+            <x-slot name="heading">Tautan Otomatis ke SDM</x-slot>
+            <x-slot name="description">
+                Cocokkan semua akun SIMUTU yang belum tertaut dengan pegawai Sistem SDM
+                yang NIP-nya sama persis, tanpa menautkan satu per satu lewat form pengguna.
+            </x-slot>
+
+            <div>
+                {{ $this->sdmAutoLinkAction }}
+            </div>
+        </x-filament::section>
+    @endif
+
     {{-- Mode Latihan: di luar <form> karena punya aksinya sendiri dan tidak
          ikut tombol "Simpan Pengaturan". --}}
     @php($training = $this->trainingModeStatus())

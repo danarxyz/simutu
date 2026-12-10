@@ -9,6 +9,8 @@ use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\KaiwaApiService;
+use App\Services\SdmAutoLinkService;
+use App\Services\SdmDirectory;
 use App\Services\TrainingModeService;
 use App\Services\Wa\WaConnectionService;
 use App\Services\WebPushService;
@@ -370,6 +372,53 @@ class SystemSettings extends Page
             ))
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Tutup');
+    }
+
+    /**
+     * Khusus superadmin: akun admin lain bisa ikut tertaut lewat aksi ini,
+     * dan itulah yang biasanya dibatasi lewat `UserPolicy` saat dilakukan
+     * satu per satu di form pengguna.
+     */
+    public function canShowSdmAutoLink(): bool
+    {
+        return (Auth::user()?->isSuperadmin() ?? false) && app(SdmDirectory::class)->isEnabled();
+    }
+
+    public function sdmAutoLinkAction(): Action
+    {
+        return Action::make('sdmAutoLink')
+            ->label('Tautkan Otomatis ke SDM')
+            ->icon('heroicon-o-link')
+            ->color('primary')
+            ->visible(fn (): bool => $this->canShowSdmAutoLink())
+            ->modalHeading('Tautkan Otomatis ke SDM')
+            ->modalDescription('Mencocokkan akun SIMUTU yang belum tertaut dengan pegawai Sistem SDM yang NIP-nya sama persis. Hanya kecocokan tunggal yang ditautkan; field lain tidak diubah.')
+            // Pratinjau dihitung saat modal dibuka, bukan saat halaman dimuat:
+            // tiap kandidat berarti satu panggilan pencarian ke SDM, dan itu
+            // tidak perlu terjadi di setiap render halaman Pengaturan Sistem.
+            ->modalContent(fn (): View => view(
+                'filament.admin.components.sdm-auto-link-preview',
+                ['preview' => app(SdmAutoLinkService::class)->preview()],
+            ))
+            ->modalSubmitActionLabel('Tautkan Sekarang')
+            ->modalCancelActionLabel('Tutup')
+            ->action(function (): void {
+                $result = app(SdmAutoLinkService::class)->apply();
+
+                $detail = collect([
+                    $result['ambiguous'] > 0 ? "ambigu: {$result['ambiguous']}" : null,
+                    $result['taken'] > 0 ? "pegawai sudah tertaut ke akun lain: {$result['taken']}" : null,
+                    $result['not_found'] > 0 ? "tidak ditemukan di SDM: {$result['not_found']}" : null,
+                ])->filter()->implode(', ');
+
+                $notification = Notification::make()
+                    ->title($result['matched'] > 0 ? "{$result['matched']} akun ditautkan ke SDM" : 'Tidak ada akun yang ditautkan')
+                    ->body($detail === '' ? 'Semua kandidat ditautkan tanpa kendala.' : ucfirst($detail).'.')
+                    ->persistent();
+
+                $result['matched'] > 0 ? $notification->success() : $notification->warning();
+                $notification->send();
+            });
     }
 
     /**
