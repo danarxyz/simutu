@@ -39,7 +39,23 @@ class ChangePasswordTest extends TestCase
 
         $this->actingAs($user)
             ->get('/admin/change-password')
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Ganti Password')
+            ->assertDontSee('Change Password');
+    }
+
+    public function test_kolom_password_memakai_pembungkus_input_filament(): void
+    {
+        // Kelas fi-input tanpa fi-input-wrp menghapus garis tepi dan latar,
+        // sehingga kolom isian tidak terlihat sama sekali di halaman.
+        $user = User::factory()->passwordChangeRequired()->create(['is_active' => true]);
+        $user->assignRole('admin');
+
+        $html = $this->actingAs($user)->get('/admin/change-password')->assertOk()->getContent();
+
+        $passwordInputs = substr_count($html, 'type="password"');
+        $this->assertGreaterThanOrEqual(2, $passwordInputs);
+        $this->assertSame($passwordInputs, preg_match_all('/class="fi-input-wrp[ "]/', $html));
     }
 
     public function test_change_password_enforces_the_configured_minimum_length(): void

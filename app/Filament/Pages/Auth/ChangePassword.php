@@ -18,6 +18,8 @@ class ChangePassword extends Page
 
     protected static ?string $slug = 'change-password';
 
+    protected static ?string $title = 'Ganti Password';
+
     protected string $view = 'filament.pages.auth.change-password';
 
     public string $current_password = '';
