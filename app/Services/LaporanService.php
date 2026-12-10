@@ -346,6 +346,83 @@ class LaporanService
     }
 
     /**
+     * Tren satu indikator rumah sakit: capaian gabungan semua unit per bulan dan
+     * per triwulan, tahun ini dibanding tahun sebelumnya. Tahun lalu dicocokkan
+     * lewat indikator yang sama di buku tahun lalu; bila tidak ada, deretnya kosong.
+     *
+     * @return array{tahun: int, tahun_lalu: int, ada_tahun_lalu: bool, satuan_suffix: string, target: ?float, bulanan: array{ini: array<int, ?float>, lalu: array<int, ?float>}, triwulan: array{ini: array<int, ?float>, lalu: array<int, ?float>}}
+     */
+    public function trendIndikatorRs(int $indicatorId, int $tahun): array
+    {
+        $muat = function (int $tahunDeret) use ($indicatorId): array {
+            $bookIndicators = BookIndicator::whereHas('book', fn ($q) => $q->where('year', $tahunDeret))
+                ->where('indicator_id', $indicatorId)
+                ->with(['indicator', 'mappings'])
+                ->get();
+
+            $first = $bookIndicators->first();
+            $snapshot = $first ? ($first->snapshot_data ?: $first->indicator->toArray()) : [];
+            $mappingIds = $bookIndicators->flatMap(fn ($bi) => $bi->mappings->pluck('id'))->unique()->values()->all();
+
+            $bulanan = [];
+            $triwulan = [];
+            if ($first === null || $mappingIds === []) {
+                return [$snapshot, array_fill(1, 12, null), array_fill(1, 4, null)];
+            }
+
+            $satuan = SatuanPengukur::fromSnapshot($snapshot);
+            $jumlah = [];
+            for ($m = 1; $m <= 12; $m++) {
+                $perMapping = $this->getCapaianBulananBulk($mappingIds, $tahunDeret, $m);
+                $n = 0.0;
+                $d = 0.0;
+                $ada = false;
+                foreach ($mappingIds as $id) {
+                    $c = $perMapping->get($id);
+                    if ($c !== null && $c['capaian_persen'] !== null) {
+                        $n += (float) $c['total_n'];
+                        $d += (float) $c['total_d'];
+                        $ada = true;
+                    }
+                }
+                $jumlah[$m] = $ada ? [$n, $d] : null;
+                $bulanan[$m] = $ada ? (float) $satuan->hitung($n, $d) : null;
+            }
+
+            for ($q = 1; $q <= 4; $q++) {
+                $n = 0.0;
+                $d = 0.0;
+                $ada = false;
+                foreach (range(($q - 1) * 3 + 1, ($q - 1) * 3 + 3) as $m) {
+                    if ($jumlah[$m] !== null) {
+                        $n += $jumlah[$m][0];
+                        $d += $jumlah[$m][1];
+                        $ada = true;
+                    }
+                }
+                $triwulan[$q] = $ada ? (float) $satuan->hitung($n, $d) : null;
+            }
+
+            return [$snapshot, $bulanan, $triwulan];
+        };
+
+        [$snapshot, $bulananIni, $triwulanIni] = $muat($tahun);
+        [, $bulananLalu, $triwulanLalu] = $muat($tahun - 1);
+
+        $satuan = SatuanPengukur::fromSnapshot($snapshot);
+
+        return [
+            'tahun' => $tahun,
+            'tahun_lalu' => $tahun - 1,
+            'ada_tahun_lalu' => count(array_filter($bulananLalu, fn ($v) => $v !== null)) > 0,
+            'satuan_suffix' => $satuan->suffix(),
+            'target' => isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null,
+            'bulanan' => ['ini' => $bulananIni, 'lalu' => $bulananLalu],
+            'triwulan' => ['ini' => $triwulanIni, 'lalu' => $triwulanLalu],
+        ];
+    }
+
+    /**
      * Tren satu indikator unit: capaian bulanan dan triwulan tahun ini dibanding
      * tahun sebelumnya. Mapping tahun lalu dicari lewat unit dan indikator yang
      * sama di buku tahun lalu; bila tidak ada, deret tahun lalu kosong.

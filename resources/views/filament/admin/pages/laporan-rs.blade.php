@@ -126,6 +126,8 @@
                 </div>
             </x-filament::section>
 
+            @include('filament.partials.laporan-trend')
+
             {{-- Tabel rinci --}}
             <x-filament::section class="fi-section-table">
                 <div class="overflow-x-auto -mx-6 -my-6 rounded-xl overflow-hidden">
