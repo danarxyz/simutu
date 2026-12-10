@@ -5,6 +5,7 @@ namespace App\Filament\Unit\Pages;
 use App\Enums\RecordStatus;
 use App\Enums\SatuanPengukur;
 use App\Enums\TargetType;
+use App\Filament\Concerns\HasIndicatorTrend;
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Filament\Unit\Resources\PdsaRecordResource;
 use App\Jobs\ExportLaporanExcelJob;
@@ -39,6 +40,7 @@ use Livewire\Attributes\Url;
 
 class LaporanUnit extends Page implements HasForms
 {
+    use HasIndicatorTrend;
     use InteractsWithForms;
     use ValidatesReportFilters;
 

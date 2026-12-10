@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Filament\Admin\Concerns\InLaporanMenu;
+use App\Filament\Concerns\HasIndicatorTrend;
 use App\Filament\Concerns\ValidatesReportFilters;
 use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
@@ -34,6 +35,7 @@ use Livewire\Attributes\Url;
 
 class LaporanUnit extends Page implements HasForms
 {
+    use HasIndicatorTrend;
     use InLaporanMenu;
     use InteractsWithForms;
     use ValidatesReportFilters;

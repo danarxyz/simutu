@@ -346,6 +346,64 @@ class LaporanService
     }
 
     /**
+     * Tren satu indikator unit: capaian bulanan dan triwulan tahun ini dibanding
+     * tahun sebelumnya. Mapping tahun lalu dicari lewat unit dan indikator yang
+     * sama di buku tahun lalu; bila tidak ada, deret tahun lalu kosong.
+     *
+     * @return array{tahun: int, tahun_lalu: int, ada_tahun_lalu: bool, satuan_suffix: string, target: ?float, bulanan: array{ini: array<int, ?float>, lalu: array<int, ?float>}, triwulan: array{ini: array<int, ?float>, lalu: array<int, ?float>}}
+     */
+    public function trendIndikatorUnit(int $mappingId, int $tahun): array
+    {
+        $snapshot = $this->getMappingSnapshot($mappingId);
+        $satuan = SatuanPengukur::fromSnapshot($snapshot);
+        $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
+
+        $mapping = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->with('bookIndicator')
+            ->find($mappingId);
+
+        $mappingLaluId = null;
+        if ($mapping !== null) {
+            $mappingLaluId = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+                ->where('unit_id', $mapping->unit_id)
+                ->whereHas('bookIndicator', fn ($q) => $q
+                    ->where('indicator_id', $mapping->bookIndicator->indicator_id)
+                    ->whereHas('book', fn ($b) => $b->where('year', $tahun - 1)))
+                ->value('id');
+        }
+
+        $deret = function (?int $id, int $tahunDeret): array {
+            $bulanan = [];
+            $triwulan = [];
+            for ($m = 1; $m <= 12; $m++) {
+                $nilai = $id === null
+                    ? null
+                    : ($this->getCapaianBulananBulk([$id], $tahunDeret, $m)->get($id)['capaian_persen'] ?? null);
+                $bulanan[$m] = $nilai === null ? null : (float) $nilai;
+            }
+            for ($q = 1; $q <= 4; $q++) {
+                $nilai = $id === null ? null : ($this->getAgregatTriwulan($id, $tahunDeret, $q)['capaian_persen'] ?? null);
+                $triwulan[$q] = $nilai === null ? null : (float) $nilai;
+            }
+
+            return [$bulanan, $triwulan];
+        };
+
+        [$bulananIni, $triwulanIni] = $deret($mappingId, $tahun);
+        [$bulananLalu, $triwulanLalu] = $deret($mappingLaluId, $tahun - 1);
+
+        return [
+            'tahun' => $tahun,
+            'tahun_lalu' => $tahun - 1,
+            'ada_tahun_lalu' => $mappingLaluId !== null && count(array_filter($bulananLalu, fn ($v) => $v !== null)) > 0,
+            'satuan_suffix' => $satuan->suffix(),
+            'target' => $target,
+            'bulanan' => ['ini' => $bulananIni, 'lalu' => $bulananLalu],
+            'triwulan' => ['ini' => $triwulanIni, 'lalu' => $triwulanLalu],
+        ];
+    }
+
+    /**
      * @return array{0: array, 1: array} [$columns, $tableData]
      */
     public function buildUnitData(array $filters): array

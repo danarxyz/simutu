@@ -17,6 +17,8 @@
             </form>
         </x-filament::section>
 
+        @include('filament.partials.laporan-trend')
+
         {{-- Table Area --}}
         @if(count($tableData) > 0)
             {{-- Bar Chart Rekapitulasi --}}

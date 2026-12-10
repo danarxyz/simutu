@@ -53,6 +53,8 @@
             </section>
         @endif
 
+        @include('filament.partials.laporan-trend')
+
         {{-- Table Area --}}
         @if(count($tableData) > 0)
             <x-filament::section class="fi-section-table">
