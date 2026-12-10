@@ -275,6 +275,44 @@
         </div>
     </section>
 
+    {{-- Tren indikator tercapai, 6 bulan penuh terakhir. Bulan tanpa data tidak digambar sebagai 0. --}}
+    @php
+        $trend = collect($this->achievementTrend)->values();
+        $trendData = $trend->filter(fn ($r) => $r['pct'] !== null);
+        $tx = fn (int $i) => round(56 + $i * (824 / max(1, $trend->count() - 1)), 1);
+        $ty = fn (float $p) => round(200 - ($p / 100) * 180, 1);
+        $trendPts = $trend->map(fn ($r, $i) => $r['pct'] === null ? null : ['x' => $tx($i), 'y' => $ty($r['pct']), 'r' => $r])->filter()->values();
+        $trendLabel = $trend->map(fn ($r) => $r['month'].' '.($r['pct'] !== null ? number_format($r['pct'], 1, ',', '.').' persen' : 'belum ada data'))->implode(', ');
+    @endphp
+    <section class="mb-5 rounded-2xl border border-gray-200 bg-white p-5" aria-labelledby="tren-tercapai-heading">
+        <h2 id="tren-tercapai-heading" class="text-base font-semibold text-gray-950">Tren indikator tercapai</h2>
+        <p class="mt-0.5 text-sm text-gray-600">Persentase indikator yang mencapai target, per bulan. Bulan tanpa data tidak digambar sebagai 0.</p>
+        @if($trendData->count() >= 2)
+            <svg viewBox="0 0 900 230" class="mt-3 block w-full text-primary-700" role="img" aria-label="Grafik garis indikator tercapai: {{ $trendLabel }}">
+                <g stroke="#e5e7eb" stroke-width="1">
+                    @foreach([0, 25, 50, 75, 100] as $gl)
+                        <line x1="56" y1="{{ $ty($gl) }}" x2="880" y2="{{ $ty($gl) }}"/>
+                    @endforeach
+                </g>
+                <g font-size="12" fill="#6b7280">
+                    @foreach([0, 25, 50, 75, 100] as $gl)
+                        <text x="44" y="{{ $ty($gl) + 4 }}" text-anchor="end">{{ $gl }}%</text>
+                    @endforeach
+                    @foreach($trend as $i => $r)
+                        <text x="{{ $tx($i) }}" y="224" text-anchor="middle">{{ $r['label'] }}</text>
+                    @endforeach
+                </g>
+                <polyline points="{{ $trendPts->map(fn ($p) => $p['x'].','.$p['y'])->implode(' ') }}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                @foreach($trendPts as $p)
+                    <circle cx="{{ $p['x'] }}" cy="{{ $p['y'] }}" r="4" fill="#fff" stroke="currentColor" stroke-width="2.5"/>
+                    <text x="{{ $p['x'] }}" y="{{ $p['y'] - 12 }}" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">{{ number_format($p['r']['pct'], 1, ',', '.') }}</text>
+                @endforeach
+            </svg>
+        @else
+            <p class="mt-4 rounded-lg bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">Belum cukup data untuk menggambar tren. Grafik muncul setelah minimal dua bulan punya capaian.</p>
+        @endif
+    </section>
+
     {{-- Grafik utama: status indikator dan pengisian hari ini. Angka sama dengan sebelumnya, tanpa query tambahan. --}}
     <div class="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-5">
 
@@ -487,43 +525,6 @@
         @endif
     </div>
 
-    {{-- Tren indikator tercapai, 6 bulan penuh terakhir. Bulan tanpa data tidak digambar sebagai 0. --}}
-    @php
-        $trend = collect($this->achievementTrend)->values();
-        $trendData = $trend->filter(fn ($r) => $r['pct'] !== null);
-        $tx = fn (int $i) => round(56 + $i * (824 / max(1, $trend->count() - 1)), 1);
-        $ty = fn (float $p) => round(200 - ($p / 100) * 180, 1);
-        $trendPts = $trend->map(fn ($r, $i) => $r['pct'] === null ? null : ['x' => $tx($i), 'y' => $ty($r['pct']), 'r' => $r])->filter()->values();
-        $trendLabel = $trend->map(fn ($r) => $r['month'].' '.($r['pct'] !== null ? number_format($r['pct'], 1, ',', '.').' persen' : 'belum ada data'))->implode(', ');
-    @endphp
-    <section class="mt-5 rounded-2xl border border-gray-200 bg-white p-5" aria-labelledby="tren-tercapai-heading">
-        <h2 id="tren-tercapai-heading" class="text-base font-semibold text-gray-950">Tren indikator tercapai</h2>
-        <p class="mt-0.5 text-sm text-gray-600">Persentase indikator yang mencapai target, per bulan. Bulan tanpa data tidak digambar sebagai 0.</p>
-        @if($trendData->count() >= 2)
-            <svg viewBox="0 0 900 230" class="mt-3 block w-full text-primary-700" role="img" aria-label="Grafik garis indikator tercapai: {{ $trendLabel }}">
-                <g stroke="#e5e7eb" stroke-width="1">
-                    @foreach([0, 25, 50, 75, 100] as $gl)
-                        <line x1="56" y1="{{ $ty($gl) }}" x2="880" y2="{{ $ty($gl) }}"/>
-                    @endforeach
-                </g>
-                <g font-size="12" fill="#6b7280">
-                    @foreach([0, 25, 50, 75, 100] as $gl)
-                        <text x="44" y="{{ $ty($gl) + 4 }}" text-anchor="end">{{ $gl }}%</text>
-                    @endforeach
-                    @foreach($trend as $i => $r)
-                        <text x="{{ $tx($i) }}" y="224" text-anchor="middle">{{ $r['label'] }}</text>
-                    @endforeach
-                </g>
-                <polyline points="{{ $trendPts->map(fn ($p) => $p['x'].','.$p['y'])->implode(' ') }}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                @foreach($trendPts as $p)
-                    <circle cx="{{ $p['x'] }}" cy="{{ $p['y'] }}" r="4" fill="#fff" stroke="currentColor" stroke-width="2.5"/>
-                    <text x="{{ $p['x'] }}" y="{{ $p['y'] - 12 }}" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">{{ number_format($p['r']['pct'], 1, ',', '.') }}</text>
-                @endforeach
-            </svg>
-        @else
-            <p class="mt-4 rounded-lg bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">Belum cukup data untuk menggambar tren. Grafik muncul setelah minimal dua bulan punya capaian.</p>
-        @endif
-    </section>
 
     @endunless
 

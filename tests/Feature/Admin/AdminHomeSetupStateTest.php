@@ -111,7 +111,7 @@ class AdminHomeSetupStateTest extends TestCase
 
         // Kartu ringkas di atas dan tren di bawah ikut tampil.
         $component = Livewire::test(AdminHome::class)
-            ->assertSeeInOrder(['Unit sudah mengisi', 'Indikator tercapai', 'Menunggu validasi', 'Pesan WA gagal', 'Status indikator', 'Ada yang butuh tindakan kamu', 'Tren indikator tercapai'])
+            ->assertSeeInOrder(['Unit sudah mengisi', 'Indikator tercapai', 'Menunggu validasi', 'Pesan WA gagal', 'Tren indikator tercapai', 'Status indikator', 'Ada yang butuh tindakan kamu'])
             ->assertSee('dari 1 unit')
             ->assertSee('Belum cukup data untuk menggambar tren.');
 

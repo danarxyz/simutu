@@ -210,11 +210,12 @@ class LaporanPerformaTest extends TestCase
         $row = $component->get('tableData')[0];
         $html = $component->html();
 
-        $this->assertSame(1, preg_match('/data-rows="([^"]*)"/', $html, $bar));
-        $bar = json_decode(html_entity_decode($bar[1], ENT_QUOTES), true);
-        $this->assertSame($row['judul'], $bar[0]['judul']);
-        $this->assertEquals($row['akumulasi_capaian'], $bar[0]['akumulasi_capaian']);
-        $this->assertEquals($row['target_value'], $bar[0]['target_value']);
+        // Batang capaian vs target digambar di server dari baris yang sama dengan tabel.
+        $this->assertSame(1, preg_match('/aria-label="Capaian akumulasi dibanding target per indikator">(.*?)<\/ul>/s', $html, $bar));
+        $this->assertStringContainsString(e($row['judul']), $bar[1]);
+        $this->assertStringContainsString(e($row['akumulasi_label']), $bar[1]);
+        $this->assertStringContainsString(e($row['target_label']), $bar[1]);
+        $this->assertStringContainsString('width: '.max(0, min(100, (float) $row['akumulasi_capaian'])).'%', $bar[1]);
 
         $this->assertSame(1, preg_match('/data-trend="([^"]*)"/', $html, $trend));
         $trend = json_decode(html_entity_decode($trend[1], ENT_QUOTES), true);

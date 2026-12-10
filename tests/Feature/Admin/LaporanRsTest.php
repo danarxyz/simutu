@@ -233,12 +233,10 @@ class LaporanRsTest extends TestCase
         $this->assertCount(1, $tableData);
         $this->assertEquals($indNasional->judul_indikator, $tableData[0]['judul']);
 
-        // Grafik tampil lebih dulu, tabel rinci di bawahnya.
-        $component->assertSeeInOrder(['Grafik Komparasi Capaian RS', 'Belum Ada Data', 'Akumulasi RS']);
-
-        // Batang capaian vs target selalu tampil (tanpa perlu membuka grafik), sebelum tabel.
-        $component->assertSeeInOrder(['Belum Ada Data', 'Batang menunjukkan capaian akumulasi', $indNasional->judul_indikator, 'Akumulasi RS']);
-        $component->assertSeeHtml('aria-label="Capaian akumulasi dibanding target per indikator"');
+        // Ringkasan capaian vs target tampil lebih dulu, tabel rinci di bawahnya.
+        // Indikator tanpa data diringkas satu baris, bukan batang kosong.
+        $component->assertSeeInOrder(['Capaian dibanding target', 'Batang menunjukkan capaian akumulasi', 'Belum ada data', '1 indikator belum ada data', $indNasional->judul_indikator, 'Akumulasi RS']);
+        $component->assertSeeHtml('aria-label="Jumlah indikator per status"');
         $component->assertSeeHtml('aria-label="Jenis laporan"')
             ->assertSeeInOrder(['INM', 'IMP RS', 'IMP Unit', 'Per unit']);
     }
