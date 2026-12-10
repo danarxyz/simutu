@@ -108,6 +108,25 @@ class MonitoringPengisianTest extends TestCase
         $this->assertSame(today()->day, $unitStat['days_elapsed']);
     }
 
+    public function test_ringkasan_menyebut_unit_yang_belum_lengkap_dan_aksi_tetap_ada(): void
+    {
+        $this->actingAs($this->admin);
+        $this->createMappingForUnit();
+
+        Livewire::test(MonitoringPengisianComponent::class)
+            ->assertSee('1 dari 1 unit belum lengkap bulan ini.')
+            ->assertSee('1 belum mengisi, 0 sebagian.')
+            ->assertSee('Monitor');
+    }
+
+    public function test_ringkasan_tidak_muncul_bila_tidak_ada_unit_beraktif_indikator(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(MonitoringPengisianComponent::class)
+            ->assertDontSee('unit belum lengkap bulan ini');
+    }
+
     private function createMappingForUnit(): IndicatorUnitMapping
     {
         $unit = Unit::factory()->create(['is_active' => true]);

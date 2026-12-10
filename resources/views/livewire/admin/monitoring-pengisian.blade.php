@@ -95,7 +95,22 @@
             </div>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border border-gray-200 ">
+        @php
+            $statsAktif   = collect($this->unitStats)->where('status', '!=', 'no_indicator');
+            $unitBelumIsi = $statsAktif->where('status', 'belum')->count();
+            $unitSebagian = $statsAktif->where('status', 'sebagian')->count();
+        @endphp
+        @if($unitBelumIsi + $unitSebagian > 0)
+            <div class="mb-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+                @svg('heroicon-s-exclamation-triangle', 'mt-0.5 h-5 w-5 shrink-0 text-amber-500', ['aria-hidden' => 'true'])
+                <p class="tabular-nums">
+                    <span class="font-semibold">{{ $unitBelumIsi + $unitSebagian }} dari {{ $statsAktif->count() }} unit belum lengkap bulan ini.</span>
+                    {{ $unitBelumIsi }} belum mengisi, {{ $unitSebagian }} sebagian.
+                </p>
+            </div>
+        @endif
+
+        <div class="overflow-x-auto rounded-2xl border border-gray-200 ">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50">
                     <tr>
@@ -156,8 +171,8 @@
                                             : $stat['days_filled'] . ' dari ' . $stat['days_elapsed'] . ' hari di bulan ini semua ' . $stat['total_mappings'] . ' indikator terisi lengkap';
                                     @endphp
                                     <div x-data x-tooltip="'{{ $tooltipHari }}'" class="cursor-help">
-                                        <span class="text-sm text-gray-700">{{ $stat['days_filled'] }} / {{ $stat['days_elapsed'] }} hari</span>
-                                        <div class="mt-1.5 h-1 bg-gray-100 rounded-full overflow-hidden w-16 mx-auto">
+                                        <span class="text-sm tabular-nums text-gray-700">{{ $stat['days_filled'] }} / {{ $stat['days_elapsed'] }} hari</span>
+                                        <div class="mt-1.5 h-2 bg-gray-100 rounded-full overflow-hidden w-24 mx-auto">
                                             <div class="h-full rounded-full {{ $barColor }}" style="width: {{ $fillPct }}%"></div>
                                         </div>
                                     </div>

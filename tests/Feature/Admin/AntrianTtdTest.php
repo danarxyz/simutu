@@ -181,4 +181,47 @@ class AntrianTtdTest extends TestCase
 
         $this->assertCount(0, $component->instance()->pendingSlots);
     }
+
+    public function test_progres_tanda_tangan_menghitung_yang_sudah_dan_belum(): void
+    {
+        $exporter = User::factory()->create();
+        $export = Export::factory()->create(['user_id' => $exporter->id, 'status' => ExportStatus::Ready]);
+
+        // Dua slot sudah ditandatangani, satu masih menunggu: progres 2 dari 3.
+        foreach ([['disusun_oleh', 'Penyusun', 1], ['verifikasi', 'Verifikator', 2]] as [$slot, $label, $order]) {
+            ExportSignature::create([
+                'export_id' => $export->id, 'user_id' => $exporter->id, 'slot' => $slot,
+                'label_jabatan' => $label, 'sort_order' => $order, 'signed_at' => now(),
+            ]);
+        }
+        ExportSignature::create([
+            'export_id' => $export->id, 'user_id' => $exporter->id, 'slot' => 'mengetahui',
+            'label_jabatan' => 'Direktur', 'sort_order' => 3, 'signed_at' => null,
+        ]);
+
+        $this->actingAs($this->admin);
+        Livewire::test(AntrianTtd::class)
+            ->assertSee('2 dari 3 selesai')
+            ->assertSeeHtml('aria-label="2 dari 3 tanda tangan selesai"');
+    }
+
+    public function test_progres_tidak_mengubah_daftar_slot_pending(): void
+    {
+        $exporter = User::factory()->create();
+        $export = Export::factory()->create(['user_id' => $exporter->id, 'status' => ExportStatus::Ready]);
+        ExportSignature::create([
+            'export_id' => $export->id, 'user_id' => $exporter->id, 'slot' => 'verifikasi',
+            'label_jabatan' => 'Verifikator', 'sort_order' => 1, 'signed_at' => now(),
+        ]);
+        ExportSignature::create([
+            'export_id' => $export->id, 'user_id' => $exporter->id, 'slot' => 'mengetahui',
+            'label_jabatan' => 'Direktur', 'sort_order' => 2, 'signed_at' => null,
+        ]);
+
+        $this->actingAs($this->admin);
+        $pending = Livewire::test(AntrianTtd::class)->instance()->pendingSlots;
+
+        $this->assertCount(1, $pending);
+        $this->assertSame('mengetahui', $pending->first()->slot);
+    }
 }

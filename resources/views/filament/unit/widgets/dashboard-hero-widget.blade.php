@@ -29,7 +29,7 @@
             'sCl'    => 'text-amber-700',
             'dateCl' => 'text-amber-600',
             'btnType'=> 'link',
-            'btn'    => 'bg-amber-500 hover:bg-amber-600',
+            'btn'    => 'bg-primary-600 hover:bg-primary-700',
             'btnIco' => 'heroicon-s-pencil-square',
             'btnTxt' => 'Isi data sekarang',
             'btnUrl' => url('/unit/input-harian'),
@@ -46,7 +46,7 @@
             'sCl'    => 'text-red-700',
             'dateCl' => 'text-red-600',
             'btnType'=> 'link',
-            'btn'    => 'bg-red-600 hover:bg-red-700',
+            'btn'    => 'bg-primary-600 hover:bg-primary-700',
             'btnIco' => 'heroicon-s-clock',
             'btnTxt' => 'Lengkapi data bulan lalu',
             'btnUrl' => url('/unit/input-harian?month=' . now()->subMonth()->format('Y-m')),
@@ -96,6 +96,17 @@
                 : url('/unit/revision-requests/create' . ($periodId ? "?period_id={$periodId}" : '')),
         ],
     };
+
+    $heroBadge = match($state) {
+        'good'           => 'Lengkap',
+        'warn'           => $todayStatus === 'partial' ? 'Belum lengkap' : 'Belum diisi',
+        'urgent'         => 'Segera lengkapi',
+        'no_mapping'     => 'Belum dipetakan',
+        'period_missing' => 'Periode belum ada',
+        default          => 'Periode terkunci',
+    };
+    $showTodayCount = in_array($state, ['good', 'warn', 'urgent'], true) && $todayTotal > 0;
+    $todayPercent   = $showTodayCount ? (int) round(($todayFilled / $todayTotal) * 100) : 0;
 
     $progressPercent = $totalActiveDays > 0 ? round(($filledDays / $totalActiveDays) * 100) : 0;
     $progressColor   = match(true) {
@@ -170,35 +181,40 @@
             <div class="space-y-3">
 
                 {{-- Hero Card --}}
-                <div class="rounded-2xl border px-4 py-4 {{ $heroConfig['wrap'] }}" role="status" aria-live="polite" aria-atomic="true">
-                    <div class="flex items-start gap-3">
-                        <div class="shrink-0 flex items-center justify-center w-10 h-10 rounded-xl {{ $heroConfig['iconBg'] }}">
-                            @svg($heroConfig['icon'], 'w-5 h-5', ['aria-hidden' => 'true'])
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <p class="text-[11px] {{ $heroConfig['dateCl'] }} opacity-70 mb-0.5">
-                                {{ now()->translatedFormat('l, d F Y') }}
-                            </p>
-                            <p class="text-sm font-bold leading-snug {{ $heroConfig['tCl'] }}">{{ $heroConfig['title'] }}</p>
-                            <p class="text-xs mt-1 leading-relaxed {{ $heroConfig['sCl'] }}">{{ $heroConfig['sub'] }}</p>
-                            @if($periodOpen && $periodDeadlineLabel)
-                                <p class="text-[10px] mt-1.5 {{ $heroConfig['dateCl'] }} opacity-80">
-                                    @svg('heroicon-s-calendar', 'w-3 h-3 inline -mt-0.5 mr-0.5', ['aria-hidden' => 'true'])
-                                    Deadline pengisian {{ now()->translatedFormat('F Y') }}: {{ $periodDeadlineLabel }}
-                                </p>
-                            @endif
-                        </div>
+                <div class="rounded-3xl border border-gray-200 bg-white p-5" role="status" aria-live="polite" aria-atomic="true">
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="text-xs text-gray-500">{{ now()->translatedFormat('l, d F Y') }}</p>
+                        <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold {{ $heroConfig['iconBg'] }}">
+                            @svg($heroConfig['icon'], 'w-3.5 h-3.5', ['aria-hidden' => 'true']) {{ $heroBadge }}
+                        </span>
                     </div>
+                    @if($showTodayCount)
+                        <p class="mt-3 flex items-baseline gap-1.5 tabular-nums">
+                            <span class="text-3xl font-bold text-gray-900">{{ $todayFilled }}</span>
+                            <span class="text-sm text-gray-500">dari {{ $todayTotal }} indikator terisi hari ini</span>
+                        </p>
+                        <div class="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
+                            <div class="h-full rounded-full bg-emerald-600 transition-[width] duration-300" style="width: {{ $todayPercent }}%"></div>
+                        </div>
+                    @endif
+                    <p class="{{ $showTodayCount ? 'mt-3' : 'mt-3 text-base' }} font-semibold leading-snug text-gray-900">{{ $heroConfig['title'] }}</p>
+                    <p class="mt-1 text-sm leading-relaxed text-gray-500">{{ $heroConfig['sub'] }}</p>
+                        @if($periodOpen && $periodDeadlineLabel)
+                            <p class="mt-2 text-xs text-gray-500">
+                                @svg('heroicon-s-calendar', 'w-3 h-3 inline -mt-0.5 mr-0.5', ['aria-hidden' => 'true'])
+                                Deadline pengisian {{ now()->translatedFormat('F Y') }}: {{ $periodDeadlineLabel }}
+                            </p>
+                        @endif
                     @if(($heroConfig['btnType'] ?? '') === 'link')
                         <a href="{{ $heroConfig['btnUrl'] }}" wire:navigate
-                           class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition {{ $heroConfig['btn'] }}">
-                            @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
+                           class="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-base font-semibold text-white transition {{ $heroConfig['btn'] }}">
+                            @svg($heroConfig['btnIco'], 'w-5 h-5 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
                         </a>
                     @elseif(($heroConfig['btnType'] ?? '') === 'done')
-                        <div class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white bg-emerald-500 opacity-75 cursor-default select-none">
-                            @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
-                        </div>
-                        <p class="text-center text-xs text-emerald-600 mt-1.5">Kembali besok untuk melanjutkan.</p>
+                        <p class="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 px-4 text-base font-semibold text-emerald-700">
+                            @svg($heroConfig['btnIco'], 'w-5 h-5 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
+                        </p>
+                        <p class="mt-2 text-center text-xs text-gray-500">Kembali besok untuk melanjutkan.</p>
                     @endif
                 </div>
 
@@ -393,30 +409,34 @@
         ══════════════════════════════════════════════════════════════ --}}
 
         {{-- Hero Card --}}
-        <div class="rounded-2xl border px-4 py-4 {{ $heroConfig['wrap'] }}" role="status" aria-live="polite" aria-atomic="true">
-            <div class="flex items-start gap-3">
-                <div class="shrink-0 flex items-center justify-center w-10 h-10 rounded-xl {{ $heroConfig['iconBg'] }}">
-                    @svg($heroConfig['icon'], 'w-5 h-5', ['aria-hidden' => 'true'])
-                </div>
-                <div class="min-w-0 flex-1">
-                    <p class="text-[11px] {{ $heroConfig['dateCl'] }} opacity-70 mb-0.5">
-                        {{ now()->translatedFormat('l, d F Y') }}
-                    </p>
-                    <p class="text-sm font-bold leading-snug {{ $heroConfig['tCl'] }}">{{ $heroConfig['title'] }}</p>
-                    <p class="text-xs mt-1 leading-relaxed {{ $heroConfig['sCl'] }}">{{ $heroConfig['sub'] }}</p>
-                </div>
+        <div class="rounded-3xl border border-gray-200 bg-white p-5" role="status" aria-live="polite" aria-atomic="true">
+            <div class="flex items-center justify-between gap-3">
+                <p class="text-xs text-gray-500">{{ now()->translatedFormat('l, d F Y') }}</p>
+                <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold {{ $heroConfig['iconBg'] }}">
+                    @svg($heroConfig['icon'], 'w-3.5 h-3.5', ['aria-hidden' => 'true']) {{ $heroBadge }}
+                </span>
             </div>
-
+            @if($showTodayCount)
+                <p class="mt-3 flex items-baseline gap-1.5 tabular-nums">
+                    <span class="text-3xl font-bold text-gray-900">{{ $todayFilled }}</span>
+                    <span class="text-sm text-gray-500">dari {{ $todayTotal }} indikator terisi hari ini</span>
+                </p>
+                <div class="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
+                    <div class="h-full rounded-full bg-emerald-600 transition-[width] duration-300" style="width: {{ $todayPercent }}%"></div>
+                </div>
+            @endif
+            <p class="{{ $showTodayCount ? 'mt-3' : 'mt-3 text-base' }} font-semibold leading-snug text-gray-900">{{ $heroConfig['title'] }}</p>
+            <p class="mt-1 text-sm leading-relaxed text-gray-500">{{ $heroConfig['sub'] }}</p>
             @if(($heroConfig['btnType'] ?? '') === 'link')
                 <a href="{{ $heroConfig['btnUrl'] }}" wire:navigate
-                   class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition {{ $heroConfig['btn'] }}">
-                    @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
+                   class="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-base font-semibold text-white transition {{ $heroConfig['btn'] }}">
+                    @svg($heroConfig['btnIco'], 'w-5 h-5 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
                 </a>
             @elseif(($heroConfig['btnType'] ?? '') === 'done')
-                <div class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white bg-emerald-500 opacity-75 cursor-default select-none">
-                    @svg($heroConfig['btnIco'], 'w-4 h-4 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
-                </div>
-                <p class="text-center text-xs text-emerald-600 mt-1.5">Kembali besok untuk melanjutkan.</p>
+                <p class="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 px-4 text-base font-semibold text-emerald-700">
+                    @svg($heroConfig['btnIco'], 'w-5 h-5 shrink-0', ['aria-hidden' => 'true']) {{ $heroConfig['btnTxt'] }}
+                </p>
+                <p class="mt-2 text-center text-xs text-gray-500">Kembali besok untuk melanjutkan.</p>
             @endif
         </div>
 

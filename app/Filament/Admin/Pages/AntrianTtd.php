@@ -35,7 +35,7 @@ class AntrianTtd extends Page
     public function pendingSlots(): Collection
     {
         $user = auth()->user();
-        $query = ExportSignature::with(['export.user', 'user'])
+        $query = ExportSignature::with(['export.user', 'export.signatures', 'user'])
             ->whereNull('signed_at')->where('slot', '!=', 'disusun_oleh')
             ->whereHas('export', fn ($q) => $q->whereNotIn('status', ['failed', 'expired']))
             ->latest();

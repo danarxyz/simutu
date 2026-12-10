@@ -69,6 +69,20 @@
                                 <p class="text-sm font-semibold text-gray-900 dark:text-white">{{ $typeLabel($export->type) }}</p>
                                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $export->getPeriodeLabel() }}</p>
                                 <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{{ $export->created_at->translatedFormat('d M Y, H:i') }}</p>
+                                @php
+                                    $allSigs  = $export->signatures->sortBy('sort_order')->values();
+                                    $doneSigs = $allSigs->whereNotNull('signed_at')->count();
+                                @endphp
+                                @if($allSigs->count() > 0)
+                                    <div class="mt-2 flex items-center gap-2">
+                                        <div class="flex w-40 gap-1" role="img" aria-label="{{ $doneSigs }} dari {{ $allSigs->count() }} tanda tangan selesai">
+                                            @foreach($allSigs as $progressSig)
+                                                <span class="h-1.5 flex-1 rounded-full {{ $progressSig->signed_at ? 'bg-primary-500' : 'bg-gray-200 dark:bg-white/10' }}"></span>
+                                            @endforeach
+                                        </div>
+                                        <span class="text-xs tabular-nums text-gray-500 dark:text-gray-400">{{ $doneSigs }} dari {{ $allSigs->count() }} selesai</span>
+                                    </div>
+                                @endif
                             </div>
                             <a href="{{ route('exports.preview', $export) }}" target="_blank"
                                class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-300 dark:border-white/20 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
@@ -108,6 +122,20 @@
                                 <p class="text-sm font-semibold text-gray-900 dark:text-white">{{ $typeLabel($export->type) }}</p>
                                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $export->getPeriodeLabel() }}</p>
                                 <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{{ $export->created_at->translatedFormat('d M Y, H:i') }}</p>
+                                @php
+                                    $allSigs  = $export->signatures->sortBy('sort_order')->values();
+                                    $doneSigs = $allSigs->whereNotNull('signed_at')->count();
+                                @endphp
+                                @if($allSigs->count() > 0)
+                                    <div class="mt-2 flex items-center gap-2">
+                                        <div class="flex w-40 gap-1" role="img" aria-label="{{ $doneSigs }} dari {{ $allSigs->count() }} tanda tangan selesai">
+                                            @foreach($allSigs as $progressSig)
+                                                <span class="h-1.5 flex-1 rounded-full {{ $progressSig->signed_at ? 'bg-primary-500' : 'bg-gray-200 dark:bg-white/10' }}"></span>
+                                            @endforeach
+                                        </div>
+                                        <span class="text-xs tabular-nums text-gray-500 dark:text-gray-400">{{ $doneSigs }} dari {{ $allSigs->count() }} selesai</span>
+                                    </div>
+                                @endif
                             </div>
                             <a href="{{ route('exports.preview', $export) }}" target="_blank"
                                class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-300 dark:border-white/20 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">

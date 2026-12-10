@@ -41,7 +41,7 @@ class AntrianTtd extends Page
     #[Computed]
     public function pendingSlots(): Collection
     {
-        return ExportSignature::with(['export.user'])->where('user_id', auth()->id())
+        return ExportSignature::with(['export.user', 'export.signatures'])->where('user_id', auth()->id())
             ->where('slot', '!=', 'disusun_oleh')->whereNull('signed_at')
             ->whereHas('export', fn ($q) => $q->whereNotIn('status', ['failed', 'expired']))
             ->latest()->get();
@@ -50,7 +50,7 @@ class AntrianTtd extends Page
     #[Computed]
     public function outboundSlots(): Collection
     {
-        return ExportSignature::with(['export', 'user'])->whereNull('signed_at')
+        return ExportSignature::with(['export.signatures', 'user'])->whereNull('signed_at')
             ->where('slot', '!=', 'disusun_oleh')
             ->whereHas('export', fn ($q) => $q->where('user_id', auth()->id())
                 ->whereNotIn('status', ['failed', 'expired', 'superseded']))

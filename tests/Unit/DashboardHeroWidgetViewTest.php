@@ -38,4 +38,20 @@ class DashboardHeroWidgetViewTest extends TestCase
     {
         $this->assertStringContainsString('flex min-h-11 flex-col items-center', $this->view);
     }
+
+    public function test_kartu_utama_menampilkan_jumlah_terisi_dan_satu_tombol_aksi(): void
+    {
+        $this->assertStringContainsString('indikator terisi hari ini', $this->view);
+        $this->assertStringContainsString('$showTodayCount', $this->view);
+        $this->assertStringContainsString("'btn'    => 'bg-primary-600 hover:bg-primary-700'", $this->view);
+        $this->assertStringNotContainsString('bg-amber-500 hover:bg-amber-600', $this->view);
+        $this->assertStringNotContainsString('bg-red-600 hover:bg-red-700', $this->view);
+        $this->assertStringContainsString('min-h-12 w-full', $this->view);
+    }
+
+    public function test_kartu_utama_tidak_lagi_diwarnai_seluruhnya_oleh_status(): void
+    {
+        $this->assertStringNotContainsString("{{ \$heroConfig['wrap'] }}", $this->view);
+        $this->assertSame(2, substr_count($this->view, 'role="status" aria-live="polite"'));
+    }
 }

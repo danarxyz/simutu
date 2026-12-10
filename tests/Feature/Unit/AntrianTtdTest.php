@@ -177,6 +177,40 @@ class AntrianTtdTest extends TestCase
         $this->assertCount(0, Livewire::test(AntrianTtd::class)->instance()->outboundSlots);
     }
 
+    // ─── Progres tanda tangan ────────────────────────────────────────────────
+
+    public function test_progres_tampil_di_tab_masuk(): void
+    {
+        $other = User::factory()->create();
+        $export = Export::factory()->create(['user_id' => $other->id, 'status' => ExportStatus::Ready]);
+
+        $this->makeSignature($export, $this->manager, 'verifikasi');
+        $this->makeSignature($export, $other, 'mengetahui', now()->toDateTimeString());
+        $this->makeSignature($export, $other, 'disusun_oleh');
+
+        $this->actingAs($this->manager);
+
+        Livewire::test(AntrianTtd::class)
+            ->assertSee('1 dari 3 selesai')
+            ->assertSeeHtml('aria-label="1 dari 3 tanda tangan selesai"');
+    }
+
+    public function test_progres_tampil_di_tab_keluar_dan_daftar_tetap_sama(): void
+    {
+        $other = User::factory()->create();
+        $export = Export::factory()->create(['user_id' => $this->manager->id, 'status' => ExportStatus::Ready]);
+
+        $this->makeSignature($export, $other, 'verifikasi');
+        $this->makeSignature($export, $other, 'mengetahui', now()->toDateTimeString());
+
+        $this->actingAs($this->manager);
+
+        $component = Livewire::test(AntrianTtd::class)->set('activeTab', 'outbound');
+
+        $component->assertSee('1 dari 2 selesai');
+        $this->assertCount(1, $component->instance()->outboundSlots);
+    }
+
     public function test_tab_dan_judul_menggunakan_bahasa_indonesia(): void
     {
         $this->actingAs($this->manager);
