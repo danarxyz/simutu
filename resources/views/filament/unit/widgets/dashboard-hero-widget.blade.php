@@ -266,7 +266,7 @@
                         <div class="flex items-center gap-2.5 py-2 border-b border-gray-50 last:border-b-0">
                             <span class="w-2 h-2 rounded-full shrink-0 {{ $dotCl }}"></span>
                             <span class="text-xs text-gray-700 flex-1 truncate">{{ $ind['name'] }}</span>
-                            <span class="text-xs font-semibold {{ $valCl }}">{{ $ind['capaian'] !== null ? round($ind['capaian'], 1) . '%' : '—' }}</span>
+                            <span class="text-xs font-semibold {{ $valCl }}">{{ $ind['capaian'] !== null ? round($ind['capaian'], 1) . '%' : '-' }}</span>
                         </div>
                     @empty
                         <p class="text-xs text-gray-400 py-2">Belum ada data indikator bulan ini.</p>

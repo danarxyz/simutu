@@ -13,7 +13,7 @@
             <li>Device connected, disconnected</li>
         </ul>
         <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-            <span class="font-medium">Message received</span> tidak diperlukan — SIMUTU hanya mengirim
+            <span class="font-medium">Message received</span> tidak diperlukan, SIMUTU hanya mengirim
             notifikasi, tidak memproses pesan masuk. Mencentangnya tidak merusak apa pun.
         </p>
     </div>

@@ -6,7 +6,7 @@
 
     @unless($setup['is_ready'])
         <div class="space-y-5">
-            <div class="rounded-lg border border-amber-200 bg-white p-5 shadow-sm">
+            <div class="rounded-lg border border-amber-200 bg-white p-5 ">
                 <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div class="max-w-2xl">
                         <div class="mb-3 inline-flex items-center gap-2 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
@@ -32,7 +32,7 @@
                         <div class="w-full rounded-lg border border-gray-100 bg-gray-50 p-3 lg:w-64">
                             <div class="mb-2 text-xs font-medium text-gray-500">Langkah berikutnya</div>
                             <a href="{{ $setup['next_action']['url'] }}"
-                               class="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
+                               class="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
                                 <x-heroicon-m-arrow-right-circle class="h-4 w-4" aria-hidden="true" />
                                 {{ $setup['next_action']['label'] }}
                             </a>
@@ -43,7 +43,7 @@
 
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-5">
                 <div class="lg:col-span-3">
-                    <div class="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+                    <div class="rounded-lg border border-gray-100 bg-white p-4 ">
                         <div class="mb-4 flex items-center justify-between gap-3">
                             <div>
                                 <h3 class="text-sm font-semibold text-gray-900">Status Setup</h3>
@@ -108,7 +108,7 @@
                 </div>
 
                 <div class="lg:col-span-2">
-                    <div class="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+                    <div class="rounded-lg border border-gray-100 bg-white p-4 ">
                         <div class="flex items-start justify-between gap-3">
                             <div>
                                 <h3 class="text-sm font-semibold text-gray-900">Yang masih diperlukan</h3>

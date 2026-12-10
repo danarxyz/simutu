@@ -53,15 +53,15 @@
         <div class="flex gap-1">
             <button type="button" @click="wrapWa('*')"
                     aria-label="Tebalkan teks"
-                    x-tooltip="'Tebal — *teks*'"
+                    x-tooltip="'Tebal: *teks*'"
                     class="flex h-7 w-7 items-center justify-center rounded text-sm font-bold text-gray-600 transition hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-white/10">B</button>
             <button type="button" @click="wrapWa('_')"
                     aria-label="Miringkan teks"
-                    x-tooltip="'Miring — _teks_'"
+                    x-tooltip="'Miring: _teks_'"
                     class="flex h-7 w-7 items-center justify-center rounded text-sm italic text-gray-500 transition hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-white/10">I</button>
             <button type="button" @click="wrapWa('~')"
                     aria-label="Coret teks"
-                    x-tooltip="'Coret — ~teks~'"
+                    x-tooltip="'Coret: ~teks~'"
                     class="flex h-7 w-7 items-center justify-center rounded text-sm text-gray-500 line-through transition hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-white/10">S</button>
         </div>
     </div>

@@ -43,7 +43,7 @@
             <div class="mb-4 rounded-lg border {{ $urgent ? 'border-red-200 bg-red-50' : 'border-amber-100 bg-amber-50' }} px-4 py-2.5 flex items-center gap-2">
                 @svg('heroicon-s-clock', 'w-4 h-4 shrink-0 '.($urgent ? 'text-red-400' : 'text-amber-400'))
                 <span class="text-sm {{ $urgent ? 'text-red-700' : 'text-amber-700' }}">
-                    Grace period <span class="font-semibold">{{ $gps['prevMonth'] }}</span> — {{ $label }}
+                    Grace period <span class="font-semibold">{{ $gps['prevMonth'] }}</span>, {{ $label }}
                 </span>
                 <button wire:click="prevMonth"
                         class="ml-auto shrink-0 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition
@@ -56,7 +56,7 @@
             <div class="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 flex items-center gap-2">
                 @svg('heroicon-s-pencil-square', 'w-4 h-4 shrink-0 text-sky-400')
                 <span class="text-sm text-sky-700">
-                    Data bulan ini masih bisa diedit —
+                    Data bulan ini masih bisa diedit:
                     <span class="font-semibold">{{ $daysLeft === 0 ? 'hari ini terakhir' : 'sisa '.$daysLeft.' hari' }}</span>
                 </span>
                 <button wire:click="nextMonth"
@@ -95,7 +95,7 @@
             </div>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border border-gray-200 shadow-sm">
+        <div class="overflow-x-auto rounded-xl border border-gray-200 ">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50">
                     <tr>
@@ -162,13 +162,13 @@
                                         </div>
                                     </div>
                                 @else
-                                    <span class="text-gray-400">—</span>
+                                    <span class="text-gray-400">-</span>
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-center text-gray-700">
                                     {{ $stat['last_input']
                                         ? \Carbon\Carbon::parse($stat['last_input'])->isoFormat('D MMM YYYY HH:mm')
-                                        : '—' }}
+                                        : '-' }}
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if ($stat['pic'])
@@ -185,7 +185,7 @@
                                         <div class="text-xs text-gray-400 mt-0.5 font-mono">{{ $maskedPhone }}</div>
                                     @endif
                                 @else
-                                    <span class="text-gray-400">—</span>
+                                    <span class="text-gray-400">-</span>
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-right">
@@ -293,7 +293,7 @@
         @endphp
 
         @if (count($matrixRows) === 0)
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-8 text-center text-gray-400 text-sm">
+            <div class="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-400 text-sm">
                 Tidak ada indikator terdaftar untuk unit ini pada tahun berjalan.
             </div>
         @else
@@ -304,7 +304,7 @@
                 <span>Geser ke kanan untuk melihat semua tanggal (Shift+Scroll di desktop)</span>
             </div>
 
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+            <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
                 <div class="overflow-x-auto" data-drag-scroll
                      x-data="{
                          el: null,
@@ -389,7 +389,7 @@
                                                     </button>
                                                 @else
                                                     <div class="flex items-center justify-center h-10">
-                                                        <span class="text-gray-300 text-xs">—</span>
+                                                        <span class="text-gray-300 text-xs">-</span>
                                                     </div>
                                                 @endif
 
@@ -484,7 +484,7 @@
                                                 @endunless
                                             </div>
                                         @else
-                                            <span class="text-gray-300">—</span>
+                                            <span class="text-gray-300">-</span>
                                         @endif
                                     </td>
                                     {{-- Status --}}
@@ -494,7 +494,7 @@
                                         @elseif ($row['akumulasi_status'] === 'Tidak Tercapai')
                                             <x-filament::badge color="danger" size="sm">Tidak Tercapai</x-filament::badge>
                                         @else
-                                            <span class="text-gray-400 text-xs italic">—</span>
+                                            <span class="text-gray-400 text-xs italic">-</span>
                                         @endif
                                     </td>
                                 </tr>
@@ -529,7 +529,7 @@
             </p>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border border-gray-200 shadow-sm">
+        <div class="overflow-x-auto rounded-xl border border-gray-200 ">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50">
                     <tr>
@@ -564,16 +564,16 @@
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-center text-gray-700">
-                                {{ $row['n'] ?? '—' }}
+                                {{ $row['n'] ?? '-' }}
                             </td>
                             <td class="px-4 py-3 text-center text-gray-700">
-                                {{ $row['d'] ?? '—' }}
+                                {{ $row['d'] ?? '-' }}
                             </td>
                             <td class="px-4 py-3 text-center text-gray-500 text-sm">
-                                {{ $row['target_label'] ?? '—' }}
+                                {{ $row['target_label'] ?? '-' }}
                             </td>
                             <td class="px-4 py-3 text-center text-gray-700">
-                                {{ $row['capaian'] !== null ? ($row['capaian_label'] ?? $row['capaian'].'%') : '—' }}
+                                {{ $row['capaian'] !== null ? ($row['capaian_label'] ?? $row['capaian'].'%') : '-' }}
                             </td>
                             <td class="px-4 py-3 text-right">
                                 <button wire:click="selectMapping({{ $row['mapping_id'] }})"
@@ -606,7 +606,7 @@
         @if ($detail)
             <div class="space-y-4">
                 {{-- Indicator header card --}}
-                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+                <div class="bg-white rounded-xl border border-gray-200 p-4">
                     <div class="flex items-start justify-between gap-4">
                         <div>
                             <h3 class="font-semibold text-gray-900 text-base leading-snug">
@@ -616,7 +616,7 @@
                                 Target:
                                 <span class="font-semibold text-gray-700">
                                     {{ $detail['target_type'] === 'maximize' ? '≥' : '≤' }}
-                                    {{ $detail['target_label'] ?? '—' }}
+                                    {{ $detail['target_label'] ?? '-' }}
                                 </span>
                                 &nbsp;·&nbsp;
                                 Tipe: {{ $detail['target_type'] === 'maximize' ? 'Naik' : 'Turun' }}
@@ -631,7 +631,7 @@
                                     {{ $detail['akumulasi_status'] }}
                                 </div>
                             @else
-                                <div class="text-lg text-gray-400 font-semibold">—</div>
+                                <div class="text-lg text-gray-400 font-semibold">-</div>
                                 <div class="text-xs text-gray-400">Belum ada data</div>
                             @endif
                             <div class="text-xs text-gray-400 mt-1">Kumulatif bulan ini</div>
@@ -640,7 +640,7 @@
                 </div>
 
                 {{-- Daily data table --}}
-                <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
                     <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
                         <h4 class="font-semibold text-gray-700 text-sm">Data Harian</h4>
                         <div class="flex items-center gap-3">
@@ -687,10 +687,10 @@
                                                 </span>
                                             </td>
                                             <td class="px-4 py-1.5 text-center text-gray-700 text-xs">
-                                                {{ $row['n'] ?? '—' }}
+                                                {{ $row['n'] ?? '-' }}
                                             </td>
                                             <td class="px-4 py-1.5 text-center text-gray-700 text-xs">
-                                                {{ $row['d'] ?? '—' }}
+                                                {{ $row['d'] ?? '-' }}
                                             </td>
                                             <td class="px-4 py-1.5 text-center text-xs">
                                                 @if ($row['capaian'] !== null)
@@ -698,7 +698,7 @@
                                                 @elseif ($row['filled'])
                                                     <span class="text-sky-500">Tanpa Pasien</span>
                                                 @else
-                                                    <span class="text-gray-300">—</span>
+                                                    <span class="text-gray-300">-</span>
                                                 @endif
                                             </td>
                                             <td class="px-4 py-1.5 text-right">
@@ -719,7 +719,7 @@
 
                 {{-- PIC info --}}
                 @if ($detail['pic'])
-                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+                <div class="bg-white rounded-xl border border-gray-200 p-4">
                     <div class="text-xs text-gray-500 mb-1">PIC Unit</div>
                     <div class="font-medium text-gray-800">{{ $detail['pic']->name }}</div>
                     @if ($detail['pic']->phone_number)
@@ -741,20 +741,20 @@
                 {{-- Header --}}
                 <h3 id="wa-reminder-title" class="font-semibold text-gray-900 text-base mb-1">Kirim WA Reminder</h3>
                 <p class="text-sm text-gray-500 mb-4">
-                    ke <span class="font-medium text-gray-700">{{ $wad['unit']->name ?? '—' }}</span>
+                    ke <span class="font-medium text-gray-700">{{ $wad['unit']->name ?? '-' }}</span>
                 </p>
 
                 <div class="space-y-4">
                     {{-- Recipient info --}}
                     <div class="text-sm text-gray-600">
-                        <span class="font-medium text-gray-800">{{ $wad['pic']?->name ?? '—' }}</span>
+                        <span class="font-medium text-gray-800">{{ $wad['pic']?->name ?? '-' }}</span>
                         @if ($wad['pic']?->phone_number)
                             @php $p = $wad['pic']->phone_number; @endphp
                             <span class="text-gray-400 font-mono ml-2">
                                 {{ substr($p, 0, 4) . str_repeat('*', max(0, strlen($p) - 7)) . substr($p, -3) }}
                             </span>
                         @else
-                            <span class="text-red-500 ml-2">— nomor WA belum diisi</span>
+                            <span class="text-red-500 ml-2">nomor WA belum diisi</span>
                         @endif
                     </div>
 
@@ -840,7 +840,7 @@
                                         @if ($wad['template'])
                                             Bisa diedit sebelum dikirim.
                                         @else
-                                            Tidak ada template aktif — tulis pesan manual.
+                                            Tidak ada template aktif, tulis pesan manual.
                                         @endif
                                     </p>
                                 @enderror

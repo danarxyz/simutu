@@ -198,7 +198,7 @@
                                                 </span>
                                             </div>
                                         @else
-                                            <span class="text-gray-300 dark:text-gray-700 text-sm">—</span>
+                                            <span class="text-gray-300 dark:text-gray-700 text-sm">-</span>
                                         @endif
                                     </td>
 
@@ -253,7 +253,7 @@
                                                     </div>
                                                 @endif
                                             @else
-                                                <span class="text-gray-400" aria-label="Tidak ada tindakan">—</span>
+                                                <span class="text-gray-400" aria-label="Tidak ada tindakan">-</span>
                                             @endif
                                         </div>
                                     </td>
@@ -385,7 +385,7 @@
                                                         Tren Capaian Indikator
                                                     </p>
                                                 </div>
-                                                <div class="h-[280px] w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 rounded-xl p-4 shadow-sm">
+                                                <div class="h-[280px] w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 rounded-xl p-4 ">
                                                     <canvas x-ref="canvas"></canvas>
                                                 </div>
                                             </div>
@@ -500,7 +500,7 @@
                                             padding: 12,
                                             boxPadding: 6,
                                             callbacks: {
-                                                label: ctx => ctx.datasetIndex === 0 ? ' ' + this.targetLabels[ctx.dataIndex] : ' Capaian: ' + ctx.parsed.y + (this.suffixes[ctx.dataIndex] ?? '') + (this.targetLabels[ctx.dataIndex]?.includes('≤') ? ' (lebih kecil lebih baik)' : '') + ' — ' + (this.statuses[ctx.dataIndex] ?? 'Belum ada data')
+                                                label: ctx => ctx.datasetIndex === 0 ? ' ' + this.targetLabels[ctx.dataIndex] : ' Capaian: ' + ctx.parsed.y + (this.suffixes[ctx.dataIndex] ?? '') + (this.targetLabels[ctx.dataIndex]?.includes('≤') ? ' (lebih kecil lebih baik)' : '') + ' | ' + (this.statuses[ctx.dataIndex] ?? 'Belum ada data')
                                             }
                                         }
                                     }

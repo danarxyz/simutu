@@ -10,7 +10,7 @@
     </x-filament::section>
 
     @if(! $selectedUnitId)
-        <div class="rounded-xl border border-gray-200 bg-white px-6 py-10 text-center text-sm shadow-sm">
+        <div class="rounded-xl border border-gray-200 bg-white px-6 py-10 text-center text-sm ">
             @if($this->backgroundPreview)
                 <img src="{{ $this->backgroundPreview }}" alt="Background Figura Mutu yang sedang aktif"
                      class="mx-auto mb-4 max-h-80 rounded-lg border border-gray-200">
@@ -20,11 +20,11 @@
             @endif
         </div>
     @elseif(count($this->indicatorRows) === 0)
-        <div class="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center text-gray-400 text-sm shadow-sm">
+        <div class="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center text-gray-400 text-sm ">
             Belum ada indikator aktif untuk unit ini di tahun {{ $this->selectedYear }}.
         </div>
     @else
-        <div class="rounded-xl overflow-hidden border border-gray-200 shadow-sm">
+        <div class="rounded-xl overflow-hidden border border-gray-200 ">
             {{-- Viewer toolbar --}}
             <div class="bg-slate-700 px-4 py-2.5 flex items-center gap-3">
                 <div class="hidden sm:flex items-center gap-1.5 flex-shrink-0">
@@ -34,7 +34,7 @@
                 </div>
                 <x-heroicon-o-document-text class="w-4 h-4 text-slate-400 flex-shrink-0" />
                 <span class="text-slate-200 text-sm font-medium truncate">
-                    Figura Mutu — {{ $this->selectedUnit?->name }}
+                    Figura Mutu: {{ $this->selectedUnit?->name }}
                 </span>
                 <span class="text-slate-500 text-xs flex-shrink-0">{{ $this->selectedYear }}</span>
             </div>

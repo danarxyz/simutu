@@ -21,7 +21,7 @@
                             <x-filament::icon icon="heroicon-o-pause-circle" class="h-5 w-5 text-warning-500" />
                             <span>{{ $heldCount }} pesan ditahan sementara</span>
                             @unless ($deviceAlive)
-                                <span class="text-xs font-medium text-danger-600 dark:text-danger-400">— nomor pengirim belum siap</span>
+                                <span class="text-xs font-medium text-danger-600 dark:text-danger-400">nomor pengirim belum siap</span>
                             @endunless
                         </div>
                         <div class="flex items-center gap-2">

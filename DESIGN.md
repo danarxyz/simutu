@@ -224,6 +224,9 @@ Catatan:
 - **Do** format semua angka dengan `tabular-nums` dan locale Indonesia (koma desimal).
 - **Do** transparan soal efek samping aksi di toast (WA terkirim, periode dibuka), bukan sekadar "Berhasil".
 - **Do** hormati `prefers-reduced-motion` di setiap animasi tanpa kecuali.
+- **Do** tampilkan petunjuk pengisian sebagai ikon info dengan tooltip (`x-tooltip`) di samping label, bukan paragraf yang selalu terbuka. Ikon harus bisa difokus keyboard dan punya `aria-label`.
+- **Do** tampilkan pesan galat dan alasan tombol nonaktif sebagai teks yang selalu terlihat. Keduanya tidak boleh dipindah ke tooltip: layar sentuh tidak punya hover dan penyebabnya jadi tak terlihat.
+- **Do** tulis data kosong sebagai `-` (bukan em dash, bukan `0%`) di setiap sel, label, dan placeholder.
 
 ### Don't:
 - **Don't** pakai `border-left`/`border-right` sebagai aksen dekoratif di luar konteks triase yang sudah ditentukan (urgent/attention): di luar itu, side-stripe border dilarang.

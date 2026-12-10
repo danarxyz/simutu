@@ -205,7 +205,7 @@
                                                 </span>
                                             </div>
                                         @else
-                                            <span class="text-gray-300 dark:text-gray-700 text-sm">—</span>
+                                            <span class="text-gray-300 dark:text-gray-700 text-sm">-</span>
                                         @endif
                                     </td>
 
@@ -303,7 +303,7 @@
                                                                                     </span>
                                                                                 </div>
                                                                             @else
-                                                                                <span class="text-gray-300">—</span>
+                                                                                <span class="text-gray-300">-</span>
                                                                             @endif
                                                                         </td>
                                                                         <td class="px-3 py-2 text-center">
@@ -312,7 +312,7 @@
                                                                             @elseif($unit['akumulasi_status'] === 'Tidak Tercapai')
                                                                                 <span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-danger-100 text-danger-700 dark:bg-danger-900/30 dark:text-danger-400">Tidak Tercapai</span>
                                                                             @else
-                                                                                <span class="text-gray-300 text-[10px]">—</span>
+                                                                                <span class="text-gray-300 text-[10px]">-</span>
                                                                             @endif
                                                                         </td>
                                                                     </tr>
@@ -353,7 +353,7 @@
                                                             Tren Capaian RS - {{ $row['judul'] }}
                                                         </p>
                                                     </div>
-                                                    <div class="h-[280px] w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 rounded-xl p-4 shadow-sm">
+                                                    <div class="h-[280px] w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 rounded-xl p-4 ">
                                                         <canvas x-ref="canvas"></canvas>
                                                     </div>
                                                 </div>

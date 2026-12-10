@@ -92,10 +92,11 @@ class AtlPdsaWriteGuardTest extends TestCase
 
     private function fillAtl(array $arguments, array $submitted): void
     {
-        Livewire::test(LaporanUnit::class)
-            ->mountAction('fillAtl', $arguments)
-            ->setActionData($submitted)
-            ->callMountedAction();
+        $page = Livewire::test(LaporanUnit::class)->mountAction('fillAtl', $arguments);
+        foreach ($submitted as $field => $value) {
+            $page->set("mountedActions.0.data.{$field}", $value);
+        }
+        $page->callMountedAction();
     }
 
     private function atlPayload(IndicatorUnitMapping $mapping, int $month = 8, int $year = 2026): array

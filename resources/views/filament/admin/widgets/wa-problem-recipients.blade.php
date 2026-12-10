@@ -20,7 +20,7 @@
                     @foreach ($rows as $r)
                         @php($guidance = app(\App\Services\Wa\WaFailureGuidanceService::class)->guidance($r->error_message))
                         <tr>
-                            <td class="py-2 pr-4">{{ $r->recipient_name ?? '—' }}</td>
+                            <td class="py-2 pr-4">{{ $r->recipient_name ?? '-' }}</td>
                             <td class="py-2 pr-4 font-mono text-xs">{{ $r->recipient_phone }}</td>
                             <td class="py-2 pr-4">
                                 <div class="font-medium text-gray-800 dark:text-gray-100">{{ $guidance['message'] }}</div>

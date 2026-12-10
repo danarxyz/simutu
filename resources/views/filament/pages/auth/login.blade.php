@@ -1,6 +1,6 @@
 <div class="min-h-screen flex items-center justify-center relative overflow-hidden bg-gray-950">
     <script>
-        document.title = 'Login — SIMUTU';
+        document.title = 'Login - SIMUTU';
     </script>
     {{-- BACKGROUND IMAGE WITH OVERLAY --}}
     <div class="absolute inset-0 z-0 bg-gray-900">

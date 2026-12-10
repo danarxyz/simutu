@@ -86,7 +86,7 @@
                                     @endif
                                     <p class="text-xs font-medium text-gray-700 truncate">{{ $sig->label_jabatan }}</p>
                                 </div>
-                                <p class="text-xs text-gray-500 truncate ml-5">{{ $sig->user?->name ?? '—' }}</p>
+                                <p class="text-xs text-gray-500 truncate ml-5">{{ $sig->user?->name ?? '-' }}</p>
                                 @if($sig->signed_at)
                                     <p class="text-xs text-green-600 ml-5 mt-0.5">{{ $sig->signed_at->translatedFormat('d M Y, H:i') }}</p>
                                 @endif
@@ -200,7 +200,7 @@
                 <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
                     <div>
                         <p class="text-xs text-gray-400 uppercase tracking-wide mb-1">Penanda Tangan</p>
-                        <p class="text-sm font-medium text-gray-800">{{ $signer?->name ?? '—' }}</p>
+                        <p class="text-sm font-medium text-gray-800">{{ $signer?->name ?? '-' }}</p>
                         <p class="text-xs text-gray-500">{{ $slot->label_jabatan }}</p>
                     </div>
                     <div class="shrink-0 bg-gray-50 rounded-xl border border-gray-200 p-2 min-w-[72px] min-h-[48px] flex items-center justify-center">

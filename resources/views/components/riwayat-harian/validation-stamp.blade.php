@@ -12,7 +12,7 @@
             border-[3px] border-double border-emerald-600 dark:border-emerald-500
             rounded-md px-3 py-1.5 opacity-80
             bg-white/70 dark:bg-gray-900/70
-            shadow-sm shadow-emerald-200 dark:shadow-emerald-900/30">
+            shadow-emerald-200 dark:shadow-emerald-900/30">
     <p class="text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400 leading-none">
         ✓ VALID
     </p>

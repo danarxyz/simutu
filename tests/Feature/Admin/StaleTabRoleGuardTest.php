@@ -243,7 +243,11 @@ class StaleTabRoleGuardTest extends TestCase
         $this->actingAs($pj);
         Filament::setCurrentPanel('unit');
 
-        Livewire::test(ListAtlRecords::class)->callTableAction('edit', $atl, $this->atlData());
+        $page = Livewire::test(ListAtlRecords::class)->mountTableAction('edit', $atl);
+        foreach ($this->atlData() as $field => $value) {
+            $page->set("mountedActions.0.data.{$field}", $value);
+        }
+        $page->callMountedTableAction();
 
         $this->assertSame('Tenaga kurang.', AtlRecord::withoutGlobalScopes()->find($atl->id)->root_cause);
     }

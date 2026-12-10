@@ -20,15 +20,15 @@
     <div class="flex gap-1">
         <button type="button" @click="wrapWa('*')"
                 aria-label="Tebalkan teks"
-                x-tooltip="'Tebal — *teks*'"
+                x-tooltip="'Tebal: *teks*'"
                 class="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-200 text-gray-600 font-bold text-sm transition">B</button>
         <button type="button" @click="wrapWa('_')"
                 aria-label="Miringkan teks"
-                x-tooltip="'Miring — _teks_'"
+                x-tooltip="'Miring: _teks_'"
                 class="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-200 text-gray-500 italic text-sm transition">I</button>
         <button type="button" @click="wrapWa('~')"
                 aria-label="Coret teks"
-                x-tooltip="'Coret — ~teks~'"
+                x-tooltip="'Coret: ~teks~'"
                 class="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-200 text-gray-500 text-sm transition line-through">S</button>
     </div>
     <span x-tooltip="'Blok teks dulu, lalu klik tombol format'"

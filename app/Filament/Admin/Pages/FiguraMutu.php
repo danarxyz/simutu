@@ -62,7 +62,7 @@ class FiguraMutu extends Page implements HasForms
 
     public static function canManageAppearance(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return auth()->user()?->fresh()?->hasRole('admin') ?? false;
     }
 
     public function mount(): void

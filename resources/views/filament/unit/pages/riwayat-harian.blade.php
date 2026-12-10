@@ -38,7 +38,7 @@
 
             {{-- ── Review Progress Card (Phase 3 & 4) ──────────────────────── --}}
             @if(!empty($reviewSummary))
-                <div class="rounded-xl border bg-white dark:bg-gray-900 dark:border-white/10 border-gray-200 px-5 py-4 shadow-sm">
+                <div class="rounded-xl border bg-white dark:bg-gray-900 dark:border-white/10 border-gray-200 px-5 py-4 ">
                     <div class="flex items-center justify-between flex-wrap gap-4">
                         <div>
                             @if($reviewSummary['all_reviewed'])
@@ -118,7 +118,7 @@
                             border-[3px] border-double border-danger-600 dark:border-danger-500
                             rounded-md px-3 py-1.5 opacity-80
                             bg-white/70 dark:bg-gray-900/70
-                            shadow-sm shadow-danger-200 dark:shadow-danger-900/30">
+                            shadow-danger-200 dark:shadow-danger-900/30">
                     <p class="text-[11px] font-black uppercase tracking-[0.18em] text-danger-700 dark:text-danger-400 leading-none">
                         ✗ REVISI
                     </p>
@@ -132,7 +132,7 @@
 
     {{-- ── Loading ───────────────────────────────────────────────────────── --}}
     <div wire:loading wire:target="prevMonth,nextMonth,loadMatrix"
-         class="rounded-xl border border-gray-200 bg-white dark:bg-gray-900 dark:border-white/10 p-8 text-center text-sm text-gray-400 animate-pulse shadow-sm">
+         class="rounded-xl border border-gray-200 bg-white dark:bg-gray-900 dark:border-white/10 p-8 text-center text-sm text-gray-400 animate-pulse ">
         Memuat data...
     </div>
 

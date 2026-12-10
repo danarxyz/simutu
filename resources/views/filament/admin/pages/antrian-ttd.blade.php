@@ -34,7 +34,7 @@
                             <p class="text-sm font-semibold text-gray-900 dark:text-white">{{ $typeLabel($export->type) }}</p>
                             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $export->getPeriodeLabel() }}</p>
                             <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
-                                Diekspor oleh {{ $export->user?->name ?? '—' }}
+                                Diekspor oleh {{ $export->user?->name ?? '-' }}
                                 · {{ $export->created_at->translatedFormat('d M Y, H:i') }}
                             </p>
                         </div>
@@ -48,7 +48,7 @@
                             <div class="flex items-center justify-between gap-4 px-4 py-3 bg-gray-50 dark:bg-white/5">
                                 <div class="min-w-0">
                                     <p class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ $sig->label_jabatan }}</p>
-                                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $sig->user?->name ?? '—' }}</p>
+                                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $sig->user?->name ?? '-' }}</p>
                                 </div>
                                 <div class="shrink-0 flex items-center gap-2">
                                     @if($sig->user?->phone_number)

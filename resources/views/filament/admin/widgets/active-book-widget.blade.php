@@ -1,6 +1,6 @@
 <x-filament-widgets::widget>
     @if ($book)
-        <div class="overflow-hidden rounded-xl border-l-4 border-l-success-500 bg-white ring-1 ring-gray-950/5">
+        <div class="overflow-hidden rounded-xl bg-white ring-1 ring-gray-950/5">
             <div class="flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:justify-between">
 
                 {{-- Info utama --}}

@@ -119,7 +119,7 @@
                                 <div class="flex items-center justify-between gap-4 px-4 py-3 bg-gray-50 dark:bg-white/5">
                                     <div class="min-w-0">
                                         <p class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ $sig->label_jabatan }}</p>
-                                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $sig->user?->name ?? '—' }}</p>
+                                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $sig->user?->name ?? '-' }}</p>
                                     </div>
                                     @if($sig->user?->phone_number)
                                         <a href="{{ $waUrl($sig->user->phone_number, $sig->user->name, $export) }}"

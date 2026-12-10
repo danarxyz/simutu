@@ -388,10 +388,12 @@ class AdminActionRoleGuardTest extends TestCase
 
         Livewire::actingAs($this->admin)
             ->test(AdminFiguraMutu::class)
-            ->callAction('aturLayout', [
+            ->mountAction('aturLayout')
+            ->set('mountedActions.0.data', [
                 'content_x' => 10, 'content_y' => 12, 'content_width' => 100,
                 'content_height' => 120, 'content_scale' => 90,
             ])
+            ->call('callMountedAction')
             ->callAction('removeBg');
 
         $this->assertSame('10', (string) Setting::get(SettingKey::FiguraMutuContentX));

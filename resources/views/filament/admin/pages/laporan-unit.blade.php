@@ -152,7 +152,7 @@
                                                 </div>
                                             @elseif($capaian && ($capaian['has_inputs'] ?? false))
                                                 <div class="flex flex-col items-center cursor-help" title="Data telah diisi oleh unit kerja, tetapi tidak ada pasien/kegiatan (0/0)">
-                                                    <span class="text-sm font-medium text-gray-400 dark:text-gray-500">{{ $capaian['capaian_label'] ?? '—' }}</span>
+                                                    <span class="text-sm font-medium text-gray-400 dark:text-gray-500">{{ $capaian['capaian_label'] ?? '-' }}</span>
                                                     <span class="text-[10px] text-gray-400 dark:text-gray-500 leading-none">0/0</span>
                                                 </div>
                                             @else
@@ -178,7 +178,7 @@
                                                 </span>
                                             </div>
                                         @else
-                                            <span class="text-gray-300 dark:text-gray-700 text-sm">—</span>
+                                            <span class="text-gray-300 dark:text-gray-700 text-sm">-</span>
                                         @endif
                                     </td>
 
@@ -401,7 +401,7 @@
                                                         Tren Capaian Indikator
                                                     </p>
                                                 </div>
-                                                <div class="h-[280px] w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 rounded-xl p-4 shadow-sm">
+                                                <div class="h-[280px] w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 rounded-xl p-4 ">
                                                     <canvas x-ref="canvas"></canvas>
                                                 </div>
                                             </div>

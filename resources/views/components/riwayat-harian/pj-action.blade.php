@@ -55,7 +55,7 @@
             x-on:click="pending = true; $wire.mountAction('validateIndicator', { mapping_id: {{ $mid }} }).finally(() => pending = false)"
             :disabled="pending"
             :class="pending ? 'opacity-60 cursor-wait' : 'hover:bg-success-50 dark:hover:bg-success-500/10'"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-white/5 border border-success-300 dark:border-success-500/40 px-2.5 py-1.5 text-xs font-semibold text-success-700 dark:text-success-400 shadow-sm transition">
+            class="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-white/5 border border-success-300 dark:border-success-500/40 px-2.5 py-1.5 text-xs font-semibold text-success-700 dark:text-success-400 transition">
             <x-heroicon-s-check-circle x-show="!pending" class="w-3.5 h-3.5 shrink-0" />
             <svg x-show="pending" class="w-3.5 h-3.5 shrink-0 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 22 6.477 22 12h-4z"/></svg>
             <span x-text="pending ? 'Memuat...' : 'Valid'"></span>
@@ -66,7 +66,7 @@
             x-on:click="pending = true; $wire.mountAction('validateIndicator', { mapping_id: {{ $mid }} }).finally(() => pending = false)"
             :disabled="pending"
             :class="pending ? 'opacity-60 cursor-wait' : 'hover:bg-danger-50 dark:hover:bg-danger-500/10'"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-white/5 border border-danger-300 dark:border-danger-500/40 px-2.5 py-1.5 text-xs font-semibold text-danger-700 dark:text-danger-400 shadow-sm transition">
+            class="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-white/5 border border-danger-300 dark:border-danger-500/40 px-2.5 py-1.5 text-xs font-semibold text-danger-700 dark:text-danger-400 transition">
             <x-heroicon-s-x-circle x-show="!pending" class="w-3.5 h-3.5 shrink-0" />
             <svg x-show="pending" class="w-3.5 h-3.5 shrink-0 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 22 6.477 22 12h-4z"/></svg>
             <span x-text="pending ? 'Memuat...' : 'Tidak Valid'"></span>
@@ -77,7 +77,7 @@
             x-on:click="pending = true; $wire.mountAction('validateIndicator', { mapping_id: {{ $mid }} }).finally(() => pending = false)"
             :disabled="pending"
             :class="pending ? 'opacity-60 cursor-wait' : 'hover:bg-gray-50 dark:hover:bg-white/10'"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 px-2.5 py-1.5 text-xs font-semibold text-gray-600 dark:text-gray-400 transition shadow-sm">
+            class="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 px-2.5 py-1.5 text-xs font-semibold text-gray-600 dark:text-gray-400 transition ">
             <x-heroicon-o-clipboard-document-check x-show="!pending" class="w-3.5 h-3.5 shrink-0" />
             <svg x-show="pending" class="w-3.5 h-3.5 shrink-0 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 22 6.477 22 12h-4z"/></svg>
             <span x-text="pending ? 'Memuat...' : 'Validasi'"></span>

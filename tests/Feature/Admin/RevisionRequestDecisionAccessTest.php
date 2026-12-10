@@ -172,7 +172,10 @@ class RevisionRequestDecisionAccessTest extends TestCase
 
         $this->openPage($this->makeUser(['admin'], $superadmin), $request)
             ->assertActionVisible('approve')
-            ->callAction('approve', ['open_until' => now()->addDays(2)->toDateTimeString(), 'admin_note' => 'silakan'])
+            ->mountAction('approve')
+            ->set('mountedActions.0.data.open_until', now()->addDays(2)->toDateTimeString())
+            ->set('mountedActions.0.data.admin_note', 'silakan')
+            ->callMountedAction()
             ->assertHasNoActionErrors();
 
         $this->assertSame(RevisionStatus::Approved, $request->fresh()->status);
@@ -185,7 +188,9 @@ class RevisionRequestDecisionAccessTest extends TestCase
         [$request] = $this->makeRequest(RevisionStatus::Pending);
 
         $this->openPage($this->makeUser(['admin'], $superadmin), $request)
-            ->callAction('reject', ['admin_note' => 'tidak perlu'])
+            ->mountAction('reject')
+            ->set('mountedActions.0.data.admin_note', 'tidak perlu')
+            ->callMountedAction()
             ->assertHasNoActionErrors();
 
         $this->assertSame(RevisionStatus::Rejected, $request->fresh()->status);
@@ -197,7 +202,9 @@ class RevisionRequestDecisionAccessTest extends TestCase
         [$request, $period] = $this->makeRequest(RevisionStatus::Approved);
 
         $this->openPage($this->makeUser(['admin'], $superadmin), $request)
-            ->callAction('force_lock', ['lock_reason' => 'selesai'])
+            ->mountAction('force_lock')
+            ->set('mountedActions.0.data.lock_reason', 'selesai')
+            ->callMountedAction()
             ->assertHasNoActionErrors();
 
         $this->assertFalse((bool) $period->fresh()->is_open);

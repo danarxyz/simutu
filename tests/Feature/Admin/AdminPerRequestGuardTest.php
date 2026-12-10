@@ -109,7 +109,9 @@ class AdminPerRequestGuardTest extends TestCase
         $target->assignRole('pengisi_data_unit');
 
         Livewire::test(EditUser::class, ['record' => $target->getRouteKey()])
-            ->callAction('deactivate', ['reason' => 'Pindah tugas']);
+            ->mountAction('deactivate')
+            ->set('mountedActions.0.data.reason', 'Pindah tugas')
+            ->call('callMountedAction');
 
         $this->assertFalse($target->fresh()->is_active);
     }
@@ -397,8 +399,7 @@ class AdminPerRequestGuardTest extends TestCase
 
         Livewire::test(ExportHistory::class)
             ->mountTableAction('assignSigners', $export)
-            ->assertSuccessful()
-            ->setTableActionData([
+            ->set('mountedActions.0.data', [
                 'user_verifikasi' => $signer->id,
                 'jabatan_verifikasi' => 'Ka. Komite Mutu',
                 'jabatan_mengetahui' => 'Kabid Yanmed',

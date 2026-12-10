@@ -11,7 +11,7 @@
             <x-filament::dropdown placement="bottom-start" teleport width="full">
                 <x-slot name="trigger">
                     {{-- Trigger designed to look EXACTLY like a Filament Select Field --}}
-                    <div class="fi-input-wrp flex rounded-lg shadow-sm ring-1 ring-inset ring-gray-300 focus-within:ring-2 focus-within:ring-primary-600 bg-white dark:bg-white/5 transition duration-75">
+                    <div class="fi-input-wrp flex rounded-lg ring-1 ring-inset ring-gray-300 focus-within:ring-2 focus-within:ring-primary-600 bg-white dark:bg-white/5 transition duration-75">
                         <div class="flex-1 min-w-0">
                             <button type="button" class="flex w-full items-center justify-between px-3 py-2 text-sm text-gray-900 dark:text-white">
                                 <span class="truncate font-medium">
@@ -191,7 +191,7 @@
                 let _dx = $event.changedTouches[0].clientX - _startX;
                 if (Math.abs(_dx) > 55) { _dx < 0 ? $wire.nextMonth() : $wire.prevMonth(); }
             "
-            class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+            class="bg-white rounded-xl border border-gray-200 overflow-hidden ">
             {{-- Header: nav + label + status badge --}}
             <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white">
                 <button wire:click="prevMonth"
@@ -283,7 +283,7 @@
         </div>{{-- end swipe wrapper --}}
 
         @if($currentPeriodValidationStatus === 'approved')
-            <div class="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs shadow-xs dark:border-emerald-400/20 dark:bg-emerald-500/5">
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs dark:border-emerald-400/20 dark:bg-emerald-500/5">
                 <div class="flex min-w-0 items-center gap-2.5 text-emerald-800 dark:text-emerald-300">
                     <x-heroicon-s-check-circle class="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     <span class="min-w-0 truncate font-semibold">Sudah valid</span>
@@ -345,7 +345,7 @@
         @endif
 
         @if($isPastMonth && $currentPeriodId && $validStatus !== 'approved')
-            <div class="rounded-lg border {{ $progressDone ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-gray-50' }} px-3 py-2.5 shadow-xs">
+            <div class="rounded-lg border {{ $progressDone ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-gray-50' }} px-3 py-2.5 ">
                 <div class="flex items-center justify-between gap-3">
                     <p class="min-w-0 truncate text-xs font-semibold {{ $progressDone ? 'text-emerald-800' : 'text-gray-700' }}">
                         {{ $monthLabel }}: {{ $filledDays }} / {{ $totalDays }} hari lengkap untuk diajukan
@@ -513,11 +513,11 @@
             {{-- Filter tabs --}}
             <div x-data="{ filter: 'semua' }" class="space-y-3">
                 <div class="flex gap-1.5 bg-gray-100 rounded-xl p-1">
-                    <button @click="filter = 'semua'" :class="filter === 'semua' ? 'bg-white shadow-sm text-gray-800 font-semibold' : 'text-gray-500'"
+                    <button @click="filter = 'semua'" :class="filter === 'semua' ? 'bg-white text-gray-800 font-semibold' : 'text-gray-500'"
                         class="flex-1 text-xs py-2 px-3 rounded-lg transition">Semua</button>
-                    <button @click="filter = 'belum'" :class="filter === 'belum' ? 'bg-white shadow-sm text-gray-800 font-semibold' : 'text-gray-500'"
+                    <button @click="filter = 'belum'" :class="filter === 'belum' ? 'bg-white text-gray-800 font-semibold' : 'text-gray-500'"
                         class="flex-1 text-xs py-2 px-3 rounded-lg transition">Belum Diisi</button>
-                    <button @click="filter = 'sudah'" :class="filter === 'sudah' ? 'bg-white shadow-sm text-gray-800 font-semibold' : 'text-gray-500'"
+                    <button @click="filter = 'sudah'" :class="filter === 'sudah' ? 'bg-white text-gray-800 font-semibold' : 'text-gray-500'"
                         class="flex-1 text-xs py-2 px-3 rounded-lg transition">Sudah Diisi</button>
                 </div>
 
@@ -527,8 +527,8 @@
                     $hasEntry    = $isAbsolute ? $input['n'] !== '' : ($input['n'] !== '' || $input['d'] !== '');
                     $isNoPatient = ! $isAbsolute && ($input['no_patient'] ?? false);
                     $capaianFmt  = $input['capaian'] !== null
-                        ? ($input['capaian_label'] ?? '—')
-                        : ($isNoPatient ? '0 / 0' : '—');
+                        ? ($input['capaian_label'] ?? '-')
+                        : ($isNoPatient ? '0 / 0' : '-');
                     $targetFmt  = ($input['target_label'] ?? '-') !== '-' ? $input['target_label'] : null;
                     $filledAttr = ($hasEntry || $isNoPatient) ? 'true' : 'false';
                     $statusLabel = match (true) {
@@ -546,7 +546,7 @@
                     x-show="filter === 'semua' || (filter === 'sudah' && {{ $filledAttr }}) || (filter === 'belum' && !{{ $filledAttr }})"
                     x-cloak
                     @if($currentPeriodOpen) wire:click="selectMapping({{ $mappingId }})" @else disabled @endif
-                    class="w-full text-left bg-white rounded-xl border border-gray-200 px-4 py-3 transition shadow-sm {{ $currentPeriodOpen ? 'hover:border-primary-200 hover:bg-gray-50' : 'opacity-60 cursor-not-allowed' }}">
+                    class="w-full text-left bg-white rounded-xl border border-gray-200 px-4 py-3 transition {{ $currentPeriodOpen ? 'hover:border-primary-200 hover:bg-gray-50' : 'opacity-60 cursor-not-allowed' }}">
                     <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0 flex-1">
                             <div class="mb-1 flex items-center gap-2">
@@ -641,12 +641,12 @@
 
             {{-- Capaian card — PHP static, tampil setelah save --}}
             @if ($capaianFmt || $targetFmt)
-                <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+                <div class="bg-white rounded-xl border border-gray-200 p-4 ">
                     <p class="text-xs text-gray-400 uppercase tracking-wide mb-2">Capaian Hari Ini</p>
                     <div class="flex items-end justify-between gap-3">
                         <div>
                             <span class="text-2xl font-bold {{ $input['status'] === 'Tercapai' ? 'text-emerald-600' : ($input['status'] === 'Tidak Tercapai' ? 'text-red-600' : 'text-gray-400') }}">
-                                {{ $capaianFmt ?? '—' }}
+                                {{ $capaianFmt ?? '-' }}
                             </span>
                             @if ($targetFmt)
                                 <span class="ml-2 text-xs text-gray-400">Target {{ $targetFmt }}</span>
@@ -672,7 +672,7 @@
                 role="switch"
                 aria-checked="{{ $isNoPatient ? 'true' : 'false' }}"
                 aria-label="Tandai tidak ada pasien untuk hari ini"
-                class="w-full flex items-center justify-between gap-4 px-5 py-4 rounded-2xl border-2 transition text-left shadow-sm disabled:opacity-60
+                class="w-full flex items-center justify-between gap-4 px-5 py-4 rounded-2xl border-2 transition text-left disabled:opacity-60
                     {{ $isNoPatient ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white hover:border-amber-200 hover:bg-amber-50' }}">
                 <div>
                     <p class="text-sm font-semibold {{ $isNoPatient ? 'text-amber-800' : 'text-gray-700' }}">Tidak Ada Pasien Hari Ini</p>
@@ -695,7 +695,7 @@
                  diisi, supaya definisi dan kriteria tidak ditafsirkan berbeda antar unit. --}}
             @php $profil = $this->profilIndikator; @endphp
             @if ($profil)
-                <div x-data="{ open: false }" class="bg-white rounded-xl border border-gray-200 shadow-sm">
+                <div x-data="{ open: false }" class="bg-white rounded-xl border border-gray-200 ">
                     <button type="button" x-on:click="open = ! open" :aria-expanded="open"
                         class="flex w-full items-center justify-between gap-3 p-4 text-left">
                         <span class="text-sm font-semibold text-gray-700">Profil Indikator</span>
@@ -723,38 +723,57 @@
 
             {{-- N/D + notes --}}
             @if (! $isNoPatient)
-                <div class="bg-white rounded-xl border border-gray-200 p-4 space-y-3 shadow-sm">
+                <div class="bg-white rounded-xl border border-gray-200 p-4 space-y-3 ">
                     <div class="grid {{ $isAbsolute ? 'grid-cols-1' : 'grid-cols-2' }} gap-4">
                         <div>
-                            <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">{{ $isAbsolute ? 'Jumlah' . ($input['satuan_suffix'] ?? '') : 'Pembilang (N = Numerator)' }}</label>
+                            <div class="mb-2 flex items-center gap-1.5">
+                                <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600">{{ $isAbsolute ? 'Jumlah' . ($input['satuan_suffix'] ?? '') : 'Pembilang (N = Numerator)' }}</label>
+                                @if ($isAbsolute)
+                                <button type="button" data-input-hint="jumlah" aria-label="Penjelasan jumlah"
+                                    x-tooltip="{ content: @js('Dihitung sebagai jumlah, bukan persentase. Isi 0 bila tidak ada kejadian.'), theme: $store.theme }"
+                                    class="inline-flex size-5 items-center justify-center rounded-full text-gray-400 hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600">
+                                    @svg('heroicon-o-information-circle', 'size-4', ['aria-hidden' => 'true'])
+                                </button>
+                                @else
+                                <button type="button" data-input-hint="pembilang" aria-label="Penjelasan pembilang"
+                                    x-tooltip="{ content: @js('Jumlah yang memenuhi standar. Tidak boleh lebih besar dari penyebut.'), theme: $store.theme }"
+                                    class="inline-flex size-5 items-center justify-center rounded-full text-gray-400 hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600">
+                                    @svg('heroicon-o-information-circle', 'size-4', ['aria-hidden' => 'true'])
+                                </button>
+                                @endif
+                            </div>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 id="input-n-{{ $selectedMappingId }}"
                                 wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.n"
                                 data-draft-field="n_{{ $selectedMappingId }}"
                                 @if($input['error'] ?? '') aria-invalid="true" aria-describedby="input-error-{{ $selectedMappingId }}" @endif
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
-                                class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-4 focus:ring-primary-100 transition shadow-sm
+                                class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-0 focus:outline-2 focus:outline-offset-2 focus:outline-primary-500 transition
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
-                                placeholder="—">
+                                placeholder="-">
                         </div>
                         @unless ($isAbsolute)
                         <div>
-                            <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Penyebut (D = Denumerator)</label>
+                            <div class="mb-2 flex items-center gap-1.5">
+                                <label for="input-d-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600">Penyebut (D = Denumerator)</label>
+                                <button type="button" data-input-hint="penyebut" aria-label="Penjelasan penyebut"
+                                    x-tooltip="{ content: @js('Jumlah seluruh pasien yang relevan. Capaian dihitung otomatis.'), theme: $store.theme }"
+                                    class="inline-flex size-5 items-center justify-center rounded-full text-gray-400 hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600">
+                                    @svg('heroicon-o-information-circle', 'size-4', ['aria-hidden' => 'true'])
+                                </button>
+                            </div>
                             <input type="number" min="0" step="any" inputmode="decimal"
                                 id="input-d-{{ $selectedMappingId }}"
                                 wire:model.live.debounce.500ms="inputs.{{ $selectedMappingId }}.d"
                                 data-draft-field="d_{{ $selectedMappingId }}"
                                 @if($input['error'] ?? '') aria-invalid="true" aria-describedby="input-error-{{ $selectedMappingId }}" @endif
                                 onwheel="this.blur()" onkeydown="return !['e','E','+','-'].includes(event.key)"
-                                class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-4 focus:ring-primary-100 transition shadow-sm
+                                class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-0 focus:outline-2 focus:outline-offset-2 focus:outline-primary-500 transition
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
-                                placeholder="—">
+                                placeholder="-">
                         </div>
                         @endunless
                     </div>
-                    @if ($isAbsolute)
-                        <p class="text-xs text-gray-400">Indikator ini dihitung sebagai jumlah, bukan persentase. Isi 0 bila tidak ada kejadian.</p>
-                    @endif
                     @if ($input['error'] ?? '')
                         <div id="input-error-{{ $selectedMappingId }}" role="alert" class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-1">
                             <p class="text-xs text-red-700 font-semibold flex items-center gap-1">
@@ -775,7 +794,7 @@
                     <div>
                         <label for="input-notes-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600 mb-2">Catatan (opsional)</label>
                         <textarea id="input-notes-{{ $selectedMappingId }}" wire:model="inputs.{{ $selectedMappingId }}.notes" rows="2"
-                            class="w-full rounded-xl border-2 border-gray-200 p-4 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-100 transition shadow-sm"
+                            class="w-full rounded-xl border-2 border-gray-200 p-4 text-sm focus:border-primary-500 focus:ring-0 focus:outline-2 focus:outline-offset-2 focus:outline-primary-500 transition "
                             placeholder="Tambahkan keterangan jika diperlukan..."></textarea>
                     </div>
                 </div>
@@ -786,7 +805,7 @@
                 wire:loading.attr="disabled"
                 wire:target="requestConfirm"
                 @disabled(! $canSubmit)
-                class="w-full bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-xl py-3 text-sm transition shadow-md">
+                class="w-full bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-xl py-3 text-sm transition ">
                 <span wire:loading.remove wire:target="requestConfirm">
                     {{ $isNoPatient ? 'Simpan, Tidak Ada Pasien' : 'Simpan Data' }}
                 </span>
@@ -907,7 +926,7 @@
 
                     {{-- Notes --}}
                     @if (!empty($pi['notes']))
-                        <p class="text-xs text-gray-500 italic border-l-2 border-gray-200 pl-3">"{{ $pi['notes'] }}"</p>
+                        <p class="text-xs text-gray-500 italic">"{{ $pi['notes'] }}"</p>
                     @endif
                 </div>
 
@@ -932,7 +951,7 @@
                             wire:loading.attr="disabled"
                             wire:target="saveOne"
                             style="grid-column: 1 / -1;"
-                            class="col-span-2 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition shadow-sm">
+                            class="col-span-2 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition ">
                             <span wire:loading.remove wire:target="saveOne">
                                 <span class="block">Simpan & Lanjut</span>
                                 @if($nextJudul)
@@ -999,7 +1018,7 @@
                         x-on:click="open = false; $wire.call('submitValidation')"
                         wire:loading.attr="disabled"
                         wire:target="submitValidation"
-                        class="rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition shadow-sm">
+                        class="rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition ">
                         <span wire:loading.remove wire:target="submitValidation">
                             {{ $validStatus === 'rejected' ? 'Ajukan Ulang Validasi' : 'Ajukan Validasi' }}
                         </span>
