@@ -104,11 +104,11 @@ class ExportPdsaPdfJob implements ShouldQueue
 
         Notification::make()
             ->title('Export PDF PDSA Selesai')
-            ->body('File dokumen PDSA siap diunduh di Export History.')
+            ->body('File dokumen PDSA siap diunduh di Riwayat Ekspor.')
             ->success()
             ->actions([
                 NotificationAction::make('lihat')
-                    ->label('Buka Export History')
+                    ->label('Buka Riwayat Ekspor')
                     ->url(url('/unit/export-history')),
             ])
             ->sendToDatabase($user);
@@ -129,7 +129,7 @@ class ExportPdsaPdfJob implements ShouldQueue
             ->danger()
             ->actions([
                 NotificationAction::make('lihat')
-                    ->label('Buka Export History')
+                    ->label('Buka Riwayat Ekspor')
                     ->url(url('/unit/export-history')),
             ])
             ->sendToDatabase($user);

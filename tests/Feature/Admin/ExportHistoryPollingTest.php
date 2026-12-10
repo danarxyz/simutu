@@ -33,6 +33,11 @@ class ExportHistoryPollingTest extends TestCase
         $this->actingAs($this->admin);
     }
 
+    public function test_judul_halaman_berbahasa_indonesia(): void
+    {
+        $this->assertSame('Riwayat Ekspor', (new ExportHistory)->getTitle());
+    }
+
     public function test_tanpa_export_diproses_halaman_tidak_polling(): void
     {
         Export::factory()->create(['user_id' => $this->admin->id, 'status' => ExportStatus::Ready]);

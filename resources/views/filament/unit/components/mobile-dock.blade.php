@@ -38,7 +38,10 @@
 
 @if(count($dockItems) >= 2)
     <style>@media (max-width: 767px) { .fi-main { padding-bottom: 6.5rem; } }</style>
+    {{-- Disembunyikan selama menu samping terbuka: dock (z-30) menutupi bagian bawah menu. --}}
     <nav aria-label="Navigasi utama ponsel"
+         x-data
+         x-show="! $store.sidebar.isOpen"
          class="fixed inset-x-3 bottom-3 z-30 flex h-16 items-center justify-around rounded-[1.75rem] border border-gray-200 bg-white px-2 md:hidden"
          style="padding-bottom: env(safe-area-inset-bottom)">
         @foreach($dockItems as $item)

@@ -91,7 +91,7 @@ class CleanupExpiredExportsJob implements ShouldQueue
                         ->danger()
                         ->actions([
                             NotificationAction::make('lihat')
-                                ->label('Buka Export History')
+                                ->label('Buka Riwayat Ekspor')
                                 ->url(url($panelPath)),
                         ])
                         ->sendToDatabase($user);

@@ -20,6 +20,9 @@ class AntrianTtd extends Page
 
     protected static ?string $navigationLabel = 'Antrian TTD';
 
+    // Tanpa ini Filament menurunkan judul dari nama kelas dan menulis "Antrian Ttd".
+    protected static ?string $title = 'Antrian TTD';
+
     protected static \UnitEnum|string|null $navigationGroup = 'Ekspor & TTD';
 
     protected static ?int $navigationSort = 2;

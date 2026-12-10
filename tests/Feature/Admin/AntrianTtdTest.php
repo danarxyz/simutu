@@ -69,6 +69,12 @@ class AntrianTtdTest extends TestCase
         Livewire::test(AntrianTtd::class)->assertSuccessful();
     }
 
+    public function test_judul_halaman_memakai_singkatan_ttd(): void
+    {
+        $this->actingAs($this->admin);
+        $this->assertSame('Antrian TTD', (new AntrianTtd)->getTitle());
+    }
+
     public function test_admin_melihat_semua_slot_pending(): void
     {
         $userA = User::factory()->create();

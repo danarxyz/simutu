@@ -101,11 +101,11 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
 
         Notification::make()
             ->title('Export PDF Selesai')
-            ->body('File laporan PDF siap diunduh di Export History.')
+            ->body('File laporan PDF siap diunduh di Riwayat Ekspor.')
             ->success()
             ->actions([
                 NotificationAction::make('lihat')
-                    ->label('Buka Export History')
+                    ->label('Buka Riwayat Ekspor')
                     ->url(url($panelPath)),
             ])
             ->sendToDatabase($user);
@@ -266,7 +266,7 @@ class ExportLaporanPdfJob implements PreparesForDispatch, ShouldQueue
                 ->danger()
                 ->actions([
                     NotificationAction::make('lihat')
-                        ->label('Buka Export History')
+                        ->label('Buka Riwayat Ekspor')
                         ->url(url($panelPath)),
                 ])
                 ->sendToDatabase($user);

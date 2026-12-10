@@ -125,11 +125,11 @@ class ExportKamusPdfJob implements ShouldQueue
     {
         Notification::make()
             ->title('Kamus PDF Selesai')
-            ->body('File Kamus Profil Mutu siap diunduh di Export History.')
+            ->body('File Kamus Profil Mutu siap diunduh di Riwayat Ekspor.')
             ->success()
             ->actions([
                 NotificationAction::make('lihat')
-                    ->label('Buka Export History')
+                    ->label('Buka Riwayat Ekspor')
                     ->url(url('/admin/export-history')),
             ])
             ->sendToDatabase($user);
