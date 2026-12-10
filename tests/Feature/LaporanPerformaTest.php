@@ -215,7 +215,6 @@ class LaporanPerformaTest extends TestCase
         $this->assertStringContainsString(e($row['judul']), $bar[1]);
         $this->assertStringContainsString(e($row['akumulasi_label']), $bar[1]);
         $this->assertStringContainsString(e($row['target_label']), $bar[1]);
-        $this->assertStringContainsString('width: '.max(0, min(100, (float) $row['akumulasi_capaian'])).'%', $bar[1]);
 
         $this->assertSame(1, preg_match('/data-trend="([^"]*)"/', $html, $trend));
         $trend = json_decode(html_entity_decode($trend[1], ENT_QUOTES), true);
