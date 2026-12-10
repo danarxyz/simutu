@@ -96,7 +96,25 @@
         </div>
 
         @php
-            $statsAktif   = collect($this->unitStats)->where('status', '!=', 'no_indicator');
+            // Mode "Hari ini": status unit dihitung dari pengisian hari ini saja (hanya tampilan).
+            $modeHari   = $this->isTodayView();
+            $todayFill  = $modeHari ? $this->todayFill : [];
+            $statsBase  = collect($this->unitStats)->map(function ($st) use ($modeHari, $todayFill) {
+                if (! $modeHari || $st['status'] === 'no_indicator') {
+                    return $st;
+                }
+                $fill = $todayFill[$st['unit']->id] ?? ['filled' => 0, 'total' => $st['total_mappings']];
+                $st['today_filled'] = $fill['filled'];
+                $st['today_total']  = $fill['total'];
+                $st['status'] = match (true) {
+                    $fill['filled'] === 0               => 'belum',
+                    $fill['filled'] < $fill['total']    => 'sebagian',
+                    default                             => 'lengkap',
+                };
+
+                return $st;
+            });
+            $statsAktif   = $statsBase->where('status', '!=', 'no_indicator');
             $unitBelumIsi = $statsAktif->where('status', 'belum')->count();
             $unitSebagian = $statsAktif->where('status', 'sebagian')->count();
         @endphp
@@ -104,26 +122,70 @@
             <div class="mb-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
                 @svg('heroicon-s-exclamation-triangle', 'mt-0.5 h-5 w-5 shrink-0 text-amber-500', ['aria-hidden' => 'true'])
                 <p class="tabular-nums">
-                    <span class="font-semibold">{{ $unitBelumIsi + $unitSebagian }} dari {{ $statsAktif->count() }} unit belum lengkap bulan ini.</span>
+                    <span class="font-semibold">{{ $unitBelumIsi + $unitSebagian }} dari {{ $statsAktif->count() }} unit belum lengkap {{ $modeHari ? 'hari ini' : 'bulan ini' }}.</span>
                     {{ $unitBelumIsi }} belum mengisi, {{ $unitSebagian }} sebagian.
                 </p>
             </div>
         @endif
+
+        @php
+            $semuaStats   = $statsBase;
+            $filterAktif  = in_array($statusFilter, \App\Livewire\Admin\MonitoringPengisian::STATUS_FILTERS, true) ? $statusFilter : 'semua';
+            $statsTampil  = $filterAktif === 'semua' ? $semuaStats : $semuaStats->where('status', $filterAktif)->values();
+            $cariUnit     = mb_strtolower(trim($unitSearch));
+            if ($cariUnit !== '') {
+                $statsTampil = $statsTampil->filter(fn ($st) => str_contains(mb_strtolower($st['unit']->name), $cariUnit)
+                    || str_contains(mb_strtolower((string) $st['unit']->code), $cariUnit))->values();
+            }
+            $chipFilters  = [
+                'semua'    => ['label' => 'Semua',         'count' => $semuaStats->count()],
+                'belum'    => ['label' => 'Belum mengisi', 'count' => $unitBelumIsi],
+                'sebagian' => ['label' => 'Sebagian',      'count' => $unitSebagian],
+                'lengkap'  => ['label' => 'Lengkap',       'count' => $statsAktif->where('status', 'lengkap')->count()],
+            ];
+        @endphp
+        @if($currentMonth === today()->format('Y-m'))
+            <div class="mb-3 inline-flex gap-1 rounded-xl bg-gray-100 p-1" role="group" aria-label="Rentang waktu">
+                @foreach(['hari' => 'Hari ini', 'bulan' => 'Bulan ini'] as $rangeKey => $rangeLabel)
+                    @php $rangeActive = ($modeHari ? 'hari' : 'bulan') === $rangeKey; @endphp
+                    <button type="button" wire:click="setRange('{{ $rangeKey }}')" aria-pressed="{{ $rangeActive ? 'true' : 'false' }}"
+                            class="inline-flex min-h-9 items-center rounded-lg px-4 text-sm transition {{ $rangeActive ? 'bg-white font-semibold text-gray-950' : 'font-medium text-gray-600 hover:text-gray-900' }}">
+                        {{ $rangeLabel }}
+                    </button>
+                @endforeach
+            </div>
+        @endif
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Filter status unit">
+            @foreach($chipFilters as $chipKey => $chip)
+                <button type="button" wire:click="setStatusFilter('{{ $chipKey }}')" aria-pressed="{{ $filterAktif === $chipKey ? 'true' : 'false' }}"
+                        class="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-sm transition {{ $filterAktif === $chipKey ? 'bg-gray-900 font-semibold text-white' : 'bg-gray-100 font-medium text-gray-700 hover:bg-gray-200' }}">
+                    {{ $chip['label'] }} <span class="tabular-nums">{{ $chip['count'] }}</span>
+                </button>
+            @endforeach
+        </div>
+            <label class="flex h-10 w-full items-center gap-2 rounded-xl bg-gray-100 px-3 focus-within:outline-2 focus-within:outline-primary-500 sm:w-64">
+                @svg('heroicon-m-magnifying-glass', 'h-4 w-4 shrink-0 text-gray-500', ['aria-hidden' => 'true'])
+                <span class="sr-only">Cari unit</span>
+                <input type="search" wire:model.live.debounce.300ms="unitSearch" placeholder="Cari unit"
+                       class="w-full border-0 bg-transparent p-0 text-sm text-gray-900 placeholder:text-gray-500 focus:ring-0">
+            </label>
+        </div>
 
         <div class="overflow-x-auto rounded-2xl border border-gray-200 ">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50">
                     <tr>
                         <th class="sticky left-0 z-10 bg-gray-50 px-4 py-3 text-left font-semibold text-gray-600 shadow-[1px_0_0_0_#e5e7eb]">Unit</th>
-                        <th class="px-4 py-3 text-center font-semibold text-gray-600">Status Bulan Ini</th>
-                        <th class="px-4 py-3 text-center font-semibold text-gray-600">Hari terlewat belum lengkap</th>
+                        <th class="px-4 py-3 text-center font-semibold text-gray-600">{{ $modeHari ? 'Status Hari Ini' : 'Status Bulan Ini' }}</th>
+                        <th class="px-4 py-3 text-center font-semibold text-gray-600">{{ $modeHari ? 'Indikator terisi hari ini' : 'Hari terlewat belum lengkap' }}</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">Input Terakhir</th>
                         <th class="px-4 py-3 text-center font-semibold text-gray-600">PIC</th>
                         <th class="px-4 py-3 text-right font-semibold text-gray-600">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 bg-white">
-                    @forelse ($this->unitStats as $stat)
+                    @forelse ($statsTampil as $stat)
                         @php
                             $statusConfig = match($stat['status']) {
                                 'lengkap'      => ['label' => 'Lengkap',     'class' => 'bg-emerald-100 text-emerald-700'],
@@ -141,6 +203,9 @@
                                 'no_indicator' => 'Unit belum memiliki indikator aktif',
                                 default        => '',
                             };
+                            if ($modeHari && isset($stat['today_total'])) {
+                                $tooltipStatus = $stat['today_filled'].' dari '.$stat['today_total'].' indikator terisi hari ini';
+                            }
                             $fillPct = $stat['days_elapsed'] > 0
                                 ? round($stat['days_filled'] / $stat['days_elapsed'] * 100)
                                 : 0;
@@ -161,9 +226,31 @@
                                       class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $statusConfig['class'] }} cursor-help">
                                     {{ $statusConfig['label'] }}
                                 </span>
+                                @php
+                                    $periodBadge = match($stat['period_state'] ?? null) {
+                                        'terkunci'          => ['Terkunci',          'bg-gray-100 text-gray-700',       'heroicon-m-lock-closed'],
+                                        'perlu_perbaikan'   => ['Perlu perbaikan',   'bg-danger-50 text-danger-700',    'heroicon-m-x-circle'],
+                                        'menunggu_validasi' => ['Menunggu validasi', 'bg-sky-50 text-sky-700',          'heroicon-m-clock'],
+                                        'tervalidasi'       => ['Tervalidasi',       'bg-success-50 text-success-700',  'heroicon-m-check-circle'],
+                                        default             => null,
+                                    };
+                                @endphp
+                                @if($periodBadge)
+                                    <span class="mt-1 flex items-center justify-center gap-1 text-[11px] font-semibold">
+                                        <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 {{ $periodBadge[1] }}">
+                                            @svg($periodBadge[2], 'h-3 w-3', ['aria-hidden' => 'true']) {{ $periodBadge[0] }}
+                                        </span>
+                                    </span>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-center">
-                                @if ($stat['status'] !== 'no_indicator')
+                                @if ($modeHari && isset($stat['today_total']))
+                                    @php $todayPct = $stat['today_total'] > 0 ? round($stat['today_filled'] / $stat['today_total'] * 100) : 0; @endphp
+                                    <span class="text-sm tabular-nums text-gray-700">{{ $stat['today_filled'] }} / {{ $stat['today_total'] }} indikator</span>
+                                    <div class="mt-1.5 h-2 bg-gray-100 rounded-full overflow-hidden w-24 mx-auto" aria-hidden="true">
+                                        <div class="h-full rounded-full {{ $barColor }}" style="width: {{ $todayPct }}%"></div>
+                                    </div>
+                                @elseif ($stat['status'] !== 'no_indicator')
                                     @php
                                         $isCurrentMonthStat = $currentMonth === today()->format('Y-m');
                                         $tooltipHari = $isCurrentMonthStat
@@ -236,7 +323,7 @@
                     @empty
                         <tr>
                             <td colspan="6" class="px-4 py-8 text-center text-gray-400 text-sm">
-                                Belum ada unit aktif.
+                                {{ $cariUnit !== '' ? 'Tidak ada unit yang cocok dengan pencarian.' : ($filterAktif === 'semua' ? 'Belum ada unit aktif.' : 'Tidak ada unit dengan status ini.') }}
                             </td>
                         </tr>
                     @endforelse

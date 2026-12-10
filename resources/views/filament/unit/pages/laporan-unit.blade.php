@@ -56,7 +56,8 @@
                         initChart() {
                             this.renderChart();
                         },
-                        renderChart() {
+                        async renderChart() {
+                            const Chart = await window.simutuLoadChart();
                             const isDark = document.documentElement.classList.contains('dark');
                             const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
                             const labelColor = isDark ? '#9ca3af' : '#4b5563';
@@ -407,7 +408,8 @@
                                                     initChart() {
                                                         this.renderChart();
                                                     },
-                                                    renderChart() {
+                                                    async renderChart() {
+                                                        const Chart = await window.simutuLoadChart();
                                                         const isDark = document.documentElement.classList.contains('dark');
                                                         const gridColor  = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
                                                         const labelColor = isDark ? '#9ca3af' : '#4b5563';

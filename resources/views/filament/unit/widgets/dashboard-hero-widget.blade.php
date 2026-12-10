@@ -108,6 +108,25 @@
     $showTodayCount = in_array($state, ['good', 'warn', 'urgent'], true) && $todayTotal > 0;
     $todayPercent   = $showTodayCount ? (int) round(($todayFilled / $todayTotal) * 100) : 0;
 
+    // Daftar "Perlu diisi hari ini": hanya saat periode terbuka dan masih ada yang kosong.
+    $pendingToday     = collect($todayPendingRows)->take(5);
+    $pendingTodayMore = max(0, count($todayPendingRows) - 5);
+    $showPendingToday = in_array($state, ['warn', 'urgent'], true) && $pendingToday->isNotEmpty();
+
+    // Tren indikator tercapai, 5 bulan terakhir (hanya titik yang punya data digambar).
+    $trendAll    = collect($trendRows)->values();
+    $trendData   = $trendAll->filter(fn ($r) => $r['pct'] !== null);
+    $trendLast   = $trendData->last();
+    $trendCoords = [];
+    foreach ($trendAll as $idx => $r) {
+        if ($r['pct'] === null) {
+            continue;
+        }
+        $trendCoords[] = ['x' => round(8 + $idx * 74.25, 2), 'y' => round(35 - ($r['pct'] / 100) * 30, 2)];
+    }
+    $trendPoints = collect($trendCoords)->map(fn ($c) => $c['x'].','.$c['y'])->implode(' ');
+    $trendLabel  = $trendAll->map(fn ($r) => $r['month'].' '.($r['pct'] !== null ? number_format($r['pct'], 1, ',', '.').' persen' : 'belum ada data'))->implode(', ');
+
     $progressPercent = $totalActiveDays > 0 ? round(($filledDays / $totalActiveDays) * 100) : 0;
     $progressColor   = match(true) {
         $progressPercent >= 80 => 'bg-emerald-400',
@@ -227,6 +246,34 @@
                             <p class="text-xs text-amber-700 mt-0.5">{{ $graceHint['unfilledDays'] }} hari belum terisi di bulan ini.</p>
                         </div>
                     </div>
+                @endif
+
+                @if($showPendingToday)
+                <section class="space-y-2" aria-labelledby="perlu-diisi-judul">
+                    <div class="flex items-center justify-between">
+                        <h2 id="perlu-diisi-judul" class="text-base font-semibold text-gray-900">Perlu diisi hari ini</h2>
+                        @if($pendingTodayMore > 0)
+                            <a href="{{ url('/unit/input-harian') }}" wire:navigate class="text-xs font-semibold text-primary-700 hover:text-primary-800">Lihat semua ({{ count($todayPendingRows) }})</a>
+                        @endif
+                    </div>
+                    <ul class="space-y-2">
+                        @foreach($pendingToday as $pendingRow)
+                            <li>
+                                <a href="{{ url('/unit/input-harian') }}" wire:navigate
+                                   class="flex min-h-14 items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-2.5 transition hover:bg-gray-50">
+                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700">
+                                        @svg('heroicon-o-clock', 'w-5 h-5', ['aria-hidden' => 'true'])
+                                    </span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block truncate text-sm font-semibold text-gray-900">{{ $pendingRow['name'] }}</span>
+                                        <span class="block text-xs text-warning-700">Belum diisi hari ini</span>
+                                    </span>
+                                    @svg('heroicon-s-chevron-right', 'w-4 h-4 shrink-0 text-gray-400', ['aria-hidden' => 'true'])
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
                 @endif
 
                 {{-- Perlu Tindak Lanjut — satu daftar triase gabungan, titik fokus utama dashboard --}}
@@ -378,6 +425,27 @@
                     </div>
                 @endif
 
+                @if($trendData->count() >= 2)
+                    <div class="rounded-2xl border border-gray-200 bg-white px-4 py-4">
+                        <p class="text-xs text-gray-500">Indikator tercapai, 5 bulan terakhir</p>
+                        <p class="mt-1 flex items-baseline gap-2 tabular-nums">
+                            <span class="text-2xl font-bold text-gray-900">{{ number_format($trendLast['pct'], 1, ',', '.') }}%</span>
+                            <span class="text-xs text-gray-500">{{ $trendLast['month'] }}</span>
+                        </p>
+                        <svg viewBox="0 0 313 40" class="mt-2 block w-full text-primary-700" role="img" aria-label="Indikator tercapai: {{ $trendLabel }}">
+                            <polyline points="{{ $trendPoints }}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            @foreach($trendCoords as $coord)
+                                <circle cx="{{ $coord['x'] }}" cy="{{ $coord['y'] }}" r="3.5" fill="#fff" stroke="currentColor" stroke-width="2.5"/>
+                            @endforeach
+                        </svg>
+                        <div class="mt-1 grid grid-cols-5 text-center text-[10px] text-gray-400" aria-hidden="true">
+                            @foreach($trendAll as $trendItem)
+                                <span>{{ $trendItem['label'] }}</span>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
                 {{-- Quick links --}}
                 <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3">
                     <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-2.5">Aksi Cepat</p>
@@ -449,6 +517,34 @@
                     <p class="text-xs text-amber-700 mt-0.5">{{ $graceHint['unfilledDays'] }} hari belum terisi di bulan ini.</p>
                 </div>
             </div>
+        @endif
+
+        @if($showPendingToday)
+        <section class="space-y-2" aria-labelledby="perlu-diisi-judul">
+            <div class="flex items-center justify-between">
+                <h2 id="perlu-diisi-judul" class="text-base font-semibold text-gray-900">Perlu diisi hari ini</h2>
+                @if($pendingTodayMore > 0)
+                    <a href="{{ url('/unit/input-harian') }}" wire:navigate class="text-xs font-semibold text-primary-700 hover:text-primary-800">Lihat semua ({{ count($todayPendingRows) }})</a>
+                @endif
+            </div>
+            <ul class="space-y-2">
+                @foreach($pendingToday as $pendingRow)
+                    <li>
+                        <a href="{{ url('/unit/input-harian') }}" wire:navigate
+                           class="flex min-h-14 items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-2.5 transition hover:bg-gray-50">
+                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700">
+                                @svg('heroicon-o-clock', 'w-5 h-5', ['aria-hidden' => 'true'])
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate text-sm font-semibold text-gray-900">{{ $pendingRow['name'] }}</span>
+                                <span class="block text-xs text-warning-700">Belum diisi hari ini</span>
+                            </span>
+                            @svg('heroicon-s-chevron-right', 'w-4 h-4 shrink-0 text-gray-400', ['aria-hidden' => 'true'])
+                        </a>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
         @endif
 
         {{-- Kalender — dot-only mini grid --}}

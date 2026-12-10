@@ -187,6 +187,68 @@
         </a>
     @endif
 
+    {{-- Kartu angka ringkas. Hanya membaca data, tidak mengubah apa pun. --}}
+    @php
+        $hs = $this->homeStats;
+        $fmtPct = fn (?float $v) => $v === null ? '-' : number_format($v, 1, ',', '.');
+        $pctDelta = ($hs['achieved_pct'] !== null && $hs['prev_achieved_pct'] !== null) ? $hs['achieved_pct'] - $hs['prev_achieved_pct'] : null;
+        $statCards = [
+            [
+                'label' => 'Unit sudah mengisi',
+                'value' => $hs['units_total'] > 0 ? (string) $hs['units_filled'] : '-',
+                'unit'  => $hs['units_total'] > 0 ? 'dari '.$hs['units_total'].' unit' : '',
+                'bar'   => $hs['units_total'] > 0 ? round($hs['units_filled'] / $hs['units_total'] * 100) : null,
+                'meta'  => $hs['units_total'] > 0 ? ($hs['units_total'] - $hs['units_filled']).' unit belum mengisi hari ini' : 'Belum ada unit dengan indikator',
+                'tone'  => 'text-gray-600',
+            ],
+            [
+                'label' => 'Indikator tercapai',
+                'value' => $fmtPct($hs['achieved_pct']),
+                'unit'  => $hs['achieved_pct'] !== null ? '%' : '',
+                'bar'   => null,
+                'meta'  => $pctDelta === null
+                    ? 'Belum bisa dibandingkan dengan '.$hs['prev_month']
+                    : ($pctDelta < 0 ? 'Turun dari ' : ($pctDelta > 0 ? 'Naik dari ' : 'Sama dengan ')).$fmtPct($hs['prev_achieved_pct']).'% pada '.$hs['prev_month'],
+                'tone'  => $pctDelta !== null && $pctDelta < 0 ? 'text-danger-700' : 'text-gray-600',
+            ],
+            [
+                'label' => 'Menunggu validasi',
+                'value' => (string) $hs['pending_validation'],
+                'unit'  => 'periode',
+                'bar'   => null,
+                'meta'  => $hs['pending_validation_old'] > 0 ? $hs['pending_validation_old'].' menunggu lebih dari 2 hari' : 'Tidak ada yang tertahan lama',
+                'tone'  => $hs['pending_validation_old'] > 0 ? 'text-warning-700' : 'text-gray-600',
+            ],
+            [
+                'label' => 'Pesan WA gagal',
+                'value' => (string) $hs['wa_failed'],
+                'unit'  => '24 jam terakhir',
+                'bar'   => null,
+                'meta'  => $hs['wa_failed'] > 0 ? 'Perlu dicek nomornya' : 'Semua pesan terkirim',
+                'tone'  => $hs['wa_failed'] > 0 ? 'text-danger-700' : 'text-gray-600',
+            ],
+        ];
+    @endphp
+    <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Ringkasan hari ini">
+        @foreach($statCards as $card)
+            <div class="rounded-2xl border border-gray-200 bg-white p-4">
+                <p class="text-sm text-gray-600">{{ $card['label'] }}</p>
+                <p class="mt-1 flex items-baseline gap-1.5 tabular-nums">
+                    <span class="text-3xl font-bold leading-none text-gray-950">{{ $card['value'] }}</span>
+                    @if($card['unit'] !== '')
+                        <span class="text-sm text-gray-500">{{ $card['unit'] }}</span>
+                    @endif
+                </p>
+                @if($card['bar'] !== null)
+                    <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
+                        <div class="h-full rounded-full bg-success-600" style="width: {{ $card['bar'] }}%"></div>
+                    </div>
+                @endif
+                <p class="mt-2 text-xs {{ $card['tone'] }}">{{ $card['meta'] }}</p>
+            </div>
+        @endforeach
+    </section>
+
     <section class="mb-5" aria-labelledby="laporan-cepat-heading">
         <div class="mb-2">
             <h2 id="laporan-cepat-heading" class="text-base font-semibold tracking-tight text-gray-950">Laporan mutu</h2>
@@ -424,6 +486,44 @@
             </div>
         @endif
     </div>
+
+    {{-- Tren indikator tercapai, 6 bulan penuh terakhir. Bulan tanpa data tidak digambar sebagai 0. --}}
+    @php
+        $trend = collect($this->achievementTrend)->values();
+        $trendData = $trend->filter(fn ($r) => $r['pct'] !== null);
+        $tx = fn (int $i) => round(56 + $i * (824 / max(1, $trend->count() - 1)), 1);
+        $ty = fn (float $p) => round(200 - ($p / 100) * 180, 1);
+        $trendPts = $trend->map(fn ($r, $i) => $r['pct'] === null ? null : ['x' => $tx($i), 'y' => $ty($r['pct']), 'r' => $r])->filter()->values();
+        $trendLabel = $trend->map(fn ($r) => $r['month'].' '.($r['pct'] !== null ? number_format($r['pct'], 1, ',', '.').' persen' : 'belum ada data'))->implode(', ');
+    @endphp
+    <section class="mt-5 rounded-2xl border border-gray-200 bg-white p-5" aria-labelledby="tren-tercapai-heading">
+        <h2 id="tren-tercapai-heading" class="text-base font-semibold text-gray-950">Tren indikator tercapai</h2>
+        <p class="mt-0.5 text-sm text-gray-600">Persentase indikator yang mencapai target, per bulan. Bulan tanpa data tidak digambar sebagai 0.</p>
+        @if($trendData->count() >= 2)
+            <svg viewBox="0 0 900 230" class="mt-3 block w-full text-primary-700" role="img" aria-label="Grafik garis indikator tercapai: {{ $trendLabel }}">
+                <g stroke="#e5e7eb" stroke-width="1">
+                    @foreach([0, 25, 50, 75, 100] as $gl)
+                        <line x1="56" y1="{{ $ty($gl) }}" x2="880" y2="{{ $ty($gl) }}"/>
+                    @endforeach
+                </g>
+                <g font-size="12" fill="#6b7280">
+                    @foreach([0, 25, 50, 75, 100] as $gl)
+                        <text x="44" y="{{ $ty($gl) + 4 }}" text-anchor="end">{{ $gl }}%</text>
+                    @endforeach
+                    @foreach($trend as $i => $r)
+                        <text x="{{ $tx($i) }}" y="224" text-anchor="middle">{{ $r['label'] }}</text>
+                    @endforeach
+                </g>
+                <polyline points="{{ $trendPts->map(fn ($p) => $p['x'].','.$p['y'])->implode(' ') }}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                @foreach($trendPts as $p)
+                    <circle cx="{{ $p['x'] }}" cy="{{ $p['y'] }}" r="4" fill="#fff" stroke="currentColor" stroke-width="2.5"/>
+                    <text x="{{ $p['x'] }}" y="{{ $p['y'] - 12 }}" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">{{ number_format($p['r']['pct'], 1, ',', '.') }}</text>
+                @endforeach
+            </svg>
+        @else
+            <p class="mt-4 rounded-lg bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">Belum cukup data untuk menggambar tren. Grafik muncul setelah minimal dua bulan punya capaian.</p>
+        @endif
+    </section>
 
     @endunless
 

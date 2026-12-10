@@ -54,4 +54,11 @@ class DashboardHeroWidgetViewTest extends TestCase
         $this->assertStringNotContainsString("{{ \$heroConfig['wrap'] }}", $this->view);
         $this->assertSame(2, substr_count($this->view, 'role="status" aria-live="polite"'));
     }
+
+    public function test_daftar_perlu_diisi_dan_tren_punya_label_aksesibel(): void
+    {
+        $this->assertSame(2, substr_count($this->view, 'aria-labelledby="perlu-diisi-judul"'));
+        $this->assertStringContainsString('min-h-14 items-center', $this->view);
+        $this->assertStringContainsString('role="img" aria-label="Indikator tercapai: {{ $trendLabel }}"', $this->view);
+    }
 }

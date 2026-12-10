@@ -48,6 +48,71 @@ class MonitoringPengisian extends Component
     #[Url(as: 'bulan', except: '')]
     public string $currentMonth = '';
 
+    /** Filter status di tabel unit (level 1). Hanya mengubah tampilan, bukan data. */
+    #[Url(as: 'status', except: 'semua')]
+    public string $statusFilter = 'semua';
+
+    public const STATUS_FILTERS = ['semua', 'belum', 'sebagian', 'lengkap'];
+
+    /** Rentang tampilan tabel level 1: 'bulan' (default) atau 'hari' (hanya untuk bulan berjalan). */
+    #[Url(as: 'rentang', except: 'bulan')]
+    public string $range = 'bulan';
+
+    public function setRange(string $range): void
+    {
+        $this->range = $range === 'hari' ? 'hari' : 'bulan';
+    }
+
+    public function isTodayView(): bool
+    {
+        return $this->range === 'hari' && $this->currentMonth === today()->format('Y-m');
+    }
+
+    /**
+     * Pengisian hari ini per unit: unit_id => [filled, total]. Hanya dibaca.
+     *
+     * @return array<int, array{filled: int, total: int}>
+     */
+    #[Computed]
+    public function todayFill(): array
+    {
+        $unitIds = Unit::where('is_active', true)->pluck('id');
+
+        $mappingsByUnit = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->whereIn('unit_id', $unitIds)
+            ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', today()->year))
+            ->select(['id', 'unit_id'])
+            ->get()
+            ->groupBy('unit_id');
+
+        $filledIds = DailyInput::withoutGlobalScope(MappingUnitScope::class)
+            ->whereIn('mapping_id', $mappingsByUnit->flatten()->pluck('id'))
+            ->whereDate('input_date', today())
+            ->distinct()
+            ->pluck('mapping_id')
+            ->flip();
+
+        $result = [];
+        foreach ($unitIds as $unitId) {
+            $ids = $mappingsByUnit->get($unitId, collect())->pluck('id');
+            $result[$unitId] = [
+                'filled' => $ids->filter(fn ($id) => $filledIds->has($id))->count(),
+                'total' => $ids->count(),
+            ];
+        }
+
+        return $result;
+    }
+
+    /** Pencarian nama atau kode unit di tabel level 1. Hanya menyaring tampilan. */
+    #[Url(as: 'cari', except: '')]
+    public string $unitSearch = '';
+
+    public function setStatusFilter(string $status): void
+    {
+        $this->statusFilter = in_array($status, self::STATUS_FILTERS, true) ? $status : 'semua';
+    }
+
     public function mount(): void
     {
         if (! $this->currentMonth || ! preg_match('/^\d{4}-\d{2}$/', $this->currentMonth)) {
@@ -187,6 +252,14 @@ class MonitoringPengisian extends Component
 
         $allMappingIds = $mappingsByUnit->flatten()->pluck('id');
 
+        // Status periode per unit (hanya dibaca, untuk lencana di tabel).
+        $periodsByUnit = SubmissionPeriod::withoutGlobalScope(UnitScope::class)
+            ->whereIn('unit_id', $unitIds)
+            ->where('period_month', (int) $month)
+            ->where('period_year', (int) $year)
+            ->get()
+            ->keyBy('unit_id');
+
         $start = Carbon::create($year, $month, 1)->startOfMonth();
         $end = Carbon::create($year, $month, 1)->addMonth()->startOfMonth();
 
@@ -198,7 +271,9 @@ class MonitoringPengisian extends Component
             ->get()
             ->groupBy('mapping_id');
 
-        return $units->map(function (Unit $unit) use ($mappingsByUnit, $inputsByMapping, $daysElapsed, $today) {
+        return $units->map(function (Unit $unit) use ($mappingsByUnit, $inputsByMapping, $daysElapsed, $today, $periodsByUnit) {
+            $periodState = self::periodState($periodsByUnit->get($unit->id));
+
             $unitMappingIds = $mappingsByUnit->get($unit->id, collect())->pluck('id');
             $totalMappings = $unitMappingIds->count();
 
@@ -211,6 +286,7 @@ class MonitoringPengisian extends Component
                     'total_mappings' => 0,
                     'last_input' => null,
                     'pic' => $unit->picUser,
+                    'period_state' => $periodState,
                 ];
             }
 
@@ -265,8 +341,29 @@ class MonitoringPengisian extends Component
                 'total_mappings' => $totalMappings,
                 'last_input' => $lastInputAt,
                 'pic' => $unit->picUser,
+                'period_state' => $periodState,
             ];
         });
+    }
+
+    /**
+     * Ringkas status periode unit untuk lencana: rejected → perlu perbaikan,
+     * pending → menunggu validasi, approved → tervalidasi, tertutup → terkunci.
+     * Null bila periode belum ada atau masih terbuka tanpa status validasi.
+     */
+    public static function periodState(?SubmissionPeriod $period): ?string
+    {
+        if (! $period) {
+            return null;
+        }
+
+        return match (true) {
+            $period->validation_status === 'rejected' => 'perlu_perbaikan',
+            $period->validation_status === 'pending' => 'menunggu_validasi',
+            $period->validation_status === 'approved' => 'tervalidasi',
+            ! $period->is_effectively_open => 'terkunci',
+            default => null,
+        };
     }
 
     public function selectUnit(int $unitId): void

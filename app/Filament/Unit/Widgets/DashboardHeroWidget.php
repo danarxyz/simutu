@@ -91,6 +91,12 @@ class DashboardHeroWidget extends Widget
 
     public array $lastMonthSummary = [];
 
+    /** Indikator yang belum diisi hari ini (nama saja), untuk daftar "Perlu diisi hari ini". */
+    public array $todayPendingRows = [];
+
+    /** Persentase indikator tercapai per bulan, 5 bulan terakhir yang sudah berlalu (pct null = belum ada data). */
+    public array $trendRows = [];
+
     public string $periodDeadlineLabel = '';
 
     // ─── Boot ────────────────────────────────────────────────────────────────
@@ -309,6 +315,7 @@ class DashboardHeroWidget extends Widget
             : collect();
 
         $filledToday = (int) ($filledByDate[$this->todayStr] ?? 0);
+        $this->todayPendingRows = $this->buildTodayPendingRows($mappingSubquery);
         $this->todayFilled = $filledToday;
         $this->todayTotal = $totalMappings;
         $this->todayStatus = match (true) {
@@ -366,6 +373,65 @@ class DashboardHeroWidget extends Widget
         $this->filledDays = $filledCount;
         $this->partialDays = $partialCount;
         $this->totalActiveDays = $activeCount;
+    }
+
+    private function buildTodayPendingRows(Builder $mappingSubquery): array
+    {
+        $ids = (clone $mappingSubquery)->pluck('indicator_unit_mappings.id')->all();
+
+        if (empty($ids)) {
+            return [];
+        }
+
+        $filledIds = DailyInput::whereIn('mapping_id', $ids)
+            ->whereDate('input_date', $this->todayStr)
+            ->pluck('mapping_id')
+            ->all();
+
+        $pendingIds = array_values(array_diff($ids, $filledIds));
+
+        if (empty($pendingIds)) {
+            return [];
+        }
+
+        return IndicatorUnitMapping::whereIn('id', $pendingIds)
+            ->with('bookIndicator.indicator')
+            ->get()
+            ->map(fn ($m) => ['name' => $m->bookIndicator->indicator->judul_indikator ?? '-'])
+            ->sortBy('name')
+            ->values()
+            ->toArray();
+    }
+
+    private function buildTrendRows(LaporanService $laporanService): array
+    {
+        $rows = [];
+
+        for ($i = 5; $i >= 1; $i--) {
+            $date = now()->startOfMonth()->subMonths($i);
+            $ids = $this->buildMappingSubquery($date->year)
+                ->pluck('indicator_unit_mappings.id')
+                ->all();
+
+            $pct = null;
+
+            if (! empty($ids)) {
+                $capaian = $laporanService->getCapaianBulananBulk($ids, $date->year, $date->month);
+                $total = $capaian->count();
+                $achieved = $capaian->filter(fn ($c) => $c['status'] === 'Tercapai')->count();
+                $pct = $total > 0 && $capaian->contains(fn ($c) => $c['capaian_persen'] !== null)
+                    ? round($achieved / $total * 100, 1)
+                    : null;
+            }
+
+            $rows[] = [
+                'label' => $date->translatedFormat('M'),
+                'month' => $date->translatedFormat('F'),
+                'pct' => $pct,
+            ];
+        }
+
+        return $rows;
     }
 
     private function refreshManagerData(): void
@@ -491,5 +557,6 @@ class DashboardHeroWidget extends Widget
             ];
         }
 
+        $this->trendRows = $this->buildTrendRows($laporanService);
     }
 }

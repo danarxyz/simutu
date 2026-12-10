@@ -560,8 +560,71 @@ class AdminHome extends Page
     #[Computed]
     public function indicatorSummary(): array
     {
-        $year = today()->year;
-        $month = today()->month;
+        return $this->summarizeMonth(today()->year, today()->month);
+    }
+
+    /**
+     * Angka ringkas untuk kartu di atas beranda. Semua hanya dibaca.
+     *
+     * @return array{units_filled: int, units_total: int, achieved_pct: float|null, prev_achieved_pct: float|null, prev_month: string, pending_validation: int, pending_validation_old: int, wa_failed: int}
+     */
+    #[Computed]
+    public function homeStats(): array
+    {
+        $units = collect($this->todayUnitStatus)->where('total', '>', 0);
+        $summary = $this->indicatorSummary;
+        $prevDate = today()->startOfMonth()->subMonth();
+        $prev = $this->summarizeMonth($prevDate->year, $prevDate->month);
+
+        $pending = SubmissionPeriod::withoutGlobalScope(UnitScope::class)
+            ->where('validation_status', 'pending');
+
+        return [
+            'units_filled' => $units->where('filled', '>', 0)->count(),
+            'units_total' => $units->count(),
+            'achieved_pct' => self::achievedPct($summary),
+            'prev_achieved_pct' => self::achievedPct($prev),
+            'prev_month' => $prevDate->translatedFormat('F Y'),
+            'pending_validation' => (clone $pending)->count(),
+            'pending_validation_old' => (clone $pending)->where('submitted_at', '<', now()->subDays(2))->count(),
+            'wa_failed' => WaSendLog::where('status', 'failed')->where('created_at', '>=', now()->subDay())->count(),
+        ];
+    }
+
+    /**
+     * Persentase indikator tercapai, 6 bulan penuh terakhir (bulan berjalan tidak ikut).
+     * pct null berarti belum ada data, dan tidak digambar sebagai 0.
+     *
+     * @return list<array{label: string, month: string, pct: float|null}>
+     */
+    #[Computed]
+    public function achievementTrend(): array
+    {
+        $rows = [];
+
+        for ($i = 6; $i >= 1; $i--) {
+            $date = today()->startOfMonth()->subMonths($i);
+            $rows[] = [
+                'label' => $date->translatedFormat('M'),
+                'month' => $date->translatedFormat('F Y'),
+                'pct' => self::achievedPct($this->summarizeMonth($date->year, $date->month)),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /** @param array{tercapai: int, tidakTercapai: int, belumAda: int} $summary */
+    public static function achievedPct(array $summary): ?float
+    {
+        $measured = $summary['tercapai'] + $summary['tidakTercapai'];
+
+        return $measured > 0 ? round($summary['tercapai'] / $measured * 100, 1) : null;
+    }
+
+    /** @return array{tercapai: int, tidakTercapai: int, belumAda: int} */
+    private function summarizeMonth(int $year, int $month): array
+    {
         $startOfMonth = Carbon::create($year, $month, 1)->startOfMonth();
 
         $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)

@@ -5,6 +5,26 @@
     @endassets
 
     <div class="space-y-6">
+        {{-- Pindah cepat antar jenis laporan RS. Menu di sidebar tetap ada. --}}
+        @php
+            $rsTabs = collect([
+                [\App\Filament\Admin\Pages\LaporanRS\LaporanInm::class, 'INM'],
+                [\App\Filament\Admin\Pages\LaporanRS\LaporanImpRs::class, 'IMP RS'],
+                [\App\Filament\Admin\Pages\LaporanRS\LaporanImpUnit::class, 'IMP Unit'],
+            ])->filter(fn ($tab) => $tab[0]::canAccess());
+        @endphp
+        @if($rsTabs->count() > 1)
+            <nav aria-label="Jenis laporan RS" class="inline-flex gap-1 rounded-xl bg-gray-100 p-1 dark:bg-white/5">
+                @foreach($rsTabs as [$tabClass, $tabLabel])
+                    @php $tabActive = $this instanceof $tabClass; @endphp
+                    <a href="{{ $tabClass::getUrl() }}" wire:navigate @if($tabActive) aria-current="page" @endif
+                       class="inline-flex min-h-9 items-center rounded-lg px-4 text-sm transition {{ $tabActive ? 'bg-white font-semibold text-gray-950 dark:bg-gray-900 dark:text-white' : 'font-medium text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white' }}">
+                        {{ $tabLabel }}
+                    </a>
+                @endforeach
+            </nav>
+        @endif
+
         @include('filament.admin.pages.partials.laporan-period-context', ['defaultReportPeriod' => $this->defaultReportPeriod])
 
         {{-- Filter Section --}}
@@ -56,6 +76,49 @@
                             </span>
                         @endforeach
                     </div>
+                </div>
+
+                {{-- Capaian dibanding target: batang = capaian akumulasi, garis tegak = target (hanya satuan persen). --}}
+                <div class="mt-5">
+                    <p class="text-sm text-gray-500 dark:text-gray-400">Batang menunjukkan capaian akumulasi, garis tegak menunjukkan target.</p>
+                    <ul class="mt-3 space-y-3" aria-label="Capaian akumulasi dibanding target per indikator">
+                        @foreach($tableData as $barRow)
+                            @php
+                                $barIsPct  = ($barRow['satuan_suffix'] ?? '') === '%';
+                                $barCap    = $barRow['akumulasi_capaian'] ?? null;
+                                $barTarget = $barRow['target_value'] ?? null;
+                                $barCapW   = $barIsPct && $barCap !== null ? max(0, min(100, (float) $barCap)) : null;
+                                $barTgtX   = $barIsPct && $barTarget !== null ? max(0, min(100, (float) $barTarget)) : null;
+                                $barGap    = $barIsPct && $barCap !== null && $barTarget !== null ? round((float) $barCap - (float) $barTarget, 1) : null;
+                                if ($barGap !== null && ($barRow['target_type'] ?? 'maximize') === 'minimize') {
+                                    $barGap = -$barGap;
+                                }
+                                $barColor  = match ($barRow['akumulasi_status'] ?? null) {
+                                    'Tercapai'       => 'bg-success-600',
+                                    'Tidak Tercapai' => 'bg-danger-600',
+                                    default          => 'bg-gray-300',
+                                };
+                            @endphp
+                            <li class="grid grid-cols-1 items-center gap-1.5 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_12rem] md:gap-4">
+                                <span class="truncate text-sm font-medium text-gray-900 dark:text-white" title="{{ $barRow['judul'] }}">{{ $barRow['judul'] }}</span>
+                                <div class="relative h-5 rounded-md border border-gray-200 bg-gray-50 dark:border-white/10 dark:bg-white/5" aria-hidden="true">
+                                    @if($barCapW !== null)
+                                        <div class="absolute inset-y-0 left-0 rounded-[5px] {{ $barColor }}" style="width: {{ $barCapW }}%"></div>
+                                    @endif
+                                    @if($barTgtX !== null)
+                                        <div class="absolute -top-1 -bottom-1 w-0.5 bg-gray-900 dark:bg-white" style="left: calc({{ $barTgtX }}% - 1px)"></div>
+                                    @endif
+                                </div>
+                                <span class="text-sm tabular-nums md:text-right">
+                                    <strong class="font-semibold text-gray-900 dark:text-white">{{ $barCap !== null ? ($barRow['akumulasi_label'] ?? $barCap) : '-' }}</strong>
+                                    <span class="text-gray-500 dark:text-gray-400">/ {{ $barRow['target_label'] ?? '-' }}</span>
+                                    @if($barGap !== null)
+                                        <span class="ml-1 text-xs {{ $barGap >= 0 ? 'text-success-700' : 'text-danger-700' }}">({{ $barGap > 0 ? '+' : '' }}{{ number_format($barGap, 1, ',', '.') }})</span>
+                                    @endif
+                                </span>
+                            </li>
+                        @endforeach
+                    </ul>
                 </div>
 
                 <div x-data="{ chartOpen: false }" class="mt-4">

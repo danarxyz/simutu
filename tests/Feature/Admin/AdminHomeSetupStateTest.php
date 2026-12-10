@@ -108,6 +108,24 @@ class AdminHomeSetupStateTest extends TestCase
             ->assertDontSee('Sistem belum siap digunakan.')
             ->assertSee('Pengisian hari ini')
             ->assertSeeInOrder(['Status indikator', 'Pengisian hari ini', 'Ada yang butuh tindakan kamu']);
+
+        // Kartu ringkas di atas dan tren di bawah ikut tampil.
+        $component = Livewire::test(AdminHome::class)
+            ->assertSeeInOrder(['Unit sudah mengisi', 'Indikator tercapai', 'Menunggu validasi', 'Pesan WA gagal', 'Status indikator', 'Ada yang butuh tindakan kamu', 'Tren indikator tercapai'])
+            ->assertSee('dari 1 unit')
+            ->assertSee('Belum cukup data untuk menggambar tren.');
+
+        $stats = $component->get('homeStats');
+        $this->assertSame(1, $stats['units_total']);
+        $this->assertSame(0, $stats['units_filled']);
+        $this->assertNull($stats['achieved_pct']);
+        $this->assertCount(6, $component->get('achievementTrend'));
+    }
+
+    public function test_persen_tercapai_tidak_dihitung_bila_belum_ada_data(): void
+    {
+        $this->assertNull(AdminHome::achievedPct(['tercapai' => 0, 'tidakTercapai' => 0, 'belumAda' => 5]));
+        $this->assertSame(75.0, AdminHome::achievedPct(['tercapai' => 3, 'tidakTercapai' => 1, 'belumAda' => 2]));
     }
 
     public function test_dashboard_menampilkan_triage_backlog_wa(): void

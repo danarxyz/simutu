@@ -235,6 +235,12 @@ class LaporanRsTest extends TestCase
 
         // Grafik tampil lebih dulu, tabel rinci di bawahnya.
         $component->assertSeeInOrder(['Grafik Komparasi Capaian RS', 'Belum Ada Data', 'Akumulasi RS']);
+
+        // Batang capaian vs target selalu tampil (tanpa perlu membuka grafik), sebelum tabel.
+        $component->assertSeeInOrder(['Belum Ada Data', 'Batang menunjukkan capaian akumulasi', $indNasional->judul_indikator, 'Akumulasi RS']);
+        $component->assertSeeHtml('aria-label="Capaian akumulasi dibanding target per indikator"');
+        $component->assertSeeHtml('aria-label="Jenis laporan RS"')
+            ->assertSeeInOrder(['INM', 'IMP RS', 'IMP Unit']);
     }
 
     public function test_laporan_imp_rs_hanya_tampil_indikator_prioritas_rs(): void
