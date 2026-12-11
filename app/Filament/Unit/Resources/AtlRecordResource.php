@@ -3,6 +3,8 @@
 namespace App\Filament\Unit\Resources;
 
 use App\Enums\RecordStatus;
+use App\Enums\SatuanPengukur;
+use App\Enums\TargetType;
 use App\Filament\Unit\Resources\AtlRecordResource\Pages;
 use App\Models\AtlRecord;
 use App\Models\User;
@@ -283,9 +285,8 @@ class AtlRecordResource extends Resource
                             if ($target === null) {
                                 return '—';
                             }
-                            $symbol = $type === 'maximize' ? '≥' : '≤';
 
-                            return "{$symbol} {$target}%";
+                            return SatuanPengukur::Persentase->targetLabel((float) $target, TargetType::tryFrom((string) $type) ?? TargetType::Maximize);
                         }),
                     TextEntry::make('capaian')
                         ->label('Capaian')

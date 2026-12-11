@@ -352,7 +352,8 @@
                                                                     },
                                                                     y: {
                                                                         beginAtZero: true,
-                                                                        grace: '5%',
+                                                                        grace: this.suffix === '%' ? 0 : '5%',
+                                                                        max: this.suffix === '%' ? 100 : undefined,
                                                                         grid: { color: gridColor, drawBorder: false },
                                                                         ticks: {
                                                                             color: labelColor,
@@ -391,6 +392,12 @@
                                                         <x-heroicon-o-presentation-chart-line class="w-5 h-5 text-primary-500" aria-hidden="true" />
                                                         Tren Capaian Indikator
                                                     </p>
+                                                    <button type="button"
+                                                            @click="window.simutuUnduhGrafik($refs.canvas, { judul: @js('Tren capaian: '.$row['judul']), keterangan: @js('Target '.($row['target_label'] ?? '-')), file: @js('tren-capaian-'.$row['kode'].'-'.($this->data['tahun'] ?? date('Y'))) })"
+                                                            class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
+                                                        @svg('heroicon-m-arrow-down-tray', 'h-4 w-4', ['aria-hidden' => 'true'])
+                                                        Unduh
+                                                    </button>
                                                 </div>
                                                 <div class="h-[280px] w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 rounded-xl p-4 ">
                                                     <canvas x-ref="canvas"></canvas>

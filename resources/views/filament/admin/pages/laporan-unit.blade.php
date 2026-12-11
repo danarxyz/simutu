@@ -364,7 +364,8 @@
                                                                     },
                                                                     y: {
                                                                         beginAtZero: true,
-                                                                        grace: '5%',
+                                                                        grace: suffix === '%' ? 0 : '5%',
+                                                                        max: suffix === '%' ? 100 : undefined,
                                                                         grid: { color: gridColor, drawBorder: false },
                                                                         ticks: {
                                                                             color: labelColor,

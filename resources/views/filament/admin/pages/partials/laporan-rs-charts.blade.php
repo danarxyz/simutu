@@ -63,7 +63,8 @@
                         },
                         x: {
                             beginAtZero: true,
-                            grace: '5%',
+                            grace: axisSuffix === '%' ? 0 : '5%',
+                            max: axisSuffix === '%' ? 100 : undefined,
                             grid: { color: gridColor },
                             ticks: { color: labelColor, font: { family: sysFont, size: 12 }, callback: v => v + axisSuffix },
                         },
@@ -103,6 +104,8 @@
                 const pad = Math.max((hi - lo) * 0.15, 2); // min padding 2% agar tak terlalu sempit
                 yMin = Math.max(0, Math.floor(lo - pad));
                 yMax = Math.ceil(hi + pad);
+                // Capaian persen tidak pernah di atas 100%, jadi sumbu berhenti di 100%.
+                if (suffix === '%') yMax = Math.min(yMax, 100);
             }
 
             const { gridColor, labelColor, sysFont, tooltip } = window.simutuRsTheme();

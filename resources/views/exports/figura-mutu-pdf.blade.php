@@ -206,7 +206,7 @@
                         <td class="col-kat">{{ $row['kategori'] }}</td>
                         <td class="col-std">
                             @if($row['target'] !== null)
-                                <span class="std-val">{!! $row['target_type'] === 'maximize' ? '≥' : '≤' !!}{{ rtrim(rtrim(number_format($row['target'], 2, '.', ''), '0'), '.') }}%</span>
+                                <span class="std-val">{{ (\App\Enums\TargetType::tryFrom((string) $row['target_type']) ?? \App\Enums\TargetType::Maximize)->symbolFor((float) $row['target']) }}{{ rtrim(rtrim(number_format($row['target'], 2, '.', ''), '0'), '.') }}%</span>
                             @else
                                 <span style="color:#ccc">-</span>
                             @endif

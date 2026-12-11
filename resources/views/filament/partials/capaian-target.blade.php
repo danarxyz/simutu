@@ -9,15 +9,31 @@
             $gap = -$gap;
         }
 
+        $status = match ($r['akumulasi_status'] ?? null) {
+            'Tercapai' => 'tercapai',
+            'Tidak Tercapai' => 'tidak',
+            default => 'kosong',
+        };
+        $kata = null;
+        if ($gap !== null) {
+            $angka = abs($gap);
+            $poin = $isPct
+                ? number_format($angka, 1, ',', '.').' poin'
+                : (fmod($angka, 1.0) === 0.0 ? number_format($angka, 0, ',', '.') : number_format($angka, 1, ',', '.')).' '.trim($r['satuan_suffix'] ?? '');
+            $minimize = ($r['target_type'] ?? 'maximize') === 'minimize';
+            $kata = match (true) {
+                $status === 'tidak' => $minimize ? "{$poin} di atas batas" : "kurang {$poin} dari target",
+                $angka < 0.05 => 'tepat target',
+                default => $minimize ? "{$poin} di bawah batas" : "lebih {$poin}",
+            };
+        }
+
         return $r + [
-            'bar_status' => match ($r['akumulasi_status'] ?? null) {
-                'Tercapai' => 'tercapai',
-                'Tidak Tercapai' => 'tidak',
-                default => 'kosong',
-            },
+            'bar_status' => $status,
             'bar_w' => $isPct && $cap !== null ? max(0, min(100, (float) $cap)) : null,
             'bar_tgt' => $isPct && $tgt !== null ? max(0, min(100, (float) $tgt)) : null,
             'bar_gap' => $gap,
+            'bar_kata' => $kata,
         ];
     });
     $barCount = $barRows->countBy('bar_status');
@@ -26,7 +42,7 @@
         ->values();
     $barKosong = $barRows->where('bar_status', 'kosong')->values();
 @endphp
-<section class="rounded-2xl border border-gray-200 bg-white px-6 pb-5 pt-5 dark:border-white/10 dark:bg-gray-900" aria-labelledby="capaian-target-judul">
+<section x-data class="rounded-2xl border border-gray-200 bg-white px-6 pb-5 pt-5 dark:border-white/10 dark:bg-gray-900" aria-labelledby="capaian-target-judul">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
             <h2 id="capaian-target-judul" class="text-lg font-semibold tracking-tight text-gray-950 dark:text-white">Capaian dibanding target</h2>
@@ -39,6 +55,20 @@
                     {{ $label }} <span class="font-semibold tabular-nums">{{ $barCount->get($key, 0) }}</span>
                 </li>
             @endforeach
+            @if($barIsi->isNotEmpty())
+                <li>
+                    <button type="button"
+                            @click="window.simutuUnduhGrafik($root.querySelector('[data-unduh-capaian] svg'), {
+                                judul: 'Capaian dibanding target',
+                                keterangan: @js('Tercapai '.$barCount->get('tercapai', 0).', tidak tercapai '.$barCount->get('tidak', 0).', belum ada data '.$barCount->get('kosong', 0)),
+                                file: 'capaian-dibanding-target',
+                            })"
+                            class="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3 font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
+                        @svg('heroicon-m-arrow-down-tray', 'h-4 w-4', ['aria-hidden' => 'true'])
+                        Unduh
+                    </button>
+                </li>
+            @endif
         </ul>
     </div>
 
@@ -73,26 +103,61 @@
                     <span class="text-sm tabular-nums md:text-right">
                         <strong class="font-semibold text-gray-900 dark:text-white">{{ $barRow['akumulasi_label'] ?? $barRow['akumulasi_capaian'] }}</strong>
                         <span class="text-gray-500 dark:text-gray-400">/ {{ $barRow['target_label'] ?? '-' }}</span>
-                        @if($gap !== null)
-                            @php
-                                $isPersen = ($barRow['satuan_suffix'] ?? '') === '%';
-                                $angka = abs($gap);
-                                $poin = $isPersen
-                                    ? number_format($angka, 1, ',', '.').' poin'
-                                    : (fmod($angka, 1.0) === 0.0 ? number_format($angka, 0, ',', '.') : number_format($angka, 1, ',', '.')).' '.trim($barRow['satuan_suffix'] ?? '');
-                                $minimize = ($barRow['target_type'] ?? 'maximize') === 'minimize';
-                                $kata = match (true) {
-                                    $barRow['bar_status'] === 'tidak' => $minimize ? "{$poin} di atas batas" : "kurang {$poin} dari target",
-                                    abs($gap) < 0.05 => 'tepat target',
-                                    default => $minimize ? "{$poin} di bawah batas" : "lebih {$poin}",
-                                };
-                            @endphp
-                            <span class="block text-xs font-medium {{ $barRow['bar_status'] === 'tidak' ? 'text-danger-700' : 'text-success-700' }}">{{ $kata }}</span>
+                        @if($barRow['bar_kata'] !== null)
+                            <span class="block text-xs font-medium {{ $barRow['bar_status'] === 'tidak' ? 'text-danger-700' : 'text-success-700' }}">{{ $barRow['bar_kata'] }}</span>
                         @endif
                     </span>
                 </li>
             @endforeach
         </ul>
+    @endif
+
+    @if($barIsi->isNotEmpty())
+        @php
+            $svgBaris = 44;
+            $svgAtas = 28;
+            $svgTinggi = $svgAtas + $barIsi->count() * $svgBaris + ($barKosong->isNotEmpty() ? 28 : 0);
+            $svgX0 = 470;
+            $svgLebarBar = 430;
+        @endphp
+        <div data-unduh-capaian hidden aria-hidden="true">
+            <svg viewBox="0 0 1100 {{ $svgTinggi }}">
+                <g font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="13" fill="#26231f">
+                    <text x="0" y="14" font-size="12" fill="#6b7280">Indikator</text>
+                    @foreach([0, 50, 100] as $t)
+                        <text x="{{ $svgX0 + $svgLebarBar * $t / 100 }}" y="14" font-size="12" fill="#6b7280" text-anchor="{{ $t === 0 ? 'start' : ($t === 100 ? 'end' : 'middle') }}">{{ $t }}%</text>
+                    @endforeach
+                    <text x="1100" y="14" font-size="12" fill="#6b7280" text-anchor="end">Capaian / target</text>
+                    @foreach($barIsi as $i => $barRow)
+                        @php
+                            $y = $svgAtas + $i * $svgBaris;
+                            $warna = $barRow['bar_status'] === 'tercapai' ? '#16a34a' : '#dc2626';
+                        @endphp
+                        <line x1="0" y1="{{ $y }}" x2="1100" y2="{{ $y }}" stroke="#f3f4f6"/>
+                        <text x="0" y="{{ $y + 19 }}">{{ \Illuminate\Support\Str::limit($barRow['judul'], 62) }}</text>
+                        @if(($barRow['target_type'] ?? 'maximize') === 'minimize')
+                            <text x="0" y="{{ $y + 35 }}" font-size="11" fill="#6b7280">Makin kecil makin baik</text>
+                        @endif
+                        @if($barRow['bar_w'] === null || $barRow['bar_gap'] === null)
+                            <text x="{{ $svgX0 }}" y="{{ $y + 26 }}" font-size="12" fill="#6b7280">Satuan bukan persen, lihat angka di kanan.</text>
+                        @else
+                            <rect x="{{ $svgX0 }}" y="{{ $y + 17 }}" width="{{ $svgLebarBar }}" height="10" rx="5" fill="#f3f4f6"/>
+                            <rect x="{{ $svgX0 }}" y="{{ $y + 17 }}" width="{{ round($svgLebarBar * $barRow['bar_w'] / 100, 1) }}" height="10" rx="5" fill="{{ $warna }}"/>
+                            @if($barRow['bar_tgt'] !== null)
+                                <rect x="{{ round($svgX0 + $svgLebarBar * $barRow['bar_tgt'] / 100 - 1, 1) }}" y="{{ $y + 12 }}" width="2" height="20" fill="#111827"/>
+                            @endif
+                        @endif
+                        <text x="1100" y="{{ $y + 19 }}" text-anchor="end"><tspan font-weight="600">{{ $barRow['akumulasi_label'] ?? $barRow['akumulasi_capaian'] }}</tspan><tspan fill="#6b7280"> / {{ $barRow['target_label'] ?? '-' }}</tspan></text>
+                        @if($barRow['bar_kata'] !== null)
+                            <text x="1100" y="{{ $y + 35 }}" text-anchor="end" font-size="11" font-weight="500" fill="{{ $barRow['bar_status'] === 'tidak' ? '#b91c1c' : '#15803d' }}">{{ $barRow['bar_kata'] }}</text>
+                        @endif
+                    @endforeach
+                    @if($barKosong->isNotEmpty())
+                        <text x="0" y="{{ $svgTinggi - 6 }}" font-size="12" fill="#6b7280">{{ $barKosong->count() }} indikator belum ada data pada periode ini.</text>
+                    @endif
+                </g>
+            </svg>
+        </div>
     @endif
 
     @if($barKosong->isNotEmpty())

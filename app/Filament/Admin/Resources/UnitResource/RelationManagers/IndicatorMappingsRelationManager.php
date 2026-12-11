@@ -3,6 +3,8 @@
 namespace App\Filament\Admin\Resources\UnitResource\RelationManagers;
 
 use App\Enums\BookStatus;
+use App\Enums\SatuanPengukur;
+use App\Enums\TargetType;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
@@ -74,7 +76,7 @@ class IndicatorMappingsRelationManager extends RelationManager
                             return '—';
                         }
                         $type = $record->bookIndicator->indicator->target_type;
-                        $prefix = $type === 'minimize' ? '≤' : '≥';
+                        $prefix = (TargetType::tryFrom((string) $type) ?? TargetType::Maximize)->symbolFor((float) $state);
                         $val = rtrim(rtrim(number_format((float) $state, 2, '.', ''), '0'), '.');
 
                         return "{$prefix} {$val}%";
@@ -263,8 +265,7 @@ class IndicatorMappingsRelationManager extends RelationManager
         return $this->getAvailableIndicators($layerFilter, $search)
             ->mapWithKeys(function (Indicator $ind): array {
                 $target = $ind->target_pencapaian !== null
-                    ? ($ind->target_type === 'minimize' ? '≤' : '≥')
-                      .' '.rtrim(rtrim(number_format((float) $ind->target_pencapaian, 2, '.', ''), '0'), '.').'%'
+                    ? SatuanPengukur::Persentase->targetLabel((float) $ind->target_pencapaian, TargetType::tryFrom((string) $ind->target_type) ?? TargetType::Maximize)
                     : '—';
                 $satuan = $ind->satuan_pengukur ? " · {$ind->satuan_pengukur}" : '';
 

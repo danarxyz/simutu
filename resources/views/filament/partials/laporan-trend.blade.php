@@ -32,6 +32,10 @@
             if ($mn >= 0 && $lo < 0) {
                 $lo = 0;
             }
+            // Capaian persen tidak pernah di atas 100%, jadi sumbu berhenti di 100%.
+            if ($suffix === '%' && $mx <= 100 && $hi > 100) {
+                $hi = 100;
+            }
             $n = count($labels);
             $kiri = 64;
             $lebar = 996;
@@ -117,12 +121,27 @@
                                 class="h-9 rounded-lg px-4 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">{{ $c['tombol'] }}</button>
                     @endforeach
                 </div>
+                <button type="button"
+                        @click="window.simutuUnduhGrafik($root.querySelector('[data-tren=' + mode + '] svg'), {
+                            judul: @js('Tren indikator: '.($trend['pilihan'][$trend['mapping_id']] ?? '')),
+                            keterangan: (mode === 'triwulan' ? 'Per triwulan, ' : 'Per bulan, ') + @js($trend['tahun'].' dibanding '.$trend['tahun_lalu']),
+                            legenda: @js(array_values(array_filter([
+                                ['label' => (string) $trend['tahun'], 'warna' => '#c23f12'],
+                                $trend['ada_tahun_lalu'] ? ['label' => (string) $trend['tahun_lalu'], 'warna' => '#8a8278'] : null,
+                                $trend['target'] !== null ? ['label' => 'Target '.$fmt((float) $trend['target']), 'warna' => '#625d56', 'putus' => true] : null,
+                            ]))),
+                            file: @js('tren-'.($trend['pilihan'][$trend['mapping_id']] ?? 'indikator').'-'.$trend['tahun']) + '-' + mode,
+                        })"
+                        class="inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
+                    @svg('heroicon-m-arrow-down-tray', 'h-4 w-4', ['aria-hidden' => 'true'])
+                    Unduh
+                </button>
             </div>
         </div>
 
         @foreach($charts as $c)
             @php $ch = $c['chart']; @endphp
-            <div x-show="mode === '{{ $c['id'] }}'" @if($c['id'] !== 'triwulan') x-cloak @endif>
+            <div data-tren="{{ $c['id'] }}" x-show="mode === '{{ $c['id'] }}'" @if($c['id'] !== 'triwulan') x-cloak @endif>
                 <h3 class="sr-only">{{ $c['judul'] }}</h3>
                 @if($ch === null)
                     <p class="py-10 text-center text-sm text-gray-600 dark:text-gray-400">Belum ada data untuk digambar.</p>

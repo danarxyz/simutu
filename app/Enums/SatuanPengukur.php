@@ -122,7 +122,7 @@ enum SatuanPengukur: string implements HasLabel
             return '-';
         }
 
-        return $targetType->symbol().' '.$this->formatNumber($target).$this->suffix();
+        return $targetType->symbolFor($target, $this->maxTarget()).' '.$this->formatNumber($target).$this->suffix();
     }
 
     private function formatNumber(float $value): string

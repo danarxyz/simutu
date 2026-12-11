@@ -717,7 +717,6 @@
                             <p class="text-xs text-gray-500 mt-1">
                                 Target:
                                 <span class="font-semibold text-gray-700">
-                                    {{ $detail['target_type'] === 'maximize' ? '≥' : '≤' }}
                                     {{ $detail['target_label'] ?? '-' }}
                                 </span>
                                 &nbsp;·&nbsp;

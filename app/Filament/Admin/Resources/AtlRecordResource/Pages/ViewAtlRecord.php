@@ -3,6 +3,8 @@
 namespace App\Filament\Admin\Resources\AtlRecordResource\Pages;
 
 use App\Enums\RecordStatus;
+use App\Enums\SatuanPengukur;
+use App\Enums\TargetType;
 use App\Filament\Admin\Resources\AtlRecordResource;
 use App\Models\User;
 use App\Services\LaporanService;
@@ -39,8 +41,7 @@ class ViewAtlRecord extends ViewRecord
                     $snapshot = $record->mapping?->bookIndicator?->snapshot_data ?? [];
                     $target = $snapshot['target_pencapaian'] ?? null;
                     $type = $snapshot['target_type'] ?? 'maximize';
-                    $symbol = $type === 'maximize' ? '≥' : '≤';
-                    $targetStr = $target !== null ? "{$symbol} {$target}%" : '—';
+                    $targetStr = $target !== null ? SatuanPengukur::Persentase->targetLabel((float) $target, TargetType::tryFrom((string) $type) ?? TargetType::Maximize) : '—';
 
                     $capaian = app(LaporanService::class)
                         ->getCapaianBulanan($record->mapping_id, $record->period_year, $record->period_month);

@@ -25,6 +25,21 @@ enum TargetType: string implements HasLabel
         };
     }
 
+    /**
+     * Simbol untuk label target. Target maksimal yang sudah di plafon satuan
+     * (100% untuk persentase) ditulis "=": tidak ada capaian di atas 100%,
+     * jadi target itu berarti tepat sama dengan 100%, bukan "≥ 100%".
+     * Plafon dibaca per indikator dari target di database, tidak dikunci.
+     */
+    public function symbolFor(float $target, ?float $ceiling = 100.0): string
+    {
+        if ($this === self::Maximize && $ceiling !== null && $target >= $ceiling) {
+            return '=';
+        }
+
+        return $this->symbol();
+    }
+
     public function isAchieved(float $value, float $target): bool
     {
         return match ($this) {
