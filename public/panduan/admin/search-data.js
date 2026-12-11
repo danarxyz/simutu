@@ -23,7 +23,7 @@
       "monitoring": ["unit belum mengisi", "kirim pengingat wa", "kirim reminder", "buka periode unit", "koreksi data unit", "ubah angka harian unit"],
       "revisi": ["setujui buka periode", "unit minta buka periode", "tolak pengajuan revisi", "kunci kembali periode", "permintaan revisi"],
       "tinjau": ["tinjau analisa", "verifikasi atl", "kembalikan pdsa ke unit", "beri keputusan pdsa", "cetak pdf pdsa"],
-      "laporan": ["ekspor laporan rs", "download laporan inm", "laporan imp rs", "ekspor excel"],
+      "laporan": ["ekspor laporan rs", "download laporan inm", "laporan imp rs", "ekspor excel", "grafik tren indikator", "tren per triwulan", "bandingkan dengan tahun lalu", "capaian dibanding target", "arti batang merah", "kurang poin dari target", "indikator belum ada data"],
       "ttd": ["atur penanda tangan", "tambah slot ttd", "ganti direktur penanda tangan", "tanda tangan verifikator", "antrian ttd admin", "tanda tangan atas nama"],
       "lainnya": ["log aktivitas", "figura mutu background", "kamus rs"],
       "pengaturan": ["ubah masa tenggang", "grace period", "banner pengumuman", "nomor wa admin", "kuota wa"],

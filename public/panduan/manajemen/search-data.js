@@ -17,7 +17,7 @@
       "persiapan": ["unggah tanda tangan", "upload ttd", "pasang tanda tangan digital", "ganti nomor wa"],
       "ttd": ["cara ttd", "cara tanda tangan", "cara tanda tangan laporan", "tanda tangani dokumen", "ada laporan baru", "antrian ttd", "notifikasi lonceng"],
       "dokumen": ["unduh laporan bertanda tangan", "download pdf", "riwayat ekspor"],
-      "laporan": ["lihat capaian mutu", "laporan inm", "laporan unit", "arti tanda strip", "ekspor laporan"],
+      "laporan": ["lihat capaian mutu", "laporan inm", "laporan unit", "arti tanda strip", "ekspor laporan", "grafik tren indikator", "tren per triwulan", "bandingkan dengan tahun lalu", "capaian dibanding target", "arti batang merah", "kurang poin dari target", "indikator belum ada data"],
       "lainnya": ["figura mutu", "baca analisa unit", "lihat pdsa"],
       "k-password-salah": ["password salah saat tanda tangan"],
       "k-tidak-berhak": ["tidak berhak menandatangani"],

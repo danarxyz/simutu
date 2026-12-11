@@ -19,7 +19,7 @@
       "validasi": ["cara validasi data", "cara validasi pengisian", "tinjau data pengisi", "menyatakan data tidak valid", "tolak data pengisi", "nolak data operator", "tolak data operator", "setujui semua indikator", "finalisasi validasi", "ada pengajuan validasi"],
       "atl": ["cara isi analisa", "isi tugas analisa", "isi atl", "analisa indikator tidak tercapai", "penyebab tidak tercapai", "perbaiki analisa yang dikembalikan", "status ada masukan"],
       "pdsa": ["cara isi pdsa", "plan do study act", "kirim pdsa", "pdsa dikembalikan admin", "tugas pdsa triwulan"],
-      "laporan": ["cara buat laporan unit", "ekspor laporan", "download laporan pdf", "laporan excel", "laporan triwulan", "laporan tahunan"],
+      "laporan": ["cara buat laporan unit", "ekspor laporan", "download laporan pdf", "laporan excel", "laporan triwulan", "laporan tahunan", "grafik tren indikator", "tren per triwulan", "bandingkan dengan tahun lalu", "capaian dibanding target", "arti batang merah", "kurang poin dari target", "indikator belum ada data"],
       "ttd-laporan": ["cara tanda tangan laporan", "tanda tangani dokumen", "ttd disusun oleh", "riwayat ekspor", "status dokumen siap unduh", "dokumen kadaluarsa"],
       "antrian": ["antrian ttd", "dokumen menunggu tanda tangan", "siapa yang belum tanda tangan"],
       "figura": ["figura mutu", "unduh figura", "cetak figura untuk akreditasi"],
