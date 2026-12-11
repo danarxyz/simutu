@@ -34,13 +34,60 @@ class SdmDirectory
      * yang mencegah CSRF pada proses login. SDM memantulkan nilainya apa
      * adanya tanpa memeriksa, jadi pencocokannya tanggung jawab SIMUTU.
      */
-    public function authorizeUrl(string $state): string
+    public function authorizeUrl(string $state, ?string $loginHint = null): string
     {
-        return $this->publicUrl().'/sso/authorize?'.http_build_query([
+        $query = [
             'client' => $this->clientName(),
             'redirect_uri' => $this->callbackUrl(),
             'state' => $state,
-        ]);
+        ];
+
+        // login_hint hanya mengisi kolom NIK di halaman login SDM supaya pegawai
+        // tidak mengetik username dua kali. Bukan bukti identitas: SDM tetap
+        // meminta password, dan identitas yang dipakai SIMUTU selalu user.id
+        // hasil exchange, bukan hint ini (pegawai bisa menekan "Ganti akun").
+        // Aturan karakternya sama dengan SDM; nilai lain tidak dikirim sama sekali.
+        if ($loginHint !== null && self::isValidLoginHint($loginHint)) {
+            $query['login_hint'] = $loginHint;
+        }
+
+        return $this->publicUrl().'/sso/authorize?'.http_build_query($query);
+    }
+
+    public static function isValidLoginHint(string $hint): bool
+    {
+        return preg_match('/^[A-Za-z0-9._-]{1,100}\z/', $hint) === 1;
+    }
+
+    /**
+     * Cari satu pegawai SDM yang username atau NIP-nya sama persis dengan yang
+     * diketik di halaman login SIMUTU.
+     *
+     * Dipakai saat ketikan itu tidak cocok dengan akun SIMUTU mana pun:
+     * pegawai sering mengetik NIK SDM-nya, yang belum tentu sama dengan
+     * username SIMUTU. Pencarian direktori mengembalikan kecocokan sebagian,
+     * jadi yang diterima hanya kecocokan persis.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findByLogin(string $login): ?array
+    {
+        $login = mb_strtolower(trim($login));
+
+        if ($login === '') {
+            return null;
+        }
+
+        foreach ($this->search($login) as $employee) {
+            $username = mb_strtolower((string) ($employee['username'] ?? ''));
+            $nip = mb_strtolower((string) ($employee['nip'] ?? ''));
+
+            if ($login === $username || $login === $nip) {
+                return $employee;
+            }
+        }
+
+        return null;
     }
 
     /**

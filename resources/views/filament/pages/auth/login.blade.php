@@ -28,45 +28,34 @@
             </div>
 
             {{--
-                SSO KARYAWAN
-
-                Halaman login lokal adalah tujuan utama. Karyawan yang memiliki
-                akun Sistem SDM dapat memilih tombol ini untuk masuk lewat SSO.
+                Dua langkah saat SSO karyawan aktif: username dulu, lalu SIMUTU
+                yang memutuskan. Akun tertaut ke SDM dibawa ke portal SDM dengan
+                NIK sudah terisi; akun lokal mendapat kolom password di sini.
+                Sengaja tidak ada tombol "akun SDM / akun SIMUTU": pegawai tidak
+                tahu akunnya jenis yang mana. Lihat Login::continueWithUsername().
             --}}
-            @if (app(\App\Services\SdmDirectory::class)->isEnabled())
-                <div class="mb-6">
-                    <a href="{{ route('sdm.redirect') }}"
-                        class="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-600 py-3 text-sm font-bold text-white transition hover:bg-amber-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600">
-                        <x-filament::icon icon="heroicon-m-identification" class="h-5 w-5" />
-                        Masuk dengan akun karyawan
-                    </a>
-                    <p class="mt-2 text-center text-xs text-gray-500">
-                        Pakai username dan password Sistem SDM. SIMUTU tidak punya password sendiri.
-                    </p>
-                </div>
-            @endif
-
-            {{--
-                Form username + password melayani akun lokal SIMUTU. Password
-                Sistem SDM digunakan melalui tombol di atas.
-            --}}
-            @if (app(\App\Services\SdmDirectory::class)->isEnabled())
-                <div class="mb-6 flex items-center gap-3">
-                    <span class="h-px flex-1 bg-gray-200"></span>
-                    <span class="text-xs font-semibold text-gray-500">atau akun lokal SIMUTU</span>
-                    <span class="h-px flex-1 bg-gray-200"></span>
-                </div>
-            @endif
-
-            {{-- FORM --}}
-            <form wire:submit="authenticate" novalidate class="space-y-6"
+            <form wire:submit="submit" novalidate class="space-y-6"
                 x-data="{
+                    step: $wire.entangle('step'),
                     username: $wire.entangle('data.username'),
                     password: $wire.entangle('data.password'),
-                    get canSubmit() { return this.username?.trim().length > 0 && this.password?.trim().length > 0 }
+                    get canSubmit() {
+                        if (! this.username?.trim().length) return false
+                        return this.step === 'identify' || this.password?.trim().length > 0
+                    }
                 }"
+                x-on:login-step-password.window="$nextTick(() => $el.querySelector('input[type=password]')?.focus())"
             >
                 {{ $this->form }}
+
+                @if ($step === 'password' && $this->usesTwoSteps())
+                    <p class="-mt-3 text-right text-sm">
+                        <button type="button" wire:click="changeUsername"
+                            class="text-gray-600 underline underline-offset-2 transition-colors hover:text-amber-600">
+                            Ganti username
+                        </button>
+                    </p>
+                @endif
 
                 @error('auth')
                     <p class="text-center text-sm text-red-600">{{ $message }}</p>
@@ -81,12 +70,18 @@
                         x-bind:class="{ 'opacity-50 cursor-not-allowed': !canSubmit }"
                         class="w-full py-3 bg-amber-600 hover:bg-amber-500 shadow-md font-bold text-white transition-all"
                     >
-                        Masuk
+                        {{ $step === 'identify' ? 'Lanjut' : 'Masuk' }}
                     </x-filament::button>
                 </div>
 
+                @if ($step === 'identify')
+                    <p class="text-center text-xs text-gray-500">
+                        Boleh username SIMUTU, NIP, atau NIK di Sistem SDM.
+                    </p>
+                @endif
+
                 @php $adminWa = \App\Models\Setting::get(\App\Enums\SettingKey::AdminWaNumber); @endphp
-                <div class="text-center" x-data="{ open: false }">
+                <div class="text-center" x-data="{ open: false }" @if ($step === 'identify') hidden @endif>
                     <button type="button" @click="open = !open"
                         class="text-sm text-gray-600 hover:text-amber-600 transition-colors underline underline-offset-2">
                         Lupa password?

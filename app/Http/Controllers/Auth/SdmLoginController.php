@@ -30,16 +30,42 @@ class SdmLoginController extends Controller
 {
     private const STATE_KEY = 'sdm.state';
 
+    public const LOGIN_HINT_KEY = 'sdm.login_hint';
+
+    /**
+     * id pegawai SDM yang diketik di halaman login SIMUTU. Callback menolak
+     * identitas lain: tanpa ini, sesi portal milik orang lain yang tertinggal
+     * di browser (komputer bersama, atau admin yang tadi login di portal)
+     * langsung dipakai SDM tanpa password, dan pegawai mendarat di akun orang
+     * itu.
+     */
+    public const EXPECTED_KEY = 'sdm.expected';
+
     public function __construct(private SdmDirectory $sdm) {}
 
     public function redirect(Request $request): RedirectResponse
     {
         abort_unless($this->sdm->isEnabled(), 503, 'Login SSO karyawan belum dikonfigurasi.');
 
+        // Dititipkan halaman login SIMUTU setelah pegawai mengetik username.
+        // pull: hanya untuk satu perjalanan ini, tidak menempel ke login
+        // berikutnya.
+        $hint = $request->session()->pull(self::LOGIN_HINT_KEY);
+        $expected = $request->session()->pull(self::EXPECTED_KEY);
+
+        // Tanpa hint, SDM menerbitkan code untuk siapa pun pemilik sesi portal
+        // di browser ini tanpa meminta password. Jadi alamat ini tidak boleh
+        // dibuka langsung (bookmark, riwayat, halaman login versi lama):
+        // pegawai harus lewat langkah "ketik username" dulu.
+        if (! is_string($hint) || ! SdmDirectory::isValidLoginHint($hint) || ! is_int($expected) || $expected < 1) {
+            return redirect('/login');
+        }
+
         $state = Str::random(40);
         $request->session()->put(self::STATE_KEY, $state);
+        $request->session()->put(self::EXPECTED_KEY, $expected);
 
-        return redirect()->away($this->sdm->authorizeUrl($state));
+        return redirect()->away($this->sdm->authorizeUrl($state, $hint));
     }
 
     public function callback(Request $request): RedirectResponse
@@ -49,10 +75,11 @@ class SdmLoginController extends Controller
         // pull: sekali pakai. Tanpa itu satu state bisa dipakai ulang untuk
         // menyelesaikan alur login dengan kode milik penyerang.
         $expected = (string) $request->session()->pull(self::STATE_KEY, '');
+        $expectedSdmUserId = $request->session()->pull(self::EXPECTED_KEY);
         $state = (string) $request->query('state', '');
         $code = (string) $request->query('code', '');
 
-        if ($expected === '' || ! hash_equals($expected, $state) || $code === '') {
+        if ($expected === '' || ! hash_equals($expected, $state) || $code === '' || ! is_int($expectedSdmUserId)) {
             return $this->fail('Sesi login SSO tidak sah. Silakan coba lagi.');
         }
 
@@ -66,6 +93,25 @@ class SdmLoginController extends Controller
 
         if ($sdmUserId < 1) {
             return $this->fail('Profil pegawai dari SDM tidak lengkap. Hubungi admin.');
+        }
+
+        if ($sdmUserId !== $expectedSdmUserId) {
+            // Yang kembali dari SDM bukan orang yang diketik di halaman login:
+            // biasanya sesi portal milik orang lain yang belum logout. Jangan
+            // buat sesi SIMUTU untuknya; keluarkan juga sesi portal itu supaya
+            // percobaan berikutnya benar-benar meminta password.
+            Log::warning('SSO kembali dengan pegawai lain dari yang diketik di halaman login.', [
+                'expected_sdm_user_id' => $expectedSdmUserId,
+                'returned_sdm_user_id' => $sdmUserId,
+                'ip' => $request->ip(),
+            ]);
+
+            $name = trim((string) ($profile['name'] ?? ''));
+
+            return redirect()->away($this->sdm->logoutUrl())->withErrors([
+                'auth' => 'Yang masuk di portal SDM adalah '.($name !== '' ? $name : 'pegawai lain')
+                    .', bukan akun yang Anda ketik. Sesi portal itu sudah dikeluarkan. Silakan masuk lagi dengan akun Anda sendiri.',
+            ]);
         }
 
         $user = User::where('sdm_user_id', $sdmUserId)->first();
