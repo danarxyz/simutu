@@ -97,6 +97,37 @@ class SdmLoginStressTest extends TestCase
         $this->assertAuthenticatedAs($employee);
     }
 
+    public function test_danar_local_admin_not_in_sdm_only_opens_with_its_own_password(): void
+    {
+        // Kasus produksi: `danar` adalah admin lokal yang tidak ada di SDM,
+        // dengan NIP 99999999. Di SDM ada akun bersama "Diklat" yang username
+        // dan NIP-nya juga 99999999, dan sesi portal admin masih hidup.
+        $this->sdm[631] = ['id' => 631, 'username' => '99999999', 'nip' => '99999999', 'name' => 'Diklat'];
+        $danar = $this->user('danar', '99999999', null);
+        $danar->syncRoles(['admin']);
+        $this->portalSessionOwner = 1;
+
+        foreach (['danar', '99999999', ' danar '] as $typed) {
+            $this->resetBrowser();
+            Http::fake($this->portalStub());
+
+            $page = $this->stepOne($typed)
+                ->assertNoRedirect()
+                ->assertSet('step', 'password');
+
+            // Akun SIMUTU menang atas direktori SDM: tidak bertanya ke SDM,
+            // tidak berangkat ke portal yang masih login sebagai admin.
+            $this->assertNull(session('sdm.expected'), "'{$typed}' berangkat ke SDM");
+            Http::assertNothingSent();
+
+            $page->set('data.password', 'salah')->call('submit');
+            $this->assertFalse(Auth::check(), "'{$typed}' masuk dengan password salah");
+
+            $page->set('data.password', self::PASSWORD)->call('submit');
+            $this->assertSame($danar->id, Auth::id(), "'{$typed}' membuka akun lain");
+        }
+    }
+
     public function test_randomised_journeys_never_land_in_someone_elses_account(): void
     {
         mt_srand(20261211);
@@ -371,7 +402,12 @@ class SdmLoginStressTest extends TestCase
 
     private function fakePortal(): void
     {
-        Http::fake(function (HttpRequest $request) {
+        Http::fake($this->portalStub());
+    }
+
+    private function portalStub(): \Closure
+    {
+        return function (HttpRequest $request) {
             $path = (string) parse_url($request->url(), PHP_URL_PATH);
 
             if ($path === '/api/v2/sso/exchange') {
@@ -408,7 +444,7 @@ class SdmLoginStressTest extends TestCase
             }
 
             return Http::response([], 404);
-        });
+        };
     }
 
     /** @return array<string, mixed> */
