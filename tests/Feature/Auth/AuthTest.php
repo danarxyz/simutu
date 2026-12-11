@@ -183,67 +183,37 @@ class AuthTest extends TestCase
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 3. RATE LIMIT — 5x fail → lock 10 menit
+    // 3. TANPA BATAS PERCOBAAN — salah berkali-kali tidak pernah mengunci
     // ═══════════════════════════════════════════════════════════════════════
 
-    public function test_rate_limit_blocks_on_6th_failed_attempt(): void
+    public function test_many_wrong_passwords_never_block_the_correct_one(): void
     {
-        // Pre-seed rate limiter ke 5 hit (exhausted) — key sekarang include username|ip
-        $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1|tidakada');
-        for ($i = 0; $i < 5; $i++) {
-            RateLimiter::hit($key, 600);
-        }
-
-        // 6th attempt: blocked before auth check → no form error, no auth
-        Livewire::test(Login::class)
-            ->set('data.username', 'tidakada')
-            ->set('data.password', 'salah')
-            ->call('authenticate')
-            ->assertHasNoErrors()
-            ->assertNoRedirect();
-
-        $this->assertGuest();
-    }
-
-    public function test_rate_limit_decay_is_10_minutes(): void
-    {
-        $component = Livewire::test(Login::class);
-
-        for ($i = 0; $i < 5; $i++) {
-            $component->set('data.username', 'x')
-                ->set('data.password', 'y')
-                ->call('authenticate');
-        }
-
-        // Key include username|ip — 'x' di-lowercase + trim oleh getRateLimitKey
-        $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1|x');
-        $this->assertGreaterThan(540, RateLimiter::availableIn($key));
-    }
-
-    public function test_disable_rate_limit_env_has_no_effect_outside_local_and_testing(): void
-    {
-        // DISABLE_RATE_LIMIT is documented as "Dev/QA only, never true in production".
-        // authenticate() must ignore it unless app()->environment() is local/testing,
-        // so a stray .env value can never disable the login lockout in production.
         $this->app['env'] = 'production';
-        putenv('DISABLE_RATE_LIMIT=true');
 
         try {
-            $key = 'livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1|tidakada');
-            for ($i = 0; $i < 5; $i++) {
-                RateLimiter::hit($key, 600);
+            $user = User::factory()->create(['username' => 'seringsalah', 'is_active' => true]);
+            $user->assignRole('admin');
+
+            for ($i = 0; $i < 20; $i++) {
+                Livewire::test(Login::class)
+                    ->set('data.username', 'seringsalah')
+                    ->set('data.password', 'salah')
+                    ->call('authenticate')
+                    ->assertHasErrors(['auth']);
             }
 
-            Livewire::test(Login::class)
-                ->set('data.username', 'tidakada')
-                ->set('data.password', 'salah')
-                ->call('authenticate')
-                ->assertHasNoErrors()
-                ->assertNoRedirect();
+            $fresh = $user->fresh();
+            $this->assertNull($fresh->lock_type);
+            $this->assertEquals(0, $fresh->failed_login_attempts);
 
-            $this->assertGuest();
+            Livewire::test(Login::class)
+                ->set('data.username', 'seringsalah')
+                ->set('data.password', 'password')
+                ->call('authenticate')
+                ->assertHasNoErrors();
+
+            $this->assertAuthenticatedAs($user);
         } finally {
-            putenv('DISABLE_RATE_LIMIT');
             $this->app['env'] = 'testing';
         }
     }
@@ -659,8 +629,10 @@ class AuthTest extends TestCase
     // 11. PROGRESSIVE LOCK — DB-level state machine
     // ═══════════════════════════════════════════════════════════════════════
 
-    public function test_soft_locked_user_cannot_login(): void
+    public function test_soft_locked_user_can_still_login_with_correct_password(): void
     {
+        // Sisa kunci sementara (mis. dari salah password saat TTD) tidak
+        // menghalangi login dan dibersihkan begitu login berhasil.
         $user = User::factory()->softLocked()->create(['username' => 'locked01', 'is_active' => true]);
         $user->assignRole('admin');
 
@@ -668,9 +640,10 @@ class AuthTest extends TestCase
             ->set('data.username', 'locked01')
             ->set('data.password', 'password')
             ->call('authenticate')
-            ->assertHasErrors(['auth']);
+            ->assertHasNoErrors();
 
-        $this->assertGuest();
+        $this->assertAuthenticatedAs($user);
+        $this->assertNull($user->fresh()->lock_type);
     }
 
     public function test_expired_soft_lock_auto_clears_on_login(): void
@@ -696,9 +669,8 @@ class AuthTest extends TestCase
         $this->assertNull($user->fresh()->lock_type);
     }
 
-    public function test_sixth_wrong_attempt_triggers_soft_lock(): void
+    public function test_wrong_attempt_never_triggers_soft_lock(): void
     {
-        // Pre-seed 5 prior failures so the next wrong attempt is the threshold-crossing 6th
         $user = User::factory()->create([
             'username' => 'willbelock',
             'is_active' => true,
@@ -708,11 +680,10 @@ class AuthTest extends TestCase
         Livewire::test(Login::class)
             ->set('data.username', 'willbelock')
             ->set('data.password', 'wrongpassword')
-            ->call('authenticate');
+            ->call('authenticate')
+            ->assertHasErrors(['auth']);
 
-        $fresh = $user->fresh();
-        $this->assertEquals('soft', $fresh->lock_type);
-        $this->assertEquals(1, $fresh->soft_lock_count);
+        $this->assertNull($user->fresh()->lock_type);
     }
 
     public function test_successful_login_resets_failed_attempts(): void

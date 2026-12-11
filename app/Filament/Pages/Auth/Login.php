@@ -4,7 +4,6 @@ namespace App\Filament\Pages\Auth;
 
 use App\Models\User;
 use App\Services\AuthLockService;
-use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as BaseLogin;
 use Filament\Facades\Filament;
@@ -21,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Custom Login page — login via username, bukan email.
  * Satu gerbang login untuk semua role; panel tujuan ditentukan LoginResponse.
- * Rate limit: 5x percobaan → lock 10 menit (600 detik). ADR-015, ADR-017.
+ * Tidak ada batas jumlah percobaan salah password. ADR-017.
  */
 class Login extends BaseLogin
 {
@@ -124,37 +123,15 @@ class Login extends BaseLogin
     }
 
     /**
-     * Rate limit key: username|ip — mencegah false positive (shared IP kantor)
-     * dan false negative (distributed brute force lintas IP).
-     */
-    protected function getRateLimitKey($method, $component = null): string
-    {
-        $component ??= static::class;
-        $identifier = strtolower(trim($this->data['username'] ?? ''));
-
-        return 'livewire-rate-limiter:'.sha1($component.'|'.$method.'|'.request()->ip().'|'.$identifier);
-    }
-
-    /**
      * Override authenticate sepenuhnya:
-     * - Gunakan decay 600 detik (10 menit), bukan default 60 detik
+     * - Tidak ada batas jumlah salah password: tanpa rate limit, tanpa kunci
+     *   sementara. Kunci permanen (lock_type = 'hard') tetap berlaku karena itu
+     *   tindakan sengaja admin, bukan akibat salah ketik.
      * - SIMUTU v1 tidak pakai MFA — logika MFA dihilangkan
      * - ADR-017: Auth::attemptWhen() via Filament guard
      */
     public function authenticate(): ?LoginResponse
     {
-        $rateLimitDisabled = app()->environment('local', 'testing') && (bool) config('auth.disable_login_rate_limit', false);
-
-        if (! $rateLimitDisabled) {
-            try {
-                $this->rateLimit(5, 600);
-            } catch (TooManyRequestsException $exception) {
-                $this->getRateLimitedNotification($exception)?->send();
-
-                return null;
-            }
-        }
-
         $data = $this->form->getState();
 
         /** @var SessionGuard $authGuard */
@@ -171,16 +148,6 @@ class Login extends BaseLogin
                 $this->throwHardLockException();
             }
 
-            if ($dbUser->isSoftLocked()) {
-                $this->throwSoftLockException($dbUser);
-            }
-
-            // Soft lock expired — auto-clear before validating
-            if ($dbUser->lock_type === 'soft' && $dbUser->lock_expires_at?->isPast()) {
-                $lockService->resetLock($dbUser);
-                $dbUser->refresh();
-            }
-
             if ($dbUser->hasTempPasswordExpired()) {
                 $this->throwTempPasswordExpiredException();
             }
@@ -189,14 +156,10 @@ class Login extends BaseLogin
         $user = $authProvider->retrieveByCredentials($credentials);
 
         if ((! $user) || (! $authProvider->validateCredentials($user, $credentials))) {
-            // Increment counter BEFORE firing event so LogAuthEvent reads updated state
-            if ($dbUser) {
-                $lockService->recordFailedAttempt($dbUser);
-                $dbUser->refresh();
-            }
-
+            // Percobaan gagal tetap tercatat di audit log (LogAuthEvent), tetapi
+            // tidak lagi dihitung menuju penguncian akun.
             $this->fireFailedEvent($authGuard, $user, $credentials);
-            $this->throwProgressiveFailureException($dbUser);
+            $this->throwFailureValidationException();
         }
 
         if (! $authGuard->attemptWhen($credentials, function (Authenticatable $user): bool {
@@ -212,37 +175,13 @@ class Login extends BaseLogin
             $this->throwFailureValidationException();
         }
 
+        // Juga membersihkan sisa kunci sementara lama (mis. dari salah password
+        // saat tanda tangan di Antrian TTD).
         $lockService->recordSuccessfulLogin($user);
-
-        // rateLimit() menghitung setiap panggilan, termasuk yang berhasil. Tanpa
-        // ini pengguna yang beberapa kali dikeluarkan (mis. sesi di perangkat
-        // lain diputus karena passwordnya diganti) lalu masuk lagi akan ditolak
-        // "terlalu banyak percobaan" padahal passwordnya selalu benar.
-        $this->clearRateLimiter('authenticate');
 
         session()->regenerate();
 
         return app(LoginResponse::class);
-    }
-
-    protected function throwProgressiveFailureException(?User $dbUser): never
-    {
-        $attempts = $dbUser?->failed_login_attempts ?? 0;
-
-        $message = $attempts >= 4
-            ? 'Username atau password salah. Butuh bantuan? Hubungi admin unit Anda.'
-            : __('filament-panels::auth/pages/login.messages.failed');
-
-        throw ValidationException::withMessages(['auth' => $message]);
-    }
-
-    protected function throwSoftLockException(User $dbUser): never
-    {
-        $lockedUntil = $dbUser->lock_expires_at?->format('H:i') ?? '-';
-
-        throw ValidationException::withMessages([
-            'auth' => "Terlalu banyak percobaan gagal. Akun dikunci sementara. Coba lagi setelah pukul {$lockedUntil}.",
-        ]);
     }
 
     protected function throwHardLockException(): never
