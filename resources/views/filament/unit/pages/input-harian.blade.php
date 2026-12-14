@@ -664,7 +664,7 @@
 
             {{-- No-patient toggle. Indikator hitungan tidak punya penyebut:
                  0 kejadian adalah hasil yang sah, bukan "tidak ada pasien". --}}
-            @unless ($isAbsolute)
+            @unless ($isAbsolute || ($input['boleh_lebih'] ?? false))
             <button type="button"
                 wire:click="toggleNoPatient({{ $selectedMappingId }})"
                 wire:loading.attr="disabled"
@@ -736,7 +736,7 @@
                                 </button>
                                 @else
                                 <button type="button" data-input-hint="pembilang" aria-label="Penjelasan pembilang"
-                                    x-tooltip="{ content: @js('Jumlah yang memenuhi standar. Tidak boleh lebih besar dari penyebut.'), theme: $store.theme }"
+                                    x-tooltip="{ content: @js(($input['boleh_lebih'] ?? false) ? 'Boleh lebih besar dari penyebut.' : 'Jumlah yang memenuhi standar. Tidak boleh lebih besar dari penyebut.'), theme: $store.theme }"
                                     class="inline-flex size-5 items-center justify-center rounded-full text-gray-400 hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600">
                                     @svg('heroicon-o-information-circle', 'size-4', ['aria-hidden' => 'true'])
                                 </button>

@@ -3,6 +3,7 @@
 namespace App\Livewire\Unit;
 
 use App\Models\DailyInput;
+use App\Models\IndicatorUnitMapping;
 use App\Models\SubmissionPeriod;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -90,16 +91,25 @@ class DailyInputForm extends Component
         }
 
         $this->validate([
-            'numerator_value' => 'required|numeric|min:0',
-            'denominator_value' => 'required|numeric|min:0',
+            'numerator_value' => 'required|numeric|min:0|max:'.DailyInput::NILAI_MAKS,
+            'denominator_value' => 'required|numeric|min:0|max:'.DailyInput::NILAI_MAKS,
         ]);
+
+        $bolehLebih = IndicatorUnitMapping::with('bookIndicator.indicator')
+            ->find($this->mapping_id)?->bookIndicator?->bolehMelebihi() ?? false;
+
+        if ($bolehLebih && $this->denominator_value <= 0) {
+            $this->addError('denominator_value', 'Denumerator harus lebih dari 0.');
+
+            return;
+        }
 
         if ($this->denominator_value == 0 && $this->numerator_value > 0) {
             $this->addError('numerator_value', 'Numerator harus 0 jika Denumerator 0.');
 
             return;
         }
-        if ($this->denominator_value > 0 && $this->numerator_value > $this->denominator_value) {
+        if (! $bolehLebih && $this->denominator_value > 0 && $this->numerator_value > $this->denominator_value) {
             $this->addError('numerator_value', 'Numerator tidak boleh melebihi Denumerator.');
 
             return;

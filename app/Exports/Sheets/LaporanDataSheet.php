@@ -344,7 +344,10 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
         // Satu sumbu hanya boleh bersatuan bila semua indikatornya bersatuan sama.
         $satuanUnik = collect($this->tableData)->map(fn (array $row): SatuanPengukur => self::satuan($row))->unique()->values();
         $satuanTunggal = $satuanUnik->count() === 1 ? $satuanUnik->first() : null;
-        $semuaPersen = $satuanTunggal === SatuanPengukur::Persentase;
+        $semuaPersen = $satuanTunggal === SatuanPengukur::Persentase
+            && collect($this->tableData)->every(
+                fn (array $row): bool => (float) ($row['akumulasi_capaian'] ?? 0) <= 100 && (float) ($row['target_value'] ?? 0) <= 100
+            );
         $formatAngka = $satuanTunggal?->excelFormat() ?? 'General';
 
         $targetPctLetter = Coordinate::stringFromColumnIndex($this->colIdx('target_pct'));

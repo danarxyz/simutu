@@ -418,7 +418,7 @@ class LaporanUnit extends Page implements HasForms
                 'mapping_id' => $mapping->id,
                 'kode' => 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),
                 'judul' => $indicator->judul_indikator,
-                'target_label' => $satuan->targetLabel($target, TargetType::from($targetType)),
+                'target_label' => $satuan->targetLabel($target, TargetType::from($targetType), BookIndicator::resolveBolehLebih($snapshot)),
                 'target_value' => $target,
                 'target_type' => $targetType,
                 'satuan' => $satuan->value,

@@ -118,13 +118,13 @@ enum SatuanPengukur: string implements HasLabel
         return $this->formatNumber($value).$this->suffix();
     }
 
-    public function targetLabel(?float $target, TargetType $targetType): string
+    public function targetLabel(?float $target, TargetType $targetType, bool $bolehLebih = false): string
     {
         if ($target === null) {
             return '-';
         }
 
-        return $targetType->symbolFor($target, $this->maxTarget()).' '.$this->formatNumber($target).$this->suffix();
+        return $targetType->symbolFor($target, $bolehLebih ? null : $this->maxTarget()).' '.$this->formatNumber($target).$this->suffix();
     }
 
     /**

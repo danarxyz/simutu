@@ -77,7 +77,7 @@ class AuditSatuanIndikator extends Command
 
         // Pembilang tidak pernah melebihi penyebut, jadi N/D tanpa pengali mentok di 1.
         $mentokDiSatu = in_array($satuan, [SatuanPengukur::Rasio, SatuanPengukur::Indeks], true);
-        if ($mentokDiSatu && (float) $indicator->target_pencapaian > 1) {
+        if (! $indicator->boleh_lebih_dari_100 && ($mentokDiSatu && (float) $indicator->target_pencapaian > 1)) {
             return "{$satuan->getLabel()} paling besar 1, target {$indicator->targetLabel()} tidak mungkin sesuai";
         }
 

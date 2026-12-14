@@ -282,8 +282,6 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
             $chartBottomRow = $chartTopRow + self::CHART_HEIGHT - 1;
             $satuan = SatuanPengukur::fromNullable($this->tableData[$i]['satuan'] ?? null);
             $formatAngka = $satuan->excelFormat();
-            // Hanya persentase yang berplafon 100.
-            $plafon = $satuan === SatuanPengukur::Persentase ? 100 : PHP_INT_MAX;
 
             $categories = [
                 new DataSeriesValues(
@@ -359,6 +357,8 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
                     default => [10, 10],
                 };
                 $yMin = 0;
+                // Hanya persentase yang berplafon 100, dan itu pun bila datanya tidak melewatinya.
+                $plafon = $satuan === SatuanPengukur::Persentase && max($dataValues) <= 100 ? 100 : PHP_INT_MAX;
                 $yMax = min($plafon, (int) ceil(max($dataValues) / $snap) * $snap + $pad);
                 if ($yMax - $yMin < $snap * 2) {
                     $yMax = min($plafon, $yMin + $snap * 2);

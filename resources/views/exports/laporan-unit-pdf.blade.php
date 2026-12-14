@@ -274,7 +274,7 @@
             // skala tetap 0-100 membuat grafiknya menempel di garis dasar.
             $yMax = $chartSuffix !== '%'
                 ? max(1, ceil(max(array_merge([(float)($targetV ?? 0)], array_map(fn($v) => (float)$v, array_filter($chartPts, fn($v) => $v !== null))) ?: [1]) * 1.2))
-                : 100;
+                : max(100, (int) ceil(max(array_merge([0.0], array_map('floatval', array_filter($chartPts, fn($v) => $v !== null)))) / 25) * 25);
             $yFn = fn($v) => $padT + $cH - (min(max($v, 0), $yMax) / $yMax) * $cH;
             $segs = []; $seg = [];
             foreach ($chartPts as $idx => $v) {

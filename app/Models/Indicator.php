@@ -28,7 +28,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
     'metode_pengumpulan_data', 'sumber_data', 'instrumen_pengambilan_data', 'besar_sample',
     'cara_pengambilan_sample', 'periode_pengumpulan_data', 'penyajian_data',
     'periode_analisa_dan_pelaporan', 'penanggung_jawab',
-    'is_active', 'draft_data', 'draft_owner_id',
+    'is_active', 'draft_data', 'draft_owner_id', 'boleh_lebih_dari_100',
 ])]
 class Indicator extends Model
 {
@@ -52,6 +52,7 @@ class Indicator extends Model
             : SatuanPengukur::fromNullable($this->satuan_pengukur)->targetLabel(
                 (float) $this->target_pencapaian,
                 TargetType::tryFrom((string) $this->target_type) ?? TargetType::Maximize,
+                (bool) $this->boleh_lebih_dari_100,
             );
     }
 
@@ -115,6 +116,7 @@ class Indicator extends Model
     {
         return [
             'is_active' => 'boolean',
+            'boleh_lebih_dari_100' => 'boolean',
             'draft_data' => 'array',
             'target_pencapaian' => 'decimal:2',
             'periode_analisa_dan_pelaporan' => 'array',

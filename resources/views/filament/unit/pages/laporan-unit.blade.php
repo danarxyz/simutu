@@ -353,7 +353,7 @@
                                                                     y: {
                                                                         beginAtZero: true,
                                                                         grace: this.suffix === '%' ? 0 : '5%',
-                                                                        max: this.suffix === '%' ? 100 : undefined,
+                                                                        suggestedMax: this.suffix === '%' ? 100 : undefined,
                                                                         grid: { color: gridColor, drawBorder: false },
                                                                         ticks: {
                                                                             color: labelColor,

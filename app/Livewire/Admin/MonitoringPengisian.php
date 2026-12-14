@@ -602,7 +602,7 @@ class MonitoringPengisian extends Component
                 'kode' => $indicator->kode_indikator ?? '',
                 'target' => $target,
                 'target_type' => $targetType,
-                'target_label' => $target !== null ? $satuan->targetLabel($target, TargetType::from($targetType)) : '—',
+                'target_label' => $target !== null ? $satuan->targetLabel($target, TargetType::from($targetType), BookIndicator::resolveBolehLebih($snapshot)) : '—',
                 'satuan' => $satuan->value,
                 'is_absolute' => $satuan->isAbsolute(),
                 'satuan_suffix' => $satuan->suffix(),
@@ -701,7 +701,7 @@ class MonitoringPengisian extends Component
                 'capaian_label' => $satuan->format($capaian),
                 'target' => $target,
                 'target_type' => $targetType,
-                'target_label' => $satuan->targetLabel($target, TargetType::from($targetType)),
+                'target_label' => $satuan->targetLabel($target, TargetType::from($targetType), BookIndicator::resolveBolehLebih($snapshot)),
                 'satuan' => $satuan->value,
                 'is_absolute' => $satuan->isAbsolute(),
                 'status' => $status,
@@ -801,7 +801,7 @@ class MonitoringPengisian extends Component
             'snapshot' => $snapshot,
             'target' => $target,
             'target_type' => $targetType,
-            'target_label' => $satuan->targetLabel($target, TargetType::from($targetType)),
+            'target_label' => $satuan->targetLabel($target, TargetType::from($targetType), BookIndicator::resolveBolehLebih($snapshot)),
             'satuan' => $satuan->value,
             'is_absolute' => $satuan->isAbsolute(),
             'daily_rows' => $dailyRows,
@@ -1193,13 +1193,17 @@ class MonitoringPengisian extends Component
         }
 
         $isAbsolute = $this->editIsAbsolute;
+        $bolehLebih = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->with('bookIndicator.indicator')
+            ->find($this->selectedMappingId)
+            ?->bookIndicator?->bolehMelebihi() ?? false;
         if ($isAbsolute) {
             $this->editD = null;
         }
 
         $rules = [
-            'editN' => ['required', 'numeric', 'min:0'],
-            'editD' => $isAbsolute ? ['nullable'] : ['required', 'numeric', 'min:0'],
+            'editN' => ['required', 'numeric', 'min:0', 'max:'.DailyInput::NILAI_MAKS],
+            'editD' => $isAbsolute ? ['nullable'] : ['required', 'numeric', 'min:0', 'max:'.DailyInput::NILAI_MAKS],
         ];
 
         if ($this->isMonthLocked) {
@@ -1224,13 +1228,19 @@ class MonitoringPengisian extends Component
             return;
         }
 
+        if ($bolehLebih && (float) $this->editD <= 0.0) {
+            $this->addError('editD', 'Penyebut harus lebih dari 0 untuk indikator ini.');
+
+            return;
+        }
+
         if (! $isAbsolute && (float) $this->editD === 0.0 && (float) $this->editN > 0.0) {
             $this->addError('editN', 'Numerator harus 0 jika denominator 0.');
 
             return;
         }
 
-        if (! $isAbsolute && $this->editN > $this->editD && $this->editD > 0) {
+        if (! $isAbsolute && ! $bolehLebih && $this->editN > $this->editD && $this->editD > 0) {
             $this->addError('editN', 'Numerator tidak boleh lebih besar dari denominator.');
 
             return;

@@ -38,11 +38,18 @@ class SatuanBukuService
         return $this->belumSelaras($indicator, $termasukArsip)
             ->each(function (BookIndicator $bookIndicator) use ($indicator): void {
                 $snapshot = $bookIndicator->snapshot_data ?? [];
-                $satuanBerbeda = $snapshot['satuan_pengukur'] !== $indicator->satuan_pengukur;
+                $satuan = SatuanPengukur::from($indicator->satuan_pengukur);
 
                 // Satuan yang sudah sama berarti targetnya tetap milik buku (ADR-008).
-                $kolom = $satuanBerbeda ? self::DEFINISI_UKUR : self::URAIAN;
+                $kolom = match (true) {
+                    isset($snapshot['satuan_pengukur']) && $snapshot['satuan_pengukur'] !== $satuan->value => self::DEFINISI_UKUR,
+                    $this->uraianTertinggal($snapshot, $indicator, $satuan) => self::URAIAN,
+                    default => [],
+                };
                 $definisi = array_intersect_key($indicator->toArray(), array_flip($kolom));
+
+                // Boleh-tidaknya N melebihi D menentukan isian diterima atau tidak.
+                $definisi['boleh_lebih_dari_100'] = (bool) $indicator->boleh_lebih_dari_100;
 
                 // Target buku arsip adalah keputusan tahun itu (boleh sengaja kosong),
                 // jadi yang dikoreksi hanya cara hitungnya.
@@ -83,6 +90,10 @@ class SatuanBukuService
     {
         $snapshot = $bookIndicator->snapshot_data ?? [];
 
+        if (BookIndicator::resolveBolehLebih($snapshot) !== (bool) $indicator->boleh_lebih_dari_100) {
+            return true;
+        }
+
         // Snapshot tanpa satuan sudah membaca satuan kamus (BookIndicator::resolveSatuan).
         if (! isset($snapshot['satuan_pengukur'])) {
             return false;
@@ -92,9 +103,19 @@ class SatuanBukuService
             return true;
         }
 
-        // Satuannya sama, tetapi uraian pembilang/penyebut di buku masih kosong ("-")
-        // sedangkan kamus sudah dilengkapi.
-        return $satuan->definisiBermasalah($snapshot['numerator'] ?? null, $snapshot['denominator'] ?? null) !== null
+        return $this->uraianTertinggal($snapshot, $indicator, $satuan);
+    }
+
+    /**
+     * Satuannya sama, tetapi uraian pembilang/penyebut di buku masih kosong ("-")
+     * sedangkan kamus sudah dilengkapi.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function uraianTertinggal(array $snapshot, Indicator $indicator, SatuanPengukur $satuan): bool
+    {
+        return isset($snapshot['satuan_pengukur'])
+            && $satuan->definisiBermasalah($snapshot['numerator'] ?? null, $snapshot['denominator'] ?? null) !== null
             && $satuan->definisiBermasalah($indicator->numerator, $indicator->denominator) === null;
     }
 }

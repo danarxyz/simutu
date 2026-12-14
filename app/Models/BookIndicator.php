@@ -129,6 +129,20 @@ class BookIndicator extends Pivot
         return self::resolveSatuan($this->snapshot_data, $this->indicator);
     }
 
+    /**
+     * Indikator keuangan seperti Cost Recovery Rate: pembilang boleh lebih besar
+     * dari penyebut. Selain itu N tidak boleh melebihi D.
+     */
+    public static function resolveBolehLebih(mixed $snapshot): bool
+    {
+        return is_array($snapshot) && (bool) ($snapshot['boleh_lebih_dari_100'] ?? false);
+    }
+
+    public function bolehMelebihi(): bool
+    {
+        return self::resolveBolehLebih($this->snapshot_data) && ! $this->satuan()->isAbsolute();
+    }
+
     /** Label target lengkap dengan satuannya, atau null bila buku ini tidak bertarget. */
     public function targetLabel(): ?string
     {
@@ -136,7 +150,7 @@ class BookIndicator extends Pivot
 
         return $target === null
             ? null
-            : $this->satuan()->targetLabel($target, TargetType::tryFrom((string) $type) ?? TargetType::Maximize);
+            : $this->satuan()->targetLabel($target, TargetType::tryFrom((string) $type) ?? TargetType::Maximize, $this->bolehMelebihi());
     }
 
     public function mappings(): HasMany

@@ -288,6 +288,10 @@ class IndicatorResource extends Resource
                             ])->required()->live()
                                 ->placeholder('Pilih Satuan Pengukur...')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Satuan hasil akhir capaian. Persentase = pembilang / penyebut × 100. Jumlah Kejadian = dihitung apa adanya, tanpa penyebut. Rasio dan Indeks = pembilang / penyebut tanpa dikali, jadi nilainya paling besar 1.'),
+                            Toggle::make('boleh_lebih_dari_100')
+                                ->label('Capaian boleh melebihi 100%')
+                                ->helperText('Hanya untuk rasio keuangan seperti Cost Recovery Rate: pembilang boleh lebih besar dari penyebut, dan penyebut wajib lebih dari 0.')
+                                ->visible(fn (Get $get): bool => ! SatuanPengukur::fromNullable($get('satuan_pengukur'))->isAbsolute()),
                             CheckboxList::make('periode_analisa_dan_pelaporan')->label('Periode Analisa & Pelaporan')
                                 // Harian dan Semesteran dipakai kamus profil 2026 (Kepuasan
                                 // Pasien, PPRA, SDM, Limbah, Marketing); tanpa keduanya
@@ -376,7 +380,7 @@ class IndicatorResource extends Resource
                                 ->label(fn (Get $get) => 'Target'.(($s = trim(SatuanPengukur::fromNullable($get('satuan_pengukur'))->suffix())) !== '' ? " ({$s})" : ''))
                                 ->numeric()->required()
                                 ->minValue(0)
-                                ->maxValue(fn (Get $get) => SatuanPengukur::fromNullable($get('satuan_pengukur'))->maxTarget())
+                                ->maxValue(fn (Get $get) => $get('boleh_lebih_dari_100') ? null : SatuanPengukur::fromNullable($get('satuan_pengukur'))->maxTarget())
                                 ->step(0.01)
                                 ->placeholder('Contoh: 85 atau 76.61')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: fn (Get $get) => SatuanPengukur::fromNullable($get('satuan_pengukur'))->maxTarget() !== null

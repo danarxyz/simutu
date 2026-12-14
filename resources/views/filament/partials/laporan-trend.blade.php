@@ -32,7 +32,7 @@
             if ($mn >= 0 && $lo < 0) {
                 $lo = 0;
             }
-            // Capaian persen tidak pernah di atas 100%, jadi sumbu berhenti di 100%.
+            // Sumbu berhenti di 100% kecuali datanya memang di atas itu (rasio keuangan).
             if ($suffix === '%' && $mx <= 100 && $hi > 100) {
                 $hi = 100;
             }

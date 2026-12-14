@@ -39,13 +39,20 @@ class CreateDailyInput extends CreateRecord
         $n = (float) ($data['numerator_value'] ?? 0);
         $d = (float) ($data['denominator_value'] ?? 0);
 
+        $bolehLebih = IndicatorUnitMapping::with('bookIndicator.indicator')
+            ->find($data['mapping_id'] ?? null)?->bookIndicator?->bolehMelebihi() ?? false;
+
+        if (max($n, $d) > DailyInput::NILAI_MAKS) {
+            throw ValidationException::withMessages(['data.numerator_value' => DailyInput::PESAN_NILAI_MAKS]);
+        }
+
         if ($d === 0.0 && $n > 0.0) {
             throw ValidationException::withMessages([
                 'data.numerator_value' => 'Pembilang harus 0 jika penyebut 0. Isi 0 dan 0 bila tidak ada pasien atau tindakan.',
             ]);
         }
 
-        if ($d > 0 && $n > $d) {
+        if (! $bolehLebih && $d > 0 && $n > $d) {
             throw ValidationException::withMessages([
                 'data.numerator_value' => 'Pembilang tidak boleh melebihi penyebut. Periksa kembali nilai N dan D.',
             ]);

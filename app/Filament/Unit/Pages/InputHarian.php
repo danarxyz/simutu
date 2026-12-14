@@ -571,7 +571,9 @@ class InputHarian extends Page
 
             // Indikator hitungan tidak punya penyebut, jadi "tidak ada pasien"
             // tidak berlaku: 0 kejadian adalah hasil yang sah dan harus tersimpan.
+            $bolehLebih = $mapping->bookIndicator->bolehMelebihi();
             $noPatient = ! $satuan->isAbsolute()
+                && ! $bolehLebih
                 && $existing !== null
                 && $existing->numerator_value == 0
                 && ($existing->denominator_value === null || $existing->denominator_value == 0);
@@ -591,7 +593,8 @@ class InputHarian extends Page
                 'is_absolute' => $satuan->isAbsolute(),
                 'satuan_suffix' => $satuan->suffix(),
                 'numerator_label' => $satuan->numeratorLabel(),
-                'target_label' => $satuan->targetLabel($target, TargetType::from($targetType)),
+                'target_label' => $satuan->targetLabel($target, TargetType::from($targetType), $bolehLebih),
+                'boleh_lebih' => $bolehLebih,
                 'n' => $n,
                 'd' => $d,
                 'no_patient' => $noPatient,
@@ -621,7 +624,7 @@ class InputHarian extends Page
 
     public function toggleNoPatient(int $mappingId): void
     {
-        if ($this->inputs[$mappingId]['is_absolute'] ?? false) {
+        if (($this->inputs[$mappingId]['is_absolute'] ?? false) || ($this->inputs[$mappingId]['boleh_lebih'] ?? false)) {
             return;
         }
 
@@ -681,17 +684,31 @@ class InputHarian extends Page
                 return;
             }
 
+            $bolehLebih = (bool) ($data['boleh_lebih'] ?? false);
+
+            if ($bolehLebih && (float) $d <= 0) {
+                $this->inputs[$mappingId]['error'] = 'Penyebut harus lebih dari 0.';
+
+                return;
+            }
+
             if ((float) $n > 0 && (float) $d == 0) {
                 $this->inputs[$mappingId]['error'] = 'Penyebut tidak boleh 0 jika pembilang diisi. Gunakan 0 dan 0 bila tidak ada pasien atau tindakan.';
 
                 return;
             }
 
-            if ((float) $d > 0 && (float) $n > (float) $d) {
+            if (! $bolehLebih && (float) $d > 0 && (float) $n > (float) $d) {
                 $this->inputs[$mappingId]['error'] = 'Pembilang tidak boleh melebihi penyebut. Periksa kembali nilai N dan D.';
 
                 return;
             }
+        }
+
+        if (max((float) $this->inputs[$mappingId]['n'], (float) $this->inputs[$mappingId]['d']) > DailyInput::NILAI_MAKS) {
+            $this->inputs[$mappingId]['error'] = DailyInput::PESAN_NILAI_MAKS;
+
+            return;
         }
 
         $this->pendingMappingId = $mappingId;
@@ -729,7 +746,8 @@ class InputHarian extends Page
         }
 
         $satuan = $target->bookIndicator->satuan();
-        $noPatient = ! $satuan->isAbsolute() && (bool) ($data['no_patient'] ?? false);
+        $bolehLebih = $target->bookIndicator->bolehMelebihi();
+        $noPatient = ! $satuan->isAbsolute() && ! $bolehLebih && (bool) ($data['no_patient'] ?? false);
 
         if ($satuan->isAbsolute()) {
             $n = $data['n'];
@@ -742,10 +760,12 @@ class InputHarian extends Page
             $d = $data['d'];
         }
 
-        if (! $this->valuesAreAcceptable($n, $d)) {
+        if (! $this->valuesAreAcceptable($n, $d, $bolehLebih)) {
             Notification::make()
                 ->title('Nilai tidak valid')
-                ->body('Pembilang dan penyebut harus berupa angka tidak negatif, dan pembilang tidak boleh melebihi penyebut.')
+                ->body($bolehLebih
+                    ? 'Pembilang harus angka tidak negatif dan penyebut harus lebih dari 0.'
+                    : 'Pembilang dan penyebut harus berupa angka tidak negatif, dan pembilang tidak boleh melebihi penyebut.')
                 ->danger()->send();
 
             return;
@@ -912,9 +932,9 @@ class InputHarian extends Page
             ->persistent()->danger()->send();
     }
 
-    private function valuesAreAcceptable(mixed $n, mixed $d): bool
+    private function valuesAreAcceptable(mixed $n, mixed $d, bool $bolehLebih = false): bool
     {
-        if (! is_numeric($n) || (float) $n < 0) {
+        if (! is_numeric($n) || (float) $n < 0 || max((float) $n, (float) $d) > DailyInput::NILAI_MAKS) {
             return false;
         }
 
@@ -924,6 +944,10 @@ class InputHarian extends Page
 
         if (! is_numeric($d) || (float) $d < 0) {
             return false;
+        }
+
+        if ($bolehLebih) {
+            return (float) $d > 0;
         }
 
         return (float) $d > 0 ? (float) $n <= (float) $d : (float) $n == 0.0;

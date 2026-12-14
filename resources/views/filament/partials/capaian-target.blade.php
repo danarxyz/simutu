@@ -1,6 +1,14 @@
 {{-- Ringkasan: capaian akumulasi dibanding target. Yang tidak tercapai di atas, yang belum ada data diringkas satu baris. --}}
 @php
-    $barRows = collect($tableData)->map(function ($r) {
+    // Skala batang 0-100%, melebar bila ada capaian atau target persen di atasnya.
+    $skala = (float) collect($tableData)
+        ->filter(fn ($r) => ($r['satuan_suffix'] ?? '') === '%')
+        ->flatMap(fn ($r) => [$r['akumulasi_capaian'] ?? 0, $r['target_value'] ?? 0])
+        ->push(100)
+        ->max();
+    $skala = (int) (ceil($skala / 50) * 50);
+
+    $barRows = collect($tableData)->map(function ($r) use ($skala) {
         $isPct = ($r['satuan_suffix'] ?? '') === '%';
         $cap = $r['akumulasi_capaian'] ?? null;
         $tgt = $r['target_value'] ?? null;
@@ -30,8 +38,8 @@
 
         return $r + [
             'bar_status' => $status,
-            'bar_w' => $isPct && $cap !== null ? max(0, min(100, (float) $cap)) : null,
-            'bar_tgt' => $isPct && $tgt !== null ? max(0, min(100, (float) $tgt)) : null,
+            'bar_w' => $isPct && $cap !== null ? max(0, min(100, (float) $cap / $skala * 100)) : null,
+            'bar_tgt' => $isPct && $tgt !== null ? max(0, min(100, (float) $tgt / $skala * 100)) : null,
             'bar_gap' => $gap,
             'bar_kata' => $kata,
         ];
@@ -75,7 +83,7 @@
     @if($barIsi->isNotEmpty())
         <div class="mt-5 hidden grid-cols-[minmax(0,22rem)_minmax(0,1fr)_11rem] gap-5 pb-1 text-xs text-gray-500 md:grid dark:text-gray-400" aria-hidden="true">
             <span>Indikator</span>
-            <span class="flex justify-between tabular-nums"><span>0%</span><span>50%</span><span>100%</span></span>
+            <span class="flex justify-between tabular-nums"><span>0%</span><span>{{ $skala / 2 }}%</span><span>{{ $skala }}%</span></span>
             <span class="text-right">Capaian / target</span>
         </div>
         <ul class="divide-y divide-gray-100 border-t border-gray-100 md:mt-0 dark:divide-white/5 dark:border-white/5" aria-label="Capaian akumulasi dibanding target per indikator">
@@ -125,7 +133,7 @@
                 <g font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="13" fill="#26231f">
                     <text x="0" y="14" font-size="12" fill="#6b7280">Indikator</text>
                     @foreach([0, 50, 100] as $t)
-                        <text x="{{ $svgX0 + $svgLebarBar * $t / 100 }}" y="14" font-size="12" fill="#6b7280" text-anchor="{{ $t === 0 ? 'start' : ($t === 100 ? 'end' : 'middle') }}">{{ $t }}%</text>
+                        <text x="{{ $svgX0 + $svgLebarBar * $t / 100 }}" y="14" font-size="12" fill="#6b7280" text-anchor="{{ $t === 0 ? 'start' : ($t === 100 ? 'end' : 'middle') }}">{{ $skala * $t / 100 }}%</text>
                     @endforeach
                     <text x="1100" y="14" font-size="12" fill="#6b7280" text-anchor="end">Capaian / target</text>
                     @foreach($barIsi as $i => $barRow)
