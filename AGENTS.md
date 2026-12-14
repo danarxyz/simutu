@@ -96,9 +96,10 @@ SubmissionPeriod (book_id + unit_id + period_month + period_year, unique) gates 
 ### Reporting flow
 `LaporanService` (app/Services/LaporanService.php, ~940 lines) is the single source of truth for every capaian calculation. It caches into Redis, with keys shaped `{app.name}:capaian:{mappingId}:{year}:{month}` plus unit/RS/quarterly/snapshot variants and unprefixed `monitoring:progress:*` keys. `RateCalculation` (bound to `CalculationStrategy` in `AppServiceProvider::register`) does the actual arithmetic.
 
-Cache invalidation has exactly one path:
+Cache invalidation has exactly one listener, with two triggers:
 ```
 DailyInput saved/deleted → DailyInputObserver → DailyInputChanged event → InvalidateLaporanCacheListener
+BookIndicator snapshot_data updated → BookIndicatorSnapshotChanged event → InvalidateLaporanCacheListener::onSnapshotChanged (whole year)
 ```
 If you add a new cache key in `LaporanService`, add its `Cache::forget()` to that listener; nowhere else.
 
@@ -157,6 +158,8 @@ That wrapper is also why the three PHP services set `init: true` in the `x-php` 
 **Global scopes are the tenancy boundary.** `UnitScope` (filters on `unit_id`) applies to `IndicatorUnitMapping` and `SubmissionPeriod`; `MappingUnitScope` (filters through the `mapping` relation) applies to `DailyInput`, `PdsaRecord`, `AtlRecord`. Both are no-ops for `admin`/`manajemen` and only restrict unit roles. Background code (observers, listeners, jobs, services) runs without a user, so it must call `withoutGlobalScope(...)` explicitly — there are ~100 such calls, concentrated in `LaporanService`, `MonitoringPengisian`, and the observers. Adding a query in a service without the bypass silently returns everything or nothing depending on who triggered it.
 
 **`N=0, D=0` means "no patients", not zero percent.** It is a legal input, but every aggregation filters `denominator_value > 0` before summing (ADR-011). UI renders empty results as `-`, never `0%`. `N <= D` is enforced in three places and all three must stay in sync: the `DailyInput::booted()` saving hook, `Livewire\Unit\DailyInputForm::save()`, and the Postgres CHECK `chk_daily_inputs_n_lte_d`.
+
+**The unit of measure (`satuan_pengukur`) has one source: the book.** Read it with `BookIndicator::satuan()` / `resolveSatuan()` and print values with `capaian_label`, `akumulasi_label`, or `targetLabel()`. Never append `'%'` to a capaian or target, never hard-code `× 100`, and never read `indicators.satuan_pengukur` where a book row exists: Input Harian once did, so operators typed counts without a denominator for an indicator the report still treated as a percentage, and every incident dropped out of the report. Snapshots stay frozen (ADR-008) with one exception: when an indicator's unit changes, `Indicator::saved` → `SatuanBukuService` copies the unit **together with** its target, target type, and N/D wording into draft and active books, because a unit without its target turns "100%" into "100 kejadian". Changing only a title or target still does not touch any book, and archived books are never touched automatically. `php artisan indikator:audit-satuan` reports mismatches (edits made through raw SQL bypass the hook) and dictionary entries that cannot be computed; `--perbaiki` fixes the mismatches, `--termasuk-arsip` includes archived books but leaves their targets alone. `rasio` and `indeks` are N/D with no multiplier, and N ≤ D is enforced, so they cannot exceed 1: a target of 76.61 or 100 on them can never be met. `SatuanPengukurKonsistenTest` guards all of this.
 
 **Enum values backed by Postgres CHECK constraints need a migration.** Adding a case to `RevisionStatus` without updating `revision_requests_status_check` broke a job in production. `tests/Feature/Integrity/EnumConstraintSyncTest.php` audits this, but it **skips silently under sqlite** — it needs a reachable Postgres, so it does not protect you in CI. Register any new CHECK-backed enum in `enumBackedConstraints()`.
 

@@ -72,9 +72,8 @@ class DailyInputResource extends Resource
             return SatuanPengukur::Persentase;
         }
 
-        $mapping = IndicatorUnitMapping::with('bookIndicator')->find($mappingId);
-
-        return SatuanPengukur::fromSnapshot($mapping?->bookIndicator?->snapshot_data ?? []);
+        return IndicatorUnitMapping::with('bookIndicator.indicator')->find($mappingId)?->bookIndicator?->satuan()
+            ?? SatuanPengukur::Persentase;
     }
 
     public static function form(Schema $schema): Schema

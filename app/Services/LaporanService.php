@@ -256,7 +256,7 @@ class LaporanService
             $snapshot = $mapping->bookIndicator->snapshot_data ?: $indicator->toArray();
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
-            $satuan = SatuanPengukur::fromSnapshot($snapshot);
+            $satuan = BookIndicator::resolveSatuan($snapshot, $indicator);
 
             $kode = 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT);
             $dayInputs = $allInputs->get($mapping->id, collect());
@@ -362,6 +362,9 @@ class LaporanService
 
             $first = $bookIndicators->first();
             $snapshot = $first ? ($first->snapshot_data ?: $first->indicator->toArray()) : [];
+            if ($first !== null) {
+                $snapshot['satuan_pengukur'] = $first->satuan()->value;
+            }
             $mappingIds = $bookIndicators->flatMap(fn ($bi) => $bi->mappings->pluck('id'))->unique()->values()->all();
 
             $bulanan = [];
@@ -507,7 +510,7 @@ class LaporanService
             $snapshot = $mapping->bookIndicator->snapshot_data ?: $indicator->toArray();
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
-            $satuan = SatuanPengukur::fromSnapshot($snapshot);
+            $satuan = BookIndicator::resolveSatuan($snapshot, $indicator);
 
             $row = [
                 'mapping_id' => $mapping->id,
@@ -660,7 +663,7 @@ class LaporanService
             $snapshot = $bi->snapshot_data ?: $indicator->toArray();
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = TargetType::from($snapshot['target_type'] ?? 'maximize');
-            $satuan = SatuanPengukur::fromSnapshot($snapshot);
+            $satuan = BookIndicator::resolveSatuan($snapshot, $indicator);
 
             $row = [
                 'kode' => 'IND-'.str_pad((string) $indicator->id, 3, '0', STR_PAD_LEFT),

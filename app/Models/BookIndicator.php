@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\SatuanPengukur;
+use App\Enums\TargetType;
+use App\Events\BookIndicatorSnapshotChanged;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -59,6 +62,15 @@ class BookIndicator extends Pivot
 
     public $incrementing = true;
 
+    protected static function booted(): void
+    {
+        static::updated(function (self $bookIndicator): void {
+            if ($bookIndicator->wasChanged('snapshot_data')) {
+                BookIndicatorSnapshotChanged::dispatch($bookIndicator);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return ['snapshot_data' => 'array'];
@@ -99,6 +111,32 @@ class BookIndicator extends Pivot
         $targetType = $snapshot['target_type'] ?? $indicator?->target_type ?? 'maximize';
 
         return ['target' => $target, 'target_type' => $targetType];
+    }
+
+    /**
+     * Satuan milik buku ini. Semua pembaca (input, laporan, dasbor) harus lewat sini
+     * supaya angka yang diketik operator dihitung dengan satuan yang sama di laporan.
+     */
+    public static function resolveSatuan(mixed $snapshot, ?Indicator $indicator): SatuanPengukur
+    {
+        $snapshot = is_array($snapshot) ? $snapshot : [];
+
+        return SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator?->satuan_pengukur);
+    }
+
+    public function satuan(): SatuanPengukur
+    {
+        return self::resolveSatuan($this->snapshot_data, $this->indicator);
+    }
+
+    /** Label target lengkap dengan satuannya, atau null bila buku ini tidak bertarget. */
+    public function targetLabel(): ?string
+    {
+        ['target' => $target, 'target_type' => $type] = self::resolveTarget($this->snapshot_data, $this->indicator);
+
+        return $target === null
+            ? null
+            : $this->satuan()->targetLabel($target, TargetType::tryFrom((string) $type) ?? TargetType::Maximize);
     }
 
     public function mappings(): HasMany

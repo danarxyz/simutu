@@ -147,7 +147,7 @@
 
         foreach ($indicatorRows as $ind) {
             if ($ind['dot'] === 'low') {
-                $triageItems->push(['tier' => 'urgent', 'group' => 'indikator', 'label' => $ind['name'], 'meta' => ($ind['capaian'] !== null ? round($ind['capaian'], 1) . '% · di bawah target' : 'di bawah target'), 'url' => url('/unit/laporan-unit')]);
+                $triageItems->push(['tier' => 'urgent', 'group' => 'indikator', 'label' => $ind['name'], 'meta' => ($ind['capaian'] !== null ? $ind['capaian_label'] . ' · belum mencapai target' : 'belum mencapai target'), 'url' => url('/unit/laporan-unit')]);
             } elseif ($ind['dot'] === 'warn') {
                 $triageItems->push(['tier' => 'attention', 'group' => 'indikator', 'label' => $ind['name'], 'meta' => 'mendekati batas target', 'url' => url('/unit/laporan-unit')]);
             }
@@ -329,7 +329,7 @@
                         <div class="flex items-center gap-2.5 py-2 border-b border-gray-50 last:border-b-0">
                             <span class="w-2 h-2 rounded-full shrink-0 {{ $dotCl }}"></span>
                             <span class="text-xs text-gray-700 flex-1 truncate">{{ $ind['name'] }}</span>
-                            <span class="text-xs font-semibold {{ $valCl }}">{{ $ind['capaian'] !== null ? round($ind['capaian'], 1) . '%' : '-' }}</span>
+                            <span class="text-xs font-semibold {{ $valCl }}">{{ $ind['capaian_label'] }}</span>
                         </div>
                     @empty
                         <p class="text-xs text-gray-400 py-2">Belum ada data indikator bulan ini.</p>

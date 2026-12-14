@@ -287,7 +287,7 @@ class IndicatorResource extends Resource
                                 'jumlah_hari' => 'Jumlah Hari', 'jumlah_kejadian' => 'Jumlah Kejadian',
                             ])->required()->live()
                                 ->placeholder('Pilih Satuan Pengukur...')
-                                ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Satuan hasil akhir capaian. Mayoritas indikator mutu memakai Persentase.'),
+                                ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Satuan hasil akhir capaian. Persentase = pembilang / penyebut × 100. Jumlah Kejadian = dihitung apa adanya, tanpa penyebut. Rasio dan Indeks = pembilang / penyebut tanpa dikali, jadi nilainya paling besar 1.'),
                             CheckboxList::make('periode_analisa_dan_pelaporan')->label('Periode Analisa & Pelaporan')
                                 // Harian dan Semesteran dipakai kamus profil 2026 (Kepuasan
                                 // Pasien, PPRA, SDM, Limbah, Marketing); tanpa keduanya
@@ -335,15 +335,37 @@ class IndicatorResource extends Resource
                         ->icon('heroicon-o-calculator')
                         ->collapsible()
                         ->schema([
-                            Textarea::make('numerator')->label('Pembilang (Numerator)')->required()->columnSpanFull()
+                            Textarea::make('numerator')
+                                ->label(fn (Get $get): string => SatuanPengukur::fromNullable($get('satuan_pengukur'))->isAbsolute()
+                                    ? 'Yang Dihitung (Numerator)'
+                                    : 'Pembilang (Numerator)')
+                                ->required()->columnSpanFull()
                                 ->autosize()
                                 ->maxLength(250)
+                                // Isian "-" lolos required, lalu tercetak sebagai formula di kamus dan laporan.
+                                ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                                    if (SatuanPengukur::uraianKosong((string) $value)) {
+                                        $fail('Tuliskan apa yang dihitung, bukan hanya tanda baca.');
+                                    }
+                                })
                                 ->placeholder('Contoh: Jumlah pasien jatuh')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Deskripsi APA yang dihitung di pembilang — bukan angka. Angka harian diinput petugas di menu Input Harian.')
                                 ->live(onBlur: true),
-                            Textarea::make('denominator')->label('Penyebut (Denumerator)')->required()->columnSpanFull()
+                            Textarea::make('denominator')->label('Penyebut (Denumerator)')->columnSpanFull()
+                                // Jumlah kejadian/hari tidak punya penyebut. Mewajibkannya membuat
+                                // uraian kejadian tertulis di kolom yang tidak pernah dipakai.
+                                ->required(fn (Get $get): bool => ! SatuanPengukur::fromNullable($get('satuan_pengukur'))->isAbsolute())
+                                ->helperText(fn (Get $get): ?string => SatuanPengukur::fromNullable($get('satuan_pengukur'))->isAbsolute()
+                                    ? 'Tidak dipakai untuk satuan ini. Boleh dikosongkan.'
+                                    : null)
                                 ->autosize()
                                 ->maxLength(250)
+                                ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                                    if (! SatuanPengukur::fromNullable($get('satuan_pengukur'))->isAbsolute()
+                                        && SatuanPengukur::uraianKosong((string) $value)) {
+                                        $fail('Satuan ini membutuhkan penyebut. Tuliskan penyebutnya, atau pilih Jumlah Kejadian / Jumlah Hari.');
+                                    }
+                                })
                                 ->placeholder('Contoh: Jumlah hari rawat (patient days)')
                                 ->hintColor('gray')->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Deskripsi APA yang dihitung di penyebut — bukan angka. Angka harian diinput petugas di menu Input Harian.')
                                 ->live(onBlur: true),

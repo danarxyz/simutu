@@ -475,21 +475,28 @@ class DashboardHeroWidget extends Widget
             $capaian = $c['capaian_persen'] ?? null;
             $status = $c['status'] ?? null;
 
+            $minimize = ($m->bookIndicator->snapshot_data['target_type'] ?? null) === 'minimize';
+
+            // "Jauh dari target" untuk indikator minimal berarti jauh di ATAS batas.
+            // Satu kejadian saat targetnya nol bukan "mendekati batas".
             $dot = match (true) {
                 $status === 'Tercapai' => 'ok',
-                $capaian !== null && $target !== null && $capaian < $target * 0.5 => 'low',
-                $status === 'Tidak Tercapai' => 'warn',
-                default => 'empty',
+                $status !== 'Tidak Tercapai' => 'empty',
+                $minimize ? $capaian > $target * 1.5 : $capaian < $target * 0.5 => 'low',
+                default => 'warn',
             };
 
             return [
                 'name' => $m->bookIndicator->indicator->judul_indikator
                     ?? '-',
                 'capaian' => $capaian,
+                'capaian_label' => $c['capaian_label'] ?? '-',
                 'dot' => $dot,
             ];
         })
-            ->sortBy('capaian')
+            // Angka beda satuan tidak bisa diurutkan bersama (0 kejadian bukan lebih
+            // buruk dari 60%), jadi yang bermasalah didahulukan lewat statusnya.
+            ->sortBy(fn (array $row): int => array_search($row['dot'], ['low', 'warn', 'empty', 'ok'], true))
             ->take(4)
             ->values()
             ->toArray();

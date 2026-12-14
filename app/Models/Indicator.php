@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\SatuanPengukur;
+use App\Enums\TargetType;
 use App\Models\Scopes\UnitScope;
+use App\Services\SatuanBukuService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Models\Activity;
@@ -31,6 +35,25 @@ class Indicator extends Model
     use HasFactory;
     use LogsActivity;
     use SoftDeletes;
+
+    /**
+     * Baris buku yang definisi ukurnya ikut diperbarui pada penyimpanan terakhir.
+     * Dibaca halaman edit untuk memberi tahu admin.
+     *
+     * @var Collection<int, BookIndicator>|null
+     */
+    public ?Collection $bukuDiselaraskan = null;
+
+    /** Target kamus lengkap dengan satuannya, atau null bila belum diisi. */
+    public function targetLabel(): ?string
+    {
+        return $this->target_pencapaian === null
+            ? null
+            : SatuanPengukur::fromNullable($this->satuan_pengukur)->targetLabel(
+                (float) $this->target_pencapaian,
+                TargetType::tryFrom((string) $this->target_type) ?? TargetType::Maximize,
+            );
+    }
 
     public function getActivitylogOptions(): LogOptions
     {
@@ -72,7 +95,10 @@ class Indicator extends Model
         // Figura Mutu caches indicator wording and targets per unit for an hour.
         // Without this, correcting a typo or a target leaves the stale text on
         // screen and in the downloaded PDF, which reads as the edit being lost.
-        static::saved(fn (self $indicator) => $indicator->flushFiguraCache());
+        static::saved(function (self $indicator): void {
+            $indicator->bukuDiselaraskan = app(SatuanBukuService::class)->selaraskan($indicator);
+            $indicator->flushFiguraCache();
+        });
         static::deleted(fn (self $indicator) => $indicator->flushFiguraCache());
     }
 

@@ -3,8 +3,6 @@
 namespace App\Filament\Admin\Resources\AtlRecordResource\Pages;
 
 use App\Enums\RecordStatus;
-use App\Enums\SatuanPengukur;
-use App\Enums\TargetType;
 use App\Filament\Admin\Resources\AtlRecordResource;
 use App\Models\User;
 use App\Services\LaporanService;
@@ -38,14 +36,9 @@ class ViewAtlRecord extends ViewRecord
                 ->modalWidth('2xl')
                 ->form(function (): array {
                     $record = $this->record;
-                    $snapshot = $record->mapping?->bookIndicator?->snapshot_data ?? [];
-                    $target = $snapshot['target_pencapaian'] ?? null;
-                    $type = $snapshot['target_type'] ?? 'maximize';
-                    $targetStr = $target !== null ? SatuanPengukur::Persentase->targetLabel((float) $target, TargetType::tryFrom((string) $type) ?? TargetType::Maximize) : '—';
-
-                    $capaian = app(LaporanService::class)
-                        ->getCapaianBulanan($record->mapping_id, $record->period_year, $record->period_month);
-                    $capaianStr = $capaian['capaian_persen'] !== null ? "{$capaian['capaian_persen']}%" : '—';
+                    $targetStr = $record->mapping?->bookIndicator?->targetLabel() ?? '-';
+                    $capaianStr = app(LaporanService::class)
+                        ->getCapaianBulanan($record->mapping_id, $record->period_year, $record->period_month)['capaian_label'];
 
                     $periode = Carbon::createFromDate($record->period_year, $record->period_month, 1)
                         ->locale('id')->isoFormat('MMMM YYYY');

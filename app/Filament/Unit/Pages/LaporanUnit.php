@@ -3,7 +3,6 @@
 namespace App\Filament\Unit\Pages;
 
 use App\Enums\RecordStatus;
-use App\Enums\SatuanPengukur;
 use App\Enums\TargetType;
 use App\Filament\Concerns\HasIndicatorTrend;
 use App\Filament\Concerns\ValidatesReportFilters;
@@ -12,6 +11,7 @@ use App\Jobs\ExportLaporanExcelJob;
 use App\Jobs\ExportLaporanPdfJob;
 use App\Models\AtlRecord;
 use App\Models\Book;
+use App\Models\BookIndicator;
 use App\Models\Export;
 use App\Models\IndicatorUnitMapping;
 use App\Models\PdsaRecord;
@@ -412,7 +412,7 @@ class LaporanUnit extends Page implements HasForms
             $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = $snapshot['target_type'] ?? 'maximize';
-            $satuan = SatuanPengukur::fromSnapshot($snapshot);
+            $satuan = BookIndicator::resolveSatuan($snapshot, $indicator);
 
             $row = [
                 'mapping_id' => $mapping->id,

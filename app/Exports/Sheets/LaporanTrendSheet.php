@@ -2,6 +2,7 @@
 
 namespace App\Exports\Sheets;
 
+use App\Enums\SatuanPengukur;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCharts;
@@ -93,10 +94,10 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
         foreach ($this->columns as $col) {
             $colHeader[] = $col;
         }
-        $colHeader[] = 'Rata-rata';
 
         foreach ($this->tableData as $i => $row) {
-            $rows[] = $colHeader;
+            $satuan = SatuanPengukur::fromNullable($row['satuan'] ?? null);
+            $rows[] = [...$colHeader, $satuan->isAbsolute() ? 'Jumlah' : 'Rata-rata'];
 
             $capaianRow = [$i + 1, $row['judul'], 'Capaian'];
             $targetRow = ['', '', 'Target ('.$row['target_label'].')'];
@@ -112,7 +113,7 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
 
             $validValues = array_filter($monthValues, fn ($v) => $v !== null);
             $avg = count($validValues) > 0
-                ? round(array_sum($validValues) / count($validValues), 2)
+                ? round(array_sum($validValues) / ($satuan->isAbsolute() ? 1 : count($validValues)), 2)
                 : null;
             $targetValue = $row['target_value'] !== null ? (float) $row['target_value'] : null;
 
@@ -175,6 +176,7 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
             $hr = $this->headerRow($i);
             $cr = $this->capaianRow($i);
             $tr = $cr + 1;
+            $satuan = SatuanPengukur::fromNullable($this->tableData[$i]['satuan'] ?? null);
 
             $sheet->getStyle("A{$hr}:{$lastColLetter}{$hr}")->applyFromArray($indicatorHeaderStyle);
             $sheet->getRowDimension($hr)->setRowHeight(16);
@@ -202,7 +204,7 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'f0f4f8']],
             ]);
             $sheet->getStyle("{$monthFirstCol}{$cr}:{$rataCol}{$cr}")
-                ->getNumberFormat()->setFormatCode('0.00');
+                ->getNumberFormat()->setFormatCode($satuan === SatuanPengukur::Persentase ? '0.00' : $satuan->excelFormat());
             // Bold: Keterangan (col C) + Rata-rata (last col) for both data rows
             $sheet->getStyle("C{$cr}:C{$tr}")->applyFromArray(['font' => ['bold' => true]]);
             $sheet->getStyle("{$rataCol}{$cr}:{$rataCol}{$tr}")->applyFromArray(['font' => ['bold' => true]]);
@@ -278,6 +280,10 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
             // Chart floats in the blank rows below
             $chartTopRow = $cr + self::DATA_ROWS;
             $chartBottomRow = $chartTopRow + self::CHART_HEIGHT - 1;
+            $satuan = SatuanPengukur::fromNullable($this->tableData[$i]['satuan'] ?? null);
+            $formatAngka = $satuan->excelFormat();
+            // Hanya persentase yang berplafon 100.
+            $plafon = $satuan === SatuanPengukur::Persentase ? 100 : PHP_INT_MAX;
 
             $categories = [
                 new DataSeriesValues(
@@ -292,7 +298,7 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
             $seriesCapaian = new DataSeriesValues(
                 DataSeriesValues::DATASERIES_TYPE_NUMBER,
                 "TREND!\$D\${$cr}:\${$lastMonthCol}\${$cr}",
-                '0.00"%"',
+                $formatAngka,
                 $monthCount
             );
             $seriesCapaian->setLineColorProperties('d97706', null, ChartColor::EXCEL_COLOR_TYPE_RGB);
@@ -307,7 +313,7 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
             $seriesTarget = new DataSeriesValues(
                 DataSeriesValues::DATASERIES_TYPE_NUMBER,
                 "TREND!\$D\${$tr}:\${$lastMonthCol}\${$tr}",
-                '0.00"%"',
+                $formatAngka,
                 $monthCount
             );
             $seriesTarget->setLineColorProperties('1e3a5f', null, ChartColor::EXCEL_COLOR_TYPE_RGB);
@@ -353,9 +359,9 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
                     default => [10, 10],
                 };
                 $yMin = 0;
-                $yMax = min(100, (int) ceil(max($dataValues) / $snap) * $snap + $pad);
+                $yMax = min($plafon, (int) ceil(max($dataValues) / $snap) * $snap + $pad);
                 if ($yMax - $yMin < $snap * 2) {
-                    $yMax = min(100, $yMin + $snap * 2);
+                    $yMax = min($plafon, $yMin + $snap * 2);
                 }
                 $yUnit = $snap;
             } else {
@@ -370,7 +376,7 @@ class LaporanTrendSheet implements FromArray, ShouldAutoSize, WithCharts, WithSt
                 (string) $yMax,
                 (string) $yUnit,
             );
-            $yAxis->setAxisNumberProperties('0.00"%"');
+            $yAxis->setAxisNumberProperties($formatAngka);
 
             $majorGridlines = new GridLines;
             $majorGridlines->setLineColorProperties('e5e7eb', null, ChartColor::EXCEL_COLOR_TYPE_RGB);

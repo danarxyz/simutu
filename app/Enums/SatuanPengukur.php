@@ -21,7 +21,9 @@ enum SatuanPengukur: string implements HasLabel
     }
 
     /**
-     * Satuan indikator dari snapshot buku, dengan fallback ke nilai indikator live.
+     * Satuan dari snapshot mentah. Bila indikatornya tersedia, pakai
+     * BookIndicator::resolveSatuan() supaya snapshot lama yang tidak memuat
+     * satuan jatuh ke kamus, bukan diam-diam menjadi persentase.
      */
     public static function fromSnapshot(array $snapshot): self
     {
@@ -123,6 +125,40 @@ enum SatuanPengukur: string implements HasLabel
         }
 
         return $targetType->symbolFor($target, $this->maxTarget()).' '.$this->formatNumber($target).$this->suffix();
+    }
+
+    /**
+     * Format angka Excel. Satuan ditulis sebagai teks, bukan format persen bawaan
+     * Excel, karena format bawaan mengalikan nilainya dengan 100.
+     */
+    public function excelFormat(): string
+    {
+        return match ($this) {
+            self::Persentase, self::Permil => '0.00"'.$this->suffix().'"',
+            self::Rasio, self::Indeks => '0.00',
+            self::JumlahHari => '0.0"'.$this->suffix().'"',
+            self::JumlahKejadian => '0"'.$this->suffix().'"',
+        };
+    }
+
+    /**
+     * Uraian yang wajib ada supaya satuan ini bisa dihitung. Hitungan absolut hanya
+     * butuh pembilang; satuan lain butuh pembilang dan penyebut. Isian "-" dianggap kosong.
+     *
+     * @return 'numerator'|'denominator'|null kolom yang belum terisi
+     */
+    public function definisiBermasalah(?string $numerator, ?string $denominator): ?string
+    {
+        return match (true) {
+            self::uraianKosong($numerator) => 'numerator',
+            ! $this->isAbsolute() && self::uraianKosong($denominator) => 'denominator',
+            default => null,
+        };
+    }
+
+    public static function uraianKosong(?string $uraian): bool
+    {
+        return preg_match('/[\p{L}\p{N}]/u', (string) $uraian) !== 1;
     }
 
     private function formatNumber(float $value): string

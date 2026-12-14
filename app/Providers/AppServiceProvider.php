@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Events\BookIndicatorSnapshotChanged;
 use App\Events\DailyInputChanged;
 use App\Http\Responses\LoginResponse;
 use App\Http\Responses\LogoutResponse;
@@ -213,6 +214,7 @@ class AppServiceProvider extends ServiceProvider
         SubmissionPeriod::observe(SubmissionPeriodObserver::class);
 
         Event::listen(DailyInputChanged::class, InvalidateLaporanCacheListener::class);
+        Event::listen(BookIndicatorSnapshotChanged::class, [InvalidateLaporanCacheListener::class, 'onSnapshotChanged']);
         Event::listen(Login::class, [LogAuthEvent::class, 'handleLogin']);
         Event::listen(Failed::class, [LogAuthEvent::class, 'handleFailed']);
         Event::listen(Logout::class, [LogAuthEvent::class, 'handleLogout']);

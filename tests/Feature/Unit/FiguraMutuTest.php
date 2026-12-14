@@ -125,6 +125,7 @@ class FiguraMutuTest extends TestCase
                     'kategori' => 'INM',
                     'target' => 100,
                     'target_type' => 'maximize',
+                    'target_label' => '= 100%',
                 ],
             ],
             'generatedAt' => '26/06/2026 10:00',
@@ -139,6 +140,7 @@ class FiguraMutuTest extends TestCase
         ])->render();
 
         $this->assertStringContainsString('class="bg-layer"', $html);
+        $this->assertStringContainsString('<span class="std-val">= 100%</span>', $html);
         $this->assertStringContainsString("background-image: url('data:image/png;base64,abc')", $html);
         $this->assertStringContainsString('left:24mm;top:42mm;width:150mm;height:210mm;transform:scale(0.850);', $html);
         $this->assertStringNotContainsString('opacity: 0.08', $html);

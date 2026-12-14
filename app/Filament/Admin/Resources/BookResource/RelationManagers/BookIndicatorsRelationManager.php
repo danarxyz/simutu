@@ -3,7 +3,6 @@
 namespace App\Filament\Admin\Resources\BookResource\RelationManagers;
 
 use App\Enums\SatuanPengukur;
-use App\Enums\TargetType;
 use App\Filament\Admin\Resources\BookResource;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
@@ -88,7 +87,8 @@ class BookIndicatorsRelationManager extends RelationManager
                     }),
                 TextColumn::make('target_pencapaian')
                     ->label('Target')
-                    ->suffix('%')
+                    // pivot membawa snapshot buku ini; kamus bisa berbeda untuk buku lama.
+                    ->state(fn (Indicator $record): ?string => ($record->pivot?->setRelation('indicator', $record))?->targetLabel())
                     ->sortable()
                     ->placeholder('-'),
                 TextColumn::make('unit_mapping_count')
@@ -335,12 +335,10 @@ class BookIndicatorsRelationManager extends RelationManager
     {
         return $this->getAvailableIndicators($layerFilter, $search)
             ->mapWithKeys(function (Indicator $ind): array {
-                $target = $ind->target_pencapaian !== null
-                    ? SatuanPengukur::Persentase->targetLabel((float) $ind->target_pencapaian, TargetType::tryFrom((string) $ind->target_type) ?? TargetType::Maximize)
-                    : '—';
-                $satuan = $ind->satuan_pengukur ? " · {$ind->satuan_pengukur}" : '';
+                $target = $ind->targetLabel() ?? '-';
+                $satuan = SatuanPengukur::tryFrom((string) $ind->satuan_pengukur)?->getLabel();
 
-                return [$ind->id => "{$target}{$satuan}"];
+                return [$ind->id => $target.($satuan !== null ? " · {$satuan}" : '')];
             })
             ->toArray();
     }

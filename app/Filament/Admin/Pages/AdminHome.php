@@ -630,7 +630,7 @@ class AdminHome extends Page
         $mappings = IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
             ->whereHas('bookIndicator.book', fn ($q) => $q->where('year', $year))
             ->with([
-                'bookIndicator',
+                'bookIndicator.indicator',
                 'dailyInputs' => fn ($q) => $q
                     ->where('input_date', '>=', $startOfMonth)
                     ->where('input_date', '<', $startOfMonth->copy()->addMonth()),
@@ -642,7 +642,12 @@ class AdminHome extends Page
         $belumAda = 0;
 
         foreach ($mappings as $mapping) {
-            $validInputs = $mapping->dailyInputs->filter(fn ($i) => $i->denominator_value > 0);
+            // Satuan menentukan cara hitung: jumlah kejadian tidak punya penyebut dan
+            // permil memakai pengali 1.000, jadi rumus × 100 tidak boleh dikunci di sini.
+            $satuan = $mapping->bookIndicator->satuan();
+            $validInputs = $satuan->isAbsolute()
+                ? $mapping->dailyInputs
+                : $mapping->dailyInputs->filter(fn ($i) => $i->denominator_value > 0);
 
             if ($validInputs->isEmpty()) {
                 $belumAda++;
@@ -652,7 +657,7 @@ class AdminHome extends Page
 
             $totalN = $validInputs->sum('numerator_value');
             $totalD = $validInputs->sum('denominator_value');
-            $achievement = $totalD > 0 ? ($totalN / $totalD * 100) : 0;
+            $achievement = $satuan->hitung((float) $totalN, (float) $totalD) ?? 0.0;
             $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
             $target = isset($snapshot['target_pencapaian']) ? (float) $snapshot['target_pencapaian'] : null;
             $targetType = $snapshot['target_type'] ?? 'maximize';

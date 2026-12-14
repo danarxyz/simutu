@@ -91,9 +91,7 @@ class DailyInput extends Model
      */
     public function satuan(): SatuanPengukur
     {
-        return SatuanPengukur::fromSnapshot(
-            $this->mapping?->bookIndicator?->snapshot_data ?? []
-        );
+        return $this->mapping?->bookIndicator?->satuan() ?? SatuanPengukur::Persentase;
     }
 
     protected function result(): Attribute

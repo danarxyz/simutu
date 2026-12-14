@@ -2,10 +2,10 @@
 
 namespace App\Filament\Unit\Pages;
 
-use App\Enums\SatuanPengukur;
 use App\Enums\SettingKey;
 use App\Enums\TargetType;
 use App\Enums\WaEventType;
+use App\Models\BookIndicator;
 use App\Models\DailyInput;
 use App\Models\IndicatorUnitMapping;
 use App\Models\IndicatorValidation;
@@ -538,12 +538,11 @@ class InputHarian extends Page
             ->join('units', 'units.id', '=', 'indicator_unit_mappings.unit_id')
             ->select([
                 'indicator_unit_mappings.id',
+                'indicator_unit_mappings.book_indicator_id',
                 'indicators.judul_indikator',
-                'indicators.target_pencapaian',
-                'indicators.target_type',
-                'indicators.satuan_pengukur',
                 'units.code as unit_code',
             ])
+            ->with('bookIndicator.indicator')
             ->get();
 
         $existingInputs = DailyInput::select(['mapping_id', 'numerator_value', 'denominator_value', 'notes', 'updated_at'])
@@ -556,7 +555,14 @@ class InputHarian extends Page
         $this->isDirty = false;
         foreach ($mappings as $mapping) {
             $existing = $existingInputs->get($mapping->id);
-            $satuan = SatuanPengukur::fromNullable($mapping->satuan_pengukur);
+            // Satuan dan target dibaca dari buku, sumber yang sama dengan laporan.
+            // Membacanya dari kamus membuat operator mengisi jumlah tanpa penyebut
+            // untuk indikator yang di laporan masih dihitung sebagai persentase.
+            $satuan = $mapping->bookIndicator->satuan();
+            ['target' => $target, 'target_type' => $targetType] = BookIndicator::resolveTarget(
+                $mapping->bookIndicator->snapshot_data,
+                $mapping->bookIndicator->indicator,
+            );
 
             $n = $existing !== null ? (string) $existing->numerator_value : '';
             $d = ($existing !== null && $existing->denominator_value !== null)
@@ -574,21 +580,18 @@ class InputHarian extends Page
                 ? $satuan->hitung((float) $n, $d === '' ? 0.0 : (float) $d)
                 : null;
 
-            $status = $this->computeStatus($capaian, $mapping->target_pencapaian, $mapping->target_type);
+            $status = $this->computeStatus($capaian, $target, $targetType);
 
             $this->inputs[$mapping->id] = [
                 'judul' => $mapping->judul_indikator,
                 'unit' => $mapping->unit_code,
-                'target' => $mapping->target_pencapaian,
-                'target_type' => $mapping->target_type,
+                'target' => $target,
+                'target_type' => $targetType,
                 'satuan' => $satuan->value,
                 'is_absolute' => $satuan->isAbsolute(),
                 'satuan_suffix' => $satuan->suffix(),
                 'numerator_label' => $satuan->numeratorLabel(),
-                'target_label' => $satuan->targetLabel(
-                    $mapping->target_pencapaian !== null ? (float) $mapping->target_pencapaian : null,
-                    TargetType::from($mapping->target_type ?? 'maximize'),
-                ),
+                'target_label' => $satuan->targetLabel($target, TargetType::from($targetType)),
                 'n' => $n,
                 'd' => $d,
                 'no_patient' => $noPatient,
@@ -725,7 +728,7 @@ class InputHarian extends Page
             return;
         }
 
-        $satuan = SatuanPengukur::fromNullable($target->satuan_pengukur);
+        $satuan = $target->bookIndicator->satuan();
         $noPatient = ! $satuan->isAbsolute() && (bool) ($data['no_patient'] ?? false);
 
         if ($satuan->isAbsolute()) {
@@ -845,9 +848,9 @@ class InputHarian extends Page
      * Menghitung ulang dari database apakah indikator ini boleh ditulis pada
      * $selectedDate: unit harus milik pengguna, periodenya ada, terbuka, dan
      * belum divalidasi, dan indikatornya memang bisa diisi untuk bulan itu.
-     * Mengembalikan satuan indikator dari database, bukan dari kiriman browser.
+     * Satuannya dibaca pemanggil dari hasil ini, bukan dari kiriman browser.
      */
-    private function resolveWritableTarget(int $mappingId): ?object
+    private function resolveWritableTarget(int $mappingId): ?IndicatorUnitMapping
     {
         try {
             $date = Carbon::parse((string) $this->selectedDate);
@@ -887,9 +890,9 @@ class InputHarian extends Page
 
         $target = app(ValidationService::class)
             ->getInputableMappingQuery($unitId, $date->year, $date->month)
-            ->join('indicators', 'indicators.id', '=', 'book_indicators.indicator_id')
             ->where('indicator_unit_mappings.id', $mappingId)
-            ->select(['indicator_unit_mappings.id', 'indicators.satuan_pengukur'])
+            ->select(['indicator_unit_mappings.id', 'indicator_unit_mappings.book_indicator_id'])
+            ->with('bookIndicator.indicator')
             ->first();
 
         if ($target === null) {

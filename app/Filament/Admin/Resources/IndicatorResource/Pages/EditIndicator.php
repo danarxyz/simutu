@@ -2,8 +2,10 @@
 
 namespace App\Filament\Admin\Resources\IndicatorResource\Pages;
 
+use App\Enums\SatuanPengukur;
 use App\Filament\Admin\Resources\IndicatorResource;
 use App\Filament\Concerns\HasOrderedFormActions;
+use App\Models\BookIndicator;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
@@ -31,7 +33,7 @@ class EditIndicator extends EditRecord
         }
         $usage = $this->record->bookIndicators()->count();
         if ($usage > 0) {
-            $parts[] = "Dipakai di {$usage} buku — perubahan dapat mempengaruhi laporan.";
+            $parts[] = "Dipakai di {$usage} buku. Mengganti satuan ikut mengubah buku aktif dan draft; judul dan target saja tidak.";
         }
 
         return $parts ? implode(' · ', $parts) : null;
@@ -69,6 +71,16 @@ class EditIndicator extends EditRecord
     protected function afterSave(): void
     {
         session()->flash('highlight_indicator_id', $this->record->getKey());
+
+        $tahun = $this->record->bukuDiselaraskan?->map(fn (BookIndicator $row) => $row->book->year)->unique()->sort()->implode(', ');
+
+        if (filled($tahun)) {
+            Notification::make()
+                ->title("Buku {$tahun} ikut diperbarui")
+                ->body('Satuan, uraian, dan target yang menyertainya sudah sama dengan kamus. Capaian di laporan dihitung ulang dengan satuan '
+                    .SatuanPengukur::fromNullable($this->record->satuan_pengukur)->getLabel().'.')
+                ->duration(8000)->info()->send();
+        }
     }
 
     protected function getRedirectUrl(): string

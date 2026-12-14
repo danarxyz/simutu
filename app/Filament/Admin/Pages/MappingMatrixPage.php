@@ -4,7 +4,6 @@ namespace App\Filament\Admin\Pages;
 
 use App\Enums\BookStatus;
 use App\Enums\SatuanPengukur;
-use App\Enums\TargetType;
 use App\Models\Book;
 use App\Models\BookIndicator;
 use App\Models\Indicator;
@@ -134,19 +133,12 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
                     }),
                 TextColumn::make('bookIndicator.indicator.target_pencapaian')
                     ->label('Target')
-                    ->formatStateUsing(function ($state, $record) {
-                        if ($state === null) {
-                            return '—';
-                        }
-                        $type = $record->bookIndicator->indicator->target_type;
-                        $prefix = (TargetType::tryFrom((string) $type) ?? TargetType::Maximize)->symbolFor((float) $state);
-                        $val = rtrim(rtrim(number_format((float) $state, 2, '.', ''), '0'), '.');
-
-                        return "{$prefix} {$val}%";
-                    })
-                    ->placeholder('—'),
+                    // Yang berlaku untuk unit adalah target dan satuan di buku, bukan di kamus.
+                    ->state(fn (IndicatorUnitMapping $record): ?string => $record->bookIndicator->targetLabel())
+                    ->placeholder('-'),
                 TextColumn::make('bookIndicator.indicator.satuan_pengukur')
                     ->label('Satuan')
+                    ->state(fn (IndicatorUnitMapping $record): string => $record->bookIndicator->satuan()->getLabel())
                     ->placeholder('—'),
                 TextColumn::make('bookIndicator.indicator.dimensi_mutu')
                     ->label('Dimensi Mutu')
@@ -298,12 +290,10 @@ class MappingMatrixPage extends Page implements HasForms, HasTable
             ->orderBy('judul_indikator')
             ->get()
             ->mapWithKeys(function (Indicator $ind) {
-                $target = $ind->target_pencapaian !== null
-                    ? SatuanPengukur::Persentase->targetLabel((float) $ind->target_pencapaian, TargetType::tryFrom((string) $ind->target_type) ?? TargetType::Maximize)
-                    : 'Target: —';
-                $satuan = $ind->satuan_pengukur ? " · {$ind->satuan_pengukur}" : '';
+                $target = $ind->targetLabel() ?? 'Target: -';
+                $satuan = SatuanPengukur::tryFrom((string) $ind->satuan_pengukur)?->getLabel();
 
-                return [$ind->id => "{$target}{$satuan}"];
+                return [$ind->id => $target.($satuan !== null ? " · {$satuan}" : '')];
             })
             ->toArray();
     }

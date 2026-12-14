@@ -218,7 +218,7 @@
             <tr class="row-d">
                 <td class="col-nd-letter"><strong>D</strong></td>
                 <td>{{ $row['denominator_desc'] ?? '' }}</td>
-                <td class="col-hasil">{{ $fmtNum($displayD) }}</td>
+                <td class="col-hasil">{{ ($row['is_absolute'] ?? false) ? '-' : $fmtNum($displayD) }}</td>
             </tr>
             @empty
             <tr>
@@ -270,9 +270,9 @@
                 $chartPts[$idx] = ($b && $b['capaian_persen'] !== null) ? (float)$b['capaian_persen'] : null;
             }
             $targetV = $row['target_value'];
-            // Indikator hitungan tidak berplafon 100, jadi skala Y harus ikut data;
+            // Hanya persentase yang berplafon 100. Satuan lain harus ikut data;
             // skala tetap 0-100 membuat grafiknya menempel di garis dasar.
-            $yMax = ($row['is_absolute'] ?? false)
+            $yMax = $chartSuffix !== '%'
                 ? max(1, ceil(max(array_merge([(float)($targetV ?? 0)], array_map(fn($v) => (float)$v, array_filter($chartPts, fn($v) => $v !== null))) ?: [1]) * 1.2))
                 : 100;
             $yFn = fn($v) => $padT + $cH - (min(max($v, 0), $yMax) / $yMax) * $cH;
@@ -291,7 +291,7 @@
             @foreach($yTicks as $tick)
                 @php $ty = $yFn($tick); @endphp
                 <line x1="{{ $padL }}" y1="{{ $ty }}" x2="{{ $padL + $cW }}" y2="{{ $ty }}" stroke="#e5e7eb" stroke-width="1"/>
-                <text x="{{ $padL - 5 }}" y="{{ $ty + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#6b7280" text-anchor="end">{{ rtrim(rtrim(number_format($tick, 2, '.', ''), '0'), '.') }}{{ $chartSuffix }}</text>
+                <text x="{{ $padL - 5 }}" y="{{ $ty + 4 }}" font-size="11" font-family="Times New Roman,serif" fill="#6b7280" text-anchor="end">{{ rtrim(rtrim(number_format($tick, 2, '.', ''), '0'), '.') }}{{ ($row['is_absolute'] ?? false) ? '' : $chartSuffix }}</text>
             @endforeach
             {{-- Axes --}}
             <line x1="{{ $padL }}" y1="{{ $padT }}" x2="{{ $padL }}" y2="{{ $padT + $cH }}" stroke="#d1d5db" stroke-width="1.5"/>
@@ -381,12 +381,12 @@
                 <tr>
                     <td class="row-label">D</td>
                     @foreach($monthIndices as $m)
-                    <td>{{ $row['data_bulanan'][$m]['total_d'] ?? '-' }}</td>
+                    <td>{{ ($row['is_absolute'] ?? false) ? '-' : ($row['data_bulanan'][$m]['total_d'] ?? '-') }}</td>
                     @endforeach
-                    <td class="row-total">{{ rtrim(rtrim(number_format($row['total_d'], 2, '.', ''), '0'), '.') }}</td>
+                    <td class="row-total">{{ ($row['is_absolute'] ?? false) ? '-' : rtrim(rtrim(number_format($row['total_d'], 2, '.', ''), '0'), '.') }}</td>
                 </tr>
                 <tr>
-                    <td class="row-label">{{ ($row['is_absolute'] ?? false) ? 'Hasil' : '%' }}</td>
+                    <td class="row-label">{{ $chartSuffix === '%' ? '%' : 'Hasil' }}</td>
                     @foreach($monthIndices as $m)
                     @php
                         $b        = $row['data_bulanan'][$m] ?? null;

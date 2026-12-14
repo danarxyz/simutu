@@ -226,9 +226,11 @@
                                     <span class="text-[11px] text-gray-400 dark:text-gray-500 leading-snug">
                                         <span class="font-medium text-gray-500 dark:text-gray-400">N:</span> {{ $row['numerator_label'] }}
                                     </span>
-                                    <span class="text-[11px] text-gray-400 dark:text-gray-500 leading-snug">
-                                        <span class="font-medium text-gray-500 dark:text-gray-400">D:</span> {{ $row['denominator_label'] }}
-                                    </span>
+                                    @unless($row['is_absolute'])
+                                        <span class="text-[11px] text-gray-400 dark:text-gray-500 leading-snug">
+                                            <span class="font-medium text-gray-500 dark:text-gray-400">D:</span> {{ $row['denominator_label'] }}
+                                        </span>
+                                    @endunless
                                 </div>
                             </div>
                         </td>
@@ -257,7 +259,6 @@
                         <td class="px-4 py-4 text-center align-middle border-r border-gray-200 dark:border-white/10 bg-primary-50/40 dark:bg-primary-500/5">
                             @if($row['akumulasi_capaian'] !== null)
                                 @php
-                                    $af = rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, '.', ''), '0'), '.');
                                     $ac = match($row['akumulasi_status']) {
                                         'Tercapai'       => 'text-success-600 dark:text-success-400',
                                         'Tidak Tercapai' => 'text-danger-600 dark:text-danger-400',
@@ -265,10 +266,12 @@
                                     };
                                 @endphp
                                 <div class="flex flex-col items-center gap-0.5">
-                                    <span class="text-base font-bold {{ $ac }}">{{ $af }}%</span>
-                                    <span class="text-[10px] text-gray-400 dark:text-gray-500 tabular-nums">
-                                        {{ number_format($row['total_n']) }}/{{ number_format($row['total_d']) }}
-                                    </span>
+                                    <span class="text-base font-bold {{ $ac }}">{{ $row['akumulasi_label'] }}</span>
+                                    @unless($row['is_absolute'])
+                                        <span class="text-[10px] text-gray-400 dark:text-gray-500 tabular-nums">
+                                            {{ number_format($row['total_n']) }}/{{ number_format($row['total_d']) }}
+                                        </span>
+                                    @endunless
                                 </div>
                             @else
                                 <span class="text-gray-300 dark:text-gray-700">-</span>
@@ -336,16 +339,15 @@
                     <div>
                         @if($row['akumulasi_capaian'] !== null)
                             @php
-                                $af = rtrim(rtrim(number_format($row['akumulasi_capaian'], 2, '.', ''), '0'), '.');
                                 $ac = match($row['akumulasi_status']) {
                                     'Tercapai'       => 'text-success-600 dark:text-success-400',
                                     'Tidak Tercapai' => 'text-danger-600 dark:text-danger-400',
                                     default          => 'text-gray-900 dark:text-white',
                                 };
                             @endphp
-                            <p class="text-xl font-bold tabular-nums {{ $ac }}">{{ $af }}%</p>
+                            <p class="text-xl font-bold tabular-nums {{ $ac }}">{{ $row['akumulasi_label'] }}</p>
                             <p class="text-[11px] text-gray-400 dark:text-gray-500 tabular-nums">
-                                {{ number_format($row['total_n']) }}/{{ number_format($row['total_d']) }} akumulasi
+                                {{ $row['is_absolute'] ? '' : number_format($row['total_n']).'/'.number_format($row['total_d']) }} akumulasi
                             </p>
                         @else
                             <p class="text-xl font-bold text-gray-300 dark:text-gray-700">-</p>

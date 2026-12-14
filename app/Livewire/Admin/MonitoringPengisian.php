@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Admin;
 
-use App\Enums\SatuanPengukur;
 use App\Enums\SettingKey;
 use App\Enums\TargetType;
 use App\Enums\WaEventType;
@@ -187,9 +186,9 @@ class MonitoringPengisian extends Component
             foreach ($inputsByUnitDate as $dateInputs) {
                 $dayInputs = $dateInputs->whereIn('mapping_id', $unitMappingIds);
                 $count = $dayInputs->unique('mapping_id')->count();
-                $allRealData = $count >= $total
-                    && $dayInputs->every(fn ($i) => $i->denominator_value > 0);
-                if ($allRealData) {
+                // Yang dihitung adalah adanya baris, sama seperti kartu unit: 0/0 adalah
+                // isian sah (ADR-011) dan indikator hitungan memang tanpa penyebut.
+                if ($count >= $total) {
                     $filledDays++;
                 }
             }
@@ -539,7 +538,7 @@ class MonitoringPengisian extends Component
             $indicator = $mapping->bookIndicator->indicator;
             $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
             ['target' => $target, 'target_type' => $targetType] = BookIndicator::resolveTarget($snapshot, $indicator);
-            $satuan = SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator->satuan_pengukur);
+            $satuan = BookIndicator::resolveSatuan($snapshot, $indicator);
 
             $mappingInputs = $allInputs->get($mapping->id, collect())
                 ->keyBy(fn ($i) => Carbon::parse($i->input_date)->format('Y-m-d'));
@@ -676,7 +675,7 @@ class MonitoringPengisian extends Component
             $dayInput = $dayInputs->get($mapping->id);
             $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
             ['target' => $target, 'target_type' => $targetType] = BookIndicator::resolveTarget($snapshot, $indicator);
-            $satuan = SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator->satuan_pengukur);
+            $satuan = BookIndicator::resolveSatuan($snapshot, $indicator);
 
             $n = $dayInput?->numerator_value;
             $d = $dayInput?->denominator_value;
@@ -740,7 +739,7 @@ class MonitoringPengisian extends Component
         $indicator = $mapping->bookIndicator->indicator;
         $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
         ['target' => $target, 'target_type' => $targetType] = BookIndicator::resolveTarget($snapshot, $indicator);
-        $satuan = SatuanPengukur::fromNullable($snapshot['satuan_pengukur'] ?? $indicator->satuan_pengukur);
+        $satuan = BookIndicator::resolveSatuan($snapshot, $indicator);
 
         [$year, $month] = explode('-', $this->currentMonth);
 
@@ -1175,6 +1174,16 @@ class MonitoringPengisian extends Component
         $this->showEditModal = true;
     }
 
+    /** Indikator yang sedang dikoreksi berupa hitungan, jadi tidak punya penyebut. */
+    #[Computed]
+    public function editIsAbsolute(): bool
+    {
+        return IndicatorUnitMapping::withoutGlobalScope(UnitScope::class)
+            ->with('bookIndicator.indicator')
+            ->find($this->selectedMappingId)
+            ?->bookIndicator?->satuan()->isAbsolute() ?? false;
+    }
+
     public function saveEdit(): void
     {
         if (! auth()->user()?->hasRole('admin')) {
@@ -1183,9 +1192,14 @@ class MonitoringPengisian extends Component
             return;
         }
 
+        $isAbsolute = $this->editIsAbsolute;
+        if ($isAbsolute) {
+            $this->editD = null;
+        }
+
         $rules = [
             'editN' => ['required', 'numeric', 'min:0'],
-            'editD' => ['required', 'numeric', 'min:0'],
+            'editD' => $isAbsolute ? ['nullable'] : ['required', 'numeric', 'min:0'],
         ];
 
         if ($this->isMonthLocked) {
@@ -1210,13 +1224,13 @@ class MonitoringPengisian extends Component
             return;
         }
 
-        if ((float) $this->editD === 0.0 && (float) $this->editN > 0.0) {
+        if (! $isAbsolute && (float) $this->editD === 0.0 && (float) $this->editN > 0.0) {
             $this->addError('editN', 'Numerator harus 0 jika denominator 0.');
 
             return;
         }
 
-        if ($this->editN > $this->editD && $this->editD > 0) {
+        if (! $isAbsolute && $this->editN > $this->editD && $this->editD > 0) {
             $this->addError('editN', 'Numerator tidak boleh lebih besar dari denominator.');
 
             return;
@@ -1255,7 +1269,7 @@ class MonitoringPengisian extends Component
                     'old_n' => $this->editOriginalN ?? '—',
                     'old_d' => $this->editOriginalD ?? '—',
                     'new_n' => $this->editN,
-                    'new_d' => $this->editD,
+                    'new_d' => $this->editD ?? '-',
                     'reason' => $this->editReason ?: 'Koreksi data oleh admin',
                 ]
             );

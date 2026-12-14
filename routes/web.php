@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\SdmLoginController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\WaWebhookController;
 use App\Livewire\ExportPreview;
+use App\Models\BookIndicator;
 use App\Models\Export;
 use App\Models\IndicatorUnitMapping;
 use App\Models\Scopes\UnitScope;
@@ -173,11 +174,12 @@ Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
 
     $rows = $mappings->map(function ($mapping) use ($layerMap) {
         $indicator = $mapping->bookIndicator->indicator;
-        $snapshot = $mapping->bookIndicator->snapshot_data ?? [];
-        $target = isset($snapshot['target_pencapaian'])
-            ? (float) $snapshot['target_pencapaian']
-            : ($indicator->target_pencapaian !== null ? (float) $indicator->target_pencapaian : null);
-        $targetType = $snapshot['target_type'] ?? $indicator->target_type ?? 'maximize';
+        // Lewat resolveTarget supaya target buku lama yang sengaja kosong tidak
+        // terisi target kamus tahun berjalan.
+        ['target' => $target, 'target_type' => $targetType] = BookIndicator::resolveTarget(
+            $mapping->bookIndicator->snapshot_data,
+            $indicator,
+        );
         $layer = $indicator->layer ?? 'unit';
         $layerInfo = $layerMap[$layer] ?? ['label' => $layer, 'slug' => 'unit'];
 
@@ -187,6 +189,7 @@ Route::get('/figura-mutu/{unit}/pdf', function (Unit $unit, Request $request) {
             'layer_slug' => $layerInfo['slug'],
             'target' => $target,
             'target_type' => $targetType,
+            'target_label' => $mapping->bookIndicator->targetLabel() ?? '-',
         ];
     })->sortBy(fn ($r) => array_search($r['layer_slug'], ['nasional', 'prioritas-rs', 'prioritas-unit', 'unit']))->values()->all();
 

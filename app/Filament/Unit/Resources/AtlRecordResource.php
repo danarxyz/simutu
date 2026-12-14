@@ -3,8 +3,6 @@
 namespace App\Filament\Unit\Resources;
 
 use App\Enums\RecordStatus;
-use App\Enums\SatuanPengukur;
-use App\Enums\TargetType;
 use App\Filament\Unit\Resources\AtlRecordResource\Pages;
 use App\Models\AtlRecord;
 use App\Models\User;
@@ -279,23 +277,13 @@ class AtlRecordResource extends Resource
                     TextEntry::make('target')
                         ->label('Target')
                         ->state(function (AtlRecord $r): string {
-                            $snapshot = $r->mapping?->bookIndicator?->snapshot_data ?? [];
-                            $target = $snapshot['target_pencapaian'] ?? null;
-                            $type = $snapshot['target_type'] ?? 'maximize';
-                            if ($target === null) {
-                                return '—';
-                            }
-
-                            return SatuanPengukur::Persentase->targetLabel((float) $target, TargetType::tryFrom((string) $type) ?? TargetType::Maximize);
+                            return $r->mapping?->bookIndicator?->targetLabel() ?? '-';
                         }),
                     TextEntry::make('capaian')
                         ->label('Capaian')
                         ->state(function (AtlRecord $r): string {
-                            $capaian = app(LaporanService::class)
-                                ->getCapaianBulanan($r->mapping_id, $r->period_year, $r->period_month);
-                            $persen = $capaian['capaian_persen'];
-
-                            return $persen !== null ? "{$persen}%" : '—';
+                            return app(LaporanService::class)
+                                ->getCapaianBulanan($r->mapping_id, $r->period_year, $r->period_month)['capaian_label'];
                         }),
                     TextEntry::make('capaian_status')
                         ->label('Hasil')

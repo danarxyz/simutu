@@ -2,6 +2,7 @@
 
 namespace App\Exports\Sheets;
 
+use App\Enums\SatuanPengukur;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCharts;
@@ -52,6 +53,12 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
 
     private int $chartDataStartRow = 0; // first row of hidden chart-data block (indicator-only)
 
+    /** Satuan satu baris laporan; baris lama tanpa satuan dibaca sebagai persentase. */
+    private static function satuan(array $row): SatuanPengukur
+    {
+        return SatuanPengukur::fromNullable($row['satuan'] ?? null);
+    }
+
     private int $totalRows = 0;         // total rows written including chart-data block
 
     public function __construct(
@@ -98,7 +105,9 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
                 $header5[] = null;
             }
         }
-        $header5[] = 'Rata-rata';
+        // Jumlah kejadian/hari dijumlahkan, bukan dirata-ratakan.
+        $adaHitungan = collect($this->tableData)->contains(fn (array $row): bool => self::satuan($row)->isAbsolute());
+        $header5[] = $adaHitungan ? 'Rata-rata / Jumlah' : 'Rata-rata';
         $rows[] = $header5;
 
         // Row 6: month sub-headers
@@ -134,7 +143,7 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
             $rows[] = $dataRow;
 
             $groupStart = $currentRow;
-            $this->rowMeta[$currentRow++] = ['target_value' => $targetValue, 'minimize' => $minimize];
+            $this->rowMeta[$currentRow++] = ['target_value' => $targetValue, 'minimize' => $minimize, 'satuan' => self::satuan($row)];
             // Unit breakdown is no longer needed on RS-level Excel reports
 
             $this->groupRanges[] = [$groupStart, $currentRow - 1];
@@ -254,6 +263,14 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
         $monthFirstColIdx = $this->colIdx('month_first');
         $akkuColIdx = $this->colIdx('akumulasi');
         foreach ($this->rowMeta as $rowNum => $meta) {
+            // Satuan selain persen ditulis di selnya supaya "3" tidak terbaca 3%.
+            if ($meta['satuan'] !== SatuanPengukur::Persentase) {
+                $first = Coordinate::stringFromColumnIndex($monthFirstColIdx);
+                $last = Coordinate::stringFromColumnIndex($akkuColIdx);
+                $sheet->getStyle("{$first}{$rowNum}:{$last}{$rowNum}")
+                    ->getNumberFormat()->setFormatCode($meta['satuan']->excelFormat());
+            }
+
             if ($meta['target_value'] === null) {
                 continue;
             }
@@ -324,6 +341,12 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
             return new Chart('bar', new Title('Capaian vs Target'), new Legend, new PlotArea(null, [$series]));
         }
 
+        // Satu sumbu hanya boleh bersatuan bila semua indikatornya bersatuan sama.
+        $satuanUnik = collect($this->tableData)->map(fn (array $row): SatuanPengukur => self::satuan($row))->unique()->values();
+        $satuanTunggal = $satuanUnik->count() === 1 ? $satuanUnik->first() : null;
+        $semuaPersen = $satuanTunggal === SatuanPengukur::Persentase;
+        $formatAngka = $satuanTunggal?->excelFormat() ?? 'General';
+
         $targetPctLetter = Coordinate::stringFromColumnIndex($this->colIdx('target_pct'));
         $akkuColLetter = Coordinate::stringFromColumnIndex($this->colIdx('akumulasi'));
 
@@ -347,14 +370,14 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
         $seriesTarget = new DataSeriesValues(
             DataSeriesValues::DATASERIES_TYPE_NUMBER,
             $targetRange,
-            '0.00"%"', $indicatorCount
+            $formatAngka, $indicatorCount
         );
         $seriesTarget->setFillColor(new ChartColor('1e3a5f', null, ChartColor::EXCEL_COLOR_TYPE_RGB));
 
         $seriesCapaian = new DataSeriesValues(
             DataSeriesValues::DATASERIES_TYPE_NUMBER,
             $akkuRange,
-            '0.00"%"', $indicatorCount
+            $formatAngka, $indicatorCount
         );
         $seriesCapaian->setFillColor(new ChartColor('d97706', null, ChartColor::EXCEL_COLOR_TYPE_RGB));
 
@@ -372,14 +395,14 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
             [$seriesTarget, $seriesCapaian]
         );
 
-        // Y-axis: 0–100%, gridlines every 25%
+        // Y-axis: 0–100%, gridlines every 25%. Satuan lain tidak berplafon 100, jadi ikut data.
         $yAxis = new Axis;
         $yAxis->setAxisOptionsProperties(
             Axis::AXIS_LABELS_NEXT_TO,
             null, null, null, null, null,
-            '0', '100', '25',
+            '0', $semuaPersen ? '100' : null, $semuaPersen ? '25' : null,
         );
-        $yAxis->setAxisNumberProperties('0.00"%"');
+        $yAxis->setAxisNumberProperties($formatAngka);
 
         $majorGridlines = new GridLines;
         $majorGridlines->setLineColorProperties('e5e7eb', null, ChartColor::EXCEL_COLOR_TYPE_RGB);
@@ -393,12 +416,12 @@ class LaporanDataSheet implements FromArray, ShouldAutoSize, WithCharts, WithSty
             ->setShowPercent(false)
             ->setShowBubbleSize(false)
             ->setDLblPos('outEnd')
-            ->setNumFmtCode('0.00"%"');
+            ->setNumFmtCode($formatAngka);
         $plot = new PlotArea($dataLabelLayout, [$series]);
         $legend = new Legend(Legend::POSITION_BOTTOM, null, false);
         $chart = new Chart(
             'bar-capaian',
-            new Title('Capaian vs Target (%)'),
+            new Title($semuaPersen ? 'Capaian vs Target (%)' : 'Capaian vs Target'),
             $legend,
             $plot,
             false, // plotVisibleOnly=false — allow chart to read hidden col D (target_pct)

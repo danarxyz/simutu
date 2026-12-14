@@ -1032,12 +1032,13 @@
                         <p class="text-sm text-red-500">{{ $message }}</p>
                     @enderror
                     <div>
-                        <label for="edit-n" class="block text-sm font-medium text-gray-700 mb-1">Pembilang (N)</label>
+                        <label for="edit-n" class="block text-sm font-medium text-gray-700 mb-1">{{ $this->editIsAbsolute ? 'Jumlah' : 'Pembilang (N)' }}</label>
                         <input id="edit-n" type="number" min="0" step="any"
                                wire:model="editN"
                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none">
                         @error('editN') <p id="edit-n-error" role="alert" class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
+                    @unless ($this->editIsAbsolute)
                     <div>
                         <label for="edit-d" class="block text-sm font-medium text-gray-700 mb-1">Penyebut (D)</label>
                         <input id="edit-d" type="number" min="0" step="any"
@@ -1045,6 +1046,7 @@
                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none">
                         @error('editD') <p id="edit-d-error" role="alert" class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
+                    @endunless
 
                     @if ($this->isMonthLocked)
                         <div>
