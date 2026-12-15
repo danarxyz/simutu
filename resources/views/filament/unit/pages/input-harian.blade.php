@@ -1,4 +1,10 @@
 <x-filament-panels::page wire:poll.30000ms="refreshCalendar">
+    @php
+        // Rupiah dengan pemisah ribuan, supaya angka panjang bisa dicek sebelum disimpan.
+        $rupiah = fn ($v): string => is_numeric($v)
+            ? 'Rp '.number_format((float) $v, fmod((float) $v, 1.0) === 0.0 ? 0 : 2, ',', '.')
+            : '';
+    @endphp
 <div class="space-y-3"
     x-data="{ leaveModal: false, leaveUrl: '', leaveMethod: '' }"
     x-on:show-leave-guard.window="leaveUrl = $event.detail.url ?? ''; leaveMethod = $event.detail.method ?? ''; leaveModal = true">
@@ -566,7 +572,7 @@
                                     {{ $capaianFmt }}
                                 </p>
                                 @if($hasEntry && ! $isNoPatient && ! $isAbsolute)
-                                    <p class="mt-1 text-[10px] font-medium text-gray-400">{{ $input['n'] ?: '0' }} / {{ $input['d'] ?: '0' }}</p>
+                                    <p class="mt-1 text-[10px] font-medium text-gray-400">{{ ($input['boleh_lebih'] ?? false) ? $rupiah($input['n']).' / '.$rupiah($input['d']) : ($input['n'] ?: '0').' / '.($input['d'] ?: '0') }}</p>
                                 @endif
                             </div>
                             @if($currentPeriodOpen)
@@ -724,7 +730,7 @@
             {{-- N/D + notes --}}
             @if (! $isNoPatient)
                 <div class="bg-white rounded-xl border border-gray-200 p-4 space-y-3 ">
-                    <div class="grid {{ $isAbsolute ? 'grid-cols-1' : 'grid-cols-2' }} gap-4">
+                    <div class="grid {{ $isAbsolute || ($input['boleh_lebih'] ?? false) ? 'grid-cols-1' : 'grid-cols-2' }} gap-4">
                         <div>
                             <div class="mb-2 flex items-center gap-1.5">
                                 <label for="input-n-{{ $selectedMappingId }}" class="block text-sm font-semibold text-gray-600">{{ $isAbsolute ? 'Jumlah' . ($input['satuan_suffix'] ?? '') : 'Pembilang (N = Numerator)' }}</label>
@@ -751,6 +757,9 @@
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-0 focus:outline-2 focus:outline-offset-2 focus:outline-primary-500 transition
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
                                 placeholder="-">
+                            @if (($input['boleh_lebih'] ?? false) && is_numeric($input['n'] ?? null))
+                                <p class="mt-1.5 text-sm font-semibold tabular-nums text-gray-600" data-rupiah="n">{{ $rupiah($input['n']) }}</p>
+                            @endif
                         </div>
                         @unless ($isAbsolute)
                         <div>
@@ -771,6 +780,9 @@
                                 class="w-full rounded-xl border-2 p-4 text-lg font-bold placeholder:text-gray-300 focus:ring-0 focus:outline-2 focus:outline-offset-2 focus:outline-primary-500 transition
                                     {{ ($input['error'] ?? '') ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-primary-500' }}"
                                 placeholder="-">
+                            @if (($input['boleh_lebih'] ?? false) && is_numeric($input['d'] ?? null))
+                                <p class="mt-1.5 text-sm font-semibold tabular-nums text-gray-600" data-rupiah="d">{{ $rupiah($input['d']) }}</p>
+                            @endif
                         </div>
                         @endunless
                     </div>
@@ -887,16 +899,18 @@
                             <p class="text-sm font-semibold text-amber-700">Tidak Ada Pasien</p>
                             <p class="text-xs text-amber-500 mt-0.5">N=0, D=0 · Tidak ikut perhitungan</p>
                         @else
-                            <div class="flex items-center gap-4">
+                            <div class="flex gap-4 {{ ($pi['boleh_lebih'] ?? false) ? 'flex-col items-start' : 'items-center' }}">
                                 <div>
                                     <p class="text-xs text-gray-500">{{ $piAbsolute ? 'Jumlah' : 'Pembilang' }}</p>
-                                    <p class="text-2xl font-bold text-gray-800">{{ $piN }}</p>
+                                    <p class="text-2xl font-bold tabular-nums text-gray-800">{{ ($pi['boleh_lebih'] ?? false) ? $rupiah($piN) : $piN }}</p>
                                 </div>
                                 @unless ($piAbsolute)
-                                <div class="text-gray-300 text-2xl font-light">/</div>
+                                @unless ($pi['boleh_lebih'] ?? false)
+                                    <div class="text-gray-300 text-2xl font-light">/</div>
+                                @endunless
                                 <div>
                                     <p class="text-xs text-gray-500">Penyebut</p>
-                                    <p class="text-2xl font-bold text-gray-800">{{ $piD }}</p>
+                                    <p class="text-2xl font-bold tabular-nums text-gray-800">{{ ($pi['boleh_lebih'] ?? false) ? $rupiah($piD) : $piD }}</p>
                                 </div>
                                 @endunless
                                 @if ($piCapaianFmt)

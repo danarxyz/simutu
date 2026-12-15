@@ -109,9 +109,40 @@ class RasioKeuanganTest extends TestCase
             ->assertSet("inputs.{$mapping->id}.error", 'Penyebut harus lebih dari 0.')
             ->call('requestConfirm', $mapping->id, '12500000000', '10000000000')
             ->assertSet('showConfirmModal', true)
+            ->assertSee('Rp 12.500.000.000')
+            ->assertSee('Rp 10.000.000.000')
             ->call('saveOne')
             ->assertSee('125');
 
         $this->assertEquals(12_500_000_000, DailyInput::withoutGlobalScopes()->sole()->numerator_value);
+    }
+
+    public function test_layar_lama_tidak_perlu_dimuat_ulang_setelah_izin_dinyalakan(): void
+    {
+        $this->travelTo('2026-12-05 09:00:00');
+        Filament::setCurrentPanel(Filament::getPanel('unit'));
+        $mapping = $this->mapping(false);
+        SubmissionPeriod::updateOrCreate(
+            ['book_id' => $mapping->bookIndicator->book_id, 'unit_id' => $mapping->unit_id, 'period_month' => 12, 'period_year' => 2026],
+            ['is_open' => true, 'open_until' => null],
+        );
+        $pengisi = User::factory()->create(['is_active' => true]);
+        $pengisi->assignRole('pengisi_data_unit');
+        $pengisi->units()->attach($mapping->unit_id);
+
+        $layar = Livewire::actingAs($pengisi)->test(InputHarian::class)
+            ->call('selectDate', '2026-12-05')
+            ->assertSet("inputs.{$mapping->id}.boleh_lebih", false);
+
+        // Admin menyalakan izin ketika layar operator sudah terbuka.
+        $mapping->bookIndicator->indicator->update(['boleh_lebih_dari_100' => true]);
+
+        $layar->call('requestConfirm', $mapping->id, '17238293963', '16449780505')
+            ->assertSet("inputs.{$mapping->id}.boleh_lebih", true)
+            ->assertSet("inputs.{$mapping->id}.error", '')
+            ->assertSee('Rp 17.238.293.963')
+            ->call('saveOne');
+
+        $this->assertEquals(17_238_293_963, DailyInput::withoutGlobalScopes()->sole()->numerator_value);
     }
 }

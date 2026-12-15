@@ -670,7 +670,9 @@ class InputHarian extends Page
 
                 return;
             }
-        } elseif (! $noPatient) {
+        } elseif (! $this->segarkanAturanRasio($mappingId) && $noPatient) {
+            // "Tidak ada pasien" tidak punya angka untuk diperiksa.
+        } else {
             // Values passed straight from the DOM at click time, bypassing the
             // debounced wire:model sync so a fast click can't validate stale data.
             $n = $nLive ?? ($data['n'] ?? '');
@@ -684,7 +686,7 @@ class InputHarian extends Page
                 return;
             }
 
-            $bolehLebih = (bool) ($data['boleh_lebih'] ?? false);
+            $bolehLebih = $this->inputs[$mappingId]['boleh_lebih'];
 
             if ($bolehLebih && (float) $d <= 0) {
                 $this->inputs[$mappingId]['error'] = 'Penyebut harus lebih dari 0.';
@@ -713,6 +715,29 @@ class InputHarian extends Page
 
         $this->pendingMappingId = $mappingId;
         $this->showConfirmModal = true;
+    }
+
+    /**
+     * Izin N di atas D dibaca ulang saat tombol simpan ditekan. Tanpa ini layar yang
+     * sudah terbuka sebelum admin menyalakannya terus menolak sampai dimuat ulang.
+     */
+    private function segarkanAturanRasio(int $mappingId): bool
+    {
+        $bookIndicator = IndicatorUnitMapping::with('bookIndicator.indicator')->find($mappingId)?->bookIndicator;
+        $bolehLebih = $bookIndicator?->bolehMelebihi() ?? false;
+
+        if (! isset($this->inputs[$mappingId])) {
+            return $bolehLebih;
+        }
+
+        $this->inputs[$mappingId]['boleh_lebih'] = $bolehLebih;
+
+        if ($bolehLebih) {
+            $this->inputs[$mappingId]['no_patient'] = false;
+            $this->inputs[$mappingId]['target_label'] = $bookIndicator->targetLabel() ?? '-';
+        }
+
+        return $bolehLebih;
     }
 
     public function saveOne(bool $continueToNext = false): void
