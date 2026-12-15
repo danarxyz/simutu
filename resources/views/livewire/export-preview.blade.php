@@ -2,6 +2,13 @@
      @if($waitingForRender) wire:poll.3s="checkRenderStatus" @endif
      @pdf-ready.window="$refs.pdfFrame.src = $refs.pdfFrame.src.split('?')[0] + '?v=' + Date.now()">
 
+    @if(session('signature_error'))
+        <div class="mx-4 mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ session('signature_error') }}</div>
+    @endif
+    @if(session('signature_success'))
+        <div class="mx-4 mt-3 rounded-lg bg-green-50 px-4 py-3 text-sm text-green-700" role="status">{{ session('signature_success') }}</div>
+    @endif
+
     {{-- Header --}}
     <header class="shrink-0 bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between gap-4">
         <div class="flex items-center gap-3 min-w-0">
@@ -212,14 +219,17 @@
                     </div>
                 </div>
 
-                {{-- Persetujuan + password --}}
+                {{-- Persetujuan + konfirmasi identitas --}}
                 <div class="px-5 py-4">
                     <p class="text-xs text-gray-500 mb-4 leading-relaxed">
                         Dengan menandatangani, Anda menyetujui dan bertanggung jawab atas isi dokumen ini.
                     </p>
 
+                    @if(auth()->user()?->sdm_user_id)
+                        <p class="text-xs text-gray-600">Akun ini menggunakan SSO karyawan. Password akan diminta langsung oleh Portal Karyawan.</p>
+                    @else
                     <label for="sign-password" class="block text-xs font-medium text-gray-700 mb-1.5">
-                        Konfirmasi Password Anda
+                        Konfirmasi Password SIMUTU
                     </label>
                     <div class="relative" x-data="{ show: false }">
                         <input
@@ -246,6 +256,7 @@
                             </svg>
                         </button>
                     </div>
+                    @endif
 
                     @if($errorMsg)
                         <p id="sign-password-error" role="alert" class="mt-2 text-xs text-red-600">{{ $errorMsg }}</p>
@@ -260,6 +271,12 @@
                         class="flex-1 px-4 py-2 rounded-lg text-sm font-medium border border-gray-300 text-gray-700 hover:bg-gray-50 transition-colors">
                         Batal
                     </button>
+                    @if(auth()->user()?->sdm_user_id)
+                    <button type="button" wire:click="beginSdmReauthentication" wire:loading.attr="disabled" wire:target="beginSdmReauthentication" class="flex-1 px-4 py-2 rounded-lg text-sm font-medium bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white transition-colors">
+                        <span wire:loading.remove wire:target="beginSdmReauthentication">Konfirmasi di SDM</span>
+                        <span wire:loading wire:target="beginSdmReauthentication">Membuka portal...</span>
+                    </button>
+                    @else
                     <button
                         type="button"
                         wire:click="confirmSign"
@@ -273,6 +290,7 @@
                         <span wire:loading.remove wire:target="confirmSign">Tanda Tangani</span>
                         <span wire:loading wire:target="confirmSign">Memproses...</span>
                     </button>
+                    @endif
                 </div>
             </div>
         </div>

@@ -54,6 +54,16 @@ class SdmDirectory
         return $this->publicUrl().'/sso/authorize?'.http_build_query($query);
     }
 
+    public function reauthenticationUrl(string $state, string $loginHint): string
+    {
+        return $this->publicUrl().'/sso/reauthenticate?'.http_build_query([
+            'client' => $this->clientName(),
+            'redirect_uri' => route('sdm.signature.callback'),
+            'state' => $state,
+            'login_hint' => $loginHint,
+        ]);
+    }
+
     public static function isValidLoginHint(string $hint): bool
     {
         return preg_match('/^[A-Za-z0-9._-]{1,100}\z/', $hint) === 1;

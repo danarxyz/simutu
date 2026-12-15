@@ -65,6 +65,8 @@ Route::middleware('guest')->group(function () {
         ->middleware('throttle:10,1')
         ->name('sdm.callback');
 
+    // callback signature uses auth middleware below, not guest.
+
     // Pegawai SDM yang belum punya akun SIMUTU mendarat di sini.
     Route::get('auth/sdm/tanpa-akses', [SdmLoginController::class, 'noAccess'])
         ->name('sdm.no-access');
@@ -89,6 +91,9 @@ Route::get('/', function () {
 });
 
 Route::middleware(['web', 'auth'])->group(function () {
+    Route::get('auth/sdm/signature/callback', [SdmLoginController::class, 'signatureCallback'])
+        ->middleware('throttle:10,1')
+        ->name('sdm.signature.callback');
     Route::get('/ping-session', fn () => response()->json(['ok' => true]));
 
     Route::post('/push/subscribe', [PushSubscriptionController::class, 'store'])->middleware('throttle:20,1')->name('push.subscribe');

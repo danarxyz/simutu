@@ -64,14 +64,14 @@
                 </li>
             @endforeach
             @if($barIsi->isNotEmpty())
-                <li>
+                <li class="sm:ml-1 sm:border-l sm:border-gray-300 sm:pl-3 dark:sm:border-white/10">
                     <button type="button"
                             @click="window.simutuUnduhGrafik($root.querySelector('[data-unduh-capaian] svg'), {
                                 judul: 'Capaian dibanding target',
                                 keterangan: @js('Tercapai '.$barCount->get('tercapai', 0).', tidak tercapai '.$barCount->get('tidak', 0).', belum ada data '.$barCount->get('kosong', 0)),
                                 file: 'capaian-dibanding-target',
                             })"
-                            class="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3 font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
+                            class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200">
                         @svg('heroicon-m-arrow-down-tray', 'h-4 w-4', ['aria-hidden' => 'true'])
                         Unduh
                     </button>
@@ -169,12 +169,15 @@
     @endif
 
     @if($barKosong->isNotEmpty())
-        <details class="group mt-5 rounded-xl bg-gray-50 px-4 py-3 text-sm leading-6 text-gray-600 dark:bg-white/5 dark:text-gray-400">
-            <summary class="cursor-pointer list-none font-semibold text-gray-900 marker:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:text-white">
-                {{ $barKosong->count() }} indikator belum ada data pada periode ini
-                <span class="ml-1 font-normal text-gray-500 group-open:hidden">(lihat daftar)</span>
+        <details class="group mt-5 rounded-xl bg-gray-50 text-sm leading-6 text-gray-600 dark:bg-white/5 dark:text-gray-400">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 font-semibold text-gray-900 marker:hidden hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:text-white dark:hover:bg-white/10 [&::-webkit-details-marker]:hidden">
+                <span>
+                    {{ $barKosong->count() }} indikator belum ada data pada periode ini
+                    <span class="ml-1 font-medium text-primary-700 underline underline-offset-2 group-open:hidden dark:text-primary-400">(klik untuk lihat daftar)</span>
+                </span>
+                @svg('heroicon-m-chevron-down', 'h-5 w-5 shrink-0 text-gray-500 transition-transform group-open:rotate-180', ['aria-hidden' => 'true'])
             </summary>
-            <ul class="mt-2 list-disc space-y-0.5 pl-5">
+            <ul class="list-disc space-y-0.5 px-4 pb-3 pl-9">
                 @foreach($barKosong as $kosong)
                     <li>{{ $kosong['judul'] }}</li>
                 @endforeach

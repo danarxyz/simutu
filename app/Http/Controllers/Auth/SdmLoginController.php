@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\ExportSignature;
 use App\Models\User;
 use App\Services\AuthLockService;
 use App\Services\SdmDirectory;
+use App\Services\SignatureSigningService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -149,6 +151,49 @@ class SdmLoginController extends Controller
         $request->session()->regenerate();
 
         return redirect()->intended($user->homePanelPath());
+    }
+
+    public function signatureCallback(Request $request, SignatureSigningService $signing): RedirectResponse
+    {
+        $expectedState = (string) $request->session()->pull('sdm.signature.state', '');
+        $signatureId = $request->session()->pull('sdm.signature.id');
+        $actorId = $request->session()->pull('sdm.signature.actor');
+        $expectedSdmId = $request->session()->pull('sdm.signature.sdm_id');
+        $requestedAt = $request->session()->pull('sdm.signature.requested_at');
+        $state = (string) $request->query('state', '');
+        $code = (string) $request->query('code', '');
+
+        if ($expectedState === '' || ! hash_equals($expectedState, $state)
+            || ! is_int($signatureId) || ! is_int($actorId) || ! is_int($expectedSdmId)
+            || $actorId !== (int) Auth::id() || ! is_int($requestedAt) || $code === '') {
+            return redirect('/login')->withErrors(['auth' => 'Konfirmasi TTD tidak sah atau sudah kedaluwarsa. Silakan ulangi.']);
+        }
+
+        $profile = $this->sdm->exchange($code);
+        $authTime = is_array($profile) ? (int) ($profile['auth_time'] ?? 0) : 0;
+        if (! $profile || (int) ($profile['id'] ?? 0) !== $expectedSdmId || $authTime < $requestedAt) {
+            Log::warning('Konfirmasi ulang SDM untuk TTD gagal diverifikasi.', [
+                'actor_id' => $actorId, 'expected_sdm_user_id' => $expectedSdmId,
+                'returned_sdm_user_id' => $profile['id'] ?? null, 'auth_time' => $authTime,
+            ]);
+
+            return redirect()->route('exports.view', ['export' => $this->exportIdForSignature($signatureId)])
+                ->with('signature_error', 'Konfirmasi password SDM gagal atau kedaluwarsa. Silakan coba lagi.');
+        }
+
+        $signature = $signing->sign($signatureId, Auth::user());
+        $exportId = $signature?->export_id ?? $this->exportIdForSignature($signatureId);
+        if (! $signature) {
+            return redirect()->route('exports.view', ['export' => $exportId])
+                ->with('signature_error', $signing->unavailableReason($signatureId, Auth::user()) ?? SignatureSigningService::FALLBACK_REASON);
+        }
+
+        return redirect()->route('exports.view', ['export' => $exportId])->with('signature_success', 'Tanda tangan berhasil dikonfirmasi.');
+    }
+
+    private function exportIdForSignature(int $signatureId): int
+    {
+        return (int) ExportSignature::query()->whereKey($signatureId)->value('export_id');
     }
 
     /**

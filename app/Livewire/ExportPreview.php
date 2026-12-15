@@ -6,9 +6,11 @@ use App\Enums\ExportStatus;
 use App\Models\Export;
 use App\Models\ExportSignature;
 use App\Models\User;
+use App\Services\SdmDirectory;
 use App\Services\SignatureSigningService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -111,6 +113,12 @@ class ExportPreview extends Component
             return;
         }
 
+        if ($user->sdm_user_id !== null) {
+            $this->errorMsg = 'Akun Anda tertaut ke SSO karyawan. Lanjutkan konfirmasi password di portal SDM.';
+
+            return;
+        }
+
         $rateKey = 'signature-confirm:'.$user->id.':'.request()->ip();
         if (RateLimiter::tooManyAttempts($rateKey, 5)) {
             $this->errorMsg = 'Terlalu banyak percobaan. Tunggu satu menit lalu coba lagi.';
@@ -143,6 +151,35 @@ class ExportPreview extends Component
         $this->waitingForRender = true;
         $this->closeModal();
         unset($this->export);
+    }
+
+    public function beginSdmReauthentication(): mixed
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        if (! $this->signingSlotId || ! $this->authorizedSignature($this->signingSlotId, $user)) {
+            $this->errorMsg = 'Slot tanda tangan tidak tersedia atau tidak dapat ditandatangani.';
+
+            return null;
+        }
+
+        $sdm = app(SdmDirectory::class);
+        $profile = $sdm->isEnabled() && $user->sdm_user_id ? $sdm->find((int) $user->sdm_user_id) : null;
+        $hint = (string) ($profile['username'] ?? '');
+        if ($hint === '' || ! SdmDirectory::isValidLoginHint($hint)) {
+            $this->errorMsg = 'Profil akun SDM tidak tersedia. Hubungi admin.';
+
+            return null;
+        }
+
+        $state = Str::random(40);
+        session()->put('sdm.signature.state', $state);
+        session()->put('sdm.signature.id', $this->signingSlotId);
+        session()->put('sdm.signature.actor', $user->id);
+        session()->put('sdm.signature.sdm_id', (int) $user->sdm_user_id);
+        session()->put('sdm.signature.requested_at', now()->timestamp);
+
+        return redirect()->away($sdm->reauthenticationUrl($state, $hint));
     }
 
     private function authorizedSignature(int $signatureId, User $user): ?ExportSignature

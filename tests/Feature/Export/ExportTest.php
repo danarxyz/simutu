@@ -372,6 +372,36 @@ class ExportTest extends TestCase
         $this->assertEquals(ExportStatus::Processing, $export->fresh()->status);
     }
 
+    public function test_linked_sso_user_cannot_confirm_signature_with_local_password(): void
+    {
+        Queue::fake();
+        $manager = $this->manager;
+        $manager->update(['sdm_user_id' => 9876]);
+        $export = Export::factory()->create([
+            'user_id' => $manager->id,
+            'type' => 'laporan_unit_pdf',
+            'status' => ExportStatus::Ready,
+            'filters' => ['unit_id' => $this->unit->id],
+        ]);
+        $slot = ExportSignature::create([
+            'export_id' => $export->id,
+            'user_id' => $manager->id,
+            'slot' => 'disusun_oleh',
+            'label_jabatan' => 'Kepala Unit',
+            'sort_order' => 4,
+        ]);
+
+        Livewire::test(ExportPreview::class, ['export' => $export])
+            ->call('openModal', $slot->id)
+            ->set('password', 'password')
+            ->call('confirmSign')
+            ->assertSet('errorMsg', 'Akun Anda tertaut ke SSO karyawan. Lanjutkan konfirmasi password di portal SDM.');
+
+        $this->assertNull($slot->fresh()->signed_at);
+        $this->assertSame(0, $manager->fresh()->failed_login_attempts);
+        Queue::assertNothingPushed();
+    }
+
     public function test_cleanup_hapus_signed_file_path_juga(): void
     {
         Storage::fake('local');
