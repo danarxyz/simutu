@@ -159,6 +159,26 @@ class SdmLoginTest extends TestCase
         $this->assertMatchesRegularExpression('/^[A-Za-z0-9_-]{20,100}$/', $query['state']);
     }
 
+    public function test_preview_opened_while_pdf_renders_polls_until_the_signed_pdf_is_ready(): void
+    {
+        $user = $this->linkedUser(321, 'pengisi_data_unit');
+        $rendering = Export::factory()->create(['user_id' => $user->id, 'status' => ExportStatus::Rendering]);
+        $ready = Export::factory()->create(['user_id' => $user->id, 'status' => ExportStatus::Ready]);
+
+        // Kembali dari konfirmasi SDM: halaman dibuka baru, PDF masih dirender.
+        Livewire::actingAs($user)->test(ExportPreview::class, ['export' => $rendering])
+            ->assertSet('waitingForRender', true)
+            ->assertSeeHtml('wire:poll.3s="checkRenderStatus"');
+
+        $rendering->update(['status' => ExportStatus::Signed]);
+
+        Livewire::actingAs($user)->test(ExportPreview::class, ['export' => $rendering])
+            ->assertSet('waitingForRender', false);
+
+        Livewire::actingAs($user)->test(ExportPreview::class, ['export' => $ready])
+            ->assertSet('waitingForRender', false);
+    }
+
     public function test_admin_lands_on_admin_panel(): void
     {
         $this->linkedUser(322, 'admin');

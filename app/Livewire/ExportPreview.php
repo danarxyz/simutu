@@ -46,6 +46,11 @@ class ExportPreview extends Component
 
         $this->exportId = $export->id;
         $this->lastStatus = $export->status;
+
+        // Kembali dari konfirmasi SDM berarti halaman dibuka baru (redirect) saat PDF
+        // bertanda tangan masih dirender. Tanpa polling, iframe tetap menampilkan
+        // PDF lama sampai pengguna menyegarkan halaman.
+        $this->waitingForRender = $export->status === ExportStatus::Rendering;
     }
 
     #[Computed]
