@@ -7,6 +7,7 @@ namespace Tests\Feature\Auth;
 use App\Enums\ExportStatus;
 use App\Filament\Pages\Auth\Login;
 use App\Jobs\RenderSignedPdfJob;
+use App\Livewire\ExportPreview;
 use App\Models\Export;
 use App\Models\ExportSignature;
 use App\Models\User;
@@ -128,6 +129,34 @@ class SdmLoginTest extends TestCase
 
         $this->assertNotNull($signature->fresh()->signed_at);
         Queue::assertPushed(RenderSignedPdfJob::class, 1);
+    }
+
+    public function test_confirm_in_sdm_button_sends_employee_to_the_registered_callback(): void
+    {
+        $user = $this->linkedUser(321, 'pengisi_data_unit');
+        $export = Export::factory()->create(['user_id' => $user->id, 'status' => ExportStatus::Ready]);
+        $signature = ExportSignature::create([
+            'export_id' => $export->id,
+            'user_id' => $user->id,
+            'slot' => 'verifikasi',
+            'label_jabatan' => 'Ketua Komite Mutu',
+        ]);
+        Http::fake(['sdm.test/api/v2/employees/321' => Http::response(['user' => $this->profile(['id' => 321])])]);
+
+        $component = Livewire::actingAs($user)
+            ->test(ExportPreview::class, ['export' => $export])
+            ->call('openModal', $signature->id)
+            ->call('beginSdmReauthentication');
+
+        $component->assertHasNoErrors()->assertSet('errorMsg', '');
+        $url = $component->effects['redirect'] ?? '';
+        $this->assertStringStartsWith('http://sdm.public.test/sso/reauthenticate?', $url);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+        // Alamat ini dicocokkan persis oleh SDM; yang tidak terdaftar berakhir 400.
+        $this->assertSame(route('sdm.callback'), $query['redirect_uri']);
+        $this->assertSame('budi', $query['login_hint']);
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9_-]{20,100}$/', $query['state']);
     }
 
     public function test_admin_lands_on_admin_panel(): void
