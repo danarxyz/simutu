@@ -168,7 +168,8 @@ class SdmLoginTest extends TestCase
         // Kembali dari konfirmasi SDM: halaman dibuka baru, PDF masih dirender.
         Livewire::actingAs($user)->test(ExportPreview::class, ['export' => $rendering])
             ->assertSet('waitingForRender', true)
-            ->assertSeeHtml('wire:poll.3s="checkRenderStatus"');
+            ->assertSeeHtml('wire:poll.1s="checkRenderStatus"')
+            ->assertSee('Tanda tangan tersimpan');
 
         $rendering->update(['status' => ExportStatus::Signed]);
 

@@ -1,5 +1,5 @@
 <div class="flex flex-col h-screen bg-gray-100"
-     @if($waitingForRender) wire:poll.3s="checkRenderStatus" @endif
+     @if($waitingForRender) wire:poll.1s="checkRenderStatus" @endif
      @pdf-ready.window="$refs.pdfFrame.src = $refs.pdfFrame.src.split('?')[0] + '?v=' + Date.now()">
 
     @if(session('signature_error'))
@@ -55,13 +55,27 @@
     <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
 
         {{-- PDF iframe --}}
-        <div class="flex-1 min-h-0">
+        <div class="flex-1 min-h-0 relative">
             <iframe
                 x-ref="pdfFrame"
                 src="{{ route('exports.preview', $export) }}"
                 class="w-full h-full border-0"
                 title="Preview Dokumen"
             ></iframe>
+
+            {{-- Selama PDF bertanda tangan dirender, PDF lama ditutup supaya tidak terbaca
+                 seolah tanda tangan belum masuk. Hilang sendiri saat render selesai. --}}
+            @if($waitingForRender)
+                <div class="absolute inset-0 bg-gray-100 flex flex-col items-center justify-center gap-4 p-8" role="status" aria-live="polite">
+                    <div class="w-full max-w-xl space-y-3 animate-pulse" aria-hidden="true">
+                        <div class="h-5 w-2/3 rounded bg-gray-200"></div>
+                        <div class="h-4 w-full rounded bg-gray-200"></div>
+                        <div class="h-4 w-5/6 rounded bg-gray-200"></div>
+                        <div class="h-40 w-full rounded bg-gray-200"></div>
+                    </div>
+                    <p class="text-sm text-gray-600">Tanda tangan tersimpan. Dokumen sedang disusun ulang, sebentar lagi tampil.</p>
+                </div>
+            @endif
         </div>
 
         {{-- TTD Panel --}}
