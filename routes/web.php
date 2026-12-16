@@ -61,12 +61,6 @@ Route::middleware('guest')->group(function () {
         ->middleware('throttle:10,1')
         ->name('sdm.redirect');
 
-    Route::get('auth/sdm/callback', [SdmLoginController::class, 'callback'])
-        ->middleware('throttle:10,1')
-        ->name('sdm.callback');
-
-    // callback signature uses auth middleware below, not guest.
-
     // Pegawai SDM yang belum punya akun SIMUTU mendarat di sini.
     Route::get('auth/sdm/tanpa-akses', [SdmLoginController::class, 'noAccess'])
         ->name('sdm.no-access');
@@ -89,6 +83,12 @@ Route::get('/', function () {
 
     return redirect($panelPath);
 });
+
+// Normal SSO callbacks remain guest-only in practice. An authenticated session
+// is admitted solely when it owns the pending signature reauthentication state.
+Route::get('auth/sdm/callback', [SdmLoginController::class, 'callback'])
+    ->middleware(['sdm.callback.access', 'throttle:10,1'])
+    ->name('sdm.callback');
 
 Route::middleware(['web', 'auth'])->group(function () {
     Route::get('auth/sdm/signature/callback', [SdmLoginController::class, 'signatureCallback'])

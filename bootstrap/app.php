@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\SdmCallbackAccess;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo('/login');
         $middleware->trustProxies(at: '*');
+        $middleware->alias(['sdm.callback.access' => SdmCallbackAccess::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->context(fn () => [

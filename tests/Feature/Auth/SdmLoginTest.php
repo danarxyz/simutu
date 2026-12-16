@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\ExportStatus;
 use App\Filament\Pages\Auth\Login;
+use App\Jobs\RenderSignedPdfJob;
+use App\Models\Export;
+use App\Models\ExportSignature;
 use App\Models\User;
+use App\Services\SdmDirectory;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -13,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -82,6 +88,46 @@ class SdmLoginTest extends TestCase
 
         $this->assertAuthenticatedAs($user);
         $this->assertNotNull($user->fresh()->last_login_at);
+    }
+
+    public function test_signature_reauthentication_returns_through_existing_sso_callback(): void
+    {
+        Queue::fake();
+        $user = $this->linkedUser(321, 'pengisi_data_unit');
+        $export = Export::factory()->create(['user_id' => $user->id, 'status' => ExportStatus::Ready]);
+        $signature = ExportSignature::create([
+            'export_id' => $export->id,
+            'user_id' => $user->id,
+            'slot' => 'verifikasi',
+            'label_jabatan' => 'Ketua Komite Mutu',
+        ]);
+        $state = str_repeat('s', 40);
+        $authTime = now()->timestamp;
+
+        $reauthUrl = app(SdmDirectory::class)->reauthenticationUrl($state, 'budi');
+        $this->assertStringContainsString(urlencode(route('sdm.callback')), $reauthUrl);
+        $this->assertStringNotContainsString('/auth/sdm/signature/callback', $reauthUrl);
+
+        Http::fake([
+            'sdm.test/api/v2/sso/exchange' => Http::response([
+                'user' => $this->profile(['id' => 321]),
+                'auth_time' => $authTime,
+            ]),
+        ]);
+
+        $this->actingAs($user)
+            ->withSession([
+                'sdm.signature.state' => $state,
+                'sdm.signature.id' => $signature->id,
+                'sdm.signature.actor' => $user->id,
+                'sdm.signature.sdm_id' => 321,
+                'sdm.signature.requested_at' => now()->subMinute()->timestamp,
+            ])
+            ->get(route('sdm.callback', ['code' => $this->code(), 'state' => $state]))
+            ->assertRedirect(route('exports.view', ['export' => $export->id]));
+
+        $this->assertNotNull($signature->fresh()->signed_at);
+        Queue::assertPushed(RenderSignedPdfJob::class, 1);
     }
 
     public function test_admin_lands_on_admin_panel(): void

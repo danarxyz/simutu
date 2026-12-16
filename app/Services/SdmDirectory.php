@@ -58,7 +58,9 @@ class SdmDirectory
     {
         return $this->publicUrl().'/sso/reauthenticate?'.http_build_query([
             'client' => $this->clientName(),
-            'redirect_uri' => route('sdm.signature.callback'),
+            // Use the existing allowlisted SSO callback. This avoids requiring
+            // a second redirect URI in each deployed SDM_API_CLIENTS config.
+            'redirect_uri' => $this->callbackUrl(),
             'state' => $state,
             'login_hint' => $loginHint,
         ]);
@@ -128,7 +130,13 @@ class SdmDirectory
         if ($response->successful()) {
             $user = $response->json('user');
 
-            return is_array($user) ? $user : null;
+            if (! is_array($user)) {
+                return null;
+            }
+
+            $authTime = $response->json('auth_time');
+
+            return is_int($authTime) ? $user + ['auth_time' => $authTime] : $user;
         }
 
         Log::warning('SDM menolak kode SSO.', [

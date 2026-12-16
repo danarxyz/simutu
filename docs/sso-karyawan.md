@@ -47,7 +47,7 @@ Minta ke admin portal (tim IT SDM) satu entri di `SDM_API_CLIENTS` miliknya:
 | Nama singkat | `simutu` |
 | Nama tampilan | `SIMUTU` |
 | Penjelas | `Sistem Informasi Mutu RS Prima Medika` |
-| URL callback | `http://localhost:8014/auth/sdm/callback` dan `http://localhost:8014/auth/sdm/signature/callback` (dev); `https://simutu.primamedika.com/auth/sdm/callback` dan `https://simutu.primamedika.com/auth/sdm/signature/callback` (produksi) |
+| URL callback | `http://localhost:8014/auth/sdm/callback` (dev); `https://simutu.primamedika.com/auth/sdm/callback` (produksi) |
 | Izin `directory` | `true` |
 | Izin `password_grant` | `false` |
 
@@ -106,9 +106,9 @@ Akun dengan `sdm_user_id` mengonfirmasi TTD melalui `/sso/reauthenticate` di
 Portal Karyawan. Password hanya dikirim ke SDM; callback SIMUTU menerima kode
 satu kali dan memeriksa state, akun SDM yang tertaut, serta actor dan slot TTD
 yang memulai proses sebelum menandatangani. Akun tanpa tautan SDM tetap
-mengonfirmasi dengan password lokal SIMUTU. Daftarkan callback
-`/auth/sdm/signature/callback` pada allowlist `SDM_API_CLIENTS` bersama callback
-login biasa.
+mengonfirmasi dengan password lokal SIMUTU. Alur konfirmasi ulang menggunakan
+callback SSO biasa yang sudah terdaftar; middleware hanya mengizinkan sesi
+SIMUTU yang memiliki state TTD aktif dan actor yang sama.
 
 Pantulan di `/login` punya dua pengecualian, keduanya supaya tidak menjebak:
 `?lokal=1`, dan sesi yang membawa pesan kegagalan SSO. Tanpa pengecualian kedua,

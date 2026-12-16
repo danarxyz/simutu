@@ -70,8 +70,12 @@ class SdmLoginController extends Controller
         return redirect()->away($this->sdm->authorizeUrl($state, $hint));
     }
 
-    public function callback(Request $request): RedirectResponse
+    public function callback(Request $request, SignatureSigningService $signing): RedirectResponse
     {
+        if ($request->session()->has('sdm.signature.state')) {
+            return $this->signatureCallback($request, $signing);
+        }
+
         abort_unless($this->sdm->isEnabled(), 503, 'Login SSO karyawan belum dikonfigurasi.');
 
         // pull: sekali pakai. Tanpa itu satu state bisa dipakai ulang untuk
